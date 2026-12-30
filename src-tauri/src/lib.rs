@@ -23,6 +23,7 @@ pub mod clock;
 #[cfg(desktop)]
 mod closing;
 pub mod cloud;
+pub mod consoles;
 mod crypto_start;
 pub mod devtools;
 pub mod display;
@@ -74,6 +75,7 @@ mod repick;
 pub mod ghinfo;
 pub mod ping;
 pub mod plugin_games;
+pub mod plugin_info;
 pub mod plugins;
 pub mod push;
 pub mod prof;
@@ -1030,7 +1032,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     if let (Some(p), true) = (&prev, backup_first) {
         report(Progress::new(id, "backup", 0, 0));
         let (g, spots, bdir) = (p.clone(), all_save_spots(st, p), backups_dir(&st.dir, p));
-        let made = tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await;
+        let made = tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &bdir)).await;
         if let Ok(Err(e)) = made {
             trail::note(format!("Install {id}: no backup of its saves before the update ({e})"));
         }
@@ -2026,9 +2028,9 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
         let in_lib = g.path.parent().map(|p| libs.iter().any(|l| library::same_path(l, p))).unwrap_or(false);
         let made_here = !g.asset.is_empty() && g.path.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case(&library::folder_name(&id))).unwrap_or(false);
         let ok = (in_lib || made_here) && !library::shared_folder(&g.path, &libs) && g.path.is_dir();
-        // The player's own files (their copy of the game, its update) kept inside the game's
-        // folder are theirs: moved out to "Game Copies" beside it first, and if one can't be, the
-        // folder stays. Only files: a folder there is the launcher's unpack of their disc.
+        // The player's own files and folders (their copy of the game, its update) kept inside the
+        // game's folder are theirs: moved out to "Game Copies" beside it first, and if one can't
+        // be, the folder stays. What the launcher unpacked from their disc goes with the game.
         let mut keep_failed = false;
         // Its saves inside the folder ({data}/saves, say): a copy beside the library first, which
         // uninstalling leaves and the Saves tab puts back after a reinstall. Asked for unless the
@@ -2044,8 +2046,9 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
             }
         }
         if ok && !keep_failed {
-            for c in g.setup_inputs.values() {
-                if !(library::inside(c, &g.path) && c.is_file() && !c.is_symlink()) {
+            let prof = profile_of(st, &id, &g);
+            for (input, c) in &g.setup_inputs {
+                if !players_own_inside(prof.as_ref(), &g, input, c) {
                     continue;
                 }
                 match save_copy_out(&g.path, &id, c) {
@@ -2139,36 +2142,44 @@ fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(
     let mut kept = 0;
     let mut covered: HashSet<PathBuf> = HashSet::new();
     for (id, spots) in own {
-        let files = saves::files_inside(spots, g);
+        let (now, files) = saves_inside_now(spots, g)?;
         if files.is_empty() {
             continue;
         }
-        keep_save_copy(app_dir, id, spots, g, folder_goes)?;
+        keep_save_copy(app_dir, id, spots, g, &now, folder_goes)?;
         covered.extend(files.iter().map(|f| same_file(&g.path.join(f))));
         kept += 1;
     }
-    let files = saves::files_inside(recomp, g);
+    let (now, files) = saves_inside_now(recomp, g)?;
     let left_over = files.iter().any(|f| !covered.contains(&same_file(&g.path.join(f))));
     if !left_over {
         return Ok(kept);
     }
-    keep_save_copy(app_dir, &g.id, recomp, g, folder_goes)?;
+    keep_save_copy(app_dir, &g.id, recomp, g, &now, folder_goes)?;
     Ok(kept + 1)
+}
+
+/// The saves as they are now, and which of them are in the game's folder. An error when a place in
+/// the folder was too big to look through: its saves would be deleted without a copy.
+fn saves_inside_now(spots: &[saves::Spot], g: &Installed) -> Result<(saves::Current, Vec<PathBuf>), Error> {
+    let now = saves::current(spots, g);
+    let (files, not_seen) = saves::inside(&now.0, &now.3, spots, g);
+    not_seen.map_or(Ok((now, files)), Err)
 }
 
 /// One save copy made before the saves are deleted or written over. A save that can't be read would
 /// be missing from it, so then there is none.
-fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed, folder_goes: bool) -> Result<(), Error> {
+fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed, now: &saves::Current, folder_goes: bool) -> Result<(), Error> {
     let copies = saves::dir_of(app_dir, id, g);
     if folder_goes && library::inside(&copies, &g.path) {
         return Err(Error::Msg("its copies would be inside the folder being deleted".into()));
     }
-    let (found, read, ..) = saves::current(spots, g);
+    let (found, read, ..) = now;
     if read.len() < found.len() {
         return Err(Error::Msg("Some save files couldn't be read.".into()));
     }
     // None: nothing changed since the newest copy, which already holds them.
-    saves::backup(app_dir, id, spots, g)?;
+    saves::backup_current(app_dir, id, spots, g, now, &[])?;
     Ok(())
 }
 
@@ -2176,6 +2187,20 @@ fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed
 /// {data}/saves on a game whose data is its folder, other letter case on Windows) match.
 fn same_file(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// A file or folder the player picked that's really inside the game's folder, so it would go with
+/// it. Not a link, or something behind one: only the link goes. Nor what the launcher unpacked.
+fn players_own_inside(p: Option<&profile::Profile>, g: &Installed, input: &str, pick: &Path) -> bool {
+    let there = (pick.is_file() || pick.is_dir()) && !pick.is_symlink();
+    there && library::inside(&same_file(pick), &same_file(&g.path)) && !unpacked_by_launcher(p, g, input, pick)
+}
+
+/// A folder the launcher unpacked a disc image to (unpack_picked). Without the game's profile it
+/// can't be told from one of the player's, so it isn't taken for the launcher's.
+fn unpacked_by_launcher(p: Option<&profile::Profile>, g: &Installed, input: &str, pick: &Path) -> bool {
+    let unpacks = p.and_then(|p| p.inputs.iter().find(|i| i.id == input && !i.extract.is_empty()));
+    pick.is_dir() && g.unpacked_from.contains_key(input) && unpacks.is_some_and(|i| same_file(pick) == same_file(&unpack_folder(i, &g.path)))
 }
 
 /// Move the player's copy out of a game folder that's about to go, to "Game Copies/<id>" beside
@@ -2299,19 +2324,10 @@ async fn game_sizes(st: State<'_, App>) -> Res<serde_json::Value> {
     let games: Vec<(String, PathBuf)> = st.lib.lock().unwrap().installed.iter().map(|(id, g)| (id.clone(), g.path.clone())).collect();
     let out = tokio::task::spawn_blocking(move || {
         let mut sizes = serde_json::Map::new();
-        let mut drives: Vec<(String, u64)> = Vec::new();
-        for (id, p) in games {
-            if !p.is_dir() {
-                continue;
-            }
-            sizes.insert(id, json!(manage::game_size(&p)));
-            let root = p.components().next().map(|c| c.as_os_str().to_string_lossy().to_string()).unwrap_or_default();
-            if !drives.iter().any(|(r, _)| *r == root) {
-                if let Some(f) = manage::free_space(&p) {
-                    drives.push((root, f));
-                }
-            }
+        for (id, p) in games.iter().filter(|(_, p)| p.is_dir()) {
+            sizes.insert(id.clone(), json!(manage::game_size(p)));
         }
+        let drives = manage::drives_of(games.iter().map(|(_, p)| p.as_path()));
         json!({ "sizes": sizes, "drives": drives.into_iter().map(|(r, f)| json!({ "drive": r, "free": f })).collect::<Vec<_>>() })
     })
     .await
@@ -2465,7 +2481,15 @@ async fn backup_now(st: State<'_, App>, id: String) -> Res<Option<manage::Backup
         return Err(Error::Msg(cloud::SAVES_UNKNOWN.into()));
     }
     let bdir = backups_dir(&st.dir, &g);
-    tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await.map_err(|e| Error::Msg(e.to_string()))?
+    tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &bdir)).await.map_err(|e| Error::Msg(e.to_string()))?
+}
+
+/// The backup before an update, of the saves in the game's folder. An error also when a place there
+/// was too big to look through: the saves that were found are backed up all the same.
+fn backup_in_folder(g: &Installed, spots: &[saves::Spot], backups: &Path) -> Res<Option<manage::Backup>> {
+    let (files, not_seen) = saves::files_inside(spots, g);
+    let made = manage::backup(&g.path, &files, backups, 5)?;
+    not_seen.map_or(Ok(made), Err)
 }
 
 #[tauri::command]
@@ -2496,7 +2520,7 @@ fn restore_over_kept_saves(app_dir: &Path, g: &Installed, places: &SavePlaces, b
     let not_kept = |why: String| Error::Msg(format!("{}\n{why}", saves::CURRENT_NOT_KEPT));
     keep_saves_of(app_dir, g, &places.recomp, &places.own, false).map_err(|why| not_kept(why.to_string()))?;
     let every_place = places.own.iter().map(|(_, spots)| spots).chain([&places.recomp]);
-    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g)).map(|f| same_file(&g.path.join(f))).collect();
+    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g).0).map(|f| same_file(&g.path.join(f))).collect();
     if let Some(file) = manage::lost_by_restore(backup, &g.path, |f| kept.contains(&same_file(f)))? {
         return Err(not_kept(file.display().to_string()));
     }
@@ -4162,14 +4186,6 @@ fn bat_target(script: &Path) -> Option<(PathBuf, Vec<String>)> {
     found
 }
 
-/// A line of numbers a game prints about how it's running (frame times, shader and pipeline
-/// counts): "shader libraries missing (left to a worker)" there is a count, not something it needs.
-/// Lowercased already.
-fn stats_line(l: &str) -> bool {
-    const WORDS: [&str; 12] = ["vk_pipeline", "frametime", "fast links", "lookups", "pipelines swapped", "cache hits", "shader cache", "fps", "frames in", " ms,", "telemetry", "[stats]"];
-    WORDS.iter().any(|w| l.contains(w))
-}
-
 /// A line from what runs a game on Linux, not from the game: Proton and its fixes, umu, Wine,
 /// Steam's runtime, and the loader skipping Steam's 32-bit overlay ("ProtonFixes WARN: Game title
 /// not found in CSV", "Proton: Error: unable to use parent for game drive"). Never the reason a
@@ -5777,6 +5793,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     // An edition set up: the player plays it from now on, so its game's other editions give up
     // their setup (edition_pick only kept the pick, so a switch looked at and left costs nothing).
     let all = job.sub.map(|_| games_of(&st, job.rid, g)).unwrap_or_default();
+    let whole = job.sub.and_then(|_| profile_of(&st, job.rid, g));
     let mut l = st.lib.lock().unwrap();
     let x = l.installed.get_mut(job.rid).ok_or("The game was removed during setup.")?;
     // Checked before anything is written: a run that lost its release leaves the new one's record
@@ -5792,7 +5809,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
             own.build_cut = false;
             if games::is_edition(&all, s) {
                 x.editions.insert(games::lead(all.iter().find(|e| e.id == s).unwrap()).to_string(), s.to_string());
-                for to in drop_editions(x, &all, s) {
+                for to in drop_editions(x, whole.as_ref(), &all, s) {
                     trail::note(format!("Edition of {}: kept the player's file in {}", job.rid, to.display()));
                 }
             }
@@ -8032,7 +8049,7 @@ fn edition_pick(st: State<'_, App>, id: String) -> Res<()> {
 /// copy, which nothing would know of any more (uninstall finds them through the links), so it's
 /// moved out to Game Copies first, as uninstall does; if it can't be, its link stays. Gives where
 /// each one went.
-fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<PathBuf> {
+fn drop_editions(g: &mut Installed, p: Option<&profile::Profile>, all: &[games::Game], keep: &str) -> Vec<PathBuf> {
     let mut moved = vec![];
     let Some(game) = all.iter().find(|x| x.id == keep) else { return moved };
     for other in games::group(all, games::lead(game)).into_iter().filter(|x| x.id != keep) {
@@ -8042,7 +8059,12 @@ fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<Path
         }
         // Only the files no other game asks for: a shared one (an update both read) stays.
         for input in other.inputs.iter().filter(|i| !all.iter().any(|x| x.id != other.id && x.inputs.contains(i))) {
-            if let Some(c) = g.setup_inputs.get(input).filter(|c| library::inside(c, &g.path) && c.is_file() && !c.is_symlink()) {
+            // A folder with another pick in it stays, link and all: moving it would lose that one.
+            let holds_another = |c: &PathBuf| g.setup_inputs.iter().any(|(k, v)| k != input && library::inside(v, c));
+            if g.setup_inputs.get(input).is_some_and(holds_another) {
+                continue;
+            }
+            if let Some(c) = g.setup_inputs.get(input).filter(|c| players_own_inside(p, g, input, c)) {
                 match save_copy_out(&g.path, &g.id, c) {
                     Some(to) => moved.push(to),
                     None => continue,
@@ -8516,12 +8538,13 @@ fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requi
     let os = pc.osver.trim().to_string();
     req.pc = sysneeds::YourPc { os, cpu: pc.cpu, gpu: pc.gpu, ram_gb: Some(pc.ram_gb).filter(|g| *g > 0) };
     // The pills: what the file asks for that this PC can be checked for.
-    let (os_version, glibc) = (sysneeds::os_version(), sysneeds::glibc_version());
+    let (os_version, glibc, vulkan_version) = (sysneeds::os_version(), sysneeds::glibc_version(), dllcheck::vulkan_here());
     let facts = sysneeds::PcFacts {
         os: assets::os_now(),
         os_version: os_version.as_deref(),
         glibc: glibc.as_deref(),
         vulkan: manage::has_vulkan(),
+        vulkan_version: vulkan_version.as_deref(),
         feature: &sysneeds::pc_has,
     };
     sysneeds::check_pills(&mut req.pills, &facts);
@@ -8591,7 +8614,6 @@ fn forget_files(st: &App, id: &str, gone: &[PathBuf]) {
 fn forget_picks(x: &mut Installed, gone: &[PathBuf]) {
     let freed: Vec<String> = x.setup_inputs.iter().filter(|(_, v)| gone.contains(v)).map(|(k, _)| k.clone()).collect();
     x.setup_inputs.retain(|_, v| !gone.contains(v));
-    x.unpacked_from.retain(|_, v| !gone.contains(v));
     x.freed_inputs.extend(freed);
 }
 
@@ -9274,7 +9296,15 @@ pub(crate) fn last_run(dir: &Path, id: &str) -> Option<String> {
     std::fs::read_to_string(dir.join("cache/runs").join(format!("{}.txt", run_file(id)))).ok()
 }
 
-/// The newest log the game wrote since it started, for the crash screen: its last 60 lines.
+/// How much of a game's log is read for what went wrong. The reason can stand well above the end: a
+/// game that stops often prints a page of cleanup after it.
+const LOG_LINES_READ: usize = 120;
+
+/// How much of it a report carries. The crash screen shows as much (ui/app.js crashModal).
+const LOG_LINES_SENT: usize = 60;
+
+/// The newest log the game wrote since it started, and its last lines, for the crash screen and
+/// Check What's Wrong to read.
 #[tauri::command(async)]
 fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, String)> {
     recent_log_of(&st, &id, since)
@@ -9282,17 +9312,17 @@ fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, Str
 
 fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     let p = recent_log_path(st, id, since)?;
-    let tail = last_lines(&p);
+    let tail = last_lines(&p, LOG_LINES_READ);
     Some((p.to_string_lossy().into(), tail))
 }
 
-/// A log's last 60 lines, as the crash screen and the reports show them: without the colour codes
-/// a game prints for a terminal, which come out as junk anywhere else.
-fn last_lines(p: &Path) -> String {
+/// A log's last lines, without the colour codes a game prints for a terminal, which come out as junk
+/// anywhere else.
+fn last_lines(p: &Path, count: usize) -> String {
     let text = log_end(p);
     let text = plain_text(&String::from_utf8_lossy(&text));
     let lines: Vec<&str> = text.lines().collect();
-    lines[lines.len().saturating_sub(60)..].join("\n")
+    lines[lines.len().saturating_sub(count)..].join("\n")
 }
 
 /// How much later than the game's own newest log what it printed must have been written to be the
@@ -9602,14 +9632,16 @@ fn missing_made(st: State<'_, App>, id: String) -> Vec<String> {
 }
 
 /// The files a game's program loads that aren't on this PC (the DLLs it needs on Windows, the
-/// libraries it links to on Linux): for the crash window, when Windows said one was missing.
+/// libraries it links to on Linux), and the runtime they're part of (dllcheck::runtime_of): for the
+/// crash window, when Windows said one was missing.
 #[tauri::command(async)]
-fn missing_files(st: State<'_, App>, id: String) -> Vec<String> {
-    let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return vec![] };
-    match started_exe(&st, &id, &g) {
-        Some(e) => missing_libraries(&e, &g.path).into_iter().take(8).collect(),
-        None => vec![],
-    }
+fn missing_files(st: State<'_, App>, id: String) -> Value {
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned();
+    let exe = g.as_ref().and_then(|g| started_exe(&st, &id, g));
+    let mut files = exe.zip(g).map(|(e, g)| missing_libraries(&e, &g.path)).unwrap_or_default();
+    let runtime = dllcheck::runtime_of(&files);
+    files.truncate(8);
+    json!({ "files": files, "runtime": runtime })
 }
 
 /// Before a picked copy is set up: the ID read off the disc or cartridge when the catalog lists the
@@ -9687,17 +9719,15 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // to (Linux). The most common reason a game closes the moment it starts.
     let lacking = missing_libraries(&exe, &g.path);
     if !lacking.is_empty() {
-        let low: Vec<String> = lacking.iter().map(|d| d.to_lowercase()).collect();
-        let vc = low.iter().any(|d| d.starts_with("msvcp") || d.starts_with("vcruntime") || d.starts_with("concrt") || d.starts_with("vcomp"));
-        let dx = low.iter().any(|d| d.starts_with("d3dx9_") || d.starts_with("d3dx10_") || d.starts_with("d3dx11_") || d.starts_with("xinput1_3") || d.starts_with("x3daudio") || d.starts_with("xaudio2_7") || d.starts_with("d3dcompiler_4"));
+        let runtime = dllcheck::runtime_of(&lacking);
         let made = if makes_its_files(&st, &id, &g) { dllcheck::made_by_game(&lacking, &g.files) } else { vec![] };
         let (detail, fix) = if !made.is_empty() {
             // Files the game makes from the player's copy (it translates the disc into them):
             // reinstalling won't bring them back; setting up the copy does.
             ("Missing: {files}. The game makes them itself from your copy of the game, with its setup. Set up your game copy (or run its setup), then press Play again.", "setup")
-        } else if vc {
+        } else if runtime == "vcredist" {
             ("Missing: {files}. It needs the Visual C++ runtime, and part of it is missing.", "vcredist")
-        } else if dx {
+        } else if runtime == "dxruntime" {
             ("Missing: {files}. It needs the older DirectX runtime (June 2010), which Windows doesn't come with.", "dxruntime")
         } else if cfg!(windows) {
             ("Missing: {files}. They should come with the game. Reinstall it; if they're still missing, its developer needs to know.", "reinstall")
@@ -9813,26 +9843,6 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // What it printed last time.
     if let Ok(text) = std::fs::read_to_string(game_output_path(&st.dir, &id)) {
         let text = plain_text(&text);
-        // It said it's missing something (its game files, most often).
-        let missing = text.lines().rev().take(80).find(|l| {
-            let l = l.to_lowercase();
-            !stats_line(&l) && !runtime_line(&l) && (l.contains("status=missing") || l.contains("no executable found") || l.contains("could not find") || l.contains("couldn't find") || l.contains("not found") || l.contains("no such file") || l.contains(" missing"))
-        });
-        let needs_copy = prof.as_ref().is_some_and(|p| p.main_input().is_some());
-        let said = |w: &str| text.lines().rev().take(120).any(|l| l.contains(w));
-        if said("GLIBC_") && said("not found") {
-            // A Linux build made on a newer Linux than this one (SteamOS, an older distro).
-            out.push(check("bad", "Its Linux build needs a newer Linux", "It was built for a newer system library (glibc) than this Linux has. Its Windows version usually runs fine through Proton: switch to it from the game's page, or update your system.", ""));
-        } else if said("Required extensions are missing") || said("Missing required extension: VK_") || said("Unable to create instance") {
-            // Vulkan's own words for a graphics driver that can't run it: not a missing file.
-            out.push(check("bad", "Your graphics driver can't run it", "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.", "driver"));
-        } else if let Some(line) = missing {
-            out.push(check("bad", "It says something it needs is missing", line.trim().chars().take(300).collect::<String>(), if needs_copy { "copy" } else { "files" }));
-        } else if let Some(line) = text.lines().rev().take(80).find(|l| wrong_copy_line(l)) {
-            // It found game files, but not the right ones (another game, a bad dump, a folder one
-            // level off): picked again in Easy Setup.
-            out.push(check("bad", "It says your game files aren't the right ones", line.trim().chars().take(300).collect::<String>(), if needs_copy { "copy" } else { "" }));
-        }
         let tail: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
         let tail = tail[tail.len().saturating_sub(12)..].join("\n");
         if !tail.is_empty() {
@@ -9840,16 +9850,6 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
         }
     }
     Ok(out)
-}
-
-/// A line where a game says the files it was given aren't its own (wrong game or region, a bad
-/// dump, a folder one level off).
-fn wrong_copy_line(l: &str) -> bool {
-    let l = l.to_lowercase();
-    ["wrong game", "wrong rom", "wrong disc", "wrong region", "invalid rom", "bad rom", "bad dump", "unsupported rom", "unrecognized rom", "unrecognised rom", "checksum mismatch", "hash mismatch", "one level too"]
-        .iter()
-        .any(|w| l.contains(w))
-        || (l.contains("is not the ") && l.contains(" disc"))
 }
 
 /// The libraries a program loads that this PC doesn't have, by name. Windows: its DLLs, looked
@@ -10083,15 +10083,7 @@ fn marks_to_set(save_ids: &[String], marked: impl Fn(&str) -> bool) -> Vec<Strin
 /// A session's play time: the recomp's, and the game's own when it's one of several (`sub`, None
 /// when the release's menu picked the game).
 fn record_session(g: &mut Installed, sub: Option<&str>, started: u64, secs: u64, at: u64) {
-    g.played_secs += secs;
-    g.last_played = at;
-    if secs >= 10 {
-        g.sessions.push([started, secs]);
-        let n = g.sessions.len();
-        if n > 500 {
-            g.sessions.drain(..n - 500);
-        }
-    }
+    games::add_session(&mut g.played_secs, &mut g.last_played, &mut g.sessions, started, secs, at);
     if let Some(sub) = sub {
         g.games.entry(sub.to_string()).or_default().add(started, secs, at);
     }
@@ -12466,7 +12458,7 @@ async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, me
             for p in std::iter::once(p.clone()).chain(other_log(st, id, &p)) {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
                 form.push(("name[]".into(), name));
-                form.push(("text[]".into(), last_lines(&p)));
+                form.push(("text[]".into(), last_lines(&p, LOG_LINES_SENT)));
             }
         }
     }
@@ -13940,9 +13932,7 @@ fn console_folders_targets(folders: Vec<String>) -> Vec<Value> {
 /// The folder names the scanner reads a console from, for Settings' Console Folder Names window.
 #[tauri::command]
 fn console_folder_names() -> Vec<Value> {
-    // Each console's name too, for when the catalog (which names them in the player's list) isn't loaded.
-    let label = |console: &str| ghinfo::CONSOLES.iter().find(|(id, ..)| *id == console).map(|(_, name, _)| *name);
-    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name, "label": label(console) })).collect()
+    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name })).collect()
 }
 
 /// ~/Games/ROMs, made if it isn't there: a ROM folder the Flatpak reads directly (its sandbox
@@ -14751,6 +14741,8 @@ pub fn run() {
                     cloud::upload_pending(&h).await;
                 });
             }
+            // Games a plugin added whose name and cover couldn't be asked for yet.
+            plugin_info::ask_waiting(app.handle());
             // Covers and backgrounds the player picked, wherever the launcher keeps its data (the
             // portable data folder too, which the usual app data rule doesn't reach).
             {
@@ -17919,24 +17911,11 @@ mod tests {
     }
 
     #[test]
-    fn running_stats_are_not_something_missing() {
-        assert!(super::stats_line("[host] vk_pipeline: gpl: 57 fast links (9 by workers; avg 0.01 ms, max 0.13 ms, 0 failed), 16 draws lookups found shader libraries missing (left to a worker)"));
-        assert!(super::stats_line("[host] frametime: 60 s: 3509 frames in 60.0 s, mean 58.5 fps"));
-        assert!(!super::stats_line("error: default.xex is missing"));
-        assert!(!super::stats_line("could not find game data in ./assets"));
+    fn what_proton_and_wine_print_is_not_the_games() {
         for l in ["ProtonFixes[56194] WARN: Game title not found in CSV", "Proton: Error: unable to use parent for game drive, path /run/media/duke/GamingDrive", "ERROR: ld.so: object '/home/wes/.local/share/Steam/steamrt32/gameoverlayrenderer.so' from LD_PRELOAD cannot be preloaded (wrong ELF class: ELFCLASS32): ignored."] {
             assert!(super::runtime_line(&l.to_lowercase()), "{l}");
         }
         assert!(!super::runtime_line("error: default.xex is missing"));
-    }
-
-    #[test]
-    fn a_game_saying_its_files_are_wrong_is_heard() {
-        assert!(wrong_copy_line("=== Super Mario Strikers: wrong game data ==="));
-        assert!(wrong_copy_line("That folder is not the Super Mario Strikers disc."));
-        assert!(wrong_copy_line("The path is probably pointing one level too high or too low"));
-        assert!(!wrong_copy_line("Loading the disc..."));
-        assert!(!wrong_copy_line("Region: USA"));
     }
 
     #[test]
@@ -18433,6 +18412,15 @@ mod tests {
         let (path, tail) = got.unwrap();
         assert_eq!(PathBuf::from(path), d.join("game/logs/game.log"));
         assert_eq!(tail, "loading level 3\nerror: out of memory");
+    }
+
+    #[test]
+    fn a_reason_above_a_page_of_cleanup_is_still_read() {
+        let d = std::env::temp_dir().join(format!("rl-long-log-{}", std::process::id()));
+        let st = game_with_logs(&d, &format!("ROM checksum mismatch\n{}", "closing\n".repeat(119)), "started\n");
+        let got = recent_log_of(&st, "g", a_minute_ago());
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(got.unwrap().1.starts_with("ROM checksum mismatch\n"));
     }
 
     #[test]
@@ -18976,6 +18964,50 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// A game in the library with a save place in its folder that holds more than any save place
+    /// does, in files each small enough to be a save (sparse: they take no room on the disk).
+    fn game_with_a_save_folder_too_big(name: &str) -> (PathBuf, App, Installed) {
+        let (d, st) = one_game(name);
+        let folder = d.join(library::folder_name("g"));
+        std::fs::create_dir_all(folder.join("saves")).unwrap();
+        std::fs::write(folder.join("recomplauncher.json"), r#"{ "format": 1, "saves": ["{install}/saves"] }"#).unwrap();
+        for n in 0..20 {
+            std::fs::File::create(folder.join(format!("saves/slot-{n}.sav"))).unwrap().set_len(60 * 1024 * 1024).unwrap();
+        }
+        let mut l = st.lib.lock().unwrap();
+        let g = l.installed.get_mut("g").unwrap();
+        g.local = false;
+        g.asset = "g.zip".into();
+        g.path = folder;
+        let g = g.clone();
+        drop(l);
+        (d, st, g)
+    }
+
+    #[test]
+    fn a_folder_with_saves_too_big_to_copy_stays_unless_the_player_lets_them_go() {
+        let (d, st, g) = game_with_a_save_folder_too_big("saves-too-big");
+        assert!(save_places(&st, &g).all_known());
+        let r = uninstall_game(&st, "g".into(), true, Some(true)).unwrap();
+        assert_eq!((&r["saves_stuck"], &r["saves_kept"]), (&json!(true), &json!(false)));
+        assert!(g.path.join("saves/slot-0.sav").is_file());
+        st.lib.lock().unwrap().installed.insert("g".into(), g.clone());
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!g.path.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_backup_says_when_a_save_folder_was_too_big_and_keeps_the_rest() {
+        let (d, _, g) = game_with_a_save_folder_too_big("backup-too-big");
+        std::fs::write(g.path.join("profile.sav"), b"progress").unwrap();
+        let spots = saves::spots(&["{install}/saves".to_string(), "{install}/profile.sav".to_string()], &[], &g);
+        let why = backup_in_folder(&g, &spots, &d.join("backups")).unwrap_err().to_string();
+        assert!(why.contains("({install}/saves)"), "{why}");
+        assert_eq!(manage::list_backups(&d.join("backups")).len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn all_of_a_recomps_saves_are_known_only_with_a_place_for_each_game() {
         let g = Installed { path: PathBuf::from("/games/g"), ..Default::default() };
@@ -19011,6 +19043,138 @@ mod tests {
         }
         uninstall_game(&st, "g".into(), true, None).unwrap();
         assert!(copy.is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// An installed game that asks for a disc it unpacks into its `data` folder, and two folders of
+    /// the player's. `picks`: input id and the folder picked, inside the library folder `d`.
+    fn game_with_folders(test: &str, picks: &[(&str, &str)]) -> (PathBuf, App) {
+        let (d, st) = one_game(test);
+        let file = json!({
+            "format": 1,
+            "inputs": [
+                { "id": "game", "label": "Disc", "formats": [{ "type": "file" }, { "type": "folder" }], "into": "data", "extract": "xdvdfs" },
+                { "id": "firmware", "label": "Firmware", "role": "other", "formats": [{ "type": "folder" }] },
+                { "id": "dlc", "label": "DLC", "role": "dlc", "formats": [{ "type": "folder" }] }
+            ],
+            "start": { "program": ["game"] }
+        });
+        std::fs::write(d.join("g/recomplauncher.json"), file.to_string()).unwrap();
+        let mut l = st.lib.lock().unwrap();
+        l.settings.library_dir = d.clone();
+        let g = l.installed.get_mut("g").unwrap();
+        g.local = false;
+        for (input, folder) in picks {
+            std::fs::create_dir_all(d.join(folder)).unwrap();
+            std::fs::write(d.join(folder).join("file.bin"), input.as_bytes()).unwrap();
+            g.setup_inputs.insert(input.to_string(), d.join(folder));
+        }
+        drop(l);
+        (d, st)
+    }
+
+    /// What's in a folder kept in Game Copies ("" when it isn't there).
+    fn kept_file(d: &Path, folder: &str) -> String {
+        std::fs::read_to_string(d.join(library::GAME_COPIES).join("g").join(folder).join("file.bin")).unwrap_or_default()
+    }
+
+    #[test]
+    fn uninstalling_moves_a_picked_folder_out_of_the_games_folder() {
+        let (d, st) = game_with_folders("folder-in", &[("firmware", "g/firmware")]);
+        let said = uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists());
+        assert_eq!(kept_file(&d, "firmware"), "firmware");
+        assert_eq!(said["kept_copy"], json!(d.join(library::GAME_COPIES).join("g").join("firmware")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_leaves_a_picked_folder_outside_the_games_folder_where_it_is() {
+        let (d, st) = game_with_folders("folder-out", &[("firmware", "mine/firmware")]);
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && !d.join(library::GAME_COPIES).exists());
+        assert!(d.join("mine/firmware/file.bin").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_the_launcher_unpacked_goes_with_the_game() {
+        let (d, st) = game_with_folders("folder-unpacked", &[("game", "g/data")]);
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().unpacked_from.insert("game".into(), d.join("disc.iso"));
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && !d.join(library::GAME_COPIES).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_the_launcher_unpacked_goes_with_the_game_after_free_up_space_too() {
+        let (d, st) = game_with_folders("folder-freed", &[("game", "g/data")]);
+        {
+            let mut l = st.lib.lock().unwrap();
+            let g = l.installed.get_mut("g").unwrap();
+            g.unpacked_from.insert("game".into(), d.join("disc.iso"));
+            forget_picks(g, &[d.join("disc.iso")]);
+        }
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && !d.join(library::GAME_COPIES).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A disc was unpacked once, then the player picked a folder of their own for the same input.
+    #[test]
+    fn the_players_folder_picked_after_an_unpacked_disc_is_kept() {
+        let (d, st) = game_with_folders("folder-instead", &[("game", "g/my dump")]);
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().unpacked_from.insert("game".into(), d.join("disc.iso"));
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert_eq!(kept_file(&d, "my dump"), "game");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The player deleted the unpacked folder and picked a file of their own in its place.
+    #[test]
+    fn a_file_picked_where_a_disc_was_unpacked_is_kept() {
+        let (d, st) = game_with_folders("file-instead", &[]);
+        std::fs::write(d.join("g/data"), b"mine").unwrap();
+        {
+            let mut l = st.lib.lock().unwrap();
+            let g = l.installed.get_mut("g").unwrap();
+            g.setup_inputs.insert("game".into(), d.join("g/data"));
+            g.unpacked_from.insert("game".into(), d.join("disc.iso"));
+        }
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert_eq!(std::fs::read(d.join(library::GAME_COPIES).join("g/data")).unwrap(), b"mine");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_picked_folders_with_the_same_name_are_both_kept() {
+        let (d, st) = game_with_folders("folder-twice", &[("dlc", "g/a/romfs"), ("firmware", "g/b/romfs")]);
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists());
+        assert_eq!([kept_file(&d, "romfs"), kept_file(&d, "romfs (2)")], ["dlc", "firmware"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nothing_is_deleted_when_a_picked_folder_cant_be_moved_out() {
+        let (d, st) = game_with_folders("folder-stuck", &[("dlc", "g/dlc"), ("firmware", "g/firmware")]);
+        // A file where the Game Copies folder has to go.
+        std::fs::write(d.join(library::GAME_COPIES), b"in the way").unwrap();
+        let said = uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(d.join("g/dlc/file.bin").is_file() && d.join("g/firmware/file.bin").is_file());
+        assert_eq!((&said["kept"], &said["copy_stuck"]), (&json!(true), &json!(true)));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Picked through a link in the game's folder: deleting the game takes only the link.
+    #[cfg(unix)]
+    #[test]
+    fn a_picked_folder_behind_a_link_stays_where_it_really_is() {
+        let (d, st) = game_with_folders("folder-link", &[("firmware", "mine/dump/firmware")]);
+        std::os::unix::fs::symlink(d.join("mine/dump"), d.join("g/dump")).unwrap();
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().setup_inputs.insert("firmware".into(), d.join("g/dump/firmware"));
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && d.join("mine/dump/firmware/file.bin").is_file());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -20224,7 +20388,7 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let log = d.join("game.log");
         std::fs::write(&log, "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m window made\nplain line\n").unwrap();
-        assert_eq!(last_lines(&log), "12:00:00  INFO window made\nplain line");
+        assert_eq!(last_lines(&log, 60), "12:00:00  INFO window made\nplain line");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -20245,14 +20409,6 @@ mod tests {
         let printed = "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32mINFO\u{1b}[0m window made\nplain line\n";
         let detail = troubleshoot_detail("coloured-output", printed, "What it printed last time");
         assert_eq!(detail.as_deref(), Some("12:00:00 INFO window made\nplain line"));
-    }
-
-    #[test]
-    fn troubleshoot_finds_what_is_missing_on_a_coloured_line() {
-        // The codes sit inside the words it looks for.
-        let printed = "\u{1b}[31mgame.iso\u{1b}[0m not \u{1b}[1mfound\u{1b}[0m\n";
-        let detail = troubleshoot_detail("coloured-missing", printed, "It says something it needs is missing");
-        assert_eq!(detail.as_deref(), Some("game.iso not found"));
     }
 
     #[test]
@@ -20866,7 +21022,9 @@ mod prepare_env_tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(res, Ok(()));
         assert!(took >= std::time::Duration::from_millis(1500), "waited for it to be written again: {took:?}");
-        assert_eq!(now.trim(), "again");
+        // The wait ends as soon as the file is written to. The shell empties it before it puts the
+        // word in, so it can still be empty here.
+        assert_ne!(now, "last build");
     }
 
     #[test]
@@ -21523,7 +21681,7 @@ mod set_up_marks_tests {
         assert_eq!(edition_shown(&g, &all, "switch").as_deref(), Some("switch"));
         // PS4 never set up: the release's mark doesn't make it so.
         assert!(!edition_status(&scoped(1), &g, "ps4", &dir).ready);
-        let moved = drop_editions(&mut g, &all, "ps4");
+        let moved = drop_editions(&mut g, Some(&whole), &all, "ps4");
         g.editions.insert("switch".into(), "ps4".into());
         assert_eq!(edition_shown(&g, &all, "switch").as_deref(), Some("ps4"));
         let s = edition_status(&scoped(0), &g, "switch", &dir);
@@ -21555,8 +21713,37 @@ mod set_up_marks_tests {
         let (_, all) = two_editions();
         let mut g = Installed { id: "nsd3".into(), path: game.clone(), ..Default::default() };
         g.setup_inputs.insert("sw".into(), sw.clone());
-        assert!(drop_editions(&mut g, &all, "ps4").is_empty());
+        assert!(drop_editions(&mut g, None, &all, "ps4").is_empty());
         assert!(g.setup_inputs.get("sw").is_none() && sw.is_file());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    /// A folder picked for the dropped edition is moved out as a file is.
+    #[test]
+    fn a_dropped_editions_folder_inside_the_game_folder_is_moved_out() {
+        let base = std::env::temp_dir().join(format!("recomp-editions-folder-{}", std::process::id()));
+        let (whole, all) = two_editions();
+        let mut g = Installed { id: "nsd3".into(), path: base.join("game"), ..Default::default() };
+        std::fs::create_dir_all(g.path.join("dump")).unwrap();
+        std::fs::write(g.path.join("dump/a.bin"), b"mine").unwrap();
+        g.setup_inputs.insert("sw".into(), g.path.join("dump"));
+        let moved = drop_editions(&mut g, Some(&whole), &all, "ps4");
+        assert_eq!(moved, [base.join(library::GAME_COPIES).join("nsd3/dump")]);
+        assert_eq!(std::fs::read(moved[0].join("a.bin")).unwrap(), b"mine");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    /// The kept edition reads a key inside the dropped one's folder: both stay picked and in place.
+    #[test]
+    fn a_dropped_editions_folder_with_another_pick_in_it_stays() {
+        let base = std::env::temp_dir().join(format!("recomp-editions-shared-{}", std::process::id()));
+        let (whole, all) = two_editions();
+        let mut g = Installed { id: "nsd3".into(), path: base.join("game"), ..Default::default() };
+        let key = g.path.join("dump").join("key.bin");
+        std::fs::create_dir_all(g.path.join("dump")).unwrap();
+        std::fs::write(&key, b"key").unwrap();
+        g.setup_inputs.insert("sw".into(), g.path.join("dump"));
+        g.setup_inputs.insert("key".into(), key.clone());
+        assert!(drop_editions(&mut g, Some(&whole), &all, "ps4").is_empty());
+        assert!(key.is_file() && g.setup_inputs.contains_key("sw"));
         let _ = std::fs::remove_dir_all(&base);
     }
     /// Play by the release's own id (a shortcut or link from before it had editions): the edition

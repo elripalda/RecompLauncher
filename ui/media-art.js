@@ -119,9 +119,9 @@ const MediaArt = (() => {
   };
   // Each console's media. Anything else is a DVD-sized disc.
   const ORIGIN = {
-    switch: 'switch', switch2: 'switch2', vita: 'vita', psv: 'vita', ds: 'ds', '3ds': '3ds', gba: 'gba',
-    gb: 'gb', gbc: 'gbc', nes: 'nes', snes: 'snes', n64: 'n64', genesis: 'genesis', md: 'genesis', s32x: 'genesis',
-    psp: 'umd', gc: 'gc', ps3: 'bluray', ps4: 'bluray', ps5: 'bluray', wiiu: 'bluray', xboxone: 'bluray',
+    switch: 'switch', switch2: 'switch2', vita: 'vita', ds: 'ds', '3ds': '3ds', gba: 'gba',
+    gb: 'gb', gbc: 'gbc', nes: 'nes', snes: 'snes', n64: 'n64', genesis: 'genesis', s32x: 'genesis',
+    psp: 'umd', gc: 'gc', ps3: 'bluray', ps4: 'bluray', ps5: 'bluray', wiiu: 'bluray', xone: 'bluray', xseries: 'bluray',
   };
   const known = (k) => !!(DISCS[k] || SHAPES[k]);
   const kindOf = (origin) => ORIGIN[origin] || 'dvd';

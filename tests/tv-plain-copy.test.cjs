@@ -206,7 +206,7 @@ test('Check What\'s Wrong says it in words too', async () => {
     libApp: (g) => g, byId: (id) => ({ id }), noReports: () => false, $: () => list, modal: () => ({ querySelector: () => ({ classList: { add() {} } }) }),
     invoke: async () => [{ level: 'bad', title: 'Your copy of the game isn\'t the one it reads', detail: REFUSED, fix: 'copy' }],
   });
-  vm.runInContext(`const TS_ICON = {}, TS_FIX = {};\n${fn('troubleshootModal')}\ntroubleshootModal('g');`, c);
+  vm.runInContext(`const TS_ICON = {}, TS_FIX = {};\n${['logSays', 'logChecks', 'troubleshootModal'].map(fn).join('\n')}\n${app.match(/^const gameLines = .*$/m)[0]}\ntroubleshootModal('g');`, c);
   await settle();
   assert.match(list.innerHTML, /That's a compressed \.rvz image/);
   assert.doesNotMatch(list.innerHTML, /CONVERT/);

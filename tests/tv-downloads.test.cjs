@@ -20,7 +20,7 @@ function downloadsContext(launcherUpd, updatesItself = true) {
     S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, updatesItself, settings: {}, version: '0.90.0-beta.39', buildQ: [] },
     // No builds here: these tests are about downloads and the launcher's own update.
     buildsNow: () => [], buildBar: () => '',
-    TV: {},
+    TV: {}, canSkip: () => false,
     t: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
@@ -33,7 +33,7 @@ function downloadsContext(launcherUpd, updatesItself = true) {
   });
   c.selfUpdate = () => c.calls.push('selfUpdate');
   vm.runInContext(looks + scanCode + tvDownloadsCode, c);
-  vm.runInContext(fn(tv, 'activate'), c);
+  vm.runInContext(tv.match(/^  const MAIN_DO = \{[^]*?^  };/m)[0] + fn(tv, 'activate'), c);
   return c;
 }
 
