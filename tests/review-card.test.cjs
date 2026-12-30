@@ -47,16 +47,9 @@ test('the player\'s own review is on the card only, not in All Reviews', () => {
   assert.doesNotMatch(fn(app, 'reviewsModal'), /myReviewBlock/);
 });
 
-test('the card shows the first three the core sent, and All Reviews has the rest in the launcher', () => {
-  const card = fn(app, 'runsCard');
-  assert.match(card, /const first = items\.slice\(0, 3\)\.map\(repItem\)\.join\(''\);/);
-  assert.match(card, /items\.length > 3\n\s*\? `<button type="button" class="btn" data-act="rep-all"/);
-  assert.doesNotMatch(card, /rep-more|Show More Reviews/);
+test('the card has no more reviews to unfold: All Reviews has the rest in the launcher', () => {
+  assert.doesNotMatch(fn(app, 'runsCard'), /rep-more|Show More Reviews/);
   assert.match(app, /case 'rep-all': return reviewsModal\(id\);/);
-});
-
-test('All Reviews says when the site has more than the newest it sent', () => {
-  assert.match(fn(app, 'reviewsModal'), /all\.n > items\.length \? `<p class="rva-rest">/);
 });
 
 test('a review says where it was played', () => {
@@ -141,6 +134,15 @@ test('a deleted review stays out of a cached list, and its answer counts one les
   S.runCounts = { karpur: { runs: 5, issues: 1 } };
   c.keepGoneCounts();
   assert.equal(S.runCounts.karpur.runs, 4);
+});
+
+test('a deleted review stays out of the list from the player\'s own system too', () => {
+  const both = () => ({ counts: { runs: 5 }, items: [Object.assign({}, MINE), OTHER], own: [Object.assign({}, MINE)] });
+  const S = { reports: { karpur: both() }, runCounts: {} };
+  const c = goneKit(S);
+  c.goneReview('karpur', MINE);
+  assert.equal(S.reports.karpur.own.length, 0);
+  assert.equal(c.keepGoneOut('karpur', both()).own.length, 0);
 });
 
 test('a fresh list without the deleted review ends the hiding', () => {

@@ -16,6 +16,7 @@ use crate::{games, library::Installed, trail, App, Error, Res};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager, State};
@@ -362,8 +363,11 @@ fn collection_behind(a: &Account) -> bool {
     file.map(|f| with_collection(&f, &a.apps, &removed, 0).is_some()).unwrap_or(false)
 }
 
+/// A game's pictures and its icon's file (steam_art).
+type Pictures = (Vec<(&'static str, Vec<u8>, &'static str)>, String);
+
 /// The art and icon of each game coming in, by id.
-type Arts = BTreeMap<String, (Vec<(&'static str, Vec<u8>, &'static str)>, String)>;
+type Arts = BTreeMap<String, Pictures>;
 
 fn apply(a: &Account, arts: &Arts) -> Result<(), Error> {
     let file = a.cfg.join("shortcuts.vdf");
@@ -419,10 +423,12 @@ async fn wants(st: &App) -> (Vec<Want>, BTreeSet<String>) {
     let mut keep = BTreeSet::new();
     for (id, g) in list {
         // A recomp with several games is a tile, and a Steam entry, per game.
-        let all = crate::games_of(st, &id, &g);
+        let (all, takes) = crate::games_and_takes(&g, &crate::cached_entry(&st.dir, &id));
         // A game in several editions is one entry: the edition played (before one is, each waits).
         let shown = |x: &games::Game| crate::edition_shown(&g, &all, games::lead(x)).map_or(true, |s| s == x.id);
-        let tiles: Vec<(String, Option<&games::Game>)> = if all.is_empty() { vec![(id.clone(), None)] } else { all.iter().filter(|x| shown(x)).map(|x| (games::full(&id, &x.id), Some(x))).collect() };
+        // A program the player adds games to has a tile of its own, before they add any too.
+        let itself = (all.is_empty() || takes.is_some()).then(|| (id.clone(), None));
+        let tiles: Vec<(String, Option<&games::Game>)> = itself.into_iter().chain(all.iter().filter(|x| shown(x)).map(|x| (games::full(&id, &x.id), Some(x)))).collect();
         for (tile, game) in tiles {
             if !ready(st, &id, &g, game.map(|x| (x, all.as_slice()))) {
                 keep.insert(tile);
@@ -512,14 +518,12 @@ async fn remove_all(st: &App, restart: bool, launcher: bool) -> Res<String> {
     if games == 0 && !has_launcher {
         return Ok("none".into());
     }
-    let was_running = shortcuts::steam_running();
-    if was_running && !restart {
+    let steam_now = shortcuts::steam_now(restart)?;
+    if steam_now == shortcuts::SteamNow::Ask {
         return Ok("steam_running".into());
     }
+    let was_running = steam_now == shortcuts::SteamNow::Restart;
     if was_running {
-        if let Some(why) = shortcuts::cant_restart_steam() {
-            return Err(Error::Msg(why.into()));
-        }
         trail::note("Steam remove all: closing Steam");
         shortcuts::close_steam(&steam).await.inspect_err(|e| trail::note(format!("Steam remove all: {e}")))?;
     }
@@ -589,14 +593,12 @@ async fn sync(st: &App, restart: bool) -> Res<String> {
     if !behind(&accounts(&steam, &st.dir, &wants, &keep)) {
         return Ok("in_sync".into());
     }
-    let was_running = shortcuts::steam_running();
-    if was_running && !restart {
+    let steam_now = shortcuts::steam_now(restart)?;
+    if steam_now == shortcuts::SteamNow::Ask {
         return Ok("steam_running".into());
     }
+    let was_running = steam_now == shortcuts::SteamNow::Restart;
     if was_running {
-        if let Some(why) = shortcuts::cant_restart_steam() {
-            return Err(Error::Msg(why.into()));
-        }
         trail::note("Steam sync: closing Steam");
         shortcuts::close_steam(&steam).await.inspect_err(|e| trail::note(format!("Steam sync: {e}")))?;
     }
@@ -651,6 +653,90 @@ pub fn want_for(data: &Path, id: &str, name: &str) -> Want {
         let _ = shortcuts::write_steam_script(data, name, id, appimage);
     }
     Want { id: id.to_string(), name: name.to_string(), exe: start.exe.to_string_lossy().to_string(), launch: start.launch }
+}
+
+/// How long an open Steam gets to add a game. It takes a second or two.
+const OPEN_STEAM_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// One game's entries in each account's list, with the account's config folder. None for an account
+/// whose list can't be read.
+type InAccounts = Vec<(PathBuf, Option<Vec<Owned>>)>;
+
+fn entries_of(steam: &Path, data: &Path, id: &str) -> InAccounts {
+    let one = |user: PathBuf| {
+        let cfg = user.join("config");
+        let list = shortcuts::steam_file(&cfg.join("shortcuts.vdf")).ok().and_then(|b| entries(b.as_deref()));
+        let mine = list.map(|l| owned(&l, &|exe| shortcuts::script_game(data, exe)).into_iter().filter(|o| o.id == id).collect());
+        (cfg, mine)
+    };
+    shortcuts::steam_users(steam).into_iter().map(one).collect()
+}
+
+/// What Add to Steam does while Steam is open, and what add_while_open says it did.
+#[derive(Debug, PartialEq)]
+pub enum WhileOpen {
+    /// Steam doesn't have the game: it can add it itself.
+    Add,
+    /// It's there as it should be: only its pictures are written again.
+    There,
+    /// Only a closed Steam will do.
+    Close,
+}
+
+fn while_open(accounts: &InAccounts, want: &Want) -> WhileOpen {
+    // Steam writes launch options its own way, and the launcher couldn't tell the entry is its own then.
+    // The launch script (Linux, from the AppImage) has none.
+    if !want.launch.is_empty() || accounts.is_empty() {
+        return WhileOpen::Close;
+    }
+    // Which account is signed in can't be told for sure, so what's true has to be true for all of them.
+    // Where only some have the game, or an older entry has to go (an open Steam only adds, and the game
+    // would be there twice), a closed Steam gets it right for each.
+    let right = |o: &Owned| o.exe == want.exe && o.launch == want.launch && o.name == want.name;
+    let all = |ok: &dyn Fn(&[Owned]) -> bool| accounts.iter().all(|(_, mine)| mine.as_deref().is_some_and(ok));
+    if all(&|mine| mine.is_empty()) {
+        WhileOpen::Add
+    } else if all(&|mine| !mine.is_empty() && mine.iter().all(right)) {
+        WhileOpen::There
+    } else {
+        WhileOpen::Close
+    }
+}
+
+/// Add to Steam with Steam open, without closing it (so in Gaming Mode too): Steam adds the game to
+/// the account that's signed in. It goes in the RecompLauncher collection at the next sync, as Steam
+/// reads its collections (and new pictures) only when it starts. Close: nothing was done, it takes a
+/// closed Steam (add_game).
+/// `_busy` as in add_game. `pictures` (and the icon's file) come from the network, so they're only
+/// waited for once an open Steam will do.
+pub async fn add_while_open(_busy: &Busy, steam: &Path, data: &Path, want: &Want, pictures: impl Future<Output = Pictures>) -> Result<WhileOpen, Error> {
+    let how = while_open(&entries_of(steam, data, &want.id), want);
+    if how == WhileOpen::Close {
+        return Ok(how);
+    }
+    let (art, icon) = pictures.await;
+    if how == WhileOpen::Add {
+        shortcuts::add_to_open_steam(steam, &want.name, Path::new(&want.exe), &icon)?;
+    }
+    let asked = std::time::Instant::now();
+    loop {
+        // Steam picks the app id itself, and the pictures are named after it: the entry it wrote has it.
+        let accounts = entries_of(steam, data, &want.id);
+        let there: Vec<(&PathBuf, &Owned)> = accounts.iter().flat_map(|(cfg, mine)| mine.iter().flatten().map(move |o| (cfg, o))).collect();
+        if !there.is_empty() {
+            // The game is in Steam now, with or without its pictures.
+            for (cfg, o) in there {
+                if let Err(e) = shortcuts::save_art(cfg, o.app_id, &art) {
+                    trail::note(format!("Add to Steam ({}), its pictures: {e}", want.id));
+                }
+            }
+            return Ok(how);
+        }
+        if asked.elapsed() > OPEN_STEAM_WAIT {
+            return Ok(WhileOpen::Close);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
 }
 
 /// Add to Steam (Steam already closed): written through the sync's own steps, so the game lands in
@@ -754,6 +840,22 @@ mod tests {
 
     fn want(id: &str, name: &str) -> Want {
         Want { id: id.into(), name: name.into(), exe: r"C:\RL\recomplauncher.exe".into(), launch: format!("--play {id}") }
+    }
+
+    #[tokio::test]
+    async fn a_program_that_takes_files_keeps_its_entry_with_none_added() {
+        let d = std::env::temp_dir().join(format!("rl-steam-takes-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("emu")).unwrap();
+        let file = r#"{ "format": 1, "start": { "program": ["emu.exe"] }, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }], "player_games": { "types": ["iso"], "args": ["{game}"] } }"#;
+        fs::write(d.join("emu/recomplauncher.json"), file).unwrap();
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert("emu".into(), Installed { id: "emu".into(), name: "Emu".into(), path: d.join("emu"), ..Default::default() });
+        let (now, later) = wants(&crate::tests::app_in(&d, lib)).await;
+        let _ = fs::remove_dir_all(&d);
+        let mut tiles: Vec<String> = now.into_iter().map(|w| w.id).chain(later).collect();
+        tiles.sort();
+        assert_eq!(tiles, ["emu", "emu--one", "emu--two"]);
     }
 
     fn file_with(wants: &[Want]) -> Vec<u8> {
@@ -870,6 +972,81 @@ mod tests {
         let p = plan_one(&owned_in(&bytes), &want("banjo", "Banjo-Kazooie"));
         assert_eq!(p.add[0].name, "Banjo-Kazooie");
         assert_eq!(p.remove.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), vec!["Banjo"]);
+    }
+
+    /// A Steam folder with one account, and the launcher's data folder with a launch script for "banjo".
+    fn open_steam(name: &str) -> (PathBuf, PathBuf, Want) {
+        let d = steam_account(name);
+        fs::create_dir_all(d.join("steam/userdata/11/config")).unwrap();
+        let exe = shortcuts::write_steam_script(&d, "Banjo", "banjo", Path::new("/opt/RecompLauncher.AppImage")).unwrap();
+        let want = Want { id: "banjo".into(), name: "Banjo".into(), exe: exe.to_string_lossy().to_string(), launch: String::new() };
+        (d.join("steam"), d, want)
+    }
+
+    /// The list as Steam itself writes it: an app id of its own choice, and no tag.
+    fn steam_writes(steam: &Path, want: &Want, app_id: u32) {
+        let entry = Node::Map(vec![("appid".into(), Node::Int(app_id as i32)), ("AppName".into(), Node::Str(want.name.clone())), ("Exe".into(), Node::Str(format!("\"{}\"", want.exe))), ("LaunchOptions".into(), Node::Str(String::new()))]);
+        fs::write(steam.join("userdata/11/config/shortcuts.vdf"), shortcuts::write_vdf(&[("shortcuts".to_string(), Node::Map(vec![("0".to_string(), entry)]))])).unwrap();
+    }
+
+    #[test]
+    fn an_open_steam_adds_only_a_game_it_does_not_have() {
+        let (steam, data, want) = open_steam("while-open");
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::Add);
+        steam_writes(&steam, &want, 3877313523);
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::There);
+        // Renamed since: the old entry has to go first.
+        let renamed = Want { name: "Banjo-Kazooie".into(), ..want.clone() };
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &renamed), WhileOpen::Close);
+        // Not through a launch script.
+        fs::remove_file(steam.join("userdata/11/config/shortcuts.vdf")).unwrap();
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &Want { launch: "--play banjo".into(), ..want }), WhileOpen::Close);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_game_only_one_account_has_is_not_called_there() {
+        let (steam, data, want) = open_steam("two-accounts");
+        let other = steam.join("userdata/22/config");
+        fs::create_dir_all(&other).unwrap();
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::Add);
+        // The other account may be the one that's signed in.
+        steam_writes(&steam, &want, 3877313523);
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::Close);
+        fs::copy(steam.join("userdata/11/config/shortcuts.vdf"), other.join("shortcuts.vdf")).unwrap();
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::There);
+        // One that can't be read says nothing.
+        fs::write(other.join("shortcuts.vdf"), b"\x00shortcuts\x00\x01half").unwrap();
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::Close);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[tokio::test]
+    async fn a_game_steam_has_is_added_even_when_its_pictures_cant_be_saved() {
+        let (steam, data, want) = open_steam("no-pictures");
+        steam_writes(&steam, &want, 3877313523);
+        // A file where the pictures' folder should be.
+        fs::write(steam.join("userdata/11/config/grid"), "").unwrap();
+        let busy = Busy::wait().await.unwrap();
+        let art = vec![("p", vec![1u8, 2], "png")];
+        assert_eq!(add_while_open(&busy, &steam, &data, &want, async { (art, String::new()) }).await.unwrap(), WhileOpen::There);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[tokio::test]
+    async fn a_game_steam_added_gets_its_pictures_under_the_id_steam_gave_it() {
+        let (steam, data, want) = open_steam("steams-id");
+        steam_writes(&steam, &want, 3877313523);
+        assert_ne!(want.app_id(), 3877313523);
+        let busy = Busy::wait().await.unwrap();
+        let art = vec![("p", vec![1u8, 2], "png")];
+        assert_eq!(add_while_open(&busy, &steam, &data, &want, async { (art, String::new()) }).await.unwrap(), WhileOpen::There);
+        assert_eq!(fs::read(steam.join("userdata/11/config/grid/3877313523p.png")).unwrap(), [1, 2]);
+        // The sync takes it for its own: no second entry, and it leaves when the game does.
+        let user = steam.join("userdata/11");
+        assert!(account(&user, &data, std::slice::from_ref(&want), &BTreeSet::new()).unwrap().plan.is_empty());
+        assert_eq!(account(&user, &data, &[], &BTreeSet::new()).unwrap().plan.remove[0].app_id, 3877313523);
+        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -1050,6 +1227,83 @@ mod tests {
         assert_eq!(crate::game_in_steam(&st, &d, "banjo", false).await.unwrap(), "added:1");
         assert_eq!(entries(Some(&fs::read(&list).unwrap())).unwrap()[0].1.str("AppName"), "Banjo");
         assert!(Busy::wait().await.is_ok(), "the next one gets its turn");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// The same launcher as an AppImage with Steam open, its game's cover on a server that counts how often
+    /// it's asked for.
+    fn launcher_beside_open_steam(d: &Path) -> (App, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let cover = format!("http://{}/cover.png", server.local_addr().unwrap());
+        let loaded = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = loaded.clone();
+        std::thread::spawn(move || {
+            for mut s in server.incoming().flatten() {
+                count.fetch_add(1, Ordering::SeqCst);
+                let _ = s.read(&mut [0; 4096]);
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\npic");
+            }
+        });
+        let st = launcher_with_a_game(d);
+        fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "banjo", "cover": cover }] }).to_string()).unwrap();
+        shortcuts::STEAM_OPEN.set(Some(true));
+        shortcuts::STEAM_ASKED.set(0);
+        shortcuts::TEST_APPIMAGE.set(Some(d.join("RecompLauncher.AppImage")));
+        (st, loaded)
+    }
+
+    #[tokio::test]
+    async fn no_picture_is_loaded_before_the_question_about_the_restart() {
+        let (d, _) = steam_folder("question-first");
+        let (st, loaded) = launcher_beside_open_steam(&d);
+        // Only one of two accounts has the game: that takes a closed Steam.
+        fs::create_dir_all(d.join("userdata/22/config")).unwrap();
+        steam_writes(&d, &want_for(&d, "banjo", "Banjo"), 3877313523);
+        assert_eq!(crate::game_in_steam(&st, &d, "banjo", false).await.unwrap(), "steam_running");
+        assert_eq!(loaded.load(Ordering::SeqCst), 0);
+        shortcuts::TEST_APPIMAGE.take();
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn no_picture_is_loaded_before_the_question_where_an_open_steam_cant_add() {
+        let (d, _) = steam_folder("question-first-windows");
+        let (st, loaded) = launcher_beside_open_steam(&d);
+        // Windows, macOS, a Flatpak: no launch script.
+        shortcuts::TEST_APPIMAGE.take();
+        assert_eq!(crate::game_in_steam(&st, &d, "banjo", false).await.unwrap(), "steam_running");
+        assert_eq!(loaded.load(Ordering::SeqCst), 0);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_yes_to_the_restart_does_not_ask_the_open_steam_again() {
+        let (d, list) = steam_folder("restart-at-once");
+        let (st, loaded) = launcher_beside_open_steam(&d);
+        assert_eq!(crate::game_in_steam(&st, &d, "banjo", true).await.unwrap(), "added:1");
+        assert_eq!(shortcuts::STEAM_ASKED.get(), 0);
+        assert_eq!(loaded.load(Ordering::SeqCst), 1);
+        assert_eq!(entries(Some(&fs::read(&list).unwrap())).unwrap()[0].1.str("AppName"), "Banjo");
+        shortcuts::TEST_APPIMAGE.take();
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn an_open_steam_is_asked_once_and_the_game_gets_its_pictures() {
+        let (d, _) = steam_folder("steam-adds");
+        let (st, loaded) = launcher_beside_open_steam(&d);
+        let steam_adds = async {
+            while shortcuts::STEAM_ASKED.get() == 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            steam_writes(&d, &want_for(&d, "banjo", "Banjo"), 3877313523);
+        };
+        let (answer, ()) = tokio::join!(crate::game_in_steam(&st, &d, "banjo", false), steam_adds);
+        assert_eq!(answer.unwrap(), "added_open");
+        assert_eq!((shortcuts::STEAM_ASKED.get(), loaded.load(Ordering::SeqCst)), (1, 1));
+        assert_eq!(fs::read(d.join("userdata/11/config/grid/3877313523p.png")).unwrap(), b"pic");
+        shortcuts::TEST_APPIMAGE.take();
         let _ = fs::remove_dir_all(&d);
     }
 

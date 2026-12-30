@@ -332,6 +332,13 @@ test('a refusal the core gives before the window knows the game is busy is not a
   assert.equal(run.modAutoTried.size, 0);
 });
 
+test('a mod refused while the saves are checked is tried again later', async () => {
+  const S = state({ modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 } } } });
+  const run = autoRun(S, async () => { throw 'The game is starting or its saves are being checked. Try again in a moment.'; });
+  await run.autoUpdateMods('g');
+  assert.equal(run.modAutoTried.size, 0);
+});
+
 // The window tells a refusal from a failure by the core's own words: reworded in lib.rs, a refusal
 // would quietly count as a failure again.
 test('every refusal the window knows is said in those words by the core', () => {

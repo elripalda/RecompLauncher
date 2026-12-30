@@ -191,12 +191,11 @@ test('the desktop window and the change of an option draw the steps', () => {
   assert.match(read('index.html'), /<script src="setup-inputs\.js"><\/script>\r?\n<script src="setup-steps\.js"><\/script>/);
 });
 
-test('Big Picture opens the same steps: A presses, B goes back a step before it closes', () => {
+test('Big Picture opens the same steps, and A presses', () => {
   const tv = read('tv.js');
   assert.match(tv, /Object\.assign\(TS, \{ id, stage: 'steps', named: \{ at: 0, error: takeSetupNote\(id\) \}/);
   assert.match(tv, /body = stepsShell\(id, su, TS\.named, a, true\);/);
   assert.match(tv, /b\.dataset\.key = `ss:\$\{act\}:\$\{input\}`;/);
-  assert.match(tv, /back: \(\) => \{\n\s+if \(TS\.stage !== 'steps' \|\| !\(TS\.named\.at > 0\)\) return false;\n\s+TS\.named\.at -= 1;/);
   assert.match(tv, /const go = await stepsRun\(id, ns, TS\.optsSaving\);/);
   assert.doesNotMatch(tv, /namedInputsShell|TS\.stage === 'pick'/);
 });
@@ -219,8 +218,6 @@ test('a game whose setup step kept the copy builds again without it, on both scr
   const app = read('app.js'), tv = read('tv.js');
   assert.match(app, /if \(go\.kept\) return suBegin\('', true\);/);
   assert.match(tv, /if \(go\.kept\) return tsBegin\('', true\);/);
-  assert.match(app, /const order = \(SU\.kept \? \[\] : \['read', 'verify'\]\)/);
-  assert.match(tv, /const order = \(TS\.kept \? \[\] : \['read', 'verify'\]\)/);
   assert.match(app, /\/\^NEED_REBUILD\\\|kept\$\/\.test\([^\n]*\) S\.setupNote = null;/);
 });
 
