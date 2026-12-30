@@ -375,3 +375,18 @@ test('an animated ring moves when drawn large, and shows its still picture when 
   classes.delete('lighter'); ctx.pfRingsRefresh();
   assert.equal(img.src, 'rlimg:///media/profile/ring-49-b.webp');
 });
+
+test('what can change is asked again half a minute after a failure, not at every redraw', async () => {
+  const L = await profile([() => Promise.reject(new Error('offline')), LOCKER]);
+  let now = Date.now();
+  vm.runInContext('Date', L.ctx).now = () => now;
+  const asks = () => L.asked.filter(([cmd]) => cmd === 'prof_locker').length;
+  const draw = async () => { L.ctx.pfSettings(group, row); await tick(); };
+  await draw();
+  await draw();
+  assert.equal(asks(), 1);
+  now += 31000;
+  await draw();
+  assert.equal(asks(), 2);
+  assert.match(L.ctx.pfSettings(group, row), /45 days/);
+});

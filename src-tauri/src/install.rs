@@ -156,7 +156,7 @@ pub async fn download_split(
                                 win_bytes += n;
                                 done.fetch_add(n, Ordering::Relaxed);
                                 // One held back by the player's limit isn't a slow one: it's looked at afresh.
-                                if keep_to_limit(n, || cancel.load(Ordering::Relaxed)).await {
+                                if keep_to_limit(n, || cancel.load(Ordering::Relaxed)).await? {
                                     (win, win_bytes) = (Instant::now(), 0);
                                 }
                                 if at >= to {
@@ -342,14 +342,18 @@ impl Pace {
 static PACE: std::sync::Mutex<Pace> = std::sync::Mutex::new(Pace(None));
 
 /// After `bytes` more of a download: waits as long as the player's limit (or a running game) asks,
-/// a little at a time so `stopped` (a pause, a cancel) still answers at once. Whether it waited.
-async fn keep_to_limit(bytes: u64, stopped: impl Fn() -> bool) -> bool {
+/// a little at a time so `stopped` (a pause, a cancel) still answers at once. Whether it waited, or
+/// Cancelled: the last piece has no other look at `stopped` after it.
+async fn keep_to_limit(bytes: u64, stopped: impl Fn() -> bool) -> Result<bool, Error> {
     let now = Instant::now();
     let until = now + PACE.lock().unwrap().wait(bytes, rate_now(), now);
     while Instant::now() < until && !stopped() {
         tokio::time::sleep(until.saturating_duration_since(Instant::now()).min(Duration::from_millis(200))).await;
     }
-    until > now
+    if stopped() {
+        return Err(Error::Cancelled);
+    }
+    Ok(until > now)
 }
 
 /// How long the whole of one download may take: hours, for a big file on a slow line or a low limit.
@@ -362,7 +366,7 @@ pub async fn next_piece(r: &mut reqwest::Response) -> Result<Option<impl std::op
     let site = r.url().host_str().map(str::to_string);
     let piece = tokio::time::timeout(QUIET, r.chunk()).await.map_err(|_| Error::too_long(site.as_deref()))??;
     if let Some(b) = &piece {
-        keep_to_limit(b.len() as u64, || false).await;
+        keep_to_limit(b.len() as u64, || false).await?;
     }
     Ok(piece)
 }
@@ -574,7 +578,9 @@ async fn download_with_api(
             hash.update(&chunk);
             f.write_all(&chunk).await?;
             done += chunk.len() as u64;
-            keep_to_limit(chunk.len() as u64, cancelled).await;
+            if keep_to_limit(chunk.len() as u64, cancelled).await.is_err() {
+                break 'attempt;
+            }
             quiet = Instant::now();
             if mark.elapsed() >= Duration::from_millis(800) {
                 speed = ((done - mark_bytes) as f64 / mark.elapsed().as_secs_f64()) as u64;
@@ -3858,6 +3864,11 @@ mod connection_fallback_tests {
         assert_eq!(pace.wait(5000, 0, now), Duration::ZERO);
         // And what came before it isn't held against a limit set later.
         assert_eq!(pace.wait(100, 1000, now), Duration::from_millis(100));
+    }
+
+    #[tokio::test]
+    async fn a_cancel_while_the_last_piece_waits_is_a_cancel() {
+        assert!(matches!(keep_to_limit(1, || true).await, Err(Error::Cancelled)));
     }
 
     /// A site that sends parts of a file of `total` zeros, for as long as the test runs.

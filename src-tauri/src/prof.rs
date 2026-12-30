@@ -131,19 +131,21 @@ pub async fn prof_board(app: AppHandle, by: String, region: String, country: Str
     Ok(board_of(ask(&app, "board", &query).await))
 }
 
-/// The regions and countries a leaderboard can be for, as the website names them. An answer that
-/// isn't the list (offline, profiles off) is an empty list: the leaderboard is then worldwide only.
-fn places_of(got: Option<(u16, Value)>) -> Value {
+/// The regions and countries a leaderboard can be for, as the website names them. Its own no
+/// (profiles are switched off) is an empty list: the leaderboard is then worldwide only. None when
+/// it didn't answer, and the window asks again later.
+fn places_of(got: Option<(u16, Value)>) -> Option<Value> {
     match got {
         Some((200, v)) if v.get("regions").map(Value::is_object).unwrap_or(false) && v.get("countries").map(Value::is_array).unwrap_or(false) => {
-            json!({"regions": v["regions"], "countries": v["countries"]})
+            Some(json!({"regions": v["regions"], "countries": v["countries"]}))
         }
-        _ => json!({"regions": {}, "countries": []}),
+        Some((404, v)) if v.get("error").and_then(Value::as_str).is_some() => Some(json!({"regions": {}, "countries": []})),
+        _ => None,
     }
 }
 
 #[tauri::command]
-pub async fn prof_places(app: AppHandle) -> Res<Value> {
+pub async fn prof_places(app: AppHandle) -> Res<Option<Value>> {
     Ok(places_of(ask(&app, "places", &[]).await))
 }
 
@@ -358,14 +360,18 @@ mod tests {
     }
 
     #[test]
+    fn places_that_didnt_come_are_asked_again() {
+        assert_eq!(places_of(Some((404, Value::Null))), None);
+        assert_eq!(places_of(Some((200, json!({"regions": []})))), None);
+        assert_eq!(places_of(None), None);
+    }
+
+    #[test]
     fn places_are_the_websites_list_or_none() {
         let regions = json!({"eu": "Europe"});
         let countries = json!([{"code": "ES", "name": "Spain", "region": "eu"}]);
-        assert_eq!(places_of(Some((200, json!({"ok": true, "regions": regions, "countries": countries})))), json!({"regions": regions, "countries": countries}));
-        let none = json!({"regions": {}, "countries": []});
-        assert_eq!(places_of(Some((404, json!({"error": "x"})))), none);
-        assert_eq!(places_of(Some((200, json!({"regions": []})))), none);
-        assert_eq!(places_of(None), none);
+        assert_eq!(places_of(Some((200, json!({"ok": true, "regions": regions, "countries": countries})))), Some(json!({"regions": regions, "countries": countries})));
+        assert_eq!(places_of(Some((404, json!({"error": "x"})))), Some(json!({"regions": {}, "countries": []})));
     }
 
     #[test]
