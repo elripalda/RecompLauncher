@@ -1873,7 +1873,7 @@ pub fn programs_to_pick(dir: &Path, os: &str, names: &[&str]) -> Vec<PathBuf> {
     // An AppRun can be a link to the program, and links aren't in the list.
     let run = app_run(dir, os).filter(|r| !list.contains(r));
     list.extend(run);
-    list.sort_by_cached_key(|p| (never_the_game(p, names), p.clone()));
+    list.sort_by_cached_key(|p| (never_the_game(p, names), p.to_string_lossy().to_lowercase()));
     list
 }
 
@@ -2950,11 +2950,11 @@ mod tests {
     #[test]
     fn programs_to_pick_from_are_in_the_order_of_their_names() {
         let d = tmp("pick-order");
-        for name in ["Delta.exe", "Alpha.exe", "Echo.exe", "Bravo.exe", "Charlie.exe"] {
+        for name in ["Delta.exe", "alpha.exe", "Echo.exe", "Bravo.exe", "Charlie.exe"] {
             fs::write(d.join(name), b"MZ").unwrap();
         }
         let list = programs_to_pick(&d, "windows", &["Game"]);
-        assert_eq!(list, ["Alpha.exe", "Bravo.exe", "Charlie.exe", "Delta.exe", "Echo.exe"].map(PathBuf::from));
+        assert_eq!(list, ["alpha.exe", "Bravo.exe", "Charlie.exe", "Delta.exe", "Echo.exe"].map(PathBuf::from));
     }
 
     #[cfg(target_os = "linux")]
