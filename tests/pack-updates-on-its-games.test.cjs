@@ -34,7 +34,7 @@ function duo({ settings = {}, more = {} } = {}) {
   const code = [
     between(app, '// One game of several (a pack): updates', "// The line under a game's own switch, on both Mods pages."),
     line(app, 'rebuildAll'), line(app, 'rebuildSkipped'),
-    ...['buildsAfterUpdate', 'toggleRebuildAfterUpdate', 'heldIds', 'holdUpdates', 'holdItem', 'toggleHold', 'toggleAutoUpdate', 'toggleModsAuto', 'stillChecked', 'crashNotice', 'heldNote'].map(fn),
+    ...['buildsAfterUpdate', 'toggleRebuildAfterUpdate', 'heldIds', 'holdUpdates', 'holdItem', 'toggleHold', 'toggleAutoUpdate', 'toggleModsAuto', 'stillChecked', 'crashNotice', 'heldNotice'].map(fn),
     games.match(/^function subOf\([^]*?^}/m)[0], line(games, 'parentId'), games.match(/^function expandLib\([^]*?^}/m)[0],
   ];
   vm.runInContext(code.join('\n'), c);
@@ -105,7 +105,9 @@ test('a game of a pack warns about the pack\'s update that crashes a lot', () =>
 test('a game of a pack says its updates are paused', async () => {
   const { c } = duo({ more: { badVersion: () => null } });
   await c.toggleHold('duo--one');
-  assert.match(c.heldNote({ id: 'duo--two' }), /Updates Paused.*v2 is out/);
+  const note = c.heldNotice({ id: 'duo--two' });
+  assert.equal(note.title, 'Updates Paused');
+  assert.match(note.text, /^v2 is out/);
 });
 
 test('Big Picture\'s line over a game of a pack says its update is ready', () => {

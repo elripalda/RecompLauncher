@@ -21,13 +21,13 @@ const pack = (n = 4, more = {}) => ({
 // The app's own picture rules and drawing, over a catalog of the entries given.
 function load(apps, { ui = {}, library = {}, arts = {} } = {}) {
   const ids = new Map(apps.map((a) => [a.id, a]));
-  const quiet = ['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'versionNote', 'heldNote', 'stateNote', 'soonNote', 'includesBox', 'gameBody',
+  const quiet = ['wantCounts', 'gameTitle', 'actions', 'pageNote', 'soonNote', 'includesBox', 'gameBody',
     'coverLabel', 'coverLabelPush', 'consoleLine', 'newConId', 'svg', 'easyDot', 'favMark'];
   const c = vm.createContext({
     S: { settings: { ui }, library, arts, gameSets: {}, mods: {}, setup: {}, owned: {}, jobs: {}, running: new Set(), missing: new Set(), site: 'https://recomplauncher.com', thumbs: '' },
     T: { core: {} }, TV: { view: 'home' }, window: { devicePixelRatio: 1 }, devicePixelRatio: 1, LOADED: new Set(), GENRES: {}, OS_NAME: {}, CHEV_L: '', TICK: none,
     t: (x) => x, tf: (x) => x, tn: (n, one, many) => many, fmtNum: String, index: () => ({ ids }), verGroup: () => null, fileSrc: (p) => 'file:' + p,
-    status: () => 'get', updateOf: () => '', isSaved: () => false, easyTag: () => false, devOf: () => null,
+    stateBadge: () => '', isMissing: () => false, status: () => 'get', updateOf: () => '', isSaved: () => false, easyTag: () => false, devOf: () => null,
     android: () => false, gameTabs: () => [], bgMode: () => 'art', loadMods: none, loadSetup: none, setUpByYou: none, savedSoon: () => false, originName: none, ...Object.fromEntries(quiet.map((k) => [k, none])),
   });
   const run = (src) => vm.runInContext(src, c);

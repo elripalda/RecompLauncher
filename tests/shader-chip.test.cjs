@@ -27,6 +27,7 @@ function gamePage() {
     morph: (target, html) => { drawn[target.sel] = html; },
     byId: () => ({ id, name: 'Majora\'s Mask' }),
     gameTabs: () => [],
+    pageNote: () => '',
     actions: () => '',
     gameBody: () => '',
     statePill: () => '',
