@@ -27,7 +27,7 @@ function downloads(state = {}, ask = 'D:/Default') {
   const sent = [], asked = [], toasts = [];
   let ended;
   const c = vm.createContext({
-    S, window: {}, ENDED: {}, DLSPD: {}, console,
+    S, window: {}, ENDED: {}, DLSPD: {}, console, clearNewerApk: async () => true,
     document: { body: { classList: { contains: () => false } } },
     t: (s) => s, esc: String, N_: (s) => s,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),

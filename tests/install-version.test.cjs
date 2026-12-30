@@ -51,11 +51,6 @@ test('the Update button updates, and Install installs', async () => {
   assert.deepEqual(did, ['update a', 'install b', 'install c']);
 });
 
-test('a version picked in Big Picture is installed by name, the newest too', () => {
-  assert.doesNotMatch(tv, /v\.newest \? null : v\.tag/);
-  assert.match(tv, /startInstall\(id, undefined, v\.tag\)/);
-});
-
 test('a picked nightly says it goes back to the store version', () => {
   const c = context();
   vm.runInContext(fn('pinnedCard') + '\n' + fn('newestForBuild'), c);

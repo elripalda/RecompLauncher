@@ -3877,16 +3877,37 @@
   window.tvSetupId = () => (TV.on ? TS.id : null);
   window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run' } : null);
 
-  // The list can take a while: once the player is on another page, it and its messages stay away.
+  // Older Releases: the desktop's Updates tab as a sheet. Releases with no build for this PC are left
+  // out before the newest few are taken, so the ones there can all be picked. The list can take a while:
+  // once the player is on another page, it and its messages stay away.
   async function versionsSheet(id) {
     const { view, arg } = TV, left = () => !TV.on || TV.view !== view || TV.arg !== arg;
-    let list = [];
-    try { list = await invoke('versions', { id }); } catch (e) { return left() ? undefined : fail(e); }
+    const g = S.library[id], a = libAppOf(id);
+    if (relBusy(id)) return toast(t('Close the game and wait for its downloads first.'), true);
+    await relsFor(a.repo).wait;
+    if (!(S.updInfo || {})[id]) await askUpdInfo(id);
+    // A newer release list that comes in meanwhile drops the answer: asked again, about that one.
+    while (S.updInfo[id] == null && !left()) await askUpdInfo(id);
     if (left()) return;
-    const g = S.library[id];
-    // By name, the newest too: with no version the install goes to the one the store let out (#393).
-    const items = list.slice(0, 8).map((v) => ({ label: v.name || v.tag, sub: [v.tag, v.newest ? t('the newest') : '', g && g.tag === v.tag ? t('installed') : '', date(v.date)].filter(Boolean).join(' · '), pill: scanTag(g && !g.local && g.tag === v.tag ? haveFile(g) : nextFile(id, v.tag)), run: () => (g && g.tag === v.tag ? null : startInstall(id, undefined, v.tag)) }));
-    if (!items.length) return toast(t('No other versions for this PC.'));
+    const r = relsFor(a.repo);
+    const list = r.list.filter((x) => relOffer(id, g, r.list, x).why !== 'nobuild');
+    if (!list.length) return toast(r.error ? t(r.error) : t('No other versions for this PC.'), !!r.error);
+    const on = relPickOn(id, list), latest = latestRel(a, list, g);
+    const item = (x, i) => {
+      const o = relOffer(id, g, r.list, x), have = o.why === 'have', name = x.name || x.tag_name;
+      const words = [name === x.tag_name ? '' : x.tag_name, x.tag_name === latest ? t('Latest version') : '', x.prerelease ? t('Pre-release') : '', have ? t('Installed') : '', o.why === 'checking' ? t('Still being checked') : '', date(x.published_at)];
+      return { label: name, sub: words.filter(Boolean).join(' · '), focus: i === 0, pill: scanTag(have && !g.local ? haveFile(g) : nextFile(id, x.tag_name)), run: () => {
+        if (have) return null;
+        // A download can have started since the sheet opened.
+        if (relBusy(id)) return toast(t('Close the game and wait for its downloads first.'), true);
+        // So can a newer update have come: this row still installs the release it names.
+        const offered = o.why === 'update' && updateOf(id) === x.tag_name;
+        return offered ? updateGame(id) : startInstall(id, undefined, x.tag_name);
+      } };
+    };
+    const items = shownRels(list, 10, g.tag, on).map(item);
+    // The same pick as the desktop's chips, drawn as what choosing it shows.
+    if (relChipsNeeded(list)) items.unshift({ label: on ? t('All Versions') : t('Stable Only'), icon: 'filter', run: () => setStableOnly(id, !on).then(() => versionsSheet(id)) });
     sheet(t('Other versions'), items);
   }
 

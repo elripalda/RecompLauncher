@@ -104,6 +104,7 @@ mod ask_turn;
 mod setup_stop;
 pub mod setup_temp;
 pub mod shortcuts;
+mod no_name;
 mod start_wait;
 pub mod steam_sync;
 pub mod swap;
@@ -10854,9 +10855,7 @@ fn lacks_store_release(dir: &Path, repo: &str, data: &Value, age: u64) -> bool {
 async fn get_releases(app: AppHandle, st: State<'_, App>, repo: String, force: bool) -> Res<catalog::Fetched> {
     if !force {
         if let Some(f) = catalog::releases_on_disk(&st.dir, &repo) {
-            // A Forgejo project's list comes from its own server, which rests on its own.
-            let from = if catalog::is_forgejo(&repo) { catalog::releases_url(&repo) } else { format!("{}/api/gh.php", catalog::base()) };
-            if f.age >= 600 && !net::resting(&from, false) {
+            if f.age >= 600 && !net::resting(&catalog::releases_url(&repo), false) {
                 let (app, repo, data, age) = (app.clone(), repo.clone(), f.data.clone(), f.age);
                 tauri::async_runtime::spawn(async move { releases_in_background(&app, repo, data, age).await });
             }
@@ -11536,15 +11535,11 @@ fn version_key(s: &str) -> (u64, u64, u64, u64, u64, u64, u64, u64) {
     (a, b, c, d, 0, prerelease_stage(pre), nums.next().unwrap_or(0), nums.next().unwrap_or(0))
 }
 
-/// A game's releases that have a version for this PC, newest first: for going back to an older
-/// one (or forward again).
+/// A game's release that has a version for this PC: for finding its newest test build.
 #[derive(Serialize)]
 struct Version {
     tag: String,
-    name: String,
-    date: String,
     pre: bool,
-    newest: bool,
 }
 
 #[tauri::command]
@@ -11554,7 +11549,6 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
     let repo = str_of(&entry, "repo").to_string();
     let repo = if repo.is_empty() { st.lib.lock().unwrap().installed.get(&id).map(|g| g.repo.clone()).unwrap_or_default() } else { repo };
     let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, &repo, false).await?.data)?;
-    let newest = catalog::latest(&rels).map(|r| r.tag_name.clone()).unwrap_or_default();
     let os = os_for(&st, &entry, &id);
     Ok(rels
         .iter()
@@ -11562,10 +11556,7 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
         .take(15)
         .map(|r| Version {
             tag: r.tag_name.clone(),
-            name: r.name.clone().unwrap_or_default(),
-            date: r.published_at.clone().unwrap_or_default(),
             pre: r.prerelease,
-            newest: r.tag_name == newest,
         })
         .collect())
 }
@@ -11871,7 +11862,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
         let say = move |done: u64, total: u64| {
             let _ = app2.emit("mod-progress", json!({"id": key2, "done": done, "total": total}));
         };
-        let got = match plugins::store_download(&st.dir, &plugin, "gamebanana", &file.url, gamebanana::DOWNLOAD_TIME).await {
+        let got = match plugins::store_download(&st.dir, &plugin, "gamebanana", &file.url, install::WHOLE_TIME).await {
             Ok(r) => gamebanana::download(r, &file, &archive, &say).await,
             Err(e) => Err(e),
         };
@@ -12038,8 +12029,7 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
 
 /// One mod's zip from Thunderstore, from the address the plugin gave, checked against its sites.
 async fn mod_download(dir: PathBuf, plugin: String, p: mods::Pkg) -> Res<Vec<u8>> {
-    use futures_util::StreamExt;
-    let r = plugins::store_download(&dir, &plugin, "thunderstore", &p.url, std::time::Duration::from_secs(30 * 60)).await?;
+    let mut r = plugins::store_download(&dir, &plugin, "thunderstore", &p.url, install::WHOLE_TIME).await?;
     if !r.status().is_success() {
         return Err(Error::Msg(format!("Thunderstore answered {} for {}", r.status().as_u16(), p.name)));
     }
@@ -12050,9 +12040,7 @@ async fn mod_download(dir: PathBuf, plugin: String, p: mods::Pkg) -> Res<Vec<u8>
         return Err(too_big());
     }
     let mut out = Vec::new();
-    let mut body = r.bytes_stream();
-    while let Some(chunk) = body.next().await {
-        let chunk = chunk?;
+    while let Some(chunk) = install::next_piece(&mut r).await? {
         if (out.len() + chunk.len()) as u64 > mods::MAX_ZIP {
             return Err(too_big());
         }
@@ -12275,6 +12263,7 @@ async fn send_report(st: State<'_, App>, id: String, message: String, log: Optio
         form.push(("name[]".into(), "launcher-trail.txt".into()));
         form.push(("text[]".into(), t));
     }
+    hide_name_in_files(&mut form);
     let url = format!("{}/api/logs.php", catalog::base());
     let r = net::send(st.http.post(&url).form(&form).timeout(net::TRANSFER), &url, true).await?;
     let code = r.status().as_u16();
@@ -12475,7 +12464,15 @@ async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, me
             }
         }
     }
+    hide_name_in_files(&mut form);
     Ok(form)
+}
+
+/// The files of a report without the player's name. What they typed themselves stays.
+fn hide_name_in_files(form: &mut [(String, String)]) {
+    for (_, text) in form.iter_mut().filter(|(field, _)| field == "text[]") {
+        *text = no_name::hide(text);
+    }
 }
 
 /// The game a report is about: its id and name as the player sees them, and its install, which is
@@ -12813,8 +12810,6 @@ fn state_of(st: &App) -> Value {
         "libraryUnread": l.unread_notice(&st.dir),
         // library.json can't be saved right now: for a window opened since the library-unsaved event.
         "librarySave": unsaved,
-        // Hidden in a crash report before it goes on GitHub.
-        "home": usage::home_for_reports(),
     })
 }
 
@@ -14856,7 +14851,7 @@ pub fn run() {
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, clipboard_text, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
-            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
+            mod_install, mod_remove, open_mods, send_report, beta_feedback, no_name::hide_name, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
@@ -20774,6 +20769,23 @@ mod tests {
         assert!(content.contains("generated"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod report_files_tests {
+    #[test]
+    fn a_report_hides_the_name_in_its_files_and_keeps_the_players_words() {
+        let typed = "My save is in /home/someone/saves";
+        let mut form = vec![
+            ("message".to_string(), typed.to_string()),
+            ("name[]".to_string(), "game.log".to_string()),
+            ("text[]".to_string(), "loading /home/someone/Games/a.bin".to_string()),
+        ];
+        super::hide_name_in_files(&mut form);
+        assert_eq!(form[0].1, typed);
+        assert_eq!(form[1].1, "game.log");
+        assert_eq!(form[2].1, "loading ~/Games/a.bin");
     }
 }
 

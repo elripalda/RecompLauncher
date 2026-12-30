@@ -4228,37 +4228,72 @@ function askUpdInfo(id) {
   S.updInfo = S.updInfo || {};
   const asked = S.updInfo;
   asked[id] = null;
-  invoke('update_info', { id }).then((v) => {
+  return invoke('update_info', { id }).then((v) => {
     if (asked !== S.updInfo) return;
     asked[id] = v;
     if (S.view === 'game' && S.arg === id && S.tab === 'updates') showTab('updates');
   }).catch(() => { asked[id] = false; });
 }
-// What each release in the Updates tab offers, by the same rule as the Library's badge and
-// Settings > Check (update_info): the update on offer, releases the store is still checking,
-// and releases with no build for this system. Any other release says which way it goes from the
-// installed one: the list is newest first, so a release above it is an update, below a downgrade.
-function relState(id, inst, list, x) {
-  if (!inst) return '';
-  if (inst.tag === x.tag_name) return (inst.local ? '' : scanPill(haveFile(inst))) + `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
+// What a release offers a game that's installed, in the desktop's Updates tab and Big Picture's Older
+// Releases, by the same rule as the Library's badge and Settings > Check (update_info): the update on
+// offer, releases the store is still checking, and releases with no build for this system. Any other
+// release says which way it goes from the installed one: the list is newest first, so a release above
+// it is an update, below a downgrade.
+// `why`: what's special about it. `label`: what installing it is called, none when it can't be.
+function relOffer(id, inst, list, x) {
+  if (inst.tag === x.tag_name) return { why: 'have' };
   const info = (S.updInfo || {})[id];
   if (info === undefined) askUpdInfo(id);
-  if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return `<span class="pre">${esc(t('No build for your system'))}</span>`;
-  const pill = scanPill(nextFile(id, x.tag_name));
-  if (S.jobs[id] || S.running.has(id)) return pill;
-  const btn = (label, main) => `${pill}<button type="button" class="btn sm${main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(label)}</button>`;
-  // The update the page's own Update button installs: the tab takes the player to that button, so
-  // an update always starts one way (asked about a crashing release, waiting for another build).
-  const pageUpdate = info && info.offered === x.tag_name && updateOf(id) === x.tag_name;
-  if (pageUpdate) return `${pill}<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(t('Update'))}</button>`;
-  if (info && info.offered === x.tag_name) return btn(t('Update'), true);
-  const ci = info && info.checked ? list.findIndex((y) => y.tag_name.replace(/^v/i, '').toLowerCase() === info.checked.replace(/^v/i, '').toLowerCase()) : -1;
+  if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return { why: 'nobuild' };
+  if (relBusy(id)) return { why: 'busy' };
+  // The update the page's own Update button installs.
+  if (info && info.offered === x.tag_name) return { why: updateOf(id) === x.tag_name ? 'update' : '', label: t('Update'), main: true };
+  const ci = info && info.checked ? list.findIndex((y) => relKey(y.tag_name) === relKey(info.checked)) : -1;
   const li = list.indexOf(x);
-  if (ci > 0 && li < ci) return `<span class="pre">${esc(t('Still being checked'))}</span>${btn(t('Install Anyway'))}`;
+  if (ci > 0 && li < ci) return { why: 'checking', label: t('Install Anyway') };
   const ii = list.findIndex((y) => relKey(y.tag_name) === relKey(inst.tag));
   // The installed version isn't in the list (a local build, or a release since taken down).
-  if (ii < 0) return btn(t('Install this one'));
-  return btn(li < ii ? t('Update') : t('Downgrade'));
+  if (ii < 0) return { why: '', label: t('Install this one') };
+  return { why: '', label: li < ii ? t('Update') : t('Downgrade') };
+}
+// No other release goes in while one downloads or the game runs.
+const relBusy = (id) => !!S.jobs[parentId(id)] || S.running.has(parentId(id));
+// The offer in the Updates tab: the tab takes the player to the page's own Update button, so an
+// update always starts one way (asked about a crashing release, waiting for another build).
+function relState(id, inst, list, x) {
+  if (!inst) return '';
+  const o = relOffer(id, inst, list, x);
+  if (o.why === 'have') return (inst.local ? '' : scanPill(haveFile(inst))) + `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
+  if (o.why === 'nobuild') return `<span class="pre">${esc(t('No build for your system'))}</span>`;
+  const pill = scanPill(nextFile(id, x.tag_name));
+  if (!o.label) return pill;
+  if (o.why === 'update') return `${pill}<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(o.label)}</button>`;
+  const checking = o.why === 'checking' ? `<span class="pre">${esc(t('Still being checked'))}</span>` : '';
+  return `${checking}${pill}<button type="button" class="btn sm${o.main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(o.label)}</button>`;
+}
+// Android puts an older version of an app on only after the newer one is uninstalled: asked, and
+// uninstalled. False when the player keeps the newer one. True anywhere else, and when `tag` (the
+// store's release without one, as leaving a beta asks for) isn't older than the version installed.
+async function clearNewerApk(id, tag) {
+  const g = S.library[id];
+  const to = tag || storeTag(byId(id), g);
+  if (S.os !== 'android' || !g || !g.tag || !to) return true;
+  const repo = (byId(id) || g).repo;
+  await relsFor(repo).wait;
+  const at = (v) => relsFor(repo).list.findIndex((x) => relKey(x.tag_name) === relKey(v));
+  if (at(g.tag) < 0 || at(to) <= at(g.tag)) return true;
+  const title = tf('Go back to {v}?', { v: to });
+  const why = esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'));
+  const v = await ask(title, `<p>${why}</p>`, [{ label: t('Cancel'), icon: 'chevL', v: null, main: true }, { label: t('Uninstall, then install'), icon: 'down', v: 'go' }], false, `<h3>${esc(title)}</h3><p class="tv-sreq-p">${why}</p>`);
+  if (v !== 'go') return false;
+  const waits = autoUpSkipped().has(id);
+  // Android's own uninstall question comes first.
+  try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { fail(e); return false; }
+  await refreshState();
+  // The game stays, so its own switch for updates stays off too: turned on by the uninstall, the
+  // next check would put the newer version back.
+  if (waits) await saveUi({ auto_update_skip: [...autoUpSkipped().add(id)] }, true);
+  return true;
 }
 // The release the game page's Latest version names (the store's version), so the pill and that
 // line agree; when no tag matches it, the newest release that isn't a pre-release, as GitHub does.
@@ -8265,8 +8300,6 @@ async function refreshState() {
   document.body.classList.toggle('mac', S.os === 'macos');
   document.body.classList.toggle('cpu-draw', !!st.cpuDraw);
   S.running = new Set(st.running || []);
-  // This PC's home folders, for taking them out of crash reports. Not S.home: that's Home's layout.
-  S.homeDirs = st.home || {};
   document.body.classList.toggle('playing', S.running.size > 0);
   if (st.updateFailed && !S.updateFailedShown) { S.updateFailedShown = true; setTimeout(() => updateFailedModal(st.updateFailed), 1500); }
   if (st.libraryUnread && !S.libraryUnreadShown) { S.libraryUnreadShown = true; setTimeout(() => libraryUnreadNotice(st.libraryUnread), 1500); }
@@ -9882,6 +9915,7 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // Android: the launcher must be allowed to install apps before anything downloads. Android's page
   // for it is offered, and the install carries on by itself once the player comes back allowed.
   if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return;
+  if (!(await clearNewerApk(id, tag))) return;
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
   dlArgs(id, { id, dir: dir || null, tag: tag || null }, updating);
@@ -11391,25 +11425,9 @@ function evenActs(btns) {
   return btns.join('');
 }
 // A new issue on RecompLauncher's GitHub for a crash, filled in: the versions, the PC, the game and
-// the end of its log. Home folders become "~" and the excerpt loses lines from the top until the
-// address fits in 8 KB, which is about what GitHub and browsers take. This PC's home folder comes
-// from Rust in every form a log shows it (c.home: /var/home/me on Bazzite and Silverblue, Z:\home\me
-// in Wine, \\?\C:\Users\Me on Windows) and goes wherever it is, file:// and -I included, and so does
-// the user name. A path from another PC, guessed from its shape, has its whole start up to its home
-// folder become "~". Web addresses stay as they are.
+// the end of its log. The excerpt loses lines from the top until the address fits in 8 KB, which is
+// about what GitHub and browsers take.
 const ghCrashUrl = (c) => {
-  const me = c.home || {};
-  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // Either slash, and a Windows path in any case.
-  const forms = (me.forms || []).filter((f) => f && f.length > 1).map((f) => new RegExp(`${f.split(/[\\/]/).map(esc).join('[\\\\/]')}(?![\\w.-])`, /^([A-Za-z]:|\\)/.test(f) ? 'gi' : 'g'));
-  // A short name or a common word would change ordinary words in the log.
-  const common = ['user', 'users', 'admin', 'administrator', 'deck', 'steam', 'steamuser', 'home', 'root', 'guest', 'public', 'default'];
-  const names = (me.names || []).filter((n) => n && n.length >= 3 && !common.includes(n.toLowerCase())).map((n) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(n)}(?![\\p{L}\\p{N}_])`, 'giu'));
-  const media = /([\\/]run[\\/]media[\\/])[^\\/\s"'~]+(?=[\\/])/gi;
-  const other = /(^|[^\w.\/\\-]|file:\/\/|\\\\\?\\|-I)(?:[A-Za-z]:)?(?:[\\/][^\\/\s"']+)*?[\\/](?:home|users)[\\/][^\\/\s"']+/gmi;
-  const hide = (s) => names.reduce((t, r) => t.replace(r, '~'), forms.reduce((t, r) => t.replace(r, '~'), s).replace(media, '$1~').replace(other, '$1~'));
-  const url = /((?<![\w+.-])(?!file:)[A-Za-z][\w+.-]*:\/\/[^\/\s"'<>]+[^\s"'<>]*)/i;
-  const home = (s) => String(s || '').split(url).map((p, i) => (i % 2 ? p : hide(p))).join('');
   const reason = String(c.reason || '').replace(/\s+/g, ' ').trim();
   const title = `Crash: ${reason.length > 80 ? `${reason.slice(0, 79)}…` : reason}`;
   const head = [c.note ? `**What happened:** ${c.note}` : '**What happened:** ', '',
@@ -11417,10 +11435,10 @@ const ghCrashUrl = (c) => {
     ...(c.game ? [`- Game: ${c.game}`] : []), ...(c.exit ? [`- ${c.exit}`] : [])];
   const ask = 'Please attach the full log too: drag the file into this box. Open its folder in the crash window shows where it is.';
   const base = 'https://github.com/elripalda/RecompLauncher/issues/new';
-  let lines = c.file ? home(c.text).split('\n').slice(-60) : [];
+  let lines = c.file ? c.text.split('\n').slice(-60) : [];
   for (;;) {
     const ex = lines.join('\n'), fence = ex.includes('```') ? '````' : '```';
-    const body = [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${home(c.file)}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
+    const body = [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${c.file}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
     const url = `${base}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
     if (url.length <= 8000 || !lines.length) return url;
     // One very long line can't go whole: keep its end.
@@ -11666,7 +11684,9 @@ async function crashModal(p) {
   const entryGone = [-1073741511, 3221225785].includes(Number(p.code));
   // Its developer can't do anything with "a DLL is missing" alone: the names go with it.
   if (lacking.length && !entryGone) codeSent += ` (${lacking.join(', ')})`;
-  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (log ? `\n\n${log[0]}:\n${log[1]}` : '');
+  // For whatever leaves the launcher: the log's name and text without the player's name (no_name.rs).
+  const sent = log ? await invoke('hide_name', { texts: log }).catch(() => null) : null;
+  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (sent ? `\n\n${sent[0]}:\n${sent[1]}` : '');
   const dllVC = dll && (entryGone || !lacking.length || runtime === 'vcredist');
   const dllDX = dll && !dllVC && runtime === 'dxruntime';
   let dllOwn = dll && !dllVC && !dllDX;
@@ -11916,15 +11936,15 @@ async function crashModal(p) {
       const url = ghCrashUrl({ reason: `${g.name} closed with code ${codeSent}`, note, version: S.version,
         os: `${OS_NAME[S.os] || S.os}${pc && pc.osver ? ` ${pc.osver}` : ''}${S.arch ? ` (${S.arch})` : ''}`, gpu: pc && pc.gpu,
         game: `${g.name} ${g.tag || ''} (${p.id})`.replace(/\s+/g, ' '), exit: `Closed with code ${codeSent} after ${p.secs} s`,
-        file: log && log[0], text: log && log[1], home: S.homeDirs });
+        file: sent && sent[0], text: sent && sent[1] });
       invoke('open_url', { url }).then(() => toast(t('The report is filled in. Attach the full log, then submit it on the page.'))).catch(fail);
     }
     if (x.dataset.x === 'report' && a) {
       // A new issue on the game's own page, filled in: what happened, the versions and the end of its log.
       const note = String(($('#c-note', m) || {}).value || '').trim();
-      const tail = log ? String(log[1]).split('\n').slice(-40).join('\n').slice(-1800) : '';
+      const tail = sent ? String(sent[1]).split('\n').slice(-40).join('\n').slice(-1800) : '';
       const title = `Crash: closed with code ${codeSent} after ${p.secs} s`;
-      const body = [note ? `**What happened:** ${note}` : '**What happened:** ', '', `- Game: ${g.name} ${g.tag || ''}`, `- System: ${OS_NAME[S.os]} (${S.arch || ''})`, `- Started from RecompLauncher ${S.version}`, `- Closed with code ${codeSent} after ${p.secs} s`, ...(tail ? ['', `From ${log[0]}:`, '```', tail, '```'] : [])].join('\n');
+      const body = [note ? `**What happened:** ${note}` : '**What happened:** ', '', `- Game: ${g.name} ${g.tag || ''}`, `- System: ${OS_NAME[S.os]} (${S.arch || ''})`, `- Started from RecompLauncher ${S.version}`, `- Closed with code ${codeSent} after ${p.secs} s`, ...(tail ? ['', `From ${sent[0]}:`, '```', tail, '```'] : [])].join('\n');
       // SourceForge, or a report link from the catalog: its page, with the details on the clipboard.
       if (isSF(a.repo) || /^https:\/\//i.test(String(a.report_url || ''))) {
         try { await navigator.clipboard.writeText(`${title}\n\n${body}`); } catch (e) { /* the window has the details anyway */ }
