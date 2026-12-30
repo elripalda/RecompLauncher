@@ -719,7 +719,7 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     with_store(&st.dir, |d| {
         d.sessions.insert(session.clone(), Session { id: session.clone(), game: s.id.into(), version: s.version.into(), started, checkins: vec![started], casual: (!voided.is_empty()).then(|| format!("voids:{}", voided.join(","))), ..Default::default() });
         // Old sessions with nothing left to send.
-        let unsent: std::collections::HashSet<String> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.clone()).collect();
+        let unsent = sessions_with_unsent(d);
         let mut ended: Vec<(u64, String)> = d.sessions.values().filter(|x| x.ended.is_some() && !unsent.contains(&x.id) && x.server.is_some()).map(|x| (x.started, x.id.clone())).collect();
         ended.sort();
         if ended.len() > 200 {
@@ -1434,14 +1434,21 @@ fn sent_of(r: &Res<(u16, Value)>) -> Sent {
     }
 }
 
-/// Sessions to tell the website about now: not on it yet and either still open or with unlocks
-/// waiting, or with native names to send again. One refused for good waits a day.
+/// The sessions with an unlock or a leaderboard entry the website doesn't have yet.
+fn sessions_with_unsent(d: &Store) -> std::collections::HashSet<String> {
+    let unlocks = d.unlocks.iter().filter(|u| !u.synced).map(|u| &u.session);
+    let entries = d.lboards.iter().filter(|e| !e.synced).map(|e| &e.session);
+    unlocks.chain(entries).cloned().collect()
+}
+
+/// Sessions to tell the website about now: not on it yet and either still open or with unlocks or
+/// leaderboard entries waiting, or with native names to send again. One refused for good waits a day.
 fn sessions_to_start(d: &Store, now: u64) -> Vec<Session> {
-    let unsent: std::collections::HashSet<&str> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.as_str()).collect();
+    let unsent = sessions_with_unsent(d);
     d.sessions
         .values()
         .filter(|s| s.refused.map(|t| now.saturating_sub(t) >= REFUSED_RETRY_SECS).unwrap_or(true))
-        .filter(|s| (s.server.is_none() && (s.ended.is_none() || unsent.contains(s.id.as_str()))) || s.native_pending)
+        .filter(|s| (s.server.is_none() && (s.ended.is_none() || unsent.contains(&s.id))) || s.native_pending)
         .cloned()
         .collect()
 }
@@ -1638,7 +1645,11 @@ pub async fn sync(app: &AppHandle) {
             }
         }
     }
-    sync_lboards(app).await;
+    match sync_lboards(app).await {
+        Sent::Stop => return,
+        Sent::Later => return retry_later(app),
+        Sent::Ok | Sent::Refused => {}
+    }
     // Everything that could go went: the next hiccup waits a minute again.
     RETRY_STEP.store(0, Ordering::SeqCst);
 }
@@ -1763,48 +1774,54 @@ fn board_of(dir: &Path, game: &str, id: Option<&Value>) -> Option<Value> {
 }
 
 /// Leaderboard entries not on the website yet. One just made gets its answer shown: a New Best
-/// toast, or a quiet "Not your best" in the tracker.
-async fn sync_lboards(app: &AppHandle) {
+/// toast, or a quiet "Not your best" in the tracker. What stopped it, or Ok when all of them went.
+async fn sync_lboards(app: &AppHandle) -> Sent {
     let dir = app.state::<App>().dir.clone();
-    let pending: Vec<(usize, LbEntry, Option<String>)> = with_store(&dir, |d| {
-        let v = d.lboards.iter().enumerate().filter(|(_, e)| !e.synced).map(|(i, e)| (i, e.clone(), d.sessions.get(&e.session).and_then(|s| s.server.clone()))).collect();
+    let pending: Vec<(LbEntry, Option<String>)> = with_store(&dir, |d| {
+        let v = d.lboards.iter().filter(|e| !e.synced).map(|e| (e.clone(), d.sessions.get(&e.session).and_then(|s| s.server.clone()))).collect();
         (v, false)
     });
-    for (_, e, server) in pending {
+    for (e, server) in pending {
         let Some(server) = server else { continue };
-        match call(app, "POST", "lboard", &[], Some(json!({"session": server, "board": e.board, "value": e.value, "at": e.at}))).await {
-            Ok((200..=299, v)) => {
-                with_store(&dir, |d| {
-                    if let Some(x) = d.lboards.iter_mut().find(|x| x.session == e.session && x.board == e.board && x.at == e.at && x.value == e.value) {
-                        x.synced = true;
-                    }
-                    ((), true)
-                });
-                if now().saturating_sub(e.at) < 120 {
-                    let b = board_of(&dir, &e.game, Some(&e.board));
-                    let title = b.as_ref().and_then(|b| b.get("title")).and_then(Value::as_str).unwrap_or("Leaderboard").to_string();
-                    let format = b.as_ref().and_then(|b| b.get("format")).and_then(Value::as_str).unwrap_or("score").to_string();
-                    if v.get("new_best").and_then(Value::as_bool).unwrap_or(false) {
-                        let rank = v.get("ranked").and_then(Value::as_bool).unwrap_or(false).then(|| num(&v, "rank")).flatten();
-                        toast(app, json!({"title": title, "best": true, "value": fmt_value(e.value, &format), "rank": rank}));
-                    } else {
-                        notice(app, "not_best");
-                    }
-                }
-                let _ = app.emit("ach-changed", json!({"game": e.game}));
-            }
-            Ok((403, _)) | Err(_) => return,
-            Ok(_) => {
-                // Refused for good (a board that's gone): not sent again.
-                with_store(&dir, |d| {
-                    if let Some(x) = d.lboards.iter_mut().find(|x| x.session == e.session && x.board == e.board && x.at == e.at) {
-                        x.synced = true;
-                    }
-                    ((), true)
-                });
-            }
+        let r = call(app, "POST", "lboard", &[], Some(json!({"session": server, "board": e.board, "value": e.value, "at": e.at}))).await;
+        let sent = sent_of(&r);
+        with_store(&dir, |d| ((), entry_answered(d, &e, sent)));
+        match sent {
+            Sent::Ok => entry_shown(app, &dir, &e, &r.map(|x| x.1).unwrap_or_default()),
+            Sent::Refused => {}
+            Sent::Stop | Sent::Later => return sent,
         }
     }
+    Sent::Ok
+}
+
+/// Takes an entry off the send list once the website has it, or refused it for good (a board that's
+/// gone). Anything else leaves it waiting. Whether the store changed.
+fn entry_answered(d: &mut Store, e: &LbEntry, sent: Sent) -> bool {
+    if matches!(sent, Sent::Stop | Sent::Later) {
+        return false;
+    }
+    // Two entries can be the same in every way (one board, one value, one second): each answer is for one.
+    let same = |x: &&mut LbEntry| !x.synced && x.session == e.session && x.board == e.board && x.at == e.at && x.value == e.value;
+    let Some(x) = d.lboards.iter_mut().find(same) else { return false };
+    x.synced = true;
+    true
+}
+
+/// Shows the website's answer (`v`) to an entry just made.
+fn entry_shown(app: &AppHandle, dir: &Path, e: &LbEntry, v: &Value) {
+    if now().saturating_sub(e.at) < 120 {
+        let b = board_of(dir, &e.game, Some(&e.board));
+        let title = b.as_ref().and_then(|b| b.get("title")).and_then(Value::as_str).unwrap_or("Leaderboard").to_string();
+        let format = b.as_ref().and_then(|b| b.get("format")).and_then(Value::as_str).unwrap_or("score").to_string();
+        if v.get("new_best").and_then(Value::as_bool).unwrap_or(false) {
+            let rank = v.get("ranked").and_then(Value::as_bool).unwrap_or(false).then(|| num(v, "rank")).flatten();
+            toast(app, json!({"title": title, "best": true, "value": fmt_value(e.value, &format), "rank": rank}));
+        } else {
+            notice(app, "not_best");
+        }
+    }
+    let _ = app.emit("ach-changed", json!({"game": e.game}));
 }
 
 /// A leaderboard value as the site shows it: score and value plain; frames and time in 1/60 s as
@@ -3597,6 +3614,48 @@ mod tests {
         d.unlocks.push(Unlock { game: "g".into(), id: 1, session: "b".into(), ..Default::default() });
         let v: Vec<String> = sessions_to_start(&d, 400).into_iter().map(|s| s.id).collect();
         assert_eq!(v, vec!["b"]);
+    }
+
+    fn entry(session: &str) -> LbEntry {
+        LbEntry { game: "g".into(), session: session.into(), board: json!(1), value: 900, at: 200, ..Default::default() }
+    }
+
+    #[test]
+    fn an_ended_session_goes_with_only_a_leaderboard_entry_waiting() {
+        let mut d = Store::default();
+        d.sessions.insert("offline".into(), sess("offline", Some(300), None));
+        d.lboards.push(entry("offline"));
+        assert_eq!(sessions_to_start(&d, 400).len(), 1);
+    }
+
+    /// Whether an entry still waits after the website's answer to it.
+    fn entry_waits_after(answer: Res<(u16, Value)>) -> bool {
+        let mut d = Store { lboards: vec![entry("a")], ..Default::default() };
+        let e = d.lboards[0].clone();
+        entry_answered(&mut d, &e, sent_of(&answer));
+        !d.lboards[0].synced
+    }
+
+    #[test]
+    fn a_leaderboard_entry_waits_while_the_website_has_trouble() {
+        assert!(entry_waits_after(Ok((503, Value::Null))));
+        assert!(entry_waits_after(Ok((429, json!({"error": "x"})))));
+        assert!(entry_waits_after(Ok((401, json!({"error": "x"})))));
+    }
+
+    #[test]
+    fn two_entries_that_are_the_same_are_each_sent_once() {
+        let mut d = Store { lboards: vec![entry("a"), entry("a")], ..Default::default() };
+        let e = entry("a");
+        assert!(entry_answered(&mut d, &e, Sent::Ok));
+        assert!(entry_answered(&mut d, &e, Sent::Ok));
+        assert!(sessions_with_unsent(&d).is_empty());
+    }
+
+    #[test]
+    fn a_leaderboard_entry_the_website_took_or_refused_is_done() {
+        assert!(!entry_waits_after(Ok((200, json!({"new_best": true})))));
+        assert!(!entry_waits_after(Ok((404, json!({"error": "No such leaderboard."})))));
     }
 
     #[test]
