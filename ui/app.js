@@ -80,23 +80,6 @@ const modMedia = (u) => { const s = media(u); return s && s !== webUrl(u) ? s + 
 const fmtN = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n || 0));
 const SIZE_UNITS = [N_('{n} B'), N_('{n} KB'), N_('{n} MB'), N_('{n} GB'), N_('{n} TB')];
 const fmtB = (b) => { if (!b) return ''; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return tf(SIZE_UNITS[i], { n: i > 1 ? fmtNum(Number(b.toFixed(b >= 100 ? 0 : 1))) : fmtNum(Math.round(b)) }); };
-const fmtTime = (s) => {
-  if (!s) return t('Not yet');
-  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
-  if (!h) return tf('{n} min', { n: Math.max(1, m) });
-  if (m && h < 10) return h === 1 ? tf('1 hour {m} min', { m }) : tf('{n} hours {m} min', { n: h, m });
-  return tn(h, '1 hour', '{n} hours');
-};
-// A time in few letters, for tight spots: "2 hrs 8 min", "1 hr", "46 min". Other languages keep their
-// own words (theirs are short already).
-const fmtTimeShort = (s) => {
-  if (!/^en\b/i.test(document.documentElement.lang || 'en')) return fmtTime(s);
-  if (!s) return t('Not yet');
-  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
-  if (!h) return `${Math.max(1, m)} min`;
-  const hs = h === 1 ? '1 hr' : `${fmtNum(h)} hrs`;
-  return m && h < 100 ? `${hs} ${m} min` : hs;
-};
 const playedFor = (g) => (!g || !g.last_played ? t('Not played yet') : g.played_secs < 60 ? t('Under a minute') : fmtTime(g.played_secs));
 // On its own (a date column): "Today", not "today".
 const agoCap = (ts) => ago(ts).replace(/^./, (c) => c.toLocaleUpperCase(curLocale()));
@@ -1701,8 +1684,14 @@ const DISCORD = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="tr
 // What the controller buttons do, for Settings > Controllers (desktop and Big Picture mode).
 const PAD_NAME = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', ls: 'LS', view: N_('View'), menu: N_('Menu') };
 const PAD_PS = { a: N_('Cross'), b: N_('Circle'), x: N_('Square'), y: N_('Triangle'), lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', ls: 'L3', view: N_('Create'), menu: N_('Options') };
-// On a Steam Deck its own buttons (L1/R1) unless another kind of pad is in use.
-const padKind = () => { const k = S.padKind || ((S.pads || [])[0] || {}).kind || 'xbox'; return S.deck && k === 'xbox' ? 'steam' : k; };
+// Which controller's buttons are shown, on every screen: the player's pick (Button Icons), else the
+// pad in use, else a connected one. On a Steam Deck its own buttons (L1/R1) instead of Xbox's.
+const padKind = () => {
+  const picked = (S.settings.ui || {}).tv_glyphs;
+  if (picked) return picked;
+  const k = S.padKind || ((S.pads || [])[0] || {}).kind || 'xbox';
+  return S.deck && k === 'xbox' ? 'steam' : k;
+};
 const PAD_NIN = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', ls: 'LS', view: N_('Minus'), menu: N_('Plus') };
 // The icon file and button names for a kind of controller: xbox, ps or nintendo.
 const PAD_STEAM = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', ls: 'L3', view: N_('View'), menu: N_('Menu') };
@@ -2178,6 +2167,11 @@ function readyRows(a) {
   if (st && st.detail === 'cut' && askCopy) rows.push(cutRow());
   return rows;
 }
+// How many of those rows are still a thing to do, for the desktop's card and Big Picture's page. A
+// file not set up yet counts too (the main button does it), unless it's a copy found on this PC.
+function readyTodo(rows) {
+  return rows.filter((r) => r.v === false || r.todo).length;
+}
 // The graphics APIs `system.*.graphics` names, as players know them.
 const GRAPHICS_NAMES = { vulkan: 'Vulkan', opengl: 'OpenGL', d3d12: 'Direct3D 12', d3d11: 'Direct3D 11', d3d9: 'Direct3D 9', metal: 'Metal' };
 // Windows 10 and 11 by their build numbers, as players know them ("Windows 10 2004").
@@ -2373,9 +2367,7 @@ function readyCard(a) {
   // no files to ask for has no card.
   const rows = readyRows(a);
   if (!rows.length) return '';
-  // Rows have no buttons: a file not set up yet still counts as a thing to do (the main button does
-  // it), unless it's a copy found on this PC.
-  const bad = rows.filter((r) => r.v === false || r.todo).length;
+  const bad = readyTodo(rows);
   return `<div class="card ready"><div class="card-h"><h3>${esc(bad || !S.library[a.id] ? t('Before you play') : t('Ready to play'))}</h3><span>${esc(bad ? tn(bad, '1 thing to do', '{n} things to do') : t('Everything it needs is here'))}</span></div>
     ${rows.map(checkRow).join('')}</div>`;
 }
@@ -10122,7 +10114,7 @@ async function playGame2(id, program, built) {
 async function askProgram(id) {
   const g = S.library[id] || {};
   let list = [];
-  try { list = ((await invoke('game_programs', { id })) || []).filter((p) => !/unins/i.test(p)).slice(0, 8); } catch (e) { /* none */ }
+  try { list = ((await invoke('game_programs', { id })) || []).slice(0, 8); } catch (e) { /* none */ }
   const sep = String(g.path || '').includes('\\') ? '\\' : '/';
   const full = list.map((p) => `${String(g.path).replace(/[\\/]$/, '')}${sep}${p}`);
   if (!full.length) { S.nextTab = 'installed'; go('game', id); return toast(t('The launcher couldn\'t tell which program starts the game. Pick it in the game\'s settings.'), true); }
@@ -10140,7 +10132,7 @@ async function loadStartWith(id) {
   if (!startWithOffered(id)) return [];
   let list = [];
   try { list = (await invoke('start_with_programs', { id })) || []; } catch (e) { /* none */ }
-  START_WITH[id] = list.filter((p) => !/unins/i.test(p)).slice(0, 12);
+  START_WITH[id] = list.slice(0, 12);
   return START_WITH[id];
 }
 // With one program there's nothing to pick: Play already starts it.
@@ -13693,13 +13685,10 @@ function starBanner() {
 // Which program starts the game, when the launcher couldn't tell: its download's programs, the
 // likeliest first. Pick Another for anything else.
 function confirmProgram(id, name, list) {
+  // The core puts the likeliest game first: that one is picked already.
   let sel = 0;
   const dirOf = (p) => p.replace(/[\\/][^\\/]*$/, '');
   const fileOf = (p) => p.split(/[\\/]/).pop();
-  // Programs named like tools (a translator, a patcher, a builder) go below the rest, so the first
-  // one, picked already, is the likeliest game.
-  const tool = (p) => (/xlate|translat|tool|patch|setup|install|extract|unpack|build|convert|config|crash|unins|redist|shader|compil|deps|server/i.test(fileOf(p)) || /[\\/](deps|tools?|temp|tmp|compilers?|sdk)[\\/]/i.test(p) ? 1 : 0);
-  list = [...list].sort((x, y) => tool(x) - tool(y));
   const m = modal(`<h2>${esc(tf('Which Program Starts {name}?', { name }))}</h2><p>${esc(t('Its download has more than one program, and the ones the launcher would pick look like tools. Choose the game, and Play starts it from then on.'))}</p>
     <div class="cp-list" role="radiogroup">${list.map((p, i) => `<button type="button" class="cp-it${i === 0 ? ' on' : ''}" role="radio" aria-checked="${i === 0}" data-x="cp" data-i="${i}"><b>${esc(fileOf(p))}</b><small dir="ltr">${esc(dirOf(p))}</small></button>`).join('')}</div>
     <div class="acts grid2"><button type="button" class="btn" data-x="other">${esc(t('Pick Another…'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Play Starts This One'))}</button></div>`, async (x, close) => {

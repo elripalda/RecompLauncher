@@ -78,11 +78,9 @@
   };
   const svg = (k, s = 26) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 
-  // Button icons for the controller in use: Xbox letters, or PlayStation shapes.
+  // A button's picture: Xbox letters, or PlayStation shapes (app.js's padKind says whose).
   const glyph = (n, cls = '') => {
-    const pref = (S.settings.ui || {}).tv_glyphs;
-    const auto = S.padKind || 'xbox';
-    const p = padArt(pref || (S.deck && auto === 'xbox' ? 'steam' : auto), n);
+    const p = padArt(padKind(), n);
     return `<i class="glyph g-${n} ${cls}" style="--m:url(${p.url})" role="img" aria-label="${esc(t(p.name))}"></i>`;
   };
 
@@ -2493,7 +2491,7 @@
       ...(g || play?.last_played ? playtimeRows(a, play).map(([label, value]) => [esc(label), esc(value)]) : [[esc(t('Downloads')), esc(a.downloads ? fmtN(a.downloads) : '—')]]),
       ...(modsOk && g ? [[esc(t('Mods')), esc(tf('{n} installed', { n: (S.mods[id].installed || []).length }))]] : []),
     ];
-    const bad = checks.filter((r) => r.v === false).length;
+    const bad = readyTodo(checks);
     // Where its saves stand (account.js), above the buttons as on the desktop: a line, not a button.
     const sb = g && window.saveBadgeFor ? window.saveBadgeFor(id) : null;
     const sbNote = sb && sb.note ? `<small>${esc(sb.note)}</small>` : '';
