@@ -4475,5 +4475,6 @@
  "{name} is waiting to be set up.": "{name} чекає на налаштування.",
  "Mods in the Game": "Моди в самій грі",
  "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher може встановлювати моди для цієї гри. Натисніть, щоб побачити всі рекомпіляції з тегом Mods.",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Моди додаються в самій грі або в її теці, а не в RecompLauncher. Натисніть, щоб побачити всі рекомпіляції з тегом Mods."
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Моди додаються в самій грі або в її теці, а не в RecompLauncher. Натисніть, щоб побачити всі рекомпіляції з тегом Mods.",
+ "{meaning} Press to see all recomps with it.": "{meaning} Натисніть, щоб побачити всі рекомпіляції з цим тегом."
 }

@@ -2057,6 +2057,18 @@ mod tests {
     }
 
     #[test]
+    fn what_tags_mean_reaches_the_window_from_the_saved_list() {
+        let dir = std::env::temp_dir().join(format!("rl-tag-means-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("cache")).unwrap();
+        let list = serde_json::json!({"apps": [], "tag_means": {"Rumble": "The controller vibrates."}, "tag_means_tr": {"de": {"Rumble": "Der Controller vibriert."}}});
+        save(&list_file(&dir), &list);
+        let (got, _) = catalog_now(&dir).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got.data["tag_means"], list["tag_means"]);
+        assert_eq!(got.data["tag_means_tr"], list["tag_means_tr"]);
+    }
+
+    #[test]
     fn a_forgejo_entry_waits_for_the_launcher_version_the_catalog_names() {
         let entry = serde_json::json!({"id": "hopper", "host": "forgejo", "repo": "git.example.dev/Studio/Hopper"});
         let mut cat = serde_json::json!({"apps": [], "apps_min": [{"min": "99.0.0", "apps": [entry]}]});

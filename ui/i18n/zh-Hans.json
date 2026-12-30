@@ -4475,5 +4475,6 @@
  "{name} is waiting to be set up.": "{name} 正在等待设置。",
  "Mods in the Game": "游戏内模组",
  "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher 可以为这款游戏安装模组。按下即可查看所有带 Mods 的重编译游戏。",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "模组需在游戏内或游戏文件夹中添加，而不是在 RecompLauncher 中。按下即可查看所有带 Mods 的重编译游戏。"
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "模组需在游戏内或游戏文件夹中添加，而不是在 RecompLauncher 中。按下即可查看所有带 Mods 的重编译游戏。",
+ "{meaning} Press to see all recomps with it.": "{meaning} 按下即可查看所有带此标签的重编译游戏。"
 }

@@ -4475,5 +4475,6 @@
  "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden.",
  "Mods in the Game": "Mods in de game",
  "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher kan mods voor deze game installeren. Druk om alle recomps met Mods te zien.",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Je voegt mods toe in de game of in de map ervan, niet in RecompLauncher. Druk om alle recomps met Mods te zien."
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Je voegt mods toe in de game of in de map ervan, niet in RecompLauncher. Druk om alle recomps met Mods te zien.",
+ "{meaning} Press to see all recomps with it.": "{meaning} Druk om alle recomps ermee te zien."
 }

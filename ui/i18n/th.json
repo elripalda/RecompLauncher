@@ -4475,5 +4475,6 @@
  "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า",
  "Mods in the Game": "ม็อดในตัวเกม",
  "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher ติดตั้งม็อดให้เกมนี้ได้ กดเพื่อดู Recomp ทั้งหมดที่มี Mods",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "คุณเพิ่มม็อดได้ในเกมหรือในโฟลเดอร์ของเกม ไม่ใช่ใน RecompLauncher กดเพื่อดู Recomp ทั้งหมดที่มี Mods"
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "คุณเพิ่มม็อดได้ในเกมหรือในโฟลเดอร์ของเกม ไม่ใช่ใน RecompLauncher กดเพื่อดู Recomp ทั้งหมดที่มี Mods",
+ "{meaning} Press to see all recomps with it.": "{meaning} กดเพื่อดู Recomp ทั้งหมดที่มีแท็กนี้"
 }

@@ -167,10 +167,19 @@ const launcherMods = (a) => !!(a && ((a.support && a.support.mods) || Object.val
 // The store's "Mods" tag only says a game can have mods, so its page says when they aren't the
 // launcher's to install. Only the words change: the tag stays "Mods" for the icon and the filter.
 const tagWord = (tg, a) => (tg === 'Mods' && !launcherMods(a) ? t('Mods in the Game') : tg);
+// What a tag means, as the catalog says it: in the player's language or its base one (es for
+// es-419), else in English. '' when the catalog doesn't say, as an older one never does.
+function tagMeaning(tg) {
+  const cat = S.cat || {}, byLang = cat.tag_means_tr || {}, lang = curLang(), base = lang.split('-')[0];
+  const found = [byLang[lang], byLang[base], cat.tag_means].map((words) => words && words[tg]);
+  return found.find((line) => typeof line === 'string' && line.trim()) || '';
+}
 function tagTip(tg, a) {
-  if (tg !== 'Mods') return tf('All recomps with {tag}', { tag: tg });
-  if (launcherMods(a)) return t('RecompLauncher can install mods for this game. Press to see all recomps with Mods.');
-  return t('You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.');
+  if (tg === 'Mods' && launcherMods(a)) return t('RecompLauncher can install mods for this game. Press to see all recomps with Mods.');
+  if (tg === 'Mods') return t('You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.');
+  const meaning = tagMeaning(tg);
+  if (!meaning) return tf('All recomps with {tag}', { tag: tg });
+  return tf('{meaning} Press to see all recomps with it.', { meaning });
 }
 // Where the facts about the original game came from, for the line under them: LaunchBox's
 // database when the store got them there (src "launchbox"), else IGDB's page for the game.
