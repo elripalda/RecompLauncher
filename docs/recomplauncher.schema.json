@@ -511,15 +511,15 @@
           },
           "ensure": {
             "$ref": "#/definitions/values",
-            "description": "Set when missing or empty."
+            "description": "Set when missing or empty. A value with {input:<id>} is left out while the player hasn't picked that file."
           },
           "always": {
             "$ref": "#/definitions/values",
-            "description": "Set on every start."
+            "description": "Set on every start. A value with {input:<id>} is taken out while the player hasn't picked that file."
           },
           "new": {
             "$ref": "#/definitions/values",
-            "description": "Set when the file is created."
+            "description": "Set when the file is created. A value with {input:<id>} is left out while the player hasn't picked that file."
           }
         },
         "additionalProperties": false

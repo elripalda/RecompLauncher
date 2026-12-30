@@ -137,18 +137,11 @@ fn read_raw(dir: &Path) -> Option<Value> {
 
 /// The program Play starts: the file's own `start.program`, or the likeliest one in the folder.
 fn program_in(dir: &Path, p: Option<&profile::Profile>, name: &str) -> Option<PathBuf> {
-    if let Some(start) = p.and_then(|p| p.start.as_ref()) {
-        if let Some((i, _)) = listed_here(dir, &start.program) {
-            return Some(PathBuf::from(profile::fill(&start.program[i], dir, None)));
-        }
+    let named = p.and_then(|p| p.program_for(dir, cfg!(windows))).and_then(|x| x.strip_prefix(dir).ok().map(Path::to_path_buf));
+    if named.is_some() {
+        return named;
     }
     install::find_exe(dir, crate::assets::os_now(), &[name])
-}
-
-/// Which of a `program` list runs from this folder on this PC, and its place in the list.
-fn listed_here(dir: &Path, program: &[String]) -> Option<(usize, PathBuf)> {
-    let filled: Vec<String> = program.iter().map(|x| profile::fill(x, dir, None)).collect();
-    profile::listed_program(dir, &filled, cfg!(windows))
 }
 
 /// Add a build from a folder on this PC. It shows in the Library like any game, marked as a local
@@ -329,7 +322,7 @@ fn summary(p: &profile::Profile) -> (&'static str, Vec<&'static str>) {
     if !p.settings.is_empty() {
         caps.push("settings");
     }
-    if p.game.as_ref().map(|g| !g.dumps.is_empty()).unwrap_or(false) {
+    if p.game.as_ref().is_some_and(|g| !g.dumps.is_empty()) || p.inputs.iter().any(|i| !i.dumps.is_empty()) {
         caps.push("verify");
     }
     if p.inputs.len() > 1 {
@@ -465,15 +458,37 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
     Ok(Report { source, file: location, has_file, error, level, flow, caps, items, converted: conv })
 }
 
-/// What "game.check" lets the launcher do with the player's copy.
-fn check_item(c: &profile::Check) -> Item {
-    if c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty() && c.mac_bundle_ids.is_empty() {
-        return warn("No \"game.check\"", "Any disc or folder is accepted, and the launcher can't find the player's copy in their folders.");
+/// What the file says about one copy the player picks: what it asks for, its check, its dumps, and
+/// the copy picked here.
+fn copy_items(i: &crate::inputs::Input, g: &Installed) -> Vec<Item> {
+    let field = |name: &str| if i.lifted { format!("\"game.{name}\"") } else { format!("\"{name}\" of \"{}\"", i.id) };
+    let mut out = vec![];
+    if i.label.trim().is_empty() {
+        out.push(warn(format!("{} is empty", field("label")), "It's what the setup screen asks the player for. Name the region or serial if only one works."));
+    } else {
+        out.push(ok(format!("Asks for: {}", i.label)));
+    }
+    out.push(check_item(&field("check"), &i.as_copy()));
+    for d in i.dumps.iter().filter(|d| d.crc32.trim().is_empty()) {
+        out.push(warn(format!("The \"{}\" dump needs a \"crc32\"", d.name), "Take it from Redump."));
+    }
+    out.push(match crate::inputs::picked(g, &i.id).or_else(|| i.in_place(&g.path)) {
+        Some(c) => ok(format!("Your copy: {}", c.display())),
+        None => warn(format!("No copy set up yet for \"{}\"", i.id), "Use Set up from the game's page to try the setup screen with your own disc."),
+    });
+    out
+}
+
+/// What a copy's check (`field`, as the file names it) lets the launcher do with it.
+fn check_item(field: &str, copy: &profile::GameCopy) -> Item {
+    let c = &copy.check;
+    if !copy.checks_anything() {
+        return warn(format!("No {field}"), "Any disc or folder is accepted, and the launcher can find the player's copy only by its name.");
     }
     // The game scanner doesn't look for Mac apps, so a bundle ID alone checks the app the player
     // picks but finds nothing by itself.
-    let only_bundle_ids = c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty();
-    if only_bundle_ids {
+    let without_apps = profile::Check { mac_bundle_ids: vec![], ..c.clone() };
+    if !c.mac_bundle_ids.is_empty() && without_apps.is_empty() {
         return ok("Checks the Mac app the player picks by its bundle ID");
     }
     // Every PlayStation game folder has these, so without title IDs the folder is found only by
@@ -482,9 +497,12 @@ fn check_item(c: &profile::Check) -> Item {
     let shared = file_name.eq_ignore_ascii_case("eboot.bin") || file_name.eq_ignore_ascii_case("param.sfo");
     if shared && c.ids.is_empty() {
         return warn(
-            "\"game.check\" lists no title IDs",
+            format!("{field} lists no title IDs"),
             format!("Every PlayStation game has {file_name}, so the launcher finds the player's folder only by its title, which can have an edition or subtitle your game's name doesn't. Add \"ids\" with each region's title ID, like [\"CUSA00242\"]."),
         );
+    }
+    if !copy.identifies() {
+        return ok("Checks the player's copy, and finds it in their folders by its name");
     }
     ok("Checks the player's copy and finds it in their folders")
 }
@@ -528,9 +546,9 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
     match p.start.as_ref() {
         None => items.push(warn("No \"start\"", "Play starts the program the launcher found, with no arguments of yours.")),
         Some(s) if s.program.is_empty() => items.push(err("\"start.program\" is empty", "List the path of your program, from the top of your release.")),
-        Some(s) => match listed_here(dir, &s.program) {
-            Some((i, path)) => {
-                let x = &s.program[i];
+        Some(s) => match p.program_for(dir, crate::boot::windows_build(g.proton)) {
+            Some(path) => {
+                let x = path.strip_prefix(dir).unwrap_or(&path).display();
                 items.push(ok(format!("Play starts {x}{}", if s.args.is_empty() { String::new() } else { format!(" {}", s.args.join(" ")) })));
                 items.extend(inside_appimage_item("start.program", &path, dir));
                 level = 1;
@@ -550,29 +568,22 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
     if let Some(gc) = p.game.as_ref() {
         if !["iso", "folder", "iso_or_folder"].contains(&gc.kind.as_str()) {
             items.push(err(format!("\"game.kind\" is \"{}\"", gc.kind), "Use \"iso\", \"folder\" or \"iso_or_folder\"."));
-        } else if gc.label.trim().is_empty() {
-            items.push(warn("\"game.label\" is empty", "It's what the setup screen asks the player for. Name the region or serial if only one works."));
-        } else {
-            items.push(ok(format!("Asks for: {}", gc.label)));
         }
-        items.push(check_item(&gc.check));
-        for d in &gc.dumps {
-            if d.size == 0 || d.crc32.trim().is_empty() {
-                items.push(warn(format!("The \"{}\" dump needs both \"size\" and \"crc32\"", d.name), "Take them from Redump."));
-            }
-        }
-        match g.setup_inputs.get("game") {
-            Some(c) => items.push(ok(format!("Your copy: {}", c.display()))),
-            None => items.push(warn("No copy set up yet", "Use Set up from the game's page to try the setup screen with your own disc.")),
-        }
-    } else if p.main_copy().is_none() {
+    }
+    // An older file's `game` block is read as the input it stands for, as setup and Play read it.
+    let mut read = p.clone();
+    read.lift_game();
+    for i in read.inputs.iter().filter(|i| i.picked() && matches!(i.role.as_str(), "game" | "disc")) {
+        items.extend(copy_items(i, g));
+    }
+    if read.main_copy().is_none() {
         items.push(ok("No \"game\": your recomp finds the game itself"));
     }
     // Where it saves: what backups and cloud saves copy.
     if p.saves.is_empty() {
         items.push(warn(
             "No \"saves\"",
-            "Backups and cloud saves copy what the launcher notices the game writing, or the player's files in its folder. Say where it saves to be sure.",
+            "Backups and cloud saves copy nothing until the player picks the game's save folder. Say where it saves, and they work for everyone.",
         ));
     }
     for t in &p.saves {
@@ -665,15 +676,14 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         if s.target == "args" {
             items.push(ok(format!("{}: {} (on the command line)", s.label, label)));
         } else if let Some(f) = p.config_file(&s.target, dir) {
-            let val = |k: &str| f.get(k).or_else(|| s.defaults.get(k).cloned());
-            let matched = s.choices.iter().any(|c| c.set.iter().all(|(k, v)| val(k).as_deref() == Some(v.as_str())));
-            let missing: Vec<&String> = s.choices.iter().flat_map(|c| c.set.keys()).filter(|k| val(k).is_none()).collect::<BTreeSet<_>>().into_iter().collect();
+            let matched = s.choice_in(&f).is_some();
+            let missing: Vec<&String> = s.choices.iter().flat_map(|c| c.set.keys()).filter(|k| s.value_in(&f, k).is_none()).collect::<BTreeSet<_>>().into_iter().collect();
             if matched {
                 items.push(ok(format!("{}: {}", s.label, label)));
             } else if !missing.is_empty() {
                 items.push(warn(format!("{}: the file has no {}", s.label, missing.iter().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(", ")), "Put the game's own values in \"defaults\" so the right choice shows."));
             } else {
-                items.push(warn(format!("{}: none of its choices match the file, so it shows \"{}\"", s.label, s.choices[0].label), "Check the values are written exactly as in the file, quotes included."));
+                items.push(warn(format!("{}: none of its choices match the file, so it shows \"{}\"", s.label, s.choices[0].label), "Give each choice the value the game writes in its file."));
             }
         }
     }
@@ -1019,6 +1029,49 @@ mod tests {
         assert!(!said.contains(&FINDS_ITSELF.to_string()), "{said:?}");
     }
 
+    #[test]
+    fn a_disc_asked_for_as_an_input_is_checked_like_the_older_game_block() {
+        let disc = serde_json::json!({ "id": "disc1", "role": "disc", "label": "Disc 1", "formats": [{ "type": "file", "extensions": ["iso"] }] });
+        let said = said_with_inputs(serde_json::json!([disc]));
+        for want in ["ok: Asks for: Disc 1", "warn: No \"check\" of \"disc1\"", "warn: No copy set up yet for \"disc1\""] {
+            assert!(said.contains(&want.to_string()), "{want}: {said:?}");
+        }
+    }
+
+    #[test]
+    fn a_dump_needs_no_size() {
+        let dump = |crc: &str| serde_json::json!([{ "id": "game", "label": "Your disc", "formats": [{ "type": "file", "extensions": ["iso"] }], "dumps": [{ "name": "USA", "crc32": crc }] }]);
+        assert!(!said_with_inputs(dump("1a2b3c4d")).iter().any(|s| s.contains("dump needs")));
+        assert!(said_with_inputs(dump("")).iter().any(|s| s.contains("dump needs a \"crc32\"")));
+    }
+
+    #[test]
+    fn a_placeholder_in_the_program_is_not_filled_in_as_play_doesnt() {
+        let d = std::env::temp_dir().join(format!("rl-devtools-placeholder-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("game"), b"\x7fELF").unwrap();
+        let p = super::read_profile(&serde_json::json!({ "format": 1, "start": { "program": ["{install}/game"] } }), &d).unwrap();
+        let mut items = vec![];
+        super::check_profile(&p, &d, &crate::library::Installed { path: d.clone(), ..Default::default() }, &mut items);
+        assert!(items.iter().any(|i| i.level == "err" && i.text.starts_with("None of \"start.program\"")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_choice_the_game_wrote_in_its_own_way_matches() {
+        let d = std::env::temp_dir().join(format!("rl-devtools-choice-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("game.ini"), "scale=2.0\n").unwrap();
+        let p = super::read_profile(&serde_json::json!({ "format": 1,
+            "config": [{ "format": "ini", "file": [{ "path": "{install}/game.ini" }] }],
+            "settings": [{ "id": "scale", "label": "Resolution", "choices": [{ "label": "1x", "set": { "scale": "1" } }, { "label": "2x", "set": { "scale": "2" } }] }] }), &d).unwrap();
+        let mut items = vec![];
+        super::check_profile(&p, &d, &crate::library::Installed { path: d.clone(), ..Default::default() }, &mut items);
+        let said: Vec<String> = items.iter().map(|i| format!("{}: {}", i.level, i.text)).collect();
+        assert!(said.contains(&"ok: Resolution: 2x".to_string()), "{said:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// The Developer tab checks the file right after it made it.
     #[test]
     fn the_starter_file_isnt_said_to_find_the_game_itself() {
@@ -1257,10 +1310,26 @@ mod tests {
         assert!(super::system_item(&none).is_none());
     }
 
+    fn check_of(c: &crate::profile::Check) -> super::Item {
+        super::check_item("\"game.check\"", &crate::profile::GameCopy { check: c.clone(), ..Default::default() })
+    }
+
+    #[test]
+    fn a_check_by_ids_alone_is_a_check() {
+        let c = crate::profile::Check { ids: vec!["GZ2E01".into()], ..Default::default() };
+        assert_eq!(check_of(&c).text, "Checks the player's copy and finds it in their folders");
+    }
+
+    #[test]
+    fn a_check_every_game_of_its_console_passes_finds_the_copy_by_its_name() {
+        let c = crate::profile::Check { file: "default.xex".into(), ..Default::default() };
+        assert_eq!(check_of(&c).text, "Checks the player's copy, and finds it in their folders by its name");
+    }
+
     #[test]
     fn a_playstation_check_without_title_ids_is_warned() {
         let c = crate::profile::Check { file: "eboot.bin".into(), ..Default::default() };
-        let item = super::check_item(&c);
+        let item = check_of(&c);
         assert_eq!(item.level, "warn");
         assert!(item.text.contains("no title IDs"), "{}", item.text);
     }
@@ -1268,19 +1337,19 @@ mod tests {
     #[test]
     fn a_ps3_check_by_its_usrdir_eboot_without_title_ids_is_warned() {
         let c = crate::profile::Check { file: "USRDIR/EBOOT.BIN".into(), ..Default::default() };
-        assert!(super::check_item(&c).detail.contains("EBOOT.BIN"));
+        assert!(check_of(&c).detail.contains("EBOOT.BIN"));
     }
 
     #[test]
     fn a_playstation_check_with_title_ids_is_fine() {
         let c = crate::profile::Check { file: "eboot.bin".into(), ids: vec!["CUSA00242".into()], ..Default::default() };
-        assert_eq!(super::check_item(&c).level, "ok");
+        assert_eq!(check_of(&c).level, "ok");
     }
 
     #[test]
     fn a_bundle_id_check_doesnt_say_it_finds_the_copy() {
         let c = crate::profile::Check { mac_bundle_ids: vec!["com.example.macgame".into()], ..Default::default() };
-        let item = super::check_item(&c);
+        let item = check_of(&c);
         assert_eq!(item.level, "ok");
         assert!(!item.text.contains("finds it"), "{}", item.text);
     }
@@ -1288,7 +1357,7 @@ mod tests {
     #[test]
     fn a_check_by_a_games_own_file_needs_no_ids() {
         let c = crate::profile::Check { file: "data/sanctuary.pak".into(), ..Default::default() };
-        assert_eq!(super::check_item(&c).level, "ok");
+        assert_eq!(check_of(&c).level, "ok");
     }
 
     fn unread_sha256_of(manifest: serde_json::Value) -> Option<super::Item> {

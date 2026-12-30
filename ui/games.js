@@ -16,11 +16,19 @@
 const GAME_SEP = '--';
 const gameIdOk = (id) => typeof id === 'string' && /^[a-z0-9]{1,16}$/.test(id);
 
+// A field of the wrong type leaves its game out, as games.rs parse does: a game that shows before the
+// install would be gone after it. (Both are tested against src-tauri/src/games_list_cases.json.)
+const GAME_TEXTS = ['title_id', 'console', 'origin', 'edition_of', ...['', 'project_'].flatMap((p) => ['icon', 'cover', 'hero', 'logo', 'grid'].map((k) => p + k))];
+const GAME_LISTS = ['args', 'inputs', 'saves'];
+const isText = (v) => typeof v === 'string';
+const textsOk = (g) => GAME_TEXTS.every((k) => g[k] === undefined || isText(g[k]));
+const listsOk = (g) => GAME_LISTS.every((k) => g[k] === undefined || (Array.isArray(g[k]) && g[k].every(isText)));
+
 // A list as the launcher uses it: bad and repeated ids left out, fewer than two is none.
 function gameList(list) {
   const seen = new Set(), out = [];
   for (const g of Array.isArray(list) ? list : []) {
-    if (!g || !gameIdOk(g.id) || seen.has(g.id) || !String(g.name || '').trim()) continue;
+    if (!g || !gameIdOk(g.id) || seen.has(g.id) || !isText(g.name) || !g.name.trim() || !textsOk(g) || !listsOk(g)) continue;
     seen.add(g.id);
     out.push(g);
   }

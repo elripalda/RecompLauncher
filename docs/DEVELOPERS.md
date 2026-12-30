@@ -693,8 +693,8 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 ```
 
 - `into`: the folder inside your release it goes in.
-- `name`: the name it must have there (it's put in under this name, and a file with another name
-  is refused).
+- `name`: the name it must have there (it's put in under this name). Without a `sha256`, a file with
+  another name is refused.
 - `sha256`: the one known file, checked when it's picked. Only a file picked for an input with
   role `update` is checked against it: a folder isn't, and no other role is.
 - `optional`: the game plays without it, so the player can skip it.
@@ -788,13 +788,14 @@ launcher window first.
 
 ### Paths
 
-These fill in anywhere a path, an argument or a value is written:
+These fill in anywhere a path, an argument or a value is written, but not in `start.program` and
+`prepare.program`, whose paths always start in your release:
 
 | | |
 | --- | --- |
 | `{install}` | Your game's folder |
 | `{data}` | `{install}/recompdata`: everything your game writes (see [Where your game writes](#where-your-game-writes)) |
-| `{input:<id>}` | A file the player picked, by its input's id. For the copy (`{input:game}`): the .iso or the folder; for a .cue, its .bin unless `label` names .cue |
+| `{input:<id>}` | A file the player picked, by its input's id. For the copy (`{input:game}`): the .iso or the folder; for a .cue, its .bin unless `label` names .cue. While the player hasn't picked it, the argument, variable or settings key it's in is left out |
 | `{documents}` | Documents. Read only, never written to |
 | `{local}` | AppData\Local, or ~/.local/share. Read only, never written to |
 | `{config}` | AppData\Roaming, or ~/.config. Read only, never written to |
@@ -1311,6 +1312,15 @@ Each entry is a file the launcher may edit before every start.
 - `new`: keys set only when the file doesn't exist yet. These are your defaults.
 
 Values are written exactly as given, so TOML strings keep their quotes: `"\"xenos\""`.
+
+A value can name a file the player picked, by its input's id:
+
+```json
+"config": [{ "format": "json", "file": [{ "path": "{install}/config.json" }], "always": { "Paths/dlc": "{input:dlc}" } }]
+```
+
+While the player hasn't picked that file, the key isn't written. A key in `always` is taken out again
+when they clear their pick.
 
 ### `settings`: what the player can change
 

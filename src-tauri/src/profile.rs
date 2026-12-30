@@ -672,6 +672,20 @@ pub struct Setting {
     pub screen: Option<String>,
 }
 
+impl Setting {
+    /// A key's value in the settings file, or the game's own one while the file doesn't have it.
+    pub fn value_in(&self, f: &File, key: &str) -> Option<String> {
+        f.get(key).or_else(|| self.defaults.get(key).cloned())
+    }
+
+    /// The first choice whose values are all in the settings file. The game writes them in its own
+    /// way (`1.0` for `1`), so they're compared by what they mean.
+    pub fn choice_in(&self, f: &File) -> Option<usize> {
+        let set = |k: &str, v: &str| same(&self.value_in(f, k).unwrap_or_default(), v);
+        self.choices.iter().position(|c| c.set.iter().all(|(k, v)| set(k, v)))
+    }
+}
+
 /// Key bindings in a settings file, one key per action (`key.cross=Space`, same key rules as
 /// "set"), several keys on one action joined with `separator` (`Escape|Return`).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1897,6 +1911,24 @@ impl File {
         self.lines[a..b].iter().find_map(|l| re.captures(l).map(|c| c[2].to_string()))
     }
 
+    /// Takes a setting out of the file.
+    fn remove(&mut self, key: &str) {
+        if self.format == "json" {
+            let (path, last) = key.rsplit_once('/').map_or((vec![], key), |(path, last)| (path.split('/').collect(), last));
+            let within = path.iter().try_fold(&mut self.json, |obj, p| obj.get_mut(*p)?.as_object_mut());
+            if let Some(obj) = within {
+                obj.remove(last);
+            }
+            return;
+        }
+        let (sec, k) = self.split(key);
+        let Some((a, b)) = self.range(sec) else { return };
+        let re = key_line(&self.format, k);
+        if let Some(i) = (a..b).find(|i| re.is_match(&self.lines[*i])) {
+            self.lines.remove(i);
+        }
+    }
+
     pub fn set(&mut self, key: &str, value: &str) {
         if self.format == "json" {
             let v = serde_json::from_str::<Value>(value).unwrap_or(Value::String(value.into()));
@@ -2080,7 +2112,7 @@ impl Profile {
         Some(File::open(path, &c.format))
     }
 
-    fn program_for(&self, install: &Path, windows_build: bool) -> Option<PathBuf> {
+    pub fn program_for(&self, install: &Path, windows_build: bool) -> Option<PathBuf> {
         let s = self.start.as_ref()?;
         let twin = || if cfg!(windows) { None } else { s.program.iter().find_map(|p| twin_beside(install, p)) };
         let program = (if windows_build { None } else { twin() })
@@ -2106,32 +2138,35 @@ impl Profile {
     pub fn prepare(&self, install: &Path, game: Option<&Path>) -> std::io::Result<()> {
         let handed = self.handed(game);
         let game = handed.as_deref();
-        let _w = WineFill::new(self.through_proton(install));
+        let through_proton = self.through_proton(install);
+        let _w = WineFill::new(through_proton);
         for c in &self.config {
             // A path put into a TOML or JSON string: forward slashes, so the backslashes aren't escapes.
-            let fill = |v: &str, install: &Path, game: Option<&Path>| {
-                let f = fill(v, install, game);
-                if c.format != "ini" && ["{install}", "{data}", "{game}", "{documents}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k)) { f.replace('\\', "/") } else { f }
+            let value = |v: &str| {
+                let f = self.filled(v, install, game, through_proton)?;
+                let is_path = ["{install}", "{data}", "{game}", "{input:", "{documents}", "{appdata}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k));
+                Some(if c.format != "ini" && is_path { f.replace('\\', "/") } else { f })
             };
             let Some(mut f) = self.open_config(c, install) else { continue };
             let mut set = false;
             // A value for one of the player's games is left out when none of them is played.
             let set_now = |v: &str| !v.contains(crate::player_games::GAME_ID);
             for (k, v) in c.ensure.iter().filter(|(_, v)| set_now(v)) {
-                if f.get(k).map(|x| x.is_empty()).unwrap_or(true) {
-                    f.set(k, &fill(v, install, game));
+                if let (true, Some(v)) = (f.get(k).is_none_or(|x| x.is_empty()), value(v)) {
+                    f.set(k, &v);
                     set = true;
                 }
             }
             for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
-                f.set(k, &fill(v, install, game));
+                // Its file was picked once and isn't any more: the path of then goes too.
+                let Some(v) = value(v) else { f.remove(k); continue };
+                f.set(k, &v);
                 set = true;
             }
-            if !f.existed {
-                for (k, v) in c.new.iter().filter(|(_, v)| set_now(v)) {
-                    f.set(k, &fill(v, install, game));
-                    set = true;
-                }
+            let new = c.new.iter().filter(|(_, v)| !f.existed && set_now(v));
+            for (k, v) in new.filter_map(|(k, v)| Some((k, value(v)?))).collect::<Vec<_>>() {
+                f.set(k, &v);
+                set = true;
             }
             if let (false, Some(g)) = (c.game_path.is_empty(), game) {
                 f.set(&c.game_path, &path_value(&c.format, g));
@@ -2287,9 +2322,15 @@ impl Profile {
         let through_proton = self.through_proton(install);
         let _w = WineFill::new(through_proton);
         self.start.as_ref().map(|s| s.env.iter().filter(|(k, _)| env_name_ok(k)).filter_map(|(k, v)| {
-            let value = crate::inputs::expand(&fill(v, install, game), &self.input_paths, through_proton);
-            (!value.contains("{input:")).then(|| (k.clone(), value))
+            Some((k.clone(), self.filled(v, install, game, through_proton)?))
         }).collect()).unwrap_or_default()
+    }
+
+    /// A value with everything filled in, also the files the player picked (`{input:disc}`). None
+    /// while one of those isn't there.
+    fn filled(&self, v: &str, install: &Path, game: Option<&Path>, through_proton: bool) -> Option<String> {
+        let value = crate::inputs::expand(&fill(v, install, game), &self.input_paths, through_proton);
+        (!value.contains("{input:")).then_some(value)
     }
 
     pub fn command(&self, install: &Path, game: Option<&Path>, picks: &BTreeMap<String, usize>) -> Option<(PathBuf, Vec<String>)> {
@@ -2552,13 +2593,10 @@ impl Profile {
                     return (picks.get(&st.id).copied().filter(|i| *i < st.choices.len()).unwrap_or(0), true);
                 }
                 let Some(f) = files.get(&st.target) else { return (0, true) };
-                let val = |k: &str| f.get(k).or_else(|| st.defaults.get(k).cloned()).unwrap_or_default();
-                // Written by the game in its own way (`1.0` for `1`): matched loosely, and when no
-                // choice matches, the one with the game's defaults.
+                let val = |k: &str| st.value_in(f, k).unwrap_or_default();
+                // When no choice matches, the one with the game's defaults.
                 let i = st
-                    .choices
-                    .iter()
-                    .position(|c| c.set.iter().all(|(k, v)| same(&val(k), v)))
+                    .choice_in(f)
                     .or_else(|| st.choices.iter().position(|c| c.set.iter().all(|(k, v)| st.defaults.get(k).map(|d| same(d, v)).unwrap_or(false))))
                     .unwrap_or(0);
                 let applies = st.when.iter().all(|(k, v)| same(&val(k), v) || (f.get(k).is_none() && self.default_of(k).map(|d| same(&d, v)).unwrap_or(false)));
@@ -3947,6 +3985,83 @@ mod tests {
             "config":[{"format":"ini","file":[{"path":"{install}/game.ini"}],"new":{"vsync":"1"}}]}"#).unwrap();
         p.prepare(&dir, None).unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("game.ini")).unwrap().trim(), "vsync=1");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_settings_file_gets_the_files_the_player_picked() {
+        let dir = tmp("config-inputs");
+        let mut p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"format":"json","file":[{"path":"{install}/config.json"}],
+            "new":{"first":"{input:disc1}"},"always":{"second":"{input:disc2}","third":"{input:disc3}"}}]}"#).unwrap();
+        p.input_paths.insert("disc1".into(), PathBuf::from("/roms/one.iso"));
+        p.input_paths.insert("disc2".into(), PathBuf::from("/roms/two.iso"));
+        p.prepare(&dir, None).unwrap();
+        let config: Value = serde_json::from_slice(&std::fs::read(dir.join("config.json")).unwrap()).unwrap();
+        // Disc 3 isn't picked yet: its key stays out instead of holding the placeholder.
+        assert_eq!(config, serde_json::json!({ "first": "/roms/one.iso", "second": "/roms/two.iso" }));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_settings_file_in_another_letter_case_gets_the_file_the_player_picked() {
+        let dir = tmp("config-inputs-case");
+        std::fs::write(dir.join("CONFIG.INI"), "[Paths]\nvsync=1\n").unwrap();
+        let mut p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"format":"ini","file":[{"path":"{install}/config.ini"}],"always":{"Paths/disc":"{input:disc}"}}]}"#).unwrap();
+        p.input_paths.insert("disc".into(), PathBuf::from("one.iso"));
+        p.prepare(&dir, None).unwrap();
+        let files: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+        assert_eq!(files.len(), 1, "{files:?}");
+        let settings = std::fs::read_to_string(&files[0]).unwrap();
+        assert!(settings.contains("vsync=1") && settings.contains("one.iso"), "{settings}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_settings_file_gets_a_picked_file_and_the_id_of_the_players_game() {
+        let dir = tmp("config-inputs-game-id");
+        let mut p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"format":"json","file":[{"path":"{install}/config.json"}],
+            "always":{"bios":"{input:bios}","slot":"saves/{game_id}"}}]}"#).unwrap();
+        p.input_paths.insert("bios".into(), PathBuf::from("bios.bin"));
+        let settings = || serde_json::from_slice::<Value>(&std::fs::read(dir.join("config.json")).unwrap()).unwrap();
+        // None of the player's games is played: the value for one stays out.
+        p.prepare(&dir, None).unwrap();
+        assert_eq!(settings(), serde_json::json!({ "bios": "bios.bin" }));
+        let mut of_a_game = p.clone();
+        of_a_game.set_game_id("gabc01");
+        of_a_game.prepare(&dir, None).unwrap();
+        assert_eq!(settings(), serde_json::json!({ "bios": "bios.bin", "slot": "saves/gabc01" }));
+        // Played without a game again: that value stays, the file no longer picked goes.
+        p.input_paths.clear();
+        p.prepare(&dir, None).unwrap();
+        assert_eq!(settings(), serde_json::json!({ "slot": "saves/gabc01" }));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_that_is_not_picked_any_more_leaves_the_settings_file() {
+        for (format, name) in [("json", "config.json"), ("ini", "config.ini"), ("toml", "config.toml")] {
+            let dir = tmp(&format!("config-unpicked-{format}"));
+            let mut p: Profile = serde_json::from_value(serde_json::json!({ "format": 1, "config": [{ "format": format,
+                "file": [{ "path": format!("{{install}}/{name}") }], "always": { "Paths/dlc": "{input:dlc}", "Paths/vsync": "1" } }] })).unwrap();
+            p.input_paths.insert("dlc".into(), PathBuf::from("dlc.pkg"));
+            p.prepare(&dir, None).unwrap();
+            assert!(std::fs::read_to_string(dir.join(name)).unwrap().contains("dlc.pkg"), "{format}");
+            p.input_paths.clear();
+            p.prepare(&dir, None).unwrap();
+            let left = std::fs::read_to_string(dir.join(name)).unwrap();
+            assert!(!left.contains("dlc") && left.contains("vsync"), "{format}: {left}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn a_path_in_the_system_folder_for_programs_data_has_forward_slashes() {
+        let dir = tmp("config-appdata");
+        let p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"format":"json","file":[{"path":"{install}/config.json"}],"always":{"old":"{appdata}\\Hopper"}}]}"#).unwrap();
+        p.prepare(&dir, None).unwrap();
+        let config: Value = serde_json::from_slice(&std::fs::read(dir.join("config.json")).unwrap()).unwrap();
+        assert!(config["old"].as_str().unwrap().ends_with("/Hopper"), "{config}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]
