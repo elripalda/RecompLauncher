@@ -2342,8 +2342,8 @@ mod tests {
         let u = format!("http://{}/a.zip", silent.local_addr().unwrap()).parse().unwrap();
         let limits = Limits { start: std::time::Duration::from_millis(200), whole: std::time::Duration::from_secs(20) };
         let started = std::time::Instant::now();
-        let client = client_for(&BTreeMap::new()).unwrap();
-        let asked = send(Path::new(""), &m(), &client, reqwest::Method::GET, u, None, limits);
+        let (plugin, client) = (m(), client_for(&BTreeMap::new()).unwrap());
+        let asked = send(Path::new(""), &plugin, &client, reqwest::Method::GET, u, None, limits);
         let said = tauri::async_runtime::block_on(asked).unwrap_err().to_string();
         assert_eq!(said, "A site took too long to answer. Try again in a minute.");
         assert!(started.elapsed() < std::time::Duration::from_secs(10));

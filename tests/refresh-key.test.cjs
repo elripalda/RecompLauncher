@@ -434,7 +434,7 @@ test('the players\' leaderboard on screen is asked for again', async () => {
   });
   const indented = (name) => ach.match(new RegExp(`^  async function ${name}\\([^]*?^  }`, 'm'))[0];
   const again = ach.match(/^ {2}window\.achStatusAgain = [^]*?(?=^ {2}\/\/)/m)[0];
-  vm.runInContext([ach.match(/^ {2}const pkey = .*$/m)[0], 'const pAsking = new Set();', indented('loadPlayers'), again].join('\n'), c);
+  vm.runInContext([ach.match(/^ {2}const pkey = .*$/m)[0], 'const pAsking = new Set();', indented('loadPlaces'), indented('loadPlayers'), again].join('\n'), c);
   c.window.achStatusAgain();
   await new Promise((ok) => setImmediate(ok));
   assert.deepEqual(asked, ['prof_board']);
