@@ -397,15 +397,7 @@ pub fn played(st: &App, id: &str, secs: u64) -> Res<()> {
     let now = library::now();
     let mut l = st.lib.lock().unwrap();
     let Some(g) = l.installed.get_mut(id) else { return Ok(()) };
-    g.played_secs += secs;
-    g.last_played = now;
-    if secs >= 10 {
-        g.sessions.push([now.saturating_sub(secs), secs]);
-        let n = g.sessions.len();
-        if n > 500 {
-            g.sessions.drain(..n - 500);
-        }
-    }
+    crate::record_session(g, None, now.saturating_sub(secs), secs, now);
     drop(l);
     st.save();
     Ok(())

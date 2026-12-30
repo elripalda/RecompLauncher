@@ -10083,15 +10083,7 @@ fn marks_to_set(save_ids: &[String], marked: impl Fn(&str) -> bool) -> Vec<Strin
 /// A session's play time: the recomp's, and the game's own when it's one of several (`sub`, None
 /// when the release's menu picked the game).
 fn record_session(g: &mut Installed, sub: Option<&str>, started: u64, secs: u64, at: u64) {
-    g.played_secs += secs;
-    g.last_played = at;
-    if secs >= 10 {
-        g.sessions.push([started, secs]);
-        let n = g.sessions.len();
-        if n > 500 {
-            g.sessions.drain(..n - 500);
-        }
-    }
+    games::add_session(&mut g.played_secs, &mut g.last_played, &mut g.sessions, started, secs, at);
     if let Some(sub) = sub {
         g.games.entry(sub.to_string()).or_default().add(started, secs, at);
     }

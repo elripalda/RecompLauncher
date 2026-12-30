@@ -524,6 +524,15 @@ fn a_start_with_the_games_options_counts_its_time_for_that_game_too() {
 }
 
 #[test]
+fn a_recomp_and_its_game_get_the_same_session() {
+    let mut g = Installed::default();
+    record_session(&mut g, Some("two"), 1000, 7200, 8200);
+    let game = &g.games["two"];
+    assert_eq!((g.played_secs, g.last_played, g.sessions.as_slice()), (7200, 8200, &[[1000, 7200]][..]));
+    assert_eq!((game.played_secs, game.last_played, game.sessions.as_slice()), (7200, 8200, &[[1000, 7200]][..]));
+}
+
+#[test]
 fn a_session_marks_open_only_the_saves_not_marked_already() {
     let ids = vec!["pack--one".to_string(), "pack--two".to_string(), "pack".to_string()];
     let marks = marks_to_set(&ids, |s| s == "pack--two");
