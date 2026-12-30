@@ -2004,7 +2004,7 @@
  "Plays recomps that only have a Windows version. Steam's Proton, GE-Proton, umu-launcher or Wine.": "Παίζει recomp που έχουν μόνο έκδοση για Windows. Proton του Steam, GE-Proton, umu-launcher ή Wine.",
  "Plugin": "Πρόσθετο",
  "Plugins": "Πρόσθετα",
- "Plugins can install .zip, .7z and .rar files only.": "Τα πρόσθετα μπορούν να εγκαταστήσουν μόνο αρχεία .zip, .7z και .rar.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Τα πρόσθετα μπορούν να εγκαταστήσουν αρχεία .zip, .7z και .rar, και στο Linux ένα AppImage ως ξεχωριστό πρόγραμμα.",
  "Plus": "Plus",
  "Point RecompLauncher to your game files to show this game's achievements.": "Δείξε στο RecompLauncher τα αρχεία του παιχνιδιού σου για να εμφανιστούν τα επιτεύγματά του.",
  "Point it at your game backups and it spots the ones with recomps.": "Δείξε του τα αντίγραφα των παιχνιδιών σου και βρίσκει όσα έχουν recomp.",
@@ -2532,6 +2532,7 @@
  "Some games keep their saves in your phone's shared folders. With file access, the launcher copies them after you play, and keeps them with your account when cloud saves are on.": "Μερικά παιχνίδια κρατούν τις αποθηκεύσεις τους στους κοινόχρηστους φακέλους του τηλεφώνου σου. Με πρόσβαση στα αρχεία, ο launcher τις αντιγράφει αφού παίξεις και τις κρατά στον λογαριασμό σου όταν οι αποθηκεύσεις στο cloud είναι ενεργές.",
  "Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker's menu.": "Μερικά παιχνίδια χρειάζονται το δικό σου αντίγραφο του αρχικού παιχνιδιού, όπως το ROM του. Κράτα το οπουδήποτε σε αυτό το τηλέφωνο: ο launcher το βρίσκει, και όταν ένα παιχνίδι ζητήσει το αρχείο του, διάλεξε RecompLauncher στο μενού επιλογής αρχείων.",
  "Some recomps keep saves and settings in your user folder ({folder}) and can't open it when its name has accents or letters outside English. If it closes right away, that may be why: tell its developer.": "Μερικά recomp κρατούν αποθηκεύσεις και ρυθμίσεις στον φάκελο χρήστη σου ({folder}) και δεν μπορούν να τον ανοίξουν όταν το όνομά του έχει τόνους ή μη αγγλικούς χαρακτήρες. Αν κλείνει αμέσως, ίσως φταίει αυτό: πες το στον developer του.",
+ "Some save files couldn't be read.": "Κάποια αρχεία αποθήκευσης δεν μπόρεσαν να διαβαστούν.",
  "Some save files couldn't be read. Try syncing again.": "Κάποια αρχεία αποθήκευσης δεν μπόρεσαν να διαβαστούν. Δοκίμασε να συγχρονίσεις ξανά.",
  "Something Broke": "Κάτι χάλασε",
  "Something Else": "Κάτι άλλο",
@@ -3013,7 +3014,7 @@
  "This Game Needs Python": "Αυτό το παιχνίδι χρειάζεται Python",
  "This Linux build was made for a newer Linux than yours (it needs a newer glibc). Its Windows version usually runs fine through Proton: switch to it on the game's page, or update your system.": "Αυτό το build για Linux φτιάχτηκε για νεότερο Linux από το δικό σου (χρειάζεται νεότερη glibc). Η έκδοσή του για Windows συνήθως τρέχει μια χαρά μέσω Proton: άλλαξε σε αυτή στη σελίδα του παιχνιδιού ή ενημέρωσε το σύστημά σου.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Αυτή η ενημέρωση για Linux δεν έχει αξιόπιστη λήψη AppImage μέσω HTTPS. Δοκίμασε ξανά αργότερα.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Αυτή η ενημέρωση για Linux δεν έχει δημοσιεύσει ακόμα έγκυρο checksum. Δοκίμασε ξανά αργότερα.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Αυτή η ενημέρωση δεν έχει δημοσιεύσει ακόμα έγκυρο checksum. Δοκίμασε ξανά αργότερα.",
  "This Looks Like Another Copy": "Αυτό μοιάζει με άλλο αντίγραφο",
  "This Month": "Αυτόν τον μήνα",
  "This PC": "Αυτός ο υπολογιστής",
@@ -3711,6 +3712,7 @@
  "{error}. Games often can't save or set up in protected folders like Program Files.": "{error}. Τα παιχνίδια συχνά δεν μπορούν να αποθηκεύσουν ή να ρυθμιστούν σε προστατευμένους φακέλους όπως το Program Files.",
  "{files}: the game uses these instead of Windows' newer ones, and may close with \"a DLL it needs is too old\". Moving them aside fixes that.": "{files}: το παιχνίδι χρησιμοποιεί αυτά αντί για τα νεότερα των Windows και μπορεί να κλείσει με «ένα DLL που χρειάζεται είναι πολύ παλιό». Αν τα μετακινήσεις στην άκρη, διορθώνεται.",
  "{file} goes to the {bin}. You can put it back from there.": "Το {file} πηγαίνει στον {bin}. Μπορείς να το επαναφέρεις από εκεί.",
+ "These files go to the {bin}. You can put them back from there.": "Αυτά τα αρχεία πηγαίνουν στον {bin}. Μπορείς να τα επαναφέρεις από εκεί.",
  "{file} isn't in that folder or the ones inside it. Pick the folder with your copy of the game.": "Το {file} δεν είναι σε αυτόν τον φάκελο ή στους υποφακέλους του. Διάλεξε τον φάκελο με το αντίγραφό σου του παιχνιδιού.",
  "{file} isn't used for this game anymore.": "Το {file} δεν χρησιμοποιείται πια γι' αυτό το παιχνίδι.",
  "{free} free": "{free} ελεύθερα",
@@ -4222,5 +4224,6 @@
  "Caps": "Caps",
  "Move Left": "Μετακίνηση αριστερά",
  "Move Right": "Μετακίνηση δεξιά",
- "Nothing to paste.": "Δεν υπάρχει τίποτα για επικόλληση."
+ "Nothing to paste.": "Δεν υπάρχει τίποτα για επικόλληση.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Το recomplauncher.json από το {plugin} δεν μπορεί να χρησιμοποιηθεί, οπότε δεν έγινε λήψη: {why}"
 }

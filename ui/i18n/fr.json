@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Choisissez une image : PNG, JPG, WebP, GIF ou BMP.",
  "Pick the game's folder.": "Choisissez le dossier du jeu.",
  "Play the game once first: it makes its settings file then.": "Jouez-y d'abord une fois : c'est là qu'il crée son fichier de paramètres.",
- "Plugins can install .zip, .7z and .rar files only.": "Les plugins ne peuvent installer que des fichiers .zip, .7z et .rar.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Les plugins peuvent installer des fichiers .zip, .7z et .rar, et sous Linux une AppImage comme programme à part.",
  "Remove shared keys from the shared-key controls.": "Retirez les clés partagées depuis les commandes des clés partagées.",
  "Close to tray": "Fermer dans la zone de notification",
  "Start with your PC": "Démarrer avec votre PC",
@@ -3059,6 +3059,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "Les jeux installés sont ajoutés à votre bibliothèque Steam, dans une collection RecompLauncher, et en sont retirés quand vous les désinstallez",
  "Keep Steam in Sync": "Garder Steam synchronisé",
  "Saves are up to date.": "Les sauvegardes sont à jour.",
+ "Some save files couldn't be read.": "Certains fichiers de sauvegarde n'ont pas pu être lus.",
  "Some save files couldn't be read. Try syncing again.": "Certains fichiers de sauvegarde n'ont pas pu être lus. Relancez la synchronisation.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam a déjà tous vos jeux installés.",
@@ -3152,7 +3153,7 @@
  "Stars on {host}": "Étoiles sur {host}",
  "The RecompLauncher update is too large. Try again later.": "La mise à jour de RecompLauncher est trop volumineuse. Réessayez plus tard.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Cette mise à jour Linux n'a pas de téléchargement AppImage fiable en HTTPS. Réessayez plus tard.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Cette mise à jour Linux n'a pas encore publié de somme de contrôle valide. Réessayez plus tard.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Cette mise à jour n'a pas encore publié de somme de contrôle valide. Réessayez plus tard.",
  "View on {host}": "Voir sur {host}",
  "Add a Recomp": "Ajouter une recomp",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "Nous n'avons pas pu lire ce projet. Vérifiez le lien, ou assurez-vous qu'il a une version avec vos builds.",
@@ -3405,6 +3406,7 @@
  "the version it has": "la version qu’il a",
  "updates paused": "mises à jour suspendues",
  "{file} goes to the {bin}. You can put it back from there.": "{file} va dans : {bin}. Vous pouvez l’en restaurer.",
+ "These files go to the {bin}. You can put them back from there.": "Ces fichiers vont dans : {bin}. Vous pouvez les en restaurer.",
  "{name} gets updates again.": "{name} reçoit de nouveau les mises à jour.",
  "{name} plays from {path} now.": "{name} démarre maintenant depuis {path}.",
  "{name} stays on the version it has.": "{name} reste sur la version qu’il a.",
@@ -4469,5 +4471,6 @@
  "Caps": "Verr. Maj",
  "Move Left": "Aller à gauche",
  "Move Right": "Aller à droite",
- "Nothing to paste.": "Rien à coller."
+ "Nothing to paste.": "Rien à coller.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Le recomplauncher.json de {plugin} est inutilisable, donc rien n'a été téléchargé : {why}"
 }

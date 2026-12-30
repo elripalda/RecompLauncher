@@ -3174,7 +3174,7 @@ function readyGames() {
 // the last favorite removed): back to All, since its chip isn't there to switch back with.
 function libFilterOk() {
   const f = S.lib.filter;
-  const any = f === 'update' ? Object.keys(S.updates).some((id) => S.library[id])
+  const any = f === 'update' ? readyUpdates().length > 0
     : f === 'setup' ? libRecs().some(needsCopySetup)
       : f === 'ready' ? readyGames().length > 0
       : f === 'plug' ? libRecs().some((g) => g.added_by)
@@ -3246,7 +3246,10 @@ function libList() {
   let list = libRecs().map((g) => ({ g, a: libApp(g) })).concat(savedItems());
   if (S.lib.filter === 'saved') list = list.filter((x) => x.saved);
   if (S.lib.filter === 'inst') list = list.filter((x) => !x.saved);
-  if (S.lib.filter === 'update') list = list.filter((x) => S.updates[parentId(x.g.id)]);
+  if (S.lib.filter === 'update') {
+    const ready = readyUpdates();
+    list = list.filter((x) => ready.includes(parentId(x.g.id)));
+  }
   // Installed games still waiting for the player's copy (as its count says); saved ones are under Not Installed.
   if (S.lib.filter === 'setup') list = list.filter((x) => !x.saved && needsCopySetup(x.g));
   if (S.lib.filter === 'ready') list = list.filter((x) => !x.saved && readyToPlay(x.g));
@@ -3280,7 +3283,7 @@ function pageLibrary() {
       <div class="empty"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>
       <h2>${esc(t('Nothing installed yet'))}</h2><p>${esc(t('Pick a recomp in the Catalog and install it. It shows up here, ready to play.'))}</p><div class="acts"><button type="button" class="btn" data-act="adopt">${esc(t('Bring Your Recomps'))}</button><button type="button" class="btn main" data-go="discover">${esc(t('Browse the Catalog'))}</button>${devOn() ? `<button type="button" class="btn" data-act="dev-add">${esc(t('Add a local build'))}</button>` : ''}</div></div></div>`;
   }
-  const n = Object.keys(S.updates).filter((id) => S.library[id]).length;
+  const n = readyUpdates().length, all = updatesForAll().length;
   const setup = libRecs().filter(needsCopySetup).length;
   // One for each tile the filter shows: the versions of one game share a tile.
   const ready = gameCount(readyGames().map(libApp));
@@ -3296,7 +3299,7 @@ function pageLibrary() {
       <button type="button" class="btn" data-act="gh-add">${BRANCH_S}${esc(t('Add a Recomp'))}</button>
       ${devOn() ? `<button type="button" class="btn" data-act="dev-add">${esc(t('Add a local build'))}</button>` : ''}
       ${consoleSel}<label class="pill-sel">${esc(t('Sort'))}<select class="sel" data-act="libsort"><option value="played"${S.lib.sort === 'played' ? ' selected' : ''}>${esc(t('Recently played'))}</option><option value="time"${S.lib.sort === 'time' ? ' selected' : ''}>${esc(t('Most played'))}</option><option value="az"${S.lib.sort === 'az' ? ' selected' : ''}>${esc(t('A to Z'))}</option><option value="game"${S.lib.sort === 'game' ? ' selected' : ''}>${esc(t('Game A to Z'))}</option><option value="console"${S.lib.sort === 'console' ? ' selected' : ''}>${esc(t('Console'))}</option><option value="size"${S.lib.sort === 'size' ? ' selected' : ''}>${esc(t('Size'))}</option></select></label></div></div>
-    <div class="chips"><button type="button" class="chip${S.lib.filter === 'all' ? ' on' : ''}" data-act="libf" data-f="all">${esc(t('All'))} <b>${fmtNum(total)}</b></button>${nsaved ? `<button type="button" class="chip${S.lib.filter === 'inst' ? ' on' : ''}" data-act="libf" data-f="inst">${esc(t('Installed'))} <b>${fmtNum(libRecs().length)}</b></button>` : ''}${n ? `<button type="button" class="chip${S.lib.filter === 'update' ? ' on' : ''}" data-act="libf" data-f="update">${esc(t('Update ready'))} <b>${fmtNum(n)}</b></button>` : ''}${ready ? `<button type="button" class="chip${S.lib.filter === 'ready' ? ' on' : ''}" data-act="libf" data-f="ready">${esc(t('Ready to play'))} <b>${fmtNum(ready)}</b></button>` : ''}${setup ? `<button type="button" class="chip${S.lib.filter === 'setup' ? ' on' : ''}" data-act="libf" data-f="setup">${esc(t('Needs your copy'))} <b>${fmtNum(setup)}</b></button>` : ''}${plug ? `<button type="button" class="chip${S.lib.filter === 'plug' ? ' on' : ''}" data-act="libf" data-f="plug">${esc(t('From Plugins'))} <b>${fmtNum(plug)}</b></button>` : ''}${nf ? `<button type="button" class="chip${S.lib.filter === 'fav' ? ' on' : ''}" data-act="libf" data-f="fav">${STAR}${esc(t('Favorites'))} <b>${fmtNum(nf)}</b></button>` : ''}${nsaved ? `<button type="button" class="chip${S.lib.filter === 'saved' ? ' on' : ''}" data-act="libf" data-f="saved">${esc(t('Not Installed'))} <b>${fmtNum(nsaved)}</b></button>` : ''}${n > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n }))}</button>` : ''}</div>
+    <div class="chips"><button type="button" class="chip${S.lib.filter === 'all' ? ' on' : ''}" data-act="libf" data-f="all">${esc(t('All'))} <b>${fmtNum(total)}</b></button>${nsaved ? `<button type="button" class="chip${S.lib.filter === 'inst' ? ' on' : ''}" data-act="libf" data-f="inst">${esc(t('Installed'))} <b>${fmtNum(libRecs().length)}</b></button>` : ''}${n ? `<button type="button" class="chip${S.lib.filter === 'update' ? ' on' : ''}" data-act="libf" data-f="update">${esc(t('Update ready'))} <b>${fmtNum(n)}</b></button>` : ''}${ready ? `<button type="button" class="chip${S.lib.filter === 'ready' ? ' on' : ''}" data-act="libf" data-f="ready">${esc(t('Ready to play'))} <b>${fmtNum(ready)}</b></button>` : ''}${setup ? `<button type="button" class="chip${S.lib.filter === 'setup' ? ' on' : ''}" data-act="libf" data-f="setup">${esc(t('Needs your copy'))} <b>${fmtNum(setup)}</b></button>` : ''}${plug ? `<button type="button" class="chip${S.lib.filter === 'plug' ? ' on' : ''}" data-act="libf" data-f="plug">${esc(t('From Plugins'))} <b>${fmtNum(plug)}</b></button>` : ''}${nf ? `<button type="button" class="chip${S.lib.filter === 'fav' ? ' on' : ''}" data-act="libf" data-f="fav">${STAR}${esc(t('Favorites'))} <b>${fmtNum(nf)}</b></button>` : ''}${nsaved ? `<button type="button" class="chip${S.lib.filter === 'saved' ? ' on' : ''}" data-act="libf" data-f="saved">${esc(t('Not Installed'))} <b>${fmtNum(nsaved)}</b></button>` : ''}${all > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n: all }))}</button>` : ''}</div>
     <div id="llist" class="${libWide() ? 'wide' : ''}" style="--tile:${libTile()}">${libraryGrid()}</div>
   </div>`;
 }
@@ -4399,14 +4402,24 @@ function rereadSetup(id) {
   SETUP_READS[id] = readSetup(id, true);
   return SETUP_READS[id];
 }
-// A setup open on the desktop or in Big Picture, which nothing opened by itself should replace.
-const setupOpen = () => !!(SU.el || (window.tvSetupBusy && window.tvSetupBusy()));
+// The game whose setup is open, on the desktop or in Big Picture.
+const setupShownId = () => (SU.el ? SU.id : window.tvSetupId ? window.tvSetupId() : null);
+// Whether that setup is the one an event of the core's is about (`id`: as the core names it).
+const setupShows = (id) => setupShownId() === idOnPage(id);
+// Nothing opened by itself should replace an open setup.
+const setupOpen = () => !!setupShownId();
 // Its status is out of date (its copy changed, or the player changed it): a read still under way
 // doesn't count anymore, and the next look reads it again.
 function forgetSetup(id) {
   delete S.setup[id];
   delete SETUP_READS[id];
   SETUP_READ_NO[id] = (SETUP_READ_NO[id] || 0) + 1;
+}
+// Its setup was closed at `stage`. Past the steps something ran, so what the game has now is read again.
+function readSetupAfter(id, stage) {
+  if (stage === 'steps') return;
+  forgetSetup(id);
+  loadSetup(id);
 }
 async function readSetup(id, quiet) {
   const n = (SETUP_READ_NO[id] || 0) + 1;
@@ -4679,7 +4692,7 @@ async function pickEdition(id, ed, gid) {
 }
 async function setupModal(id) {
   id = setupRunOf(id);
-  if (document.body.classList.contains('tv-on') && window.tvSetup) { S.setupNote = null; return window.tvSetup(id); }
+  if (document.body.classList.contains('tv-on') && window.tvSetup) return window.tvSetup(id);
   if (SU.el && SU.id === id) {
     const f = $('.pick, .found .btn, .su-x', SU.el);
     if (f) f.focus();
@@ -4718,11 +4731,14 @@ async function setupModal(id) {
   if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
   closeSetup(true);
   // Every game's files, whatever its profile asks for, are chosen in the same steps (setup-steps.js).
-  // A note (a build that went missing) shows as the window's error line.
-  const note = S.setupNote && S.setupNote.id === id ? S.setupNote.text : '';
-  Object.assign(SU, { id, stage: 'steps', named: { at: 0, error: note }, step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', note: '', upd: false });
-  S.setupNote = null;
+  Object.assign(SU, { id, stage: 'steps', named: { at: 0, error: takeSetupNote(id) }, step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', note: '', upd: false });
   setupWindow(id);
+}
+// Why Play opened Easy Setup (a build that went missing): shown once, as the setup's error line.
+function takeSetupNote(id) {
+  const note = S.setupNote;
+  S.setupNote = null;
+  return note && note.id === id ? note.text : '';
 }
 // Easy Setup's window, on the steps or on a setup that's running already: that one can end back on
 // the steps, so both take the same buttons.
@@ -4813,13 +4829,9 @@ async function closeSetup(quiet) {
     // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
     if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
     suDrive.stop(); suTickStop();
-    cancelSetup(id);
     setupClosed(id);
     SU.el.remove(); SU.el = null; SU.upd = false;
-    forgetSetup(id);
-    loadSetup(id);
-    render(true);
-    if (S.view === 'game') refreshGame();
+    cancelSetup(id);
     toast(tf('Setup for {name} was cancelled.', { name: a.name }));
     return;
   }
@@ -4837,7 +4849,7 @@ async function closeSetup(quiet) {
   // The update window closed while another file was chosen: that pick is dropped (setup_end), so the
   // setup is read again after it, and the next Play has the window as it was.
   if (!quiet && upd && closingStage === 'steps') setupClosing.then(() => { forgetSetup(closingId); loadSetup(closingId); });
-  if (!quiet && closingStage !== 'steps' && closingId) { forgetSetup(closingId); loadSetup(closingId); }
+  if (!quiet && closingId) readSetupAfter(closingId, closingStage);
 }
 // A click beside the window or Escape: while it runs it's minimized (the setup goes on), else closed.
 function suDismiss() {
@@ -5217,16 +5229,19 @@ function nextInLine() {
 // The player cancelled a setup. The core sends nothing about it any more, so its last progress goes
 // here, and what waited for it goes on.
 async function cancelSetup(id) {
-  if (S.setupJobs) delete S.setupJobs[id];
-  if (S.building === id) S.building = null;
-  await invoke('setup_cancel', { id }).catch(() => {});
-  // A line on its way when it was pressed put the setup back, and no other would take it away.
-  if (S.setupJobs && S.setupJobs[id]) {
-    delete S.setupJobs[id];
-    buildsChanged();
+  const showGone = () => {
+    if (S.setupJobs) delete S.setupJobs[id];
+    buildLeft(id);
     render(true);
     if (S.view === 'game') refreshGame();
-  }
+  };
+  showGone();
+  await invoke('setup_cancel', { id }).catch(() => {});
+  // A line on its way when it was pressed put the setup back, and no other would take it away.
+  if (S.setupJobs && S.setupJobs[id]) showGone();
+  // The steps that ran may have left something behind, or taken it away.
+  forgetSetup(id);
+  loadSetup(id);
   nextInLine();
 }
 // The way toggleAutoUpdate works for updates.
@@ -5427,13 +5442,14 @@ T.event.listen('setup', ({ payload }) => {
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
-    onSetupFinished(p.id, !!(SU.el && SU.id === p.id) || !!document.querySelector('.tv-setup:not(.out)'));
+    onSetupFinished(p.id, setupShows(p.id));
   } else if (p.step === 'error') {
     delete S.setupJobs[p.id];
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
-    if (!SU.el || SU.id !== p.id) {
+    // An open setup shows the failure itself.
+    if (!setupShows(p.id)) {
       toast(p.text ? setupFailShort(p.text) : t("Setup didn't finish."), true);
       render(true);
       if (S.view === 'game') refreshGame();
@@ -5446,7 +5462,7 @@ T.event.listen('setup', ({ payload }) => {
     // A new build: a row on Downloads and one more in the sidebar's count.
     if (started) buildsChanged();
   }
-  if (SU.el && p.id === SU.id && SU.stage === 'run') {
+  if (SU.el && setupShows(p.id) && SU.stage === 'run') {
     SU.q.push(p);
     suPump();
   }
@@ -6929,7 +6945,7 @@ function pageDownloads() {
   if (!S.dlHist) loadDlHist();
   const hist = S.dlHist || [];
   const act = Object.keys(S.jobs).concat(Object.keys(S.paused || {}).filter((id) => !S.jobs[id])), fails = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
-  const ups = Object.keys(S.updates).filter((id) => S.library[id] && !S.jobs[id] && !(S.paused || {})[id]);
+  const ups = readyUpdates();
   const appOf = (id) => { const pj = S.jobs[id] && S.jobs[id].plug ? S.jobs[id] : null; return pj ? { id, name: pj.name, plug: pj } : byId(id) || { id, name: S.library[id]?.name || id }; };
   // A row's picture: the game's wide art when it has some (like Steam's), else its cover.
   const wide = (id, w = 320) => { const a = appOf(id); if (a.plug) { const pm = plugMan(a.plug.plugin); return `<span class="cap ph plug-ph">${pm ? plugIcon(pm, pm.icon) : PUZZLE}</span>`; }
@@ -7003,7 +7019,7 @@ function pageDownloads() {
   const nothing = !dlCount && !ups.length && !fails.length && !shown.length;
   const n = (k) => `<span class="dl-n">${k}</span>`;
   const shelf = (title, count, extra, rows) => `<section class="shelf"><div class="shelf-h"><h2>${esc(title)}${n(count)}</h2>${extra}</div><div class="dl-list">${rows}</div></section>`;
-  const updateAll = ups.length > 1 ? `<button type="button" class="btn sm" data-act="update-all">${DOWN}${esc(t('Update all'))}</button>` : '';
+  const updateAll = updatesForAll().length > 1 ? `<button type="button" class="btn sm" data-act="update-all">${DOWN}${esc(t('Update all'))}</button>` : '';
   const clear = shown.length ? `<button type="button" class="btn sm" data-act="dl-clear" data-k="dl_cleared">${esc(t('Clear history'))}</button>` : '';
   return `<div class="page dl-page" style="max-width:1100px"><div class="head"><div><h1>${esc(t('Downloads'))}</h1><p>${esc(t('Each download is matched against GitHub\'s checksum. The label says how the store checked that file.'))}</p></div>${checkAllBtn()}</div>
     ${dlRows ? shelf(dlTitle(building, buildWaiting), dlCount, pauseBtn, dlRows) : ''}
@@ -7697,7 +7713,7 @@ function renderSide() {
   const builds = buildsNow();
   const buildsWaiting = S.buildQ.filter((id) => !S.jobs[id] && !builds.includes(id));
   const nd = Object.keys(S.jobs).length + builds.length + buildsWaiting.length;
-  const nu = Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id]).length;
+  const nu = readyUpdates().length;
   const nb = $('#n-dl');
   nb.textContent = nd || nu || '';
   nb.classList.toggle('badge-n', !nd && nu > 0);
@@ -8334,7 +8350,10 @@ async function freeUpSpace(id) {
   if (!sp) return;
   // A setup step that kept what it needs (prepare.keeps_copy) builds updates from that, not the copy.
   const again = su.kept ? t('Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.') : t('Setting the game up again, or an update that builds it again, asks for your copy again.');
-  const v = await ask(t('Free Up Space?'), `<p>${esc(tf('{file} goes to the {bin}. You can put it back from there.', { file: sp.path, bin: binName() }))}</p><p class="muted">${esc(again)}</p>`,
+  const files = [sp.path, ...(sp.more || [])];
+  const one = () => `<p>${esc(tf('{file} goes to the {bin}. You can put it back from there.', { file: sp.path, bin: binName() }))}</p>`;
+  const several = () => `<p>${esc(tf('These files go to the {bin}. You can put them back from there.', { bin: binName() }))}</p><ul>${files.map((f) => `<li class="path" dir="auto">${esc(f)}</li>`).join('')}</ul>`;
+  const v = await ask(t('Free Up Space?'), `${files.length > 1 ? several() : one()}<p class="muted">${esc(again)}</p>`,
     [{ label: tf('Move to the {bin}', { bin: binName() }), icon: 'bin', v: 'yes', main: true }, { label: t('Cancel'), icon: 'chevL', v: null }]);
   if (v !== 'yes') return;
   try {
@@ -9763,11 +9782,16 @@ function updateGame(id) {
     pumpUpdates();
   });
 }
-// What Update All starts, the desktop's and Big Picture's: every update that's ready, except for a
-// game that's running, being set up or being uninstalled.
+// The updates that are ready, by the recomp's id: what the Downloads pages list and their badges
+// count. One that's downloading or paused is listed with the downloads.
+function readyUpdates() {
+  return Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id] && !(S.paused || {})[id]);
+}
+// What Update All starts on every screen, and whether it's there (two or more): every update that's
+// ready, except for a game that's running, being set up or being uninstalled.
 function updatesForAll() {
-  const busy = (id) => S.jobs[id] || S.running.has(id) || settingUp(id) || S.uninstalling.has(parentId(id)) || (S.paused || {})[id];
-  return Object.keys(S.updates).filter((id) => S.library[id] && !busy(id));
+  const busy = (id) => S.running.has(id) || settingUp(id) || S.uninstalling.has(parentId(id));
+  return readyUpdates().filter((id) => !busy(id));
 }
 // Starts them (downloads wait their turn). Returns the games it started.
 function updateAllGames() {
@@ -10832,6 +10856,21 @@ function updateToast(v) {
   // Otherwise no toast: the start window and the Update pill in the title bar already announce it.
 }
 
+// Settings back to how they start, or first-time setup again, for the desktop and the phone: the
+// core puts its own part back at once (settings_to_start), and this is the window's.
+async function resetSettings(what) {
+  S.settings = await invoke('reset_settings', { what });
+  if (what === 'setup') return location.reload();
+  const ui = S.settings.ui || {};
+  applyEasySkip();
+  setClock(ui.clock);
+  S.discBy = null;
+  S.lib.sort = 'played';
+  applyLighter();
+  await sendLimits();
+  await invoke('set_ui_scale', { scale: uiScale() }).catch(() => {});
+  await renewSupport();
+}
 function resetModal(what) {
   const setup = what === 'setup';
   modal(`<h2>${esc(setup ? t('Run first-time setup again?') : t('Reset settings?'))}</h2>
@@ -10840,9 +10879,8 @@ function resetModal(what) {
     if (x.dataset.x !== 'yes') return;
     close();
     try {
-      S.settings = await invoke('reset_settings', { what });
-      if (setup) return location.reload();
-      await renewSupport();
+      await resetSettings(what);
+      if (setup) return;
       toast(t('Settings are back to how they started.'));
       render(true);
     } catch (e) { fail(e); }
@@ -12415,12 +12453,8 @@ async function act(el, e) {
     }
     case 'reopen-setup': return setupModal(id);
     case 'setup-cancel': {
-      cancelSetup(id);
       if (SU.el && SU.id === id) { SU.el.remove(); SU.el = null; }
-      forgetSetup(id);
-      loadSetup(id);
-      render(true);
-      if (S.view === 'game') refreshGame();
+      cancelSetup(id);
       const a = byId(id) || { name: (S.library[id] || {}).name || id };
       toast(tf('Setup for {name} was cancelled.', { name: a.name }));
       return;
