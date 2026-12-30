@@ -819,7 +819,7 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     // A fresh list, for this session too: events go by it from the moment it's here. Memory rules
     // do when it's here before the game says hello. Later they'd have to be sent again, and the
     // library then starts every rule's count over.
-    let (a, game) = (app.clone(), s.id.to_string());
+    let (a, game, sid) = (app.clone(), s.id.to_string(), session.clone());
     tauri::async_runtime::spawn(async move {
         let Some(fetched) = fetch_list(&a, &game).await else { return };
         let dir = a.state::<App>().dir.clone();
@@ -827,7 +827,8 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
             return;
         }
         let list = session_list(dev_list(&dir, &game), fetched);
-        live(|m| { if let Some(x) = m.get_mut(&game) { x.list = Some(list.clone()); } });
+        // Only this session's: an answer from before a quick restart can be older than the new one's.
+        live(|m| { if let Some(x) = m.get_mut(&game).filter(|x| x.session == sid) { x.list = Some(list.clone()); } });
         let _ = fresh_tx.send(Some(list));
     });
     Some(name)
@@ -1328,7 +1329,11 @@ struct RecCtx {
 }
 
 fn rec_ctx(game: &str) -> Option<RecCtx> {
-    live(|m| m.get(game).map(|l| RecCtx { session: l.session.clone(), casual: l.casual.clone(), voided: l.voided.clone(), after_load: l.save_loaded.map(|t| t.elapsed().as_secs() < AFTER_LOAD_SECS).unwrap_or(false), list: l.list.clone(), name: l.name.clone() }))
+    live(|m| m.get(game).map(ctx_of))
+}
+
+fn ctx_of(l: &Live) -> RecCtx {
+    RecCtx { session: l.session.clone(), casual: l.casual.clone(), voided: l.voided.clone(), after_load: l.save_loaded.map(|t| t.elapsed().as_secs() < AFTER_LOAD_SECS).unwrap_or(false), list: l.list.clone(), name: l.name.clone() }
 }
 
 /// An unlock: kept here first, then the toast, then the website.
@@ -1341,8 +1346,7 @@ fn record(app: &AppHandle, game: &str, id: u32, source: &str, frame: Option<u64>
 /// achievement was added, so it's looked up again once the fresh list is there. It counts as it
 /// did when the game sent it, also when the game has closed by then.
 fn record_event_when_fresh(app: &AppHandle, game: &str, name: &str, frame: Option<u64>, earlier: bool) {
-    let Some(fresh) = live(|m| m.get(game).map(|l| l.fresh.clone())) else { return };
-    let Some(ctx) = rec_ctx(game) else { return };
+    let Some((fresh, ctx)) = live(|m| m.get(game).map(|l| (l.fresh.clone(), ctx_of(l)))) else { return };
     // The old list isn't needed anymore, and a game can send many of these while they wait.
     let ctx = RecCtx { list: None, ..ctx };
     let at = now();
