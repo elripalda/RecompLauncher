@@ -238,3 +238,29 @@ test('Big Picture on Android leaves the question to Android, and promises no cop
   await c.tvUninstall('hookshot');
   assert.deepEqual(asked, [['hookshot', false, false]]);
 });
+
+// A game uninstalled in Big Picture (Android's way, without a sheet), with the player on the page `at`
+// once it's gone. -> the page they're on then, and the pages B goes back to.
+async function uninstalledFrom(at, game) {
+  const c = vm.createContext({
+    TV: { on: true, sheet: null, back: [{ view: 'library', arg: null }, { view: 'game', arg: 'mine' }], ...at },
+    S: { os: 'android', library: { mine: { id: 'mine', ...game } }, uninstalling: new Set(), running: new Set() },
+    parentId: (x) => x, draw() {}, uninstallNow: async () => ({}),
+  });
+  const views = tv.match(/^  const GAMEVIEWS = .*$/m)[0];
+  vm.runInContext(`${views}\n${fn(tv, 'leaveGone')}\nasync ${fn(tv, 'tvUninstall')}`, c);
+  await c.tvUninstall('mine');
+  return { page: [c.TV.view, c.TV.arg], back: c.TV.back.map((b) => b.view) };
+}
+
+test('Big Picture goes to the Library when the game of the page has no page any more', async () => {
+  for (const view of ['game', 'gsettings']) assert.deepEqual(await uninstalledFrom({ view, arg: 'mine' }, { added_by: 'me' }), { page: ['library', null], back: ['library'] });
+});
+
+test('Big Picture stays on a page the player went to meanwhile', async () => {
+  assert.deepEqual(await uninstalledFrom({ view: 'home', arg: null }, { added_by: 'me' }), { page: ['home', null], back: ['library'] });
+});
+
+test('Big Picture stays on the page of a game the catalog knows', async () => {
+  assert.deepEqual(await uninstalledFrom({ view: 'game', arg: 'mine' }, {}), { page: ['game', 'mine'], back: ['library', 'game'] });
+});

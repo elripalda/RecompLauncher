@@ -149,7 +149,7 @@ async function bigPictureSays(pick, answer) {
   let items;
   const core = { plugin_game_folder: [], uninstall_keeps_saves: true, uninstall: answer };
   const c = vm.createContext({
-    TV: { on: true, sheet: null }, S, window: {}, parentId: (x) => x, hasGames: () => false, keepOut: async () => {}, go() {}, ownFolder: () => false, staysInLibrary: () => false, t: (s) => s, tf: say, esc,
+    TV: { on: true, sheet: null }, S, window: {}, parentId: (x) => x, hasGames: () => false, keepOut: async () => {}, go() {}, leaveGone() {}, ownFolder: () => false, staysInLibrary: () => false, t: (s) => s, tf: say, esc,
     invoke: async (cmd) => core[cmd], sheet: (_, shown) => { items = shown; }, toast: (s) => toasts.push(s), draw() {}, render() {}, refreshState: async () => {},
   });
   vm.runInContext([TEXTS, fn('gamesGoToo'), fn('sayUninstalled'), fn('uninstallNow'), fn('tvUninstall', tv)].join('\n'), c);

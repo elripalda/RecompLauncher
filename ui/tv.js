@@ -3159,6 +3159,13 @@
     TV.focusKey = 'c:' + s0.id;
     draw(true);
   }
+  // A game no catalog knows has no page once it's gone: the Library is there instead, as on the desktop.
+  function leaveGone(id) {
+    TV.back = TV.back.filter((b) => b.arg !== id);
+    if (!GAMEVIEWS.includes(TV.view) || TV.arg !== id) return draw(true);
+    Object.assign(TV, { view: 'library', arg: null, enter: 'back', scrollY: 0 });
+    draw();
+  }
   // Uninstall, from a controller: the same choices as on the desktop.
   async function tvUninstall(id) {
     id = parentId(id);
@@ -3173,6 +3180,7 @@
       draw(true);
       const gone = await going;
       if (gone && TV.sizes && TV.sizes.sizes) delete TV.sizes.sizes[id];
+      if (gone && g.added_by) return leaveGone(id);
       draw(true);
     };
     // Android asks its own question, and takes the game's app with everything in it.
