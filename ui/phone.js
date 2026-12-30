@@ -1049,7 +1049,7 @@
     const n = versionNotice(a);
     if (!n) return '';
     const bad = n.kind === 'bad-ver';
-    const btns = n.acts.map(([what, to, label]) => `<button type="button" class="ph-btn sec sm ph-press" data-act="notice" data-id="${esc(a.id)}" data-what="${what}" data-to="${esc(to)}">${esc(label)}</button>`).join('');
+    const btns = n.acts.map(([what, to, label]) => `<button type="button" class="ph-btn sec sm ph-press" data-act="notice" data-key="notice:${what}:${esc(a.id)}" data-id="${esc(a.id)}" data-what="${what}" data-to="${esc(to)}">${esc(label)}</button>`).join('');
     return `<div class="ph-panel ph-note ph-copy${bad ? ' bad' : ''}" data-key="notice:${esc(a.id)}" role="note"><span class="ib">${ic(bad ? 'warn' : 'spark', 's')}</span><span class="ph-col ph-grow"><b>${esc(n.title)}</b><small dir="auto">${esc(n.text)}</small>${btns ? `<span class="ph-row">${btns}</span>` : ''}</span></div>`;
   }
   function statsHTML(a) {

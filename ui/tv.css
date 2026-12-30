@@ -1287,7 +1287,7 @@ body.linux .tv-boot .aurora i{filter:none;mix-blend-mode:normal}
 .tv-stnote.bad-ver{background:rgba(245,184,61,.1);border-color:rgba(245,184,61,.4)}.tv-stnote.bad-ver b{color:#ffcf70}
 .tv-stnote.better{background:rgba(52,242,232,.08);border-color:rgba(52,242,232,.35)}.tv-stnote.better b{color:var(--cyan)}
 .tv-stnote .tv-acts{margin:10px 0 2px}
-body.light .tv-stnote:is(.bad-ver,.paused) b{color:#8a5a00}
+body.light .tv-stnote.bad-ver b,body.light .tv-stnote.paused b{color:#8a5a00}
 .tv-stnote.paused{background:rgba(245,184,61,.1);border-color:rgba(245,184,61,.4)}.tv-stnote.paused b{color:#ffcf70}
 /* Great on Deck, Notify Me and the team's notes. */
 .tv-deckb{position:absolute;right:12px;bottom:12px;z-index:2;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:15px;font-weight:700;color:#fff;background:#1a9fff}
