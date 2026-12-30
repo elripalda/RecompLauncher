@@ -494,7 +494,7 @@ pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, exe_dir: &Path, na
 /// there.
 fn copy_in(files: &[(PathBuf, String)], mods: &Path, owned: &[String]) -> Result<Vec<String>, Error> {
     let names: Vec<String> = files.iter().map(|(_, name)| name.clone()).collect();
-    crate::mods::not_taken(&names, mods, owned)?;
+    crate::mods::not_taken(&names, mods, |f| !crate::mods::has(owned, f))?;
     // Copied beside the mods folder first, then moved in: a failure on the way leaves the folder as
     // it was, the older copy's files included, so trying again works.
     let staged = crate::mods::staging_for(mods);

@@ -276,24 +276,24 @@ fn wanted(name: &str) -> bool {
 /// Put downloaded mod zips' files in the mods folder: the names from each zip, in the same order.
 /// Every zip is unpacked beside the folder first, then all their files move in together. When a step
 /// fails, the mods folder is as it was, older copies' files included: an update that needs a mod
-/// that can't go in leaves the mod updated nowhere. `owned`: see `not_taken`.
-fn unpack_all(zips: &[&[u8]], mods: &Path, owned: &[String]) -> Result<Vec<Vec<String>>, Error> {
+/// that can't go in leaves the mod updated nowhere. `theirs`: the files it may not replace.
+fn unpack_all(zips: &[&[u8]], mods: &Path, theirs: &[String]) -> Result<Vec<Vec<String>>, Error> {
     std::fs::create_dir_all(mods)?;
     let staged = staging_for(mods);
     let lists: Result<Vec<Vec<String>>, Error> = zips.iter().map(|b| stage_zip(b, &staged)).collect();
     let done = lists.and_then(|l| {
         let names = each_once(&l);
-        not_taken(&names, mods, owned)?;
+        not_taken(&names, mods, |f| has(theirs, f))?;
         swap_in(&staged, mods, &names).map(|_| l)
     });
     done_with(&staged);
     done
 }
 
-/// An error when a file that's about to go in the mods folder is there already and isn't one of
-/// `owned`, the files this mod may replace: another mod's, or one the player put there.
-pub fn not_taken(names: &[String], mods: &Path, owned: &[String]) -> Result<(), Error> {
-    match names.iter().find(|f| mods.join(f).exists() && !has(owned, f)) {
+/// An error when a file that's about to go in the mods folder is there already and `another` says it's
+/// not this mod's to replace.
+pub fn not_taken(names: &[String], mods: &Path, another: impl Fn(&str) -> bool) -> Result<(), Error> {
+    match names.iter().find(|f| mods.join(f).exists() && another(f)) {
         Some(f) => Err(Error::Msg(format!("{f} is already in the game's mods folder, from another mod. Take that one out first."))),
         None => Ok(()),
     }
@@ -592,10 +592,11 @@ pub fn forget(list: &mut Vec<ModRec>, gone: &[String]) {
 fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Result<Installed, Error> {
     let place = place_of(dir, install);
     let zips: Vec<&[u8]> = got.iter().map(|g| g.zip.as_slice()).collect();
-    // Thunderstore mods can carry the same file (a library two of them need), so they share theirs.
-    let shared = |m: &&ModRec| !m.full.starts_with("gb:") && m.shares(&place);
-    let owned: Vec<String> = have.iter().filter(shared).flat_map(|m| m.files.clone()).collect();
-    let lists = unpack_all(&zips, dir, &owned)?;
+    // Only a GameBanana mod's files stay. Thunderstore mods can carry the same file (a library two of
+    // them need), and one the player copied in by hand is most often this mod itself.
+    let gamebanana = |m: &&ModRec| m.full.starts_with("gb:") && m.shares(&place);
+    let theirs: Vec<String> = have.iter().filter(gamebanana).flat_map(|m| m.files.clone()).collect();
+    let lists = unpack_all(&zips, dir, &theirs)?;
     let mut recs: Vec<ModRec> = vec![];
     for (g, files) in got.into_iter().zip(lists) {
         // A new copy of an installed mod (an update) stays what it was: one the player picked stays
@@ -809,10 +810,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_mod_doesnt_replace_a_file_the_player_put_there() {
+    async fn a_mod_replaces_the_copy_the_player_put_there_by_hand() {
         let (dir, done) = cool_over("by-hand", &[]).await;
-        assert!(done.is_err());
-        assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"old");
+        assert!(done.is_ok());
+        assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"new");
     }
 
     #[tokio::test]
