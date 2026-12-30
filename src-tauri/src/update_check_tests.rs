@@ -482,6 +482,19 @@ fn the_problem_check_says_a_missing_build_is_made_again_without_the_copy() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The copy is there and the folder built from it isn't: Easy Setup builds it, picking the copy again doesn't.
+#[test]
+fn the_problem_check_offers_easy_setup_for_a_build_folder_that_is_gone() {
+    let p: profile::Profile = serde_json::from_value(json!({
+        "game": { "kind": "folder", "label": "Your copy" },
+        "prepare": { "program": ["builder"] },
+        "start": { "program": ["game"], "args": ["--play", "{home}/Games/Hookshot"] }
+    })).unwrap();
+    let status = setup_state::Status { ready: false, reason: "build_missing", detail: "/home/ada/Games/Hookshot".into(), changed: false };
+    let checks = setup_checks(&p, &Installed::default(), &status);
+    assert_eq!(checks.iter().map(|c| (c.detail.as_str(), c.fix)).collect::<Vec<_>>(), [("/home/ada/Games/Hookshot", "setup")]);
+}
+
 /// Wii U's common key, which only one format of the copy needs: Play leaves it out too.
 #[test]
 fn play_asks_for_no_shared_key_the_gone_copy_may_not_have_needed() {

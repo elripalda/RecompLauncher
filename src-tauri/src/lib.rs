@@ -9704,7 +9704,7 @@ fn setup_checks(p: &profile::Profile, g: &Installed, status: &setup_state::Statu
         ("rebuild", "cut") => not_yet("Its last build didn't finish. Set it up again before you play."),
         ("rebuild", _) if status.changed => check("info", "Builds when you press Play", built_again, ""),
         ("rebuild", _) => check("bad", "The game built from your copy isn't there anymore", built_again, "setup"),
-        ("build_missing", folder) => check("bad", "The game built from your copy isn't there anymore", folder, "copy"),
+        ("build_missing", folder) => check("bad", "The game built from your copy isn't there anymore", folder, "setup"),
         _ => return out,
     };
     out.push(asks);
