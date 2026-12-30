@@ -1132,8 +1132,10 @@ The game's page shows these in its System Requirements table (below) as pills: t
 `version` (or `glibc`) in the Operating System row and each `graphics` API in the Graphics Card
 row, in the Minimum column. The Your PC column shows the same pills, each marked for the player's
 PC: a tick when it has it, a cross when it doesn't, and no mark (grey) when the launcher can't tell.
-The launcher checks the system's version and glibc, and for Vulkan only that a Vulkan driver is
-there (its version can't be read). Other APIs, like a Direct3D feature level, show with no mark.
+The launcher checks the system's version and glibc, and for Vulkan that a driver is there and, on
+Windows, that its version is new enough: `"graphics": { "vulkan": "1.3" }` gets a cross on a PC whose
+driver has Vulkan 1.2. Where the version can't be read (on Linux, for one), a Vulkan driver being
+there is enough for the tick. Other APIs, like a Direct3D feature level, show with no mark.
 When the system is older, the player is also told when they press Play. The game still starts,
 since the PC may manage anyway. A Windows build played through Proton on Linux is checked against
 nothing: its Windows version means nothing there.
