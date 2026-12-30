@@ -15,7 +15,7 @@ const KART = { id: 'kart', bad_versions: [{ version: 'v2', use: 'v1' }] };
 const page = (installed, more = {}) => {
   const c = vm.createContext({
     S: { library: { kart: { id: 'kart', tag: installed } }, updates: {}, settings: { ui: {} }, ...more },
-    t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: String, ic: () => '', verKey: (v) => v, parentId: (id) => id, betterOf: () => null, asked: [],
+    t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: String, ic: () => '', verKey: (v) => v, updateIdOf: (id) => id, betterOf: () => null, asked: [],
     startInstall: async (...a) => c.asked.push(['install', ...a]), betterGo: async (...a) => c.asked.push(['better', ...a]), saveUi: async (x) => c.asked.push(['save', JSON.stringify(x)]),
     verGroup: () => ({ name: 'Kart' }), pickWhy: () => '', recompName: (a) => a.name,
   });
