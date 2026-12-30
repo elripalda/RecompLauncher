@@ -21,7 +21,7 @@ const pack = (n = 4, more = {}) => ({
 // The app's own picture rules and drawing, over a catalog of the entries given.
 function load(apps, { ui = {}, library = {}, arts = {} } = {}) {
   const ids = new Map(apps.map((a) => [a.id, a]));
-  const quiet = ['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'betterNote', 'badNote', 'stateNote', 'soonNote', 'includesBox', 'gameBody',
+  const quiet = ['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'versionNote', 'heldNote', 'stateNote', 'soonNote', 'includesBox', 'gameBody',
     'coverLabel', 'coverLabelPush', 'consoleLine', 'newConId', 'svg', 'easyDot', 'favMark'];
   const c = vm.createContext({
     S: { settings: { ui }, library, arts, gameSets: {}, mods: {}, setup: {}, owned: {}, jobs: {}, running: new Set(), updates: {}, missing: new Set(), site: 'https://recomplauncher.com', thumbs: '' },

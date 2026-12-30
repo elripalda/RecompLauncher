@@ -446,7 +446,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* Easy Setup's sheet right after an install: what the game needs, then Play or Not Now. */
 .ph-sheet [data-easy] .ph-copy{margin-top:14px}
 .ph-easyacts{gap:10px;margin-top:16px}
-.ph-copy .ph-row{margin-top:10px}
+.ph-copy .ph-row{margin-top:10px;gap:8px;flex-wrap:wrap}
 .ph-copy.failed .ib{background:rgba(255,107,107,.16);color:#ff6b6b}
 .ph-copy.failed small{white-space:pre-line;overflow-wrap:anywhere}
 .ph-copy .ph-btn .ph-spin,.ph-copyacts .ph-btn .ph-spin{width:14px;height:14px;margin-right:6px}
