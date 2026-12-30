@@ -4241,11 +4241,6 @@ impl PlayFrom {
     }
 }
 
-/// A start from the tray: the same start as a shortcut's, so it gets the launcher's mode now too.
-pub(crate) fn start_game(app: &AppHandle, id: &str) -> Res<()> {
-    start_game_from_shortcut(app, id, &PlayFrom::default())
-}
-
 /// The launcher is in Big Picture mode, or is starting in it. Set at startup, then by the page each
 /// time it goes in or out (prepare_tv_mode, leave_tv_mode). BIG_PICTURE is only the last Play's.
 static LAUNCHER_IN_TV: AtomicBool = AtomicBool::new(false);
