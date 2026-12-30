@@ -388,12 +388,42 @@ fn with_store<T>(dir: &Path, f: impl FnOnce(&mut Store) -> (T, bool)) -> T {
 /// A dev folder's list (achievements/dev-lists/<game>.json) wins over the website's, so a list
 /// can be tried before it's on the site. Then the last copy from the website.
 pub fn list_for(dir: &Path, game: &str) -> Option<Value> {
+    dev_list(dir, game).or_else(|| read_list(dir, "lists", game))
+}
+
+fn dev_list(dir: &Path, game: &str) -> Option<Value> {
+    read_list(dir, "dev-lists", game)
+}
+
+fn read_list(dir: &Path, folder: &str, game: &str) -> Option<Value> {
     let safe: String = game.chars().filter(|c| c.is_ascii_alphanumeric() || "-_.".contains(*c)).collect();
     if safe.is_empty() {
         return None;
     }
-    let read = |p: PathBuf| std::fs::read(p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).filter(|v| v.get("achievements").map(Value::is_array).unwrap_or(false) || v.get("source").and_then(Value::as_str) == Some("native"));
-    read(dir.join("achievements").join("dev-lists").join(format!("{safe}.json"))).or_else(|| read(dir.join("achievements").join("lists").join(format!("{safe}.json"))))
+    let file = dir.join("achievements").join(folder).join(format!("{safe}.json"));
+    let list: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    let usable = list.get("achievements").is_some_and(Value::is_array) || list.get("source").and_then(Value::as_str) == Some("native");
+    usable.then_some(list)
+}
+
+/// The list a running session goes on with once the website's fresh one is there. The saved copy
+/// it started with can miss achievements added since. A dev folder's list still wins, except over
+/// a draft: the website runs that session as a test, so its unlocks have to be the draft's.
+fn session_list(dev: Option<Value>, fresh: Value) -> Value {
+    dev.filter(|d| is_draft(Some(d)) == is_draft(Some(&fresh))).unwrap_or(fresh)
+}
+
+/// Waits for the session's fresh list. None when there won't be one (offline, or no list on the
+/// website): its sender is gone without having sent it.
+async fn when_fresh(mut fresh: tokio::sync::watch::Receiver<Option<Value>>) -> Option<Value> {
+    let list = fresh.wait_for(Option::is_some).await.ok()?;
+    list.clone()
+}
+
+/// The achievement a list gives to an event the game sends.
+fn id_for_event(list: Option<&Value>, name: &str) -> Option<u32> {
+    let on_list = list.map(entries).unwrap_or_default();
+    on_list.iter().find(|a| a.get("event").and_then(Value::as_str) == Some(name)).and_then(|a| num(a, "id")).map(|id| id as u32)
 }
 
 /// The website's list for a game, kept for offline play. A 404 (no achievements for it) clears
@@ -608,6 +638,8 @@ struct Live {
     log: VecDeque<(u64, &'static str, String)>,
     peeks: HashMap<u64, tokio::sync::oneshot::Sender<String>>,
     list: Option<Value>,
+    /// The website's list asked for at the start of this session, once it's there (`when_fresh`).
+    fresh: tokio::sync::watch::Receiver<Option<Value>>,
     voided: Vec<String>,
     casual: Option<String>,
     save_loaded: Option<Instant>,
@@ -729,9 +761,10 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
         }
         ((), true)
     });
+    let (fresh_tx, fresh_rx) = tokio::sync::watch::channel(None);
     live(|m| {
         m.insert(s.id.to_string(), Live {
-            session: session.clone(), name: s.name.into(), version: s.version.into(), paused: None, tx: None, connected: false, hello: None, log: VecDeque::new(), peeks: HashMap::new(), list: list.clone(), voided: voided.clone(),
+            session: session.clone(), name: s.name.into(), version: s.version.into(), paused: None, tx: None, connected: false, hello: None, log: VecDeque::new(), peeks: HashMap::new(), list: list.clone(), fresh: fresh_rx, voided: voided.clone(),
             casual: None, save_loaded: None, stop: vec![stop_tx], burst: vec![], rex_done: None, channel: name.clone(), key, ever: false,
             #[cfg(all(unix, not(target_os = "android")))]
             socket: Some(PathBuf::from(&name)),
@@ -783,16 +816,19 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
         let w = RexWatch { game: s.id.into(), pid_key: s.play_id.into(), install: s.install.to_path_buf(), started, catalog_folder: s.catalog_folder.clone(), title, roots: s.roots.clone() };
         tauri::async_runtime::spawn(rex_watch(app.clone(), w, rx_rx, done_tx));
     }
-    // A fresh list for next time (and this time, if it arrives before the game says hello).
+    // A fresh list, for this session too: events go by it from the moment it's here. Memory rules
+    // do when it's here before the game says hello. Later they'd have to be sent again, and the
+    // library then starts every rule's count over.
     let (a, game) = (app.clone(), s.id.to_string());
     tauri::async_runtime::spawn(async move {
-        if let Some(l) = fetch_list(&a, &game).await {
-            if list_for(&a.state::<App>().dir, &game).is_some() {
-                // A draft replaces the copy the session started with: the website runs this
-                // session as a test, so its unlocks have to be the draft's.
-                live(|m| { if let Some(x) = m.get_mut(&game) { if x.list.is_none() || is_draft(Some(&l)) != is_draft(x.list.as_ref()) { x.list = Some(l); } } });
-            }
+        let Some(fetched) = fetch_list(&a, &game).await else { return };
+        let dir = a.state::<App>().dir.clone();
+        if list_for(&dir, &game).is_none() {
+            return;
         }
+        let list = session_list(dev_list(&dir, &game), fetched);
+        live(|m| { if let Some(x) = m.get_mut(&game) { x.list = Some(list.clone()); } });
+        let _ = fresh_tx.send(Some(list));
     });
     Some(name)
 }
@@ -1189,10 +1225,12 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
         "event" => {
             let name = m.get("name").and_then(Value::as_str).unwrap_or("");
             let list = live(|x| x.get(game).and_then(|l| l.list.clone())).or_else(|| list_for(&dir, game));
-            match list.as_ref().map(entries).unwrap_or_default().iter().find(|a| a.get("event").and_then(Value::as_str) == Some(name)).and_then(|a| num(a, "id")) {
-                // "earlier": the player already had it (a save's), so it's kept but never Ranked.
-                Some(aid) => record(app, game, aid as u32, "event", num(m, "frame"), m.get("earlier").and_then(Value::as_bool).unwrap_or(false), None),
-                None => log_line(game, "!", &format!("no achievement for event \"{name}\"")),
+            let frame = num(m, "frame");
+            // "earlier": the player already had it (a save's), so it's kept but never Ranked.
+            let earlier = m.get("earlier").and_then(Value::as_bool).unwrap_or(false);
+            match id_for_event(list.as_ref(), name) {
+                Some(aid) => record(app, game, aid, "event", frame, earlier, None),
+                None => record_event_when_fresh(app, game, name, frame, earlier),
             }
         }
         "save_loaded" => {
@@ -1297,6 +1335,26 @@ fn rec_ctx(game: &str) -> Option<RecCtx> {
 fn record(app: &AppHandle, game: &str, id: u32, source: &str, frame: Option<u64>, earlier: bool, why: Option<&str>) {
     let Some(ctx) = rec_ctx(game) else { return };
     record_with(app, game, ctx, id, source, frame, earlier, why, None);
+}
+
+/// An event the session's list doesn't have: that can be the saved copy, from before the
+/// achievement was added, so it's looked up again once the fresh list is there. It counts as it
+/// did when the game sent it, also when the game has closed by then.
+fn record_event_when_fresh(app: &AppHandle, game: &str, name: &str, frame: Option<u64>, earlier: bool) {
+    let Some(fresh) = live(|m| m.get(game).map(|l| l.fresh.clone())) else { return };
+    let Some(ctx) = rec_ctx(game) else { return };
+    // The old list isn't needed anymore, and a game can send many of these while they wait.
+    let ctx = RecCtx { list: None, ..ctx };
+    let at = now();
+    let (app, game, name) = (app.clone(), game.to_string(), name.to_string());
+    tauri::async_runtime::spawn(async move {
+        let list = when_fresh(fresh).await;
+        let Some(id) = id_for_event(list.as_ref(), &name) else {
+            log_line(&game, "!", &format!("no achievement for event \"{name}\""));
+            return;
+        };
+        record_with(&app, &game, RecCtx { list, ..ctx }, id, "event", frame, earlier, None, Some(at));
+    });
 }
 
 /// The same, with the session it belongs to given (after the game closed, its session is no
@@ -4166,6 +4224,57 @@ mod tests {
         assert_eq!(points_of(&json!({"gamerscore": 20})), 10);
         assert_eq!(points_of(&json!({"gamerscore": 50})), 25);
         assert_eq!(points_of(&json!({"gamerscore": 100})), 50);
+    }
+
+    fn events_list(events: &[&str]) -> Value {
+        let list: Vec<Value> = events.iter().enumerate().map(|(i, e)| json!({"id": i + 1, "title": e, "event": e})).collect();
+        json!({"achievements": list})
+    }
+
+    #[test]
+    fn an_achievement_new_since_the_last_session_counts_in_the_first_game_after() {
+        let (saved, fresh) = (events_list(&["beat_boss"]), events_list(&["beat_boss", "no_hit_run"]));
+        assert_eq!(id_for_event(Some(&saved), "no_hit_run"), None);
+        let list = session_list(None, fresh);
+        assert_eq!(id_for_event(Some(&list), "no_hit_run"), Some(2));
+    }
+
+    #[test]
+    fn a_dev_folders_list_stays_when_the_fresh_one_arrives() {
+        let (dev, fresh) = (events_list(&["mine"]), events_list(&["theirs"]));
+        assert_eq!(session_list(Some(dev.clone()), fresh), dev);
+    }
+
+    #[test]
+    fn a_draft_under_test_replaces_a_dev_folders_list() {
+        let mut draft = events_list(&["theirs"]);
+        draft["draft"] = json!(true);
+        assert_eq!(session_list(Some(events_list(&["mine"])), draft.clone()), draft);
+    }
+
+    #[tokio::test]
+    async fn an_event_sent_before_the_fresh_list_waits_for_it() {
+        let (tx, rx) = tokio::sync::watch::channel(None);
+        let waiting = tokio::spawn(when_fresh(rx));
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+        tx.send(Some(events_list(&["no_hit_run"]))).unwrap();
+        assert_eq!(id_for_event(waiting.await.unwrap().as_ref(), "no_hit_run"), Some(1));
+    }
+
+    #[tokio::test]
+    async fn an_event_sent_after_the_fresh_list_finds_it_there() {
+        let (tx, rx) = tokio::sync::watch::channel(None);
+        tx.send(Some(events_list(&["no_hit_run"]))).unwrap();
+        drop(tx);
+        assert_eq!(id_for_event(when_fresh(rx).await.as_ref(), "no_hit_run"), Some(1));
+    }
+
+    #[tokio::test]
+    async fn offline_an_event_stops_waiting() {
+        let (tx, rx) = tokio::sync::watch::channel::<Option<Value>>(None);
+        drop(tx);
+        assert_eq!(when_fresh(rx).await, None);
     }
 
     #[test]
