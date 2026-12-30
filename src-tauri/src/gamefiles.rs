@@ -148,19 +148,11 @@ pub fn open_files(pid: u32) -> Vec<PathBuf> {
 
 #[cfg(target_os = "linux")]
 fn children(pid: u32) -> Vec<u32> {
-    let mut out = vec![];
-    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Ok(c) = e.file_name().to_string_lossy().parse::<u32>() else { continue };
-        if let Ok(stat) = std::fs::read_to_string(format!("/proc/{c}/stat")) {
-            // pid (comm) state ppid ...: comm can hold spaces and parentheses, so after the last ')'.
-            if let Some(rest) = stat.rfind(')').map(|k| &stat[k + 1..]) {
-                if rest.split_whitespace().nth(1).and_then(|x| x.parse::<u32>().ok()) == Some(pid) {
-                    out.push(c);
-                }
-            }
-        }
-    }
-    out
+    use crate::game_tree::linux::{pids, read, Read};
+    // Ended ones too: a program whose main thread ended is listed as that, while its other threads
+    // can still run and have started more.
+    let is_child = |id: &i32| matches!(read(*id), Read::Program(p) if p.parent as u32 == pid);
+    pids().filter(is_child).map(|id| id as u32).collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -402,6 +394,48 @@ fn files_of(_pid: u32) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A program whose main thread ended, while another of its threads started a program and runs on.
+    /// Both are in a group of their own, with its id. Only plain system calls: it's a copy of this one.
+    #[cfg(target_os = "linux")]
+    fn program_without_its_main_thread() -> i32 {
+        extern "C" fn other_thread(_: *mut libc::c_void) -> *mut libc::c_void {
+            unsafe { libc::fork() };
+            loop {
+                unsafe { libc::pause() };
+            }
+        }
+        let pid = unsafe { libc::fork() };
+        if pid != 0 {
+            return pid;
+        }
+        unsafe {
+            libc::setpgid(0, 0);
+            let mut thread: libc::pthread_t = std::mem::zeroed();
+            libc::pthread_create(&mut thread, std::ptr::null(), other_thread, std::ptr::null_mut());
+            libc::syscall(libc::SYS_exit, 0);
+        }
+        unreachable!()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_a_program_started_is_found_after_its_main_thread_ended() {
+        use crate::game_tree::linux::{read, Read};
+        let pid = program_without_its_main_thread();
+        let started = std::time::Instant::now();
+        let ready = || matches!(read(pid), Read::Program(p) if p.ended) && !children(pid as u32).is_empty();
+        while !ready() && started.elapsed().as_secs() < 20 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let (was_ready, found) = (ready(), children(std::process::id()));
+        unsafe {
+            libc::kill(-pid, libc::SIGKILL);
+            libc::waitpid(pid, std::ptr::null_mut(), 0);
+        }
+        assert!(was_ready, "its main thread ended and the other one started a program");
+        assert!(found.contains(&(pid as u32)));
+    }
 
     #[test]
     fn reads_paths_out_of_settings_text() {
