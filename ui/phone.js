@@ -4364,9 +4364,12 @@
     buzz('back');
     bpTurn('back', () => { Object.assign(bp, { player: '', menu: '', f: '' }); bpDraw(); });
   };
-  // A keyboard works as a controller: arrows, Enter, Escape, Q and E for the sections.
+  // A keyboard works as a controller: arrows, Enter, Escape, Q and E for the sections. In the normal
+  // view only for a dialog: Android sends a controller's A as Enter too, and that one would close the
+  // dialog before the same press reaches the page behind it.
+  const asks = () => P.on && document.querySelector('.scrim');
   addEventListener('keydown', (e) => {
-    if (!bp || e.ctrlKey || e.altKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea'))) return;
+    if ((!bp && !asks()) || e.ctrlKey || e.altKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea'))) return;
     const n = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', ' ': 'a', Escape: 'b', Backspace: 'b', q: 'lb', e: 'rb', PageUp: 'lb', PageDown: 'rb', x: 'x', y: 'y' }[e.key];
     if (!n) return;
     e.preventDefault();
