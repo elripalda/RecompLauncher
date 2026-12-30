@@ -4470,5 +4470,7 @@
  "Move Left": "Ліворуч",
  "Move Right": "Праворуч",
  "Nothing to paste.": "Немає чого вставляти.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json від {plugin} не можна використати, тому нічого не завантажено: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json від {plugin} не можна використати, тому нічого не завантажено: {why}",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} хоче завантажити {file} з {site} і замінити ним твою версію.",
+ "A plugin can only update a program it installed itself.": "Плагін може оновити лише програму, яку встановив сам."
 }

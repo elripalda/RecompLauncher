@@ -225,7 +225,9 @@ const PLUG_CALLS = {
     const url = String(a.url || ''), name = String(a.name || '').trim().slice(0, 80);
     const gid = a.game ? String(a.game) : '', into = a.into ? String(a.into).slice(0, 200) : '';
     const game = gid ? S.library[gid] : null;
-    if (gid && !game) throw new Error(t('That game isn\'t installed.'));
+    // A new version of a program this plugin installed. The core checks that it did.
+    const update = !!a.update;
+    if ((gid || update) && !game) throw new Error(t('That game isn\'t installed.'));
     const gname = game ? ((libApp(game) || {}).name || game.name) : '';
     let host = '', file = '';
     try { const u = new URL(url); host = u.hostname; file = decodeURIComponent(u.pathname.split('/').pop() || ''); } catch (e) { throw new Error(t('That isn\'t an address.')); }
@@ -235,6 +237,12 @@ const PLUG_CALLS = {
     let dir = game ? '' : (dirs[m.id] || S.settings.library_dir || '');
     // The player can let a plugin download without asking each time (Settings → Plugins).
     let ans = plugNoAsk(m.id) ? 'yes' : '';
+    if (update && !ans) {
+      ans = await plugAsk(() => ({
+        html: `${plugHead(m)}<h2>${esc(tf('Update {name}?', { name: gname }))}</h2><p>${esc(tf('{plugin} wants to download {file} from {site} and put it in place of the version you have.', { plugin: m.name, file, site: host }))}</p><p class="muted">${esc(t('Only say yes if you trust this plugin and where the file comes from.'))}</p>`,
+        buttons: [['no', t('Cancel')], ['yes', t('Update'), true]],
+      }));
+    }
     while (!ans) {
       ans = await plugAsk(() => ({
       html: `${plugHead(m)}<h2>${esc(tf('Download and install {name}?', { name }))}</h2><p>${esc(game ? (into ? tf('{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.', { plugin: m.name, file, site: host, game: gname, folder: into }) : tf('{plugin} wants to download {file} from {site} and add it to {game}\'s folder.', { plugin: m.name, file, site: host, game: gname })) : tf('{plugin} wants to download {file} from {site} and add it to your Library.', { plugin: m.name, file, site: host }))}</p>${game ? '' : `<div class="plug-where"><div><span class="muted">${esc(t('It goes in'))}</span><b>${esc(dir)}</b></div><button type="button" class="btn sm" data-x="where">${esc(t('Change…'))}</button></div>`}<p class="muted">${esc(t('Only say yes if you trust this plugin and where the file comes from.'))}</p>`,
@@ -250,9 +258,13 @@ const PLUG_CALLS = {
     await invoke('plugin_allow_site', { id: m.id, host, always: false });
     toast(tf('Downloading {name}…', { name }));
     let g;
-    try { g = await withSites(m, 'plugin_install_zip', { id: m.id, url, name, headers: a.headers && typeof a.headers === 'object' ? a.headers : null, game: gid || null, into: into || null, dir: game ? null : (dir || null), sha256: a.sha256 == null ? null : String(a.sha256), manifest: a.manifest ? String(a.manifest) : null }); }
+    try { g = await withSites(m, 'plugin_install_zip', { id: m.id, url, name, headers: a.headers && typeof a.headers === 'object' ? a.headers : null, game: gid || null, into: into || null, dir: game ? null : (dir || null), sha256: a.sha256 == null ? null : String(a.sha256), manifest: a.manifest ? String(a.manifest) : null, update }); }
     catch (e) { if (/^cancell?ed$/i.test(String(e && e.message ? e.message : e))) throw new Error(t('Cancelled.')); throw e; }
     await refreshState();
+    if (update) {
+      toast(tf('{name} is updated.', { name: gname }));
+      return { id: g.id, name: gname };
+    }
     toast(game ? tf('{name} is added to {game}.', { name, game: gname }) : tf('{name} is in your Library.', { name: g.name }));
     return { id: g.id, name: game ? name : g.name };
   },

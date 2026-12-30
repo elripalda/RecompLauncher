@@ -90,6 +90,8 @@ await rl.install.zip(url, 'Toolkit');         // without game: unpacked into a f
                                               // (the player sees where and can pick another folder)
 await rl.install.zip(url, 'Toolkit', { manifest: 'toolkit.json' });
                                               // with a recomplauncher.json from your plugin's folder, for a program that has none
+await rl.install.zip(url, 'Toolkit', { game: id, update: true });
+                                              // a new version of a program your plugin installed, in place of the one that's there
 await rl.install.prefs();                     // { folder, ask }: where downloads go, and whether the player is asked first
 await rl.install.chooseFolder();              // the player picks the folder (the launcher's own window)
 await rl.install.setAsk(false);               // stop asking first (the launcher asks the player to confirm)
@@ -113,15 +115,31 @@ When the player says no, or something fails, the promise rejects with an `Error`
 
 Give `sha256` to `rl.install.zip` whenever you know which file it should be, a pinned version of a tool for example. The launcher checks the download before it unpacks anything. When the file is another one, it's deleted, nothing is installed, and the player is told. Capital or small letters are both fine. A launcher older than 0.95.0-beta.4 leaves `sha256` out and doesn't check, so set `min_launcher` when your plugin counts on it.
 
-Give `manifest` when the program you install has no `recomplauncher.json` of its own. It's the path of a file in your plugin's folder, in the same format a recomp uses ([DEVELOPERS.md](DEVELOPERS.md)). The launcher checks it before it downloads anything and puts it in the program's folder as `recomplauncher.json`, in place of one the download may have. It works only without `game`.
+Give `manifest` when the program you install has no `recomplauncher.json` of its own. It's the path of a file in your plugin's folder, in the same format a recomp uses ([DEVELOPERS.md](DEVELOPERS.md)). The launcher checks it before it downloads anything and puts it in the program's folder as `recomplauncher.json`, in place of one the download may have. It works only for a program of its own: without `game`, or with `update`.
 
-On Linux the address can also be an AppImage, without `game`. The launcher never runs it as it is: it unpacks it into a plain folder, where the program to start is `AppRun`. A program for both systems lists both:
+On Linux the address can also be an AppImage, for a program of its own too. The launcher never runs it as it is: it unpacks it into a plain folder, where the program to start is `AppRun`. A program for both systems lists both:
 
 ```json
 { "format": 1, "start": { "program": ["Toolkit.exe", "AppRun"] } }
 ```
 
 Pick the right download for the player's system with `(await rl.info()).os`. Both need launcher 0.95.0-beta.4.
+
+Give `update: true` with the `id` that `rl.install.zip` gave you when a new version of your program is out. The player is asked, and the new version goes in place of the old one, all of it or none:
+
+```js
+const { id } = await rl.install.zip(url, 'Toolkit', { manifest: 'toolkit.json' });
+await rl.storage.set('toolkit', { id, version: '1.2' });
+// Later, when 1.3 is out:
+await rl.install.zip(newUrl, 'Toolkit', { game: id, update: true, manifest: 'toolkit.json' });
+```
+
+- **What stays:** the `{data}` folder, files the player put in the program's folder, and everything the Library keeps about it. Files only the old version had are taken away. Keep saves and settings in `{data}`: any other file that the new version also has is replaced.
+- **Give `manifest` again** when the program needs one: the old one goes with the old version.
+- **Only your own programs:** one that your plugin installed with `rl.install.zip`, while it's closed.
+- **The launcher doesn't look for new versions.** Your page does, and keeps which version it installed.
+
+It needs launcher 0.95.0-beta.4. An older one leaves `update` out and treats the download as a mod for that program, so set `min_launcher`.
 
 ## A mod store
 

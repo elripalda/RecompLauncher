@@ -135,6 +135,12 @@ fn read_raw(dir: &Path) -> Option<Value> {
         .or_else(|| std::fs::read(dir.join(FILE)).ok().and_then(|b| profile::parse_json_bytes(&b)))
 }
 
+/// The program Play starts from a folder whose files just changed (an update of a plugin's program).
+pub(crate) fn program_of(dir: &Path, name: &str) -> Option<PathBuf> {
+    let prof = read_raw(dir).and_then(|v| serde_json::from_value::<profile::Profile>(v).ok());
+    program_in(dir, prof.as_ref(), name)
+}
+
 /// The program Play starts: the file's own `start.program`, or the likeliest one in the folder.
 fn program_in(dir: &Path, p: Option<&profile::Profile>, name: &str) -> Option<PathBuf> {
     if let Some(start) = p.and_then(|p| p.start.as_ref()) {

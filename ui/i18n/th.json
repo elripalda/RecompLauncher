@@ -4470,5 +4470,7 @@
  "Move Left": "เลื่อนไปทางซ้าย",
  "Move Right": "เลื่อนไปทางขวา",
  "Nothing to paste.": "ไม่มีอะไรให้วาง",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} ต้องการดาวน์โหลด {file} จาก {site} และใส่แทนเวอร์ชันที่คุณมี",
+ "A plugin can only update a program it installed itself.": "ปลั๊กอินอัปเดตได้เฉพาะโปรแกรมที่ปลั๊กอินนั้นติดตั้งเอง"
 }

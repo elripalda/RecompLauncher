@@ -4366,5 +4366,7 @@
  "Caps": "Bloq Mayús",
  "Move Left": "Mover a la izquierda",
  "Move Right": "Mover a la derecha",
- "Nothing to paste.": "No hay nada para pegar."
+ "Nothing to paste.": "No hay nada para pegar.",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} quiere descargar {file} de {site} y ponerlo en lugar de la versión que tienes.",
+ "A plugin can only update a program it installed itself.": "Un plugin solo puede actualizar un programa que haya instalado él mismo."
 }

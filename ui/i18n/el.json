@@ -4223,5 +4223,7 @@
  "Move Left": "Μετακίνηση αριστερά",
  "Move Right": "Μετακίνηση δεξιά",
  "Nothing to paste.": "Δεν υπάρχει τίποτα για επικόλληση.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Το recomplauncher.json από το {plugin} δεν μπορεί να χρησιμοποιηθεί, οπότε δεν έγινε λήψη: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Το recomplauncher.json από το {plugin} δεν μπορεί να χρησιμοποιηθεί, οπότε δεν έγινε λήψη: {why}",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "Το {plugin} θέλει να κατεβάσει το {file} από το {site} και να το βάλει στη θέση της έκδοσης που έχεις.",
+ "A plugin can only update a program it installed itself.": "Ένα plugin μπορεί να ενημερώσει μόνο πρόγραμμα που εγκατέστησε το ίδιο."
 }

@@ -4470,5 +4470,7 @@
  "Move Left": "左移",
  "Move Right": "右移",
  "Nothing to paste.": "沒有可貼上的內容。",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "無法使用 {plugin} 提供的 recomplauncher.json，因此沒有下載任何內容：{why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "無法使用 {plugin} 提供的 recomplauncher.json，因此沒有下載任何內容：{why}",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} 想從 {site} 下載 {file}，並用它取代您現有的版本。",
+ "A plugin can only update a program it installed itself.": "外掛程式只能更新由它自己安裝的程式。"
 }

@@ -4213,5 +4213,7 @@
  "Move Left": "Наляво",
  "Move Right": "Надясно",
  "Nothing to paste.": "Няма нищо за поставяне.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файлът recomplauncher.json от {plugin} не може да се използва, затова нищо не беше изтеглено: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файлът recomplauncher.json от {plugin} не може да се използва, затова нищо не беше изтеглено: {why}",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} иска да изтегли {file} от {site} и да го сложи на мястото на версията, която имаш.",
+ "A plugin can only update a program it installed itself.": "Приставката може да обновява само програми, които сама е инсталирала."
 }

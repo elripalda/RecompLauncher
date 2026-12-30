@@ -4427,5 +4427,7 @@
  "Move Left": "Mover para a esquerda",
  "Move Right": "Mover para a direita",
  "Nothing to paste.": "Não há nada para colar.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Não dá para usar o recomplauncher.json de {plugin}, então nada foi baixado: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Não dá para usar o recomplauncher.json de {plugin}, então nada foi baixado: {why}",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} quer baixar {file} de {site} e colocar no lugar da versão que você tem.",
+ "A plugin can only update a program it installed itself.": "Um plugin só pode atualizar um programa que ele mesmo instalou."
 }

@@ -4470,5 +4470,7 @@
  "Move Left": "왼쪽으로 이동",
  "Move Right": "오른쪽으로 이동",
  "Nothing to paste.": "붙여넣을 내용이 없습니다.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin}이(가) {site}에서 {file}을(를) 다운로드해 지금 있는 버전을 대체하려고 합니다.",
+ "A plugin can only update a program it installed itself.": "플러그인은 직접 설치한 프로그램만 업데이트할 수 있습니다."
 }

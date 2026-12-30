@@ -4470,5 +4470,7 @@
  "Move Left": "Nach links",
  "Move Right": "Nach rechts",
  "Nothing to paste.": "Nichts zum Einfügen.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Die recomplauncher.json von {plugin} ist nicht verwendbar, deshalb wurde nichts heruntergeladen: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Die recomplauncher.json von {plugin} ist nicht verwendbar, deshalb wurde nichts heruntergeladen: {why}",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} möchte {file} von {site} herunterladen und damit deine jetzige Version ersetzen.",
+ "A plugin can only update a program it installed itself.": "Ein Plugin kann nur ein Programm aktualisieren, das es selbst installiert hat."
 }

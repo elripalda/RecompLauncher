@@ -2268,8 +2268,8 @@ fn clear_read_only(dir: &Path) {
 
 // ---------- libraries, moving, backups ----------
 
-const MOVING: &str = "It's busy being moved or updated. Try again once that's done.";
-const UNINSTALLING: &str = "It's being uninstalled right now.";
+pub(crate) const MOVING: &str = "It's busy being moved or updated. Try again once that's done.";
+pub(crate) const UNINSTALLING: &str = "It's being uninstalled right now.";
 
 #[derive(Serialize)]
 struct LibInfo {
@@ -2406,9 +2406,9 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     Ok(out)
 }
 
-/// Holds a game in `App::moving` while `move_game` runs. Dropped on every way out of it, an error
-/// included, so the game is never left marked as moving.
-struct Moving<'a>(&'a App, String);
+/// Holds a game in `App::moving` while `move_game` runs, or a plugin's update of its program goes in.
+/// Dropped on every way out of it, an error included, so the game is never left marked as moving.
+pub(crate) struct Moving<'a>(&'a App, String);
 
 impl Drop for Moving<'_> {
     fn drop(&mut self) {
@@ -2418,7 +2418,7 @@ impl Drop for Moving<'_> {
 
 /// Marks a game as moving, or None when it already is (a second Move while the first one still
 /// copies): that one's mark stays, so the game stays refused until the first move is done.
-fn start_moving<'a>(st: &'a App, id: &str) -> Option<Moving<'a>> {
+pub(crate) fn start_moving<'a>(st: &'a App, id: &str) -> Option<Moving<'a>> {
     let fresh = st.moving.lock().unwrap().insert(id.to_string());
     fresh.then(|| Moving(st, id.to_string()))
 }
@@ -11879,6 +11879,11 @@ async fn mod_turn(id: &str) -> tokio::sync::OwnedMutexGuard<()> {
 /// Why a game's mods can't change right now, or None: while the game runs, installs, updates,
 /// sets up, moves or is uninstalled, its folder is in use or about to change.
 fn mods_blocked(st: &App, id: &str) -> Option<&'static str> {
+    game_in_use(st, id).or_else(|| files_busy(st, id))
+}
+
+/// The part of `mods_blocked` about the game itself: it runs, installs or sets up.
+pub(crate) fn game_in_use(st: &App, id: &str) -> Option<&'static str> {
     // A game in a recomp with several installs with the recomp, under the recomp's id.
     let recomp = recomp_of(st, id);
     // Play was pressed and the game is on its way (STARTING holds the recomp's id). Asked before
@@ -11892,7 +11897,7 @@ fn mods_blocked(st: &App, id: &str) -> Option<&'static str> {
     if installing || mods_setup_busy(id, &recomp) {
         return Some("Wait until the game finishes installing or setting up, then try again.");
     }
-    files_busy(st, id)
+    None
 }
 
 /// Setup runs for the game, or for its whole `recomp`: a recomp with several games sets up under

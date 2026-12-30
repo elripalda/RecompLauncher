@@ -4470,5 +4470,7 @@
  "Move Left": "Sang trái",
  "Move Right": "Sang phải",
  "Nothing to paste.": "Không có gì để dán.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Không dùng được recomplauncher.json từ {plugin}, nên không có gì được tải xuống: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Không dùng được recomplauncher.json từ {plugin}, nên không có gì được tải xuống: {why}",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} muốn tải {file} từ {site} và thay cho phiên bản bạn đang có.",
+ "A plugin can only update a program it installed itself.": "Plugin chỉ có thể cập nhật chương trình do chính nó cài đặt."
 }
