@@ -2429,7 +2429,7 @@
   }
 
   // System requirements, as on the desktop page (sysReqTable in app.js): a block under About with
-  // the lines and pills for this player's system only. Nothing for a game that gives nothing for it.
+  // the lines and checks for this player's system only. Nothing for a game that gives nothing for it.
   function tvSysReq(a) {
     const redraw = () => TV.on && TV.view === 'game' && TV.arg === a.id && draw(true);
     const r = sysReqOf(a.id, redraw);

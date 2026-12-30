@@ -4211,5 +4211,9 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher продължава да работи в системната област",
  "{name} is still setting up.": "{name} още се настройва.",
  "{name} is still setting up ({pct}%).": "{name} още се настройва ({pct}%).",
- "{name} is waiting to be set up.": "{name} чака да бъде настроена."
+ "{name} is waiting to be set up.": "{name} чака да бъде настроена.",
+ "Needs {need}": "Изисква {need}",
+ "{need} is recommended": "Препоръчва се {need}",
+ "Can't check {need}": "Не може да се провери: {need}",
+ "Meets {need}": "Покрива {need}"
 }

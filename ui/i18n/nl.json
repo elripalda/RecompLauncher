@@ -4468,5 +4468,9 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher draait verder in het systeemvak",
  "{name} is still setting up.": "{name} wordt nog ingesteld.",
  "{name} is still setting up ({pct}%).": "{name} wordt nog ingesteld ({pct}%).",
- "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden."
+ "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden.",
+ "Needs {need}": "Vereist {need}",
+ "{need} is recommended": "{need} aanbevolen",
+ "Can't check {need}": "Kan {need} niet controleren",
+ "Meets {need}": "Voldoet aan {need}"
 }

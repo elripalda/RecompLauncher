@@ -4468,5 +4468,9 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher tetap berjalan di baki sistem",
  "{name} is still setting up.": "{name} masih disiapkan.",
  "{name} is still setting up ({pct}%).": "{name} masih disiapkan ({pct}%).",
- "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan."
+ "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan.",
+ "Needs {need}": "Perlu {need}",
+ "{need} is recommended": "{need} disarankan",
+ "Can't check {need}": "Tidak dapat memeriksa {need}",
+ "Meets {need}": "Memenuhi {need}"
 }

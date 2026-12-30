@@ -4468,5 +4468,9 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher ทำงานต่อในถาดระบบ",
  "{name} is still setting up.": "{name} ยังตั้งค่าอยู่",
  "{name} is still setting up ({pct}%).": "{name} ยังตั้งค่าอยู่ ({pct}%)",
- "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า"
+ "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า",
+ "Needs {need}": "ต้องมี {need}",
+ "{need} is recommended": "แนะนำ {need}",
+ "Can't check {need}": "ตรวจสอบ {need} ไม่ได้",
+ "Meets {need}": "ผ่าน {need}"
 }

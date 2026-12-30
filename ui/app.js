@@ -2209,10 +2209,12 @@ function graphicsName(api, version) {
   const repeats = new RegExp(`^${number}([._]0)*$`).test(version);
   return repeats ? name : `${name} (${version})`;
 }
-// A pill's words (sysneeds::Pill): the system and its version, the graphics API, or the processor
-// feature ("AVX2").
-function pillName(p) {
+// What a check is for, in words (sysneeds::Check): the system and its version, the graphics API,
+// the processor feature ("AVX2") or the memory ("8 GB").
+function checkName(p) {
   if (p.row === 'cpu') return String(p.what).toUpperCase();
+  // The number and its unit stay on one line.
+  if (p.row === 'ram') return tf('{n} GB', { n: p.version }).replace(' ', '\u00a0');
   if (p.row === 'gpu') return graphicsName(p.what, p.version);
   if (p.what === 'windows') return windowsName(p.version);
   return `${p.what === 'macos' ? 'macOS' : p.what} ${p.version}`;
@@ -2290,70 +2292,99 @@ function sysRoomOf(id, redraw) {
 // their names), and a column for each level it gives, plus the player's system, processor,
 // graphics card, memory and free space when the launcher knows them. A cell the developer left
 // empty gets a dash (sysReqGrid); a Your PC cell the launcher can't fill stays empty.
-// The core's pills (what the build asks for that can be checked: its system's version, graphics
-// API, processor features) go in their row under their level, and again under Your PC with the
-// core's mark for this PC. A pill gives its row and column even with no text.
+// The core's checks (what the build asks for that can be checked: its system's version, graphics
+// API, processor features, a plain amount of memory) go in their row under their level, and again
+// under Your PC with the core's answer for this PC. A check gives its row and column even with no
+// text.
 function sysReqTable(r, room) {
-  const pills = r.pills || [];
+  const checks = r.checks || [];
   const sys = r.systems.find((s) => s.os === r.yours) || { minimum: [], recommended: [] };
   const lines = sys.minimum.concat(sys.recommended);
-  if (!lines.length && !pills.length) return null;
+  if (!lines.length && !checks.length) return null;
   const rank = (k) => (SYSREQ_ORDER.includes(k) ? SYSREQ_ORDER.indexOf(k) : SYSREQ_ORDER.length);
-  const keys = [...new Set(lines.map((l) => l.key).concat(pills.map((p) => p.row)))].sort((x, y) => rank(x) - rank(y));
+  const keys = [...new Set(lines.map((l) => l.key).concat(checks.map((p) => p.row)))].sort((x, y) => rank(x) - rank(y));
   const pc = r.pc || {};
   const ram = pc.ram_gb ? tf('{n} GB', { n: pc.ram_gb }) : '';
   const yours = { os: pc.os || '', cpu: pc.cpu || '', gpu: pc.gpu || '', ram, storage: sysRoomText(room) };
   const textOf = (list, k) => (list.find((l) => l.key === k) || {}).text || '';
-  const pillsAt = (level) => (k) => pills.filter((p) => p.row === k && p.level === level);
+  const checksAt = (level) => (k) => checks.filter((p) => p.row === k && p.level === level);
   // Under Your PC, each need once, though both levels may ask for it.
-  const yourPills = (k) => pills.filter((p, i) => p.row === k && pills.findIndex((q) => q.what === p.what && q.version === p.version) === i);
+  const yourChecks = (k) => checks.filter((p, i) => p.row === k && checks.findIndex((q) => q.what === p.what && q.version === p.version) === i);
   const cols = [
-    { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), pills: pillsAt('minimum'), on: sys.minimum.length > 0 || pills.some((p) => p.level === 'minimum') },
-    { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), pills: pillsAt('recommended'), on: sys.recommended.length > 0 || pills.some((p) => p.level === 'recommended') },
-    { label: t('Your PC'), cell: (k) => (Object.prototype.hasOwnProperty.call(yours, k) ? yours[k] : ''), pills: yourPills, on: Object.values(yours).some(Boolean) || pills.length > 0, you: true },
+    { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), checks: checksAt('minimum'), on: sys.minimum.length > 0 || checks.some((p) => p.level === 'minimum') },
+    { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), checks: checksAt('recommended'), on: sys.recommended.length > 0 || checks.some((p) => p.level === 'recommended') },
+    { label: t('Your PC'), cell: (k) => (Object.prototype.hasOwnProperty.call(yours, k) ? yours[k] : ''), checks: yourChecks, on: Object.values(yours).some(Boolean) || checks.length > 0, you: true },
   ].filter((c) => c.on);
   const rows = keys.map((k) => ({
     label: Object.prototype.hasOwnProperty.call(SYSREQ_LABELS, k) ? t(SYSREQ_LABELS[k]) : k,
     cells: cols.map((c) => c.cell(k)),
-    pills: cols.map((c) => c.pills(k)),
+    checks: cols.map((c) => c.checks(k)),
   }));
   return { sys, cols, rows };
 }
-// One pill: its words, and under Your PC its mark (a tick when this PC has it, a cross when it
-// doesn't, none in grey when the launcher can't tell). The mark carries its words for a screen
-// reader.
-const PILL_TICK = '<path d="m5 12.5 4.5 4.5L19 7.5"/>';
-const PILL_CROSS = '<path d="M7 7l10 10M17 7 7 17"/>';
-function pillHtml(p, you) {
-  const name = esc(pillName(p));
-  if (!you) return `<span class="sr-pill" dir="auto">${name}</span>`;
-  if (p.have === null || p.have === undefined) return `<span class="sr-pill unk" dir="auto" title="${esc(t('Not sure'))}">${name}</span>`;
-  const word = esc(p.have ? t('Yes') : t('Missing'));
-  const mark = `<svg class="sr-pm" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${word}">${p.have ? PILL_TICK : PILL_CROSS}</svg>`;
-  return `<span class="sr-pill ${p.have ? 'ok' : 'no'}" dir="auto" title="${word}">${mark}${name}</span>`;
+// What the core's answers come to, worst first: below the minimum, only below the recommended, not
+// known, or met. The marks differ in shape as well as colour.
+const CHECK_STATES = ['bad', 'warn', 'unk', 'ok'];
+const CHECK_MARKS = {
+  bad: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  warn: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 16.8h.01"/>',
+  unk: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17h.01"/>',
+  ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+};
+const CHECK_LINES = { bad: N_('Needs {need}'), warn: N_('{need} is recommended'), unk: N_('Can\'t check {need}'), ok: N_('Meets {need}') };
+function checkState(p) {
+  if (p.have === true) return 'ok';
+  if (p.have !== false) return 'unk';
+  return p.level === 'recommended' ? 'warn' : 'bad';
+}
+// The small line for a row's checks in one state ("Meets Vulkan 1.3"). Of two amounts of memory only
+// the larger is said: a PC that meets 16 GB meets 8 GB too.
+function checkLine(state, checks) {
+  const here = checks.filter((p) => checkState(p) === state);
+  const lessRam = (p) => p.row === 'ram' && here.some((q) => Number(q.version) > Number(p.version));
+  const need = here.filter((p) => !lessRam(p)).map(checkName).join(', ');
+  return `<small class="sr-n ${state}">${esc(tf(CHECK_LINES[state], { need }))}</small>`;
+}
+// What the game asks for: the developer's words, and under them what the launcher checks. Checked
+// memory is those same words, so it isn't said twice.
+function asksCell(text, checks) {
+  const need = esc(checks.filter((p) => p.row !== 'ram').map(checkName).join(', '));
+  if (!text) return `<span>${need}</span>`;
+  return `<span>${esc(text)}</span>${need ? `<small class="sr-n">${need}</small>` : ''}`;
+}
+// Your PC: its own value with the worst answer's mark in front, and a line for each kind of answer
+// that says what was checked. A row with nothing to check keeps the mark's place empty, so the
+// values line up. The mark has no words of its own for a screen reader: the lines say it.
+function yoursCell(text, checks) {
+  const states = CHECK_STATES.filter((s) => checks.some((p) => checkState(p) === s));
+  const mark = states.length ? `<svg class="${states[0]}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHECK_MARKS[states[0]]}</svg>` : '';
+  const value = text ? `<span><bdi>${esc(text)}</bdi></span>` : '';
+  // Memory's two levels are one question, so only the worst answer is said.
+  const said = checks.every((p) => p.row === 'ram') ? states.slice(0, 1) : states;
+  const lines = said.map((s) => checkLine(s, checks)).join('');
+  return `<i class="sr-m">${mark}</i><div class="sr-t">${value}${lines}</div>`;
 }
 // The table as a grid, its columns sized to the levels given. A long value is cut after a few lines
 // (the whole text is its tooltip), so one cell can't make its row far taller than the rest. The
 // last row's cells are marked so the Your PC column's tint can round off at its foot. Where the
-// developer gave nothing for a row, a soft dash says so: no guess, no "same as minimum". Pills go
-// under a cell's text.
+// developer gave nothing for a row, a soft dash says so: no guess, no "same as minimum".
 function sysReqGrid(tb, cls) {
   if (!tb) return '';
-  const youCls = (c) => (c.you ? ' you' : '');
-  const head = tb.cols.map((c) => `<span class="sr-h${youCls(c)}">${esc(c.label)}</span>`).join('');
-  const notStated = (end) => `<span class="sr-v sr-none${end}" title="${esc(t('Not stated by the developer'))}"><span>—</span></span>`;
-  const cell = (v, c, end, pills) => {
-    if (!v && !pills.length && !c.you) return notStated(end);
-    const text = v || !pills.length ? `<span>${esc(v)}</span>` : '';
-    const pillRow = pills.length ? `<span class="sr-pills">${pills.map((p) => pillHtml(p, c.you)).join('')}</span>` : '';
-    return `<span class="sr-v${youCls(c)}${end}" dir="auto"${v ? ` title="${esc(v)}"` : ''}>${text}${pillRow}</span>`;
+  const head = tb.cols.map((c) => `<span class="sr-h${c.you ? ' you' : ''}">${esc(c.label)}</span>`).join('');
+  const cell = (v, c, end, checks) => {
+    const tip = v ? ` title="${esc(v)}"` : '';
+    if (c.you) return `<div class="sr-v you${end}"${tip}>${yoursCell(v, checks)}</div>`;
+    if (!v && !checks.length) return `<span class="sr-v sr-none${end}" title="${esc(t('Not stated by the developer'))}"><span>—</span></span>`;
+    return `<span class="sr-v${end}" dir="auto"${tip}>${asksCell(v, checks)}</span>`;
   };
   const body = tb.rows.map((row, ri) => {
     const end = ri === tb.rows.length - 1 ? ' end' : '';
-    const cells = row.cells.map((v, i) => cell(v, tb.cols[i], end, row.pills[i] || [])).join('');
+    const cells = row.cells.map((v, i) => cell(v, tb.cols[i], end, row.checks[i] || [])).join('');
     return `<span class="sr-k${end}" dir="auto">${esc(row.label)}</span>${cells}`;
   }).join('');
-  return `<div class="sr-grid ${cls}" style="--sr-cols:${tb.cols.length}"><span class="sr-c"></span>${head}${body}</div>`;
+  const asked = tb.cols.filter((c) => !c.you).length;
+  const size = asked < tb.cols.length ? 'with-you ' : '';
+  return `<div class="sr-grid ${size}${cls}" style="--sr-cols:${asked}"><span class="sr-c"></span>${head}${body}</div>`;
 }
 // One row of Ready to Play: its name and state, and its button while it's missing.
 const checkRow = (r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`;

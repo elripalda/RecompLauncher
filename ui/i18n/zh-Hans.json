@@ -4468,5 +4468,9 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher 会在托盘中继续运行",
  "{name} is still setting up.": "{name} 仍在设置。",
  "{name} is still setting up ({pct}%).": "{name} 仍在设置（{pct}%）。",
- "{name} is waiting to be set up.": "{name} 正在等待设置。"
+ "{name} is waiting to be set up.": "{name} 正在等待设置。",
+ "Needs {need}": "需要 {need}",
+ "{need} is recommended": "推荐 {need}",
+ "Can't check {need}": "无法检查 {need}",
+ "Meets {need}": "满足 {need}"
 }

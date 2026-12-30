@@ -4468,5 +4468,9 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher はトレイで実行を続けます",
  "{name} is still setting up.": "{name} はまだセットアップ中です。",
  "{name} is still setting up ({pct}%).": "{name} はまだセットアップ中です（{pct}%）。",
- "{name} is waiting to be set up.": "{name} はセットアップ待ちです。"
+ "{name} is waiting to be set up.": "{name} はセットアップ待ちです。",
+ "Needs {need}": "{need} が必要",
+ "{need} is recommended": "{need} を推奨",
+ "Can't check {need}": "{need} は確認できません",
+ "Meets {need}": "{need} を満たしています"
 }
