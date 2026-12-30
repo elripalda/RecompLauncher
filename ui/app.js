@@ -1367,6 +1367,8 @@ function showOk(a, k) {
   return true;
 }
 
+// Its folder isn't where it was (a drive that isn't connected). One game of several is in its recomp's.
+const isMissing = (id) => !!S.missing && S.missing.has(parentId(id));
 function status(a) {
   // One game of several: its install, downloads and updates are the recomp's.
   const id = a.id, rid = parentId(id), job = S.jobs[rid], inst = S.library[id];
@@ -1437,6 +1439,8 @@ function statePill(a) {
 // { kind, title, text, acts }. The desktop, Big Picture and the phone each draw it their own way, and
 // noticeGo runs its buttons ([what, a version or a recomp, its label]). Null when there's nothing.
 const versionNotice = (a) => betterNotice(a) || crashNotice(a);
+// The one note the desktop and Big Picture show there.
+const gameNotice = (a) => replacedNotice(a) || versionNotice(a) || heldNotice(a);
 // The site found the installed version (or the update on offer) crashing for a lot of players, with
 // the version to go back to when there is one.
 function crashNotice(a) {
@@ -1456,18 +1460,21 @@ function crashNotice(a) {
 async function noticeGo(id, what, to) {
   if (what === 'goback') return startInstall(id, undefined, to);
   if (what === 'better-go') return betterGo(id, to);
+  if (what === 'move-listing') return moveListing(id, to);
+  if (what === 'hold-up') return toggleHold(id);
   if (what === 'better-off') return saveUi({ better_off: Object.assign({}, (S.settings.ui || {}).better_off || {}, { [id]: to }) }, true);
 }
-function versionNote(a) {
-  const n = versionNotice(a);
-  if (!n) return '';
-  const btns = n.acts.map(([what, to, label]) => `<button type="button" class="btn sm${what === 'better-go' ? ' main' : ''}" data-act="${what}" data-id="${esc(a.id)}" data-to="${esc(to)}">${esc(label)}</button>`).join('');
+function pageNote(a) {
+  const n = gameNotice(a);
+  if (!n) return stateNote(a);
+  const btns = n.acts.map(([what, to, label]) => `<button type="button" class="btn sm${['better-go', 'move-listing'].includes(what) ? ' main' : ''}" data-act="${what}" data-id="${esc(a.id)}" data-to="${esc(to)}">${esc(label)}</button>`).join('');
   return `<div class="gp-note ${n.kind}" role="note"><b>${esc(n.title)}</b><span dir="auto">${esc(n.text)}</span>${btns ? `<div class="note-acts">${btns}</div>` : ''}</div>`;
 }
-function heldNote(a) {
-  const g = S.library[a.id];
-  if (!g || !heldOf(a.id)) return '';
-  return `<div class="gp-note held" role="note"><b>${esc(t('Updates Paused'))}</b><span dir="auto">${esc(tf('{version} is out. This game stays on {old} until you resume updates.', { version: heldOf(a.id), old: g.tag || t('the version it has') }))}</span><button type="button" class="btn sm" data-act="hold-up" data-id="${esc(a.id)}">${esc(t('Resume Updates'))}</button></div>`;
+function heldNotice(a) {
+  const g = S.library[a.id], held = heldOf(a.id);
+  if (!g || !held) return null;
+  const text = tf('{version} is out. This game stays on {old} until you resume updates.', { version: held, old: g.tag || t('the version it has') });
+  return { kind: 'held', title: t('Updates Paused'), text, acts: [['hold-up', '', t('Resume Updates')]] };
 }
 // A listing the catalog replaced ("replaced": {old id: new id}): the new one, when this game is
 // installed under the old id and the new one is listed. Nothing moves until the player says so.
@@ -1477,10 +1484,11 @@ function replacedBy(id) {
   const g = S.library[id];
   return to && to !== id && g && !g._sub && !g.local && !S.library[to] ? byId(to) || null : null;
 }
-function replacedNote(a) {
+function replacedNotice(a) {
   const to = replacedBy(a.id);
-  if (!to) return '';
-  return `<div class="gp-note moved" role="note"><b>${esc(tf('This listing was replaced by {name}', { name: recompName(to) }))}</b><span dir="auto">${esc(t('Move to it to keep getting updates. Your saves, play time and game files come along.'))}</span><button type="button" class="btn sm main" data-act="move-listing" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Move to It'))}</button></div>`;
+  if (!to) return null;
+  const text = t('Move to it to keep getting updates. Your saves, play time and game files come along.');
+  return { kind: 'moved', title: tf('This listing was replaced by {name}', { name: recompName(to) }), text, acts: [['move-listing', to.id, t('Move to It')]] };
 }
 // A better version of a game the player has (the catalog says so for that game: titles[].suggest):
 // its recommended version, when they have another one and not that one. "Not Now" hides it until
@@ -1534,7 +1542,7 @@ function stateNote(a) {
 function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name, inLibrary = false) {
   const st = status(a), job = S.jobs[a.id];
   const own = !S.library[a.id] && S.owned[a.id];
-  const badge = S.missing && S.missing.has(a.id) ? `<span class="badge tr miss">${esc(t('Missing'))}</span>`
+  const badge = isMissing(a.id) ? `<span class="badge tr miss">${esc(t('Missing'))}</span>`
     : st === 'update' ? `<span class="badge tr">${esc(t('Update'))}</span>`
     : st === 'running' ? `<span class="badge tr">${esc(t('Playing'))}</span>`
     : st === 'uninstalling' ? `<span class="badge tr">${esc(t('Uninstalling…'))}</span>`
@@ -2204,7 +2212,7 @@ function readyRows(a) {
   else if (cs && askCopy) rows.push({ k: t('Your copy of the game'), v: cs.file || own ? true : null,
     d: cs.file ? tf('Set up with {file}', { file: baseName(cs.file) }) : own ? '' : su.copy ? t('Not set up yet') : t('Not found'), html: !cs.file && own ? copyLine(id) : '',
     tags: cs.file || own ? '' : fmtTags(cs.exts), todo: !cs.file && !own, fix: '' });
-  else if (!g && S.easy.has(id) && askCopy) rows.push({ k: t('Your copy of the game'), v: own ? true : null,
+  else if (!g && askCopy) rows.push({ k: t('Your copy of the game'), v: own ? true : null,
     d: own ? t('It\'s set up for you after it installs.') : t('You insert it after it installs, and the launcher sets the game up.'), html: own ? copyLine(id) : '', tags: own ? '' : fmtTags(copyFormats(id).exts), fix: '' });
   else if (a.needs && askCopy) {
     const played = !!(g && g.last_played);
@@ -3277,7 +3285,7 @@ function endedBoxHtml(list) {
 // Easy Setup, and its folder is there.
 function readyToPlay(g) {
   if (needsCopySetup(g) || easyNotReady(g.id)) return false;
-  return !(S.missing && S.missing.has(parentId(g.id)));
+  return !isMissing(g.id);
 }
 // The Ready to play filter's games. None while every installed game is ready: it would show the same
 // games as without it.
@@ -3493,7 +3501,7 @@ function pageGame(id) {
     <div class="gp-top"><div class="gp-cover">${four || pic(thumbOf(a.cover))}</div>
       <div class="gp-name">${edLine ? edKick(a, edLine) : kick ? `<span class="kick">${con ? window.dropIcon('c:' + oneConsole(a)) : ''}${kick}</span>` : ''}<h1 class="${title.length > 34 ? 'long' : ''}">${esc(title)}</h1></div>
       <div class="gp-title">${gameTitle(a, id)}</div>
-      <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}${replacedNote(a) || versionNote(a) || heldNote(a) || stateNote(a)}${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}</div></div>
+      <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}<div class="gp-noteslot">${pageNote(a)}</div>${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}</div></div>
     ${includesBox(a)}
     <div class="tabs"><div class="tabs-in" role="tablist"><span class="tab-pill" aria-hidden="true"></span>${gameTabs(a).map(([k, n, x]) => `<button type="button" role="tab" class="${S.tab === k ? 'on' : ''}" aria-selected="${S.tab === k}" data-act="tab" data-tab="${k}">${esc(n)}${x || ''}</button>`).join('')}</div></div>
     <div class="g-body" id="g-body">${gameBody(a)}</div></div>`;
@@ -4646,6 +4654,8 @@ function refreshGame() {
   if (sn) sn.textContent = soonNoteText(a);
   const title = $('.gp-title');
   if (title) morph(title, gameTitle(a, id));
+  const note = $('.gp-noteslot');
+  if (note) morph(note, pageNote(a));
   // The cloud save badge: the game started or closed, or its saves changed.
   if (window.paintSaveBadges) window.paintSaveBadges();
   const main = $('#main'), top = main.scrollTop;
@@ -10291,7 +10301,7 @@ window.askData = askData;
 async function playGame(id, program, built) {
   // Its files are being deleted: starting it now would fail halfway.
   if (S.uninstalling.has(parentId(id))) return;
-  if (S.missing && S.missing.has(parentId(id))) return missingModal(parentId(id));
+  if (isMissing(id)) return missingModal(parentId(id));
   // Another game of the same recomp is running: one at a time, since they share one install.
   if (subOf(id) && S.running.has(parentId(id)) && !S.running.has(id)) return toast(tf('{name} is running. Close it first to play another of its games.', { name: (S.library[parentId(id)] || {}).name || '' }), true);
   // A second press while this one is still on its way (saving a look, the cloud check, ReShade)
@@ -12743,7 +12753,7 @@ async function act(el, e) {
     case 'slide-step': return showSlide((S.slide || 0) + Number(el.dataset.d));
     case 'shelf': { const sh = el.closest('.shelf'); S.shelf[sh.dataset.shelf] = (S.shelf[sh.dataset.shelf] || 0) + Number(el.dataset.d); return layoutShelves(sh.parentElement); }
     case 'sort': S.find.sort = el.dataset.k; S.find.picked = true; return updateDiscover();
-    case 'goback': case 'better-go': return noticeGo(id, el.dataset.act, el.dataset.to);
+    case 'goback': case 'better-go': case 'move-listing': return noticeGo(id, el.dataset.act, el.dataset.to);
     case 'better-off': await noticeGo(id, el.dataset.act, el.dataset.to); return refreshGame();
     case 'disc-by': {
       const k = el.dataset.k || '';
@@ -12782,7 +12792,6 @@ async function act(el, e) {
     case 'troubleshoot': return troubleshootModal(id);
     case 'edit-info': return editInfo(id);
     case 'proxy-save': return saveProxy('custom');
-    case 'move-listing': return moveListing(id, el.dataset.to);
     case 'dlss-remove': try { await invoke('dlss_remove'); S.dlssState = { applies: true, have: false }; toast(t('NVIDIA DLSS file removed.')); if (S.view === 'settings') setSection('library', false); } catch (e) { fail(e); } return;
     case 'umu-repair': try { toast(t(await invoke('umu_repair'))); S.protonNow = await invoke('proton_now').catch(() => S.protonNow); if (S.view === 'settings') setSection(S.setTab); } catch (e) { fail(e); } return;
     case 'lb-find': return launchboxSet(null);

@@ -129,7 +129,7 @@ body.cpu-draw .tv-hero.swap>*{animation:none}
 
 .tv-sec{margin-top:6px}
 .tv-sec h3,.tv-block h3,.tv-subh{margin:0;font:700 semi-expanded 27px Archivo,sans-serif;letter-spacing:-.01em}
-.tv-block h3 small{font:500 19px Figtree,sans-serif;color:var(--tvdim,#8f9cb0);margin-left:10px}
+:is(.tv-block h3,.tv-panel h2) small{font:500 19px Figtree,sans-serif;color:var(--tvdim,#8f9cb0);margin-left:10px}
 .tv-rowview{margin:0 calc(-1 * var(--sx));padding:18px var(--sx) 30px;overflow:hidden}
 .tv-row{position:relative;display:flex;gap:26px;width:max-content;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
 
@@ -174,7 +174,7 @@ body.cpu-draw .tv-lpane{backdrop-filter:none}
 .tv-sub{font-size:16px;color:var(--tvdim,#8f9cb0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-6px;padding-left:2px}
 .tv-badge{position:absolute;top:12px;right:12px;padding:5px 12px;border-radius:999px;font-size:15px;font-weight:700;color:var(--tvbg);background:#34F2E8}
 .tv-badge.left{left:12px;right:auto;color:var(--tvink,#F4F8FC);background:rgba(var(--tvrgb),.7);backdrop-filter:blur(10px)}
-.tv-badge.soon{background:#f5b83d}
+:is(.tv-badge.soon,.tv-badge.miss){background:#f5b83d}
 .tv-pbar{position:absolute;left:12px;right:12px;bottom:12px;height:6px;border-radius:6px;background:rgba(var(--tvrgb),.6);overflow:hidden}
 .tv-pbar i{display:block;height:100%;background:#34F2E8}
 
@@ -1285,7 +1285,8 @@ body.linux .tv-boot .aurora i{filter:none;mix-blend-mode:normal}
 .tv-stnote.ended{background:rgba(255,122,122,.1);border-color:rgba(255,122,122,.4)}.tv-stnote.ended b{color:#ff9a9a}
 .tv-stnote.complete{background:rgba(62,224,143,.1);border-color:rgba(62,224,143,.4)}.tv-stnote.complete b{color:#7af0b4;display:inline-flex;align-items:center;gap:8px}
 .tv-stnote.bad-ver{background:rgba(245,184,61,.1);border-color:rgba(245,184,61,.4)}.tv-stnote.bad-ver b{color:#ffcf70}
-.tv-stnote.better{background:rgba(52,242,232,.08);border-color:rgba(52,242,232,.35)}.tv-stnote.better b{color:var(--cyan)}
+:is(.tv-stnote.better,.tv-stnote.moved){background:rgba(52,242,232,.08);border-color:rgba(52,242,232,.35)}:is(.tv-stnote.better,.tv-stnote.moved) b{color:var(--cyan)}
+.tv-stnote.held{background:rgba(var(--tvinkrgb,244,248,252),.06);border-color:rgba(var(--tvinkrgb,244,248,252),.2)}
 .tv-stnote .tv-acts{margin:10px 0 2px}
 body.light .tv-stnote:is(.bad-ver,.paused) b{color:#8a5a00}
 .tv-stnote.paused{background:rgba(245,184,61,.1);border-color:rgba(245,184,61,.4)}.tv-stnote.paused b{color:#ffcf70}
@@ -1294,7 +1295,7 @@ body.light .tv-stnote:is(.bad-ver,.paused) b{color:#8a5a00}
 .tv-deckb.up{bottom:56px}.tv-dk .tv-deckb{right:8px;bottom:8px;font-size:13px;padding:3px 9px}
 .tv-badge.soon{display:inline-flex;align-items:center;gap:5px}
 /* On the light theme badges write in paper, which can't be read on Soon's yellow. */
-body.light .tv-badge.soon{color:#1a1400}
+body.light :is(.tv-badge.soon,.tv-badge.miss){color:#1a1400}
 .tv-g-chips span.tv-st.deck{color:#7cc8ff;background:rgba(26,159,255,.16);border-color:rgba(26,159,255,.5)}
 /* A saved Coming Soon game: outlined, filled heart, a soft glow (Save until then). */
 .tv-btn.save-on{background:rgba(52,242,232,.08);border:2px solid rgba(52,242,232,.6);color:#34F2E8;box-shadow:0 0 28px -8px rgba(52,242,232,.55)}
