@@ -15,11 +15,11 @@ const KART = { id: 'kart', bad_versions: [{ version: 'v2', use: 'v1' }] };
 const page = (installed, more = {}) => {
   const c = vm.createContext({
     S: { library: { kart: { id: 'kart', tag: installed } }, updates: {}, settings: { ui: {} }, ...more },
-    t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: String, ic: () => '', verKey: (v) => v, betterOf: () => null, asked: [],
+    t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: String, ic: () => '', verKey: (v) => v, parentId: (id) => id, betterOf: () => null, asked: [],
     startInstall: async (...a) => c.asked.push(['install', ...a]), betterGo: async (...a) => c.asked.push(['better', ...a]), saveUi: async (x) => c.asked.push(['save', JSON.stringify(x)]),
     verGroup: () => ({ name: 'Kart' }), pickWhy: () => '', recompName: (a) => a.name,
   });
-  const parts = [line(app, 'const versionNotice ='), ...['crashNotice', 'betterNotice', 'noticeGo', 'versionNote', 'badVersion'].map((n) => fn(app, n)), fn(tv, 'versionNoteTV', '  '), fn(phone, 'noticeBox', '  ')];
+  const parts = [line(app, 'const versionNotice ='), line(app, 'const updateOf ='), ...['crashNotice', 'betterNotice', 'noticeGo', 'versionNote', 'badVersion'].map((n) => fn(app, n)), fn(tv, 'versionNoteTV', '  '), fn(phone, 'noticeBox', '  ')];
   vm.runInContext(parts.join('\n'), c);
   return c;
 };

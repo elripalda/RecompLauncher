@@ -20,7 +20,7 @@ function game(S = {}, a = {}, more = {}) {
     S: { running: new Set(), uninstalling: new Set(), library: {}, updates: {}, jobs: {}, paused: {}, setup: {}, os: 'windows', ...S },
     a: { id: 'g', name: 'Game', ...a }, TV: {}, window: { haveIt: (id) => did.push(`haveIt ${id}`) },
     t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), esc: String, fmtB: (n) => `${n} B`,
-    parentId: (id) => id.split('--')[0], byId: () => c.a, forOS: () => true, isSaved: () => false, turnkey: () => false,
+    parentId: (id) => id.split('--')[0], updateOf: (id) => c.S.updates[id.split('--')[0]], byId: () => c.a, forOS: () => true, isSaved: () => false, turnkey: () => false,
     isPackPage: () => false, isServer: () => false, easyNotReady: () => false, noBuildText: () => 'No Linux build yet',
     otherInstalled: () => [], canSetUpAgain: () => false, wantTag: () => '', wantCount: () => 0,
     startingAttrs: () => '', playInside: (icon, word) => word, glyph: () => '', svg: () => '', draw() {}, fail(e) { throw e; }, go: (view, id) => did.push(`${view} ${id}`),
