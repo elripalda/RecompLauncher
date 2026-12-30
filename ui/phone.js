@@ -897,8 +897,10 @@
     const line = (r) => {
       const small = [r.device, fmtB(r.size), r.name && r.v ? t('In the cloud') : ''].filter(Boolean).join(' · ');
       const inner = (word) => `${ic(r.name ? 'saves' : 'cloud', 's')}<span class="ph-col ph-grow" style="gap:2px"><b>${esc(agoCap(r.when))}</b><small class="ph-mut">${esc(small)}</small></span><span class="ph-mut" style="font-size:12.5px">${esc(word)}</span>`;
-      if (r.current) return `<div class="ph-step ph-clstep">${inner(t('In the game now'))}</div>`;
-      if (r.incoming) return `<div class="ph-step ph-clstep">${inner(t(SYNCS_ON_PLAY))}</div>`;
+      // Drawn over the Loading row, whose padding would stay on it (morphNode keeps inline styles).
+      const still = (word) => `<div class="ph-step ph-clstep" style="padding:0">${inner(word)}</div>`;
+      if (r.current) return still(t('In the game now'));
+      if (r.incoming) return still(t(SYNCS_ON_PLAY));
       return `<button type="button" class="ph-step ph-press" data-act="restore" data-id="${esc(id)}" ${r.name ? `data-name="${esc(r.name)}"` : `data-v="${esc(r.v)}"`}>${inner(t('Restore'))}</button>`;
     };
     // Without a word, a cloud that couldn't be asked looks like one without copies.
