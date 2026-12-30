@@ -42,7 +42,7 @@ test('a plugin\'s name is text, never markup', () => {
 
 // The real Library page over these games.
 function library(games, filter = 'all') {
-  const S = { lq: '', lib: { filter, sort: 'az', origin: '' }, library: Object.fromEntries(games.map((g) => [g.id, g])), updates: {}, setup: {}, easy: new Set(), missing: new Set(), settings: { ui: {} } };
+  const S = { jobs: {}, lq: '', lib: { filter, sort: 'az', origin: '' }, library: Object.fromEntries(games.map((g) => [g.id, g])), updates: {}, setup: {}, easy: new Set(), missing: new Set(), settings: { ui: {} } };
   const c = vm.createContext({
     S, N_: (s) => s, t: (s) => s, esc, tf: say, tn: (n, one, many) => say(n === 1 ? one : many, { n }), fmtNum: String, parentId: (id) => id,
     byId: () => null, libApp: (g) => ({ id: g.id, name: g.name }), libRecs: () => Object.values(S.library), libConsoles: () => [], savedItems: () => [], favs: () => [],

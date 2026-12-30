@@ -3,6 +3,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8').replace(/\r\n/g, '\n');
-const lines = ['LIB_TABS', 'inLibTab', 'tabRecs', 'tabSaved', 'tabUpdates', 'updateIdOf'].map((n) => app.match(new RegExp(`^const ${n} = .*$`, 'm'))[0]);
-const fns = ['libTabs', 'settingUp', 'readyUpdates', 'updatesForAll'].map((n) => app.match(new RegExp(`^function ${n}\\([^]*?^}`, 'm'))[0]);
+const lines = ['LIB_TABS', 'libTabKind', 'inLibTab', 'tabRecs', 'tabSaved', 'tabUpdates', 'updateIdOf'].map((n) => app.match(new RegExp(`^const ${n} = .*$`, 'm'))[0]);
+const fns = ['libKind', 'libTabs', 'settingUp', 'readyUpdates', 'updatesForAll'].map((n) => app.match(new RegExp(`^function ${n}\\([^]*?^}`, 'm'))[0]);
 module.exports = `${[...lines, ...fns].join('\n')}\n`;

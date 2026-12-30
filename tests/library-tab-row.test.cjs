@@ -18,7 +18,7 @@ const ALL = [HOPPER, TUNDRA, EMU, EMBER];
 function launcher(games = ALL, { tab = 'all', filter = 'all', updates = [], favs = [], saved = [], paused = {} } = {}) {
   const S = { view: 'library', lq: '', lib: { tab, filter, sort: 'az', origin: '' }, library: Object.fromEntries(games.map((g) => [g.id, g])),
     gameSets: { 'own-emu': { takes: ['iso'] } }, updates: Object.fromEntries(updates.map((id) => [id, 'v2'])), settings: { ui: {} }, jobs: {}, paused, running: new Set(), uninstalling: new Set() };
-  const c = vm.createContext({ S, TV: { view: 'library' }, N_: (s) => s, t: (s) => s, esc: String, fmtNum: String, STAR: '',
+  const c = vm.createContext({ S, TV: { view: 'library' }, N_: (s) => s, t: (s) => s, esc: String, fmtNum: String, STAR: '', PLUS: '',
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
     parentId: (id) => id.split('--')[0], libRecs: () => Object.values(S.library), libApp: (g) => ({ id: g.id, name: g.id }),
     savedItems: () => saved.map((id) => ({ g: { id }, a: { id, name: id }, saved: true })), favs: () => favs, libConsoles: () => [],
@@ -147,4 +147,34 @@ function flowSize(tabs) {
 test('Cover Flow keeps its size without tabs and makes room for them', () => {
   assert.equal(flowSize(false), 1);
   assert.ok(flowSize(true) < 0.9);
+});
+
+// A program a plugin brings says its kind itself, before the launcher has read which games it takes.
+const BROUGHT = { id: 'own-new', added_by: { ...BY, kind: 'emulator' } };
+
+test('a program a plugin brings is under Emulators by its kind', () => {
+  assert.deepEqual(shown(launcher([HOPPER, BROUGHT], { tab: 'emus' })), ['own-new']);
+});
+
+test('a game added to such a program is under Games', () => {
+  const added = { id: 'own-new--ember', added_by: BROUGHT.added_by };
+  assert.deepEqual(shown(launcher([HOPPER, BROUGHT, added], { tab: 'games' })), ['hopper', 'own-new--ember']);
+});
+
+test('a kind this launcher has no tab for is under Games', () => {
+  const later = { id: 'own-later', added_by: { ...BY, kind: 'later' } };
+  assert.deepEqual(shown(launcher([EMU, later], { tab: 'games' })), ['own-later']);
+});
+
+test('only the Emulators tab has Get More, for that kind', () => {
+  assert.match(launcher(ALL, { tab: 'emus' }).libChips(), /data-act="plug-more" data-k="emulator"/);
+  assert.doesNotMatch(launcher(ALL, { tab: 'games' }).libChips(), /plug-more/);
+});
+
+test('Big Picture has Get More on its Emulators tab too', () => {
+  const c = launcher();
+  c.TV.libTab = 'emus';
+  assert.match(c.pageLibrary(), /data-tvact="getmore" data-k="emulator"/);
+  c.TV.libTab = 'all';
+  assert.doesNotMatch(c.pageLibrary(), /getmore/);
 });

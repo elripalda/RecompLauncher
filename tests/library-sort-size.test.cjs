@@ -14,6 +14,7 @@ function library(games, sort = 'size') {
   const ids = new Map(games.map((g) => [g.id, { id: g.id, name: g.name || g.id, title: g.title }]));
   const here = games.filter((g) => !g.saved);
   const S = {
+    jobs: {},
     view: 'library', running: new Set(), updates: {}, settings: { ui: {} }, lq: '', lib: { filter: 'all', sort, origin: '' },
     library: Object.fromEntries(here.map((g, i) => [g.id, { id: g.id, path: g.folder || `/games/${g.id}`, last_played: 100 - i }])),
   };

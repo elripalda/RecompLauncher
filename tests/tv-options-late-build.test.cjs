@@ -13,7 +13,7 @@ const CHANGE = { changeBuild: true, label: 'Change Build…' };
 // Game g's sheet, open with Pin and Uninstall and the focus on Uninstall. The core's answer is in.
 function openSheet() {
   const panel = { scrollTop: 120 }, el = { innerHTML: 'old' };
-  const c = vm.createContext({
+  const c = vm.createContext({ isComing: () => false,
     TV: { sheet: { game: 'g', prev: 'tile', items: [{ label: 'Pin' }, { label: 'Uninstall' }] } },
     focused: '', panel, el, twoBuilds: () => ({}), topSheet: () => el,
     gameSheetParts: () => ({ items: [{ label: 'Pin' }, CHANGE, { label: 'Uninstall' }], head: '' }),
@@ -60,7 +60,7 @@ test('a sheet that has Change Build is not drawn again', () => {
 test('Options opens without waiting for a slow answer, and adds Change Build when it comes', async () => {
   const log = [];
   let answer;
-  const c = vm.createContext({
+  const c = vm.createContext({ isComing: () => false,
     TV: { on: true, sheet: null, view: 'game', arg: 'g' }, sfx: () => {}, setTimeout: (run) => run(),
     loadStartWith: () => Promise.resolve(), loadBuilds: () => new Promise((done) => { answer = done; }),
     S: { easy: new Set(), library: {}, setup: {} },
@@ -76,7 +76,7 @@ test('Options opens without waiting for a slow answer, and adds Change Build whe
 
 test('Options reads the game\'s setup first when it isn\'t read yet', async () => {
   const log = [];
-  const c = vm.createContext({
+  const c = vm.createContext({ isComing: () => false,
     TV: { on: true, sheet: null, view: 'home', arg: '' }, sfx: () => {}, setTimeout: () => {},
     S: { easy: new Set(['g']), library: { g: {} }, setup: {} },
     loadStartWith: () => Promise.resolve(), loadBuilds: () => Promise.resolve(),

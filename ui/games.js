@@ -65,6 +65,15 @@ const shownEditionId = (rid, lead) => (((S.gameSets || {})[rid] || {}).editions 
 
 // Whether the player adds games of their own to it: the core's answer, so only an installed one.
 const takesGames = (rid) => !!((((S.gameSets || {})[rid] || {}).takes || []).length);
+// A program that a plugin brings, on its first download: its tile is there with the progress. It has
+// no page yet, so a press opens Downloads. An update shows on the tile the program has already.
+const isComing = (id) => !!(S.jobs[id] && S.jobs[id].plug && S.jobs[id].kind) && !programOf(S.jobs[id].plugin);
+const comingApp = (id) => ({ id, name: S.jobs[id].name, systems: [S.os], cover: '' });
+// The program a plugin brought, as it is in the Library.
+const programOf = (plugin) => Object.values(S.library).find((g) => g.added_by && g.added_by.kind && g.added_by.plugin === plugin && parentId(g.id) === g.id);
+function comingItems() {
+  return Object.keys(S.jobs).filter(isComing).map((id) => ({ g: { id, name: S.jobs[id].name, installed_at: Date.now() / 1000 }, a: comingApp(id), saved: true, coming: true }));
+}
 
 // A list's games, one per game whatever its editions: the edition played (else the first), with all
 // of them in `editions` and the first's id in `lead`. Fewer than two games: none, unless the player

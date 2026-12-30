@@ -1849,7 +1849,8 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const more = extra(`<button type="button" class="${sq}${fresh ? ' has-new' : ''}" data-act="menu" data-id="${id}" aria-label="${esc(tip)}" title="${esc(tip)}">${MORE}</button>`);
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
   // A program that plays files of the player's: its page is where they're added.
-  const add = size === 'big' && takesGames(a.id) ? extra(b('', 'add-games', esc(t('Add Games')), PLUS)) : '';
+  const newer = size === 'big' && typeof programUpdate === 'function' ? extra(programUpdate(a.id)) : '';
+  const add = newer + (size === 'big' && takesGames(a.id) ? extra(b('', 'add-games', esc(t('Add Games')), PLUS)) : '');
   const play = (cls, word) => `<button type="button" class="btn ${size} ${cls} starts" data-act="play" data-id="${id}"${startingAttrs(a.id)}>${playInside(PLAY, word)}</button>`;
   // A release that carries several games (a pack): each game sets up and plays from its own page, so
   // on the release's page the main button picks one of them, and says the pack is installed (its
@@ -2467,6 +2468,11 @@ function devShotView(id, i) {
 }
 // The player's own words about a game (Customize, Info): on its page, above everything about it.
 const ownAbout = (id) => { const ab = (S.settings.ui || {}).abouts || {}; return String(ab[id] || ab[gameKey(byId(id))] || '').trim(); };
+// What a plugin says about the program it brings: plain text, never markup.
+function programCard(part) {
+  const title = part.title ? `<h3 style="margin-bottom:10px">${esc(part.title)}</h3>` : '';
+  return `<div class="card">${title}${part.text.map((p) => `<p dir="auto">${esc(p)}</p>`).join('')}</div>`;
+}
 function ownAboutCard(id) {
   const txt = ownAbout(id);
   if (!txt) return '';
@@ -3224,11 +3230,21 @@ function readyToPlay(g) {
 }
 // The Library's tabs, once a program the player adds games to (an emulator) is in it: its games are
 // what most visits are for, and the programs have a tab of their own. No such program, no tabs.
-const LIB_TABS = [['all', N_('All')], ['games', N_('Games')], ['emus', N_('Emulators')]];
-const inLibTab = (id, tab) => (tab === 'games' ? !takesGames(id) : tab === 'emus' ? takesGames(id) : true);
+// The third part is the kind of program a tab holds (plugin_program.rs).
+const LIB_TABS = [['all', N_('All')], ['games', N_('Games')], ['emus', N_('Emulators'), 'emulator']];
+const libTabKind = (tab) => (LIB_TABS.find(([k]) => k === tab) || [])[2] || '';
+// A program that a plugin brings says which kind it is, while it downloads too. One the player added
+// that takes games is an emulator. A game has no kind, also one added to such a program, whose
+// record is made from the program's.
+function libKind(id) {
+  if (parentId(id) !== id) return '';
+  const kind = isComing(id) ? S.jobs[id].kind : ((S.library[id] || {}).added_by || {}).kind;
+  return LIB_TABS.some(([, , k]) => k && k === kind) ? kind : takesGames(id) ? 'emulator' : '';
+}
+const inLibTab = (id, tab) => (tab === 'games' ? !libKind(id) : !libTabKind(tab) || libKind(id) === libTabKind(tab));
 function libTabs() {
   const apps = [...libRecs().map(libApp), ...savedItems().map((x) => x.a)];
-  if (!apps.some((a) => takesGames(a.id))) return [];
+  if (!apps.some((a) => libKind(a.id))) return [];
   return LIB_TABS.map(([k, name]) => [k, name, gameCount(apps.filter((a) => inLibTab(a.id, k)))]).filter(([, , n]) => n);
 }
 // What the open tab holds: installed, and added but not installed.
@@ -3267,7 +3283,8 @@ function libFilterOk() {
 const libConsoles = () => [...new Set([...libRecs().map(libApp), ...savedItems().map((x) => x.a)].flatMap(filterConsoles))];
 // Added but not installed yet: in the Library like the rest, with Install on their page.
 function savedItems() {
-  return Object.entries(saved()).filter(([id]) => !S.library[id] && byId(id)).map(([id, when]) => ({ g: { id, name: byId(id).name, installed_at: when }, a: byId(id), saved: true }));
+  const added = Object.entries(saved()).filter(([id]) => !S.library[id] && byId(id)).map(([id, when]) => ({ g: { id, name: byId(id).name, installed_at: when }, a: byId(id), saved: true }));
+  return [...comingItems(), ...added];
 }
 // The room the installed games take (S.disk, as on a game's page), for the Library sorted by it.
 // Measuring looks at every file of every game, so it waits until the player sorts this way, and runs
@@ -3381,7 +3398,8 @@ function libChips() {
     chip('fav', STAR + esc(t('Favorites')), favs().filter((id) => inLibTab(id, S.lib.tab)).length),
     chip('saved', esc(t('Not Installed')), nsaved),
     chip('plug', esc(t('From Plugins')), plugRecs().length),
-    all > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n: all }))}</button>` : ''].join('');
+    all > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n: all }))}</button>` : '',
+    libTabKind(S.lib.tab) ? `<button type="button" class="chip" data-act="plug-more" data-k="${libTabKind(S.lib.tab)}">${PLUS}${esc(t('Get More'))}</button>` : ''].join('');
 }
 function pageLibrary() {
   libFilterOk();
@@ -3434,7 +3452,7 @@ function libraryGrid() {
   // copies are 160, 400 and 640 wide: the one that covers the tile's real size on this screen.
   const px = libTile() * (devicePixelRatio || 1);
   const w = px > 420 ? 640 : px > 190 ? 400 : 0;
-  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')), inLibrary: true }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? shownTag(x.g) : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: recompName(replacedBy(x.g.id)) }))}</span>` : x.size != null && !S.running.has(x.g.id) ? esc(sizeLine(x)) : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
+  return list.length ? `<div class="grid compact">${list.map((x) => x.coming ? tile(x.a, { wide, w, mine: true, act: 'plug-coming', sub: esc(progLabel(S.jobs[x.g.id])[0]) }) : x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')), inLibrary: true }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? shownTag(x.g) : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: recompName(replacedBy(x.g.id)) }))}</span>` : x.size != null && !S.running.has(x.g.id) ? esc(sizeLine(x)) : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
 }
 
 
@@ -4169,6 +4187,7 @@ function gameBody(a) {
       ${window.betaCard ? window.betaCard(a) : ''}
       ${a.blurb ? `<p class="blurb">${esc(a.blurb)}</p>` : ''}
       ${ownAboutCard(id)}
+      ${window.programAbout ? window.programAbout(id).map(programCard).join('') : ''}
       ${protonHiddenNote(a, 'vc-solo')}
       ${aboutCard(a)}
       ${shotsCard(a)}

@@ -28,7 +28,7 @@ const EDITIONS = { duo: { games: DUO.games, editions: {} } };
 function load(apps, { gameSets = {}, library = {}, ui = {} } = {}) {
   const ids = new Map(structuredClone(apps).map((a) => [a.id, a]));
   const c = vm.createContext({
-    S: { settings: { ui }, gameSets, library, updates: {}, find: {}, lib: { filter: 'all', sort: 'az', origin: '' }, q: '', lq: '', cat: { origins: Object.entries(NAMES).map(([id, name]) => ({ id, name })), labels: { ps2: { src: 'ps2.png' }, x360: { src: 'x360.png' } } } },
+    S: { jobs: {}, settings: { ui }, gameSets, library, updates: {}, find: {}, lib: { filter: 'all', sort: 'az', origin: '' }, q: '', lq: '', cat: { origins: Object.entries(NAMES).map(([id, name]) => ({ id, name })), labels: { ps2: { src: 'ps2.png' }, x360: { src: 'x360.png' } } } },
     GENRES: {}, CHEV_L: '', DISC_S: '', TICK: none, ids, byId: (id) => ids.get(id), libApp: (g) => ids.get(g.id), t: (x) => x, tf: (x) => x,
     tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n), listOf: (l) => l.join(', '), media: (x) => x, verGroup: () => null, gameArt: () => '', isHidden: () => false,
   });
