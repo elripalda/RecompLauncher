@@ -3404,6 +3404,7 @@
  "the version it has": "phiên bản đang có",
  "updates paused": "đã tạm dừng cập nhật",
  "{file} goes to the {bin}. You can put it back from there.": "{file} sẽ vào: {bin}. Bạn có thể khôi phục từ đó.",
+ "These files go to the {bin}. You can put them back from there.": "Các tệp này sẽ vào: {bin}. Bạn có thể khôi phục từ đó.",
  "{name} gets updates again.": "{name} lại nhận cập nhật.",
  "{name} plays from {path} now.": "{name} giờ chạy từ {path}.",
  "{name} stays on the version it has.": "{name} giữ nguyên phiên bản đang có.",

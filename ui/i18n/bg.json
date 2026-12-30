@@ -3878,6 +3878,7 @@
  "{error}. Games often can't save or set up in protected folders like Program Files.": "{error}. В защитени папки като Program Files често не могат да се създават записи или да се настройват игри.",
  "{files}: the game uses these instead of Windows' newer ones, and may close with \"a DLL it needs is too old\". Moving them aside fixes that.": "Играта използва {files} вместо по-новите файлове на Windows и може да се затвори с грешка за остаряла DLL библиотека. Преместването им решава проблема.",
  "{file} goes to the {bin}. You can put it back from there.": "Файлът {file} отива в {bin}. Можеш да го възстановиш оттам.",
+ "These files go to the {bin}. You can put them back from there.": "Тези файлове отиват в {bin}. Можеш да ги възстановиш оттам.",
  "{file} isn't in that folder or the ones inside it. Pick the folder with your copy of the game.": "Файлът {file} липсва в тази папка и подпапките ѝ. Избери папката с твоето копие на играта.",
  "{file} isn't used for this game anymore.": "Играта вече не използва {file}.",
  "{free} free": "{free} свободни",

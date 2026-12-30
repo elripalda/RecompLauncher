@@ -3405,6 +3405,7 @@
  "the version it has": "目前版本",
  "updates paused": "已暫停更新",
  "{file} goes to the {bin}. You can put it back from there.": "{file} 將移到{bin}。你可以從那裡復原。",
+ "These files go to the {bin}. You can put them back from there.": "這些檔案將移到{bin}。你可以從那裡復原。",
  "{name} gets updates again.": "{name} 重新接收更新。",
  "{name} plays from {path} now.": "{name} 現在從 {path} 啟動。",
  "{name} stays on the version it has.": "{name} 停留在目前版本。",
