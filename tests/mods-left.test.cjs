@@ -24,7 +24,7 @@ function desktop(mods, more = {}) {
   return new Function(...Object.keys(stubs), `${desktopSrc}; return modsTab({ id: 'g' });`)(...Object.values(stubs));
 }
 function bigPicture(mods, more = {}) {
-  const stubs = { S: state(mods), parentId: String, MI, modWork: {}, modBusy: {}, modProg: {}, t: String, tf: String, esc: String, byId: () => ({ id: 'g', name: 'G' }), loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: () => '', hints: () => '', media: String, modMedia: String, fmtN: String, tvModsAutoRow: () => '', ...plugs, ...more };
+  const stubs = { S: state(mods), parentId: String, MI, modWork: {}, modBusy: {}, modProg: {}, t: String, tf: String, esc: String, byId: () => ({ id: 'g', name: 'G' }), loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ sort: 'popular', q: '', mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: () => '', hints: () => '', media: String, modMedia: String, fmtN: String, tvModsAutoRow: () => '', ...plugs, ...more };
   return new Function(...Object.keys(stubs), `${shared}; ${pageMods}; return pageMods('g');`)(...Object.values(stubs));
 }
 const none = { community: '', gamebanana: 0 };

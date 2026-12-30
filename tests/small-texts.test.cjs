@@ -38,7 +38,7 @@ test('a blocked file in Downloads is said the same way', () => {
 function checksumRow(repo, verified) {
   const english = { t: String, tf: (s, words) => s.replace(/\{(\w+)\}/g, (m, k) => words[k]), esc: String };
   const c = vm.createContext({
-    ...english, S: { easy: new Set(), setup: {}, settings: {}, library: {}, updates: {}, rebuilding: new Set() }, fmtB: String, heldIds: () => new Set(),
+    ...english, S: { easy: new Set(), setup: {}, settings: {}, library: {}, updates: {}, rebuilding: new Set() }, fmtB: String, isHeld: () => false,
     autoUpdateAll: () => false, autoUpdates: () => false, twoBuilds: () => false, rebuildAll: () => false,
   });
   vm.runInContext(['isLab', 'isSF', 'isFJ', 'fjPath', 'fjServer', 'hostName'].map(line).join('\n'), c);
