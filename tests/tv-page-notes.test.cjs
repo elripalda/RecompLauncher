@@ -29,7 +29,7 @@ function launcher({ S = {}, a = {}, rows = [], apps = {}, group = null } = {}) {
       running: new Set(), uninstalling: new Set(), missing: new Set(), ...S },
     a: game, did, TV: { view: 'game', arg: 'g' }, window: { followLink: () => null }, GENRES: {}, STATE_ICON: {}, STATE_PILL: {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), esc: String,
-    byId: (id) => (id === game.id ? game : apps[id]), parentId: (id) => id.split('--')[0], forOS: () => true, isPackPage: () => false, isSaved: () => false, android: () => true, follows: () => [],
+    byId: (id) => (id === game.id ? game : apps[id]), pageApp: () => game, devName: none, setUpByYou: none, parentId: (id) => id.split('--')[0], forOS: () => true, isPackPage: () => false, isSaved: () => false, android: () => true, follows: () => [],
     readyRows: () => rows, okMark: String, haveFile: () => ({}), playtimeRows: () => [], tagsOf: () => [], gamesOf: () => [], moreLike: () => [], aboutFacts: () => [], region: (html) => html, packWall: () => [],
     shownName: (x) => x.name, recompName: (x) => x.name, heldIds: () => new Set(), pickWhy: () => '', focused: () => null, storeFacts: () => [], draw: () => did.push('draw'),
     startInstall: async (...x) => { did.push(['startInstall', ...x]); }, toggleHold: async (id) => { did.push(['toggleHold', id]); },

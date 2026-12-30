@@ -564,7 +564,7 @@
     return `<button type="button" class="tv-card" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}">
       <span class="ph">${esc(name)}</span>${packFour(a, 960, 'hero') || (a.hero || a.cover ? `<img src="${esc(wideArt(a))}" alt="">` : '')}
       ${stateBadge(a)}
-      <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : a.game || '')}</span></span></button>`;
+      <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : basedGame(a, true))}</span></span></button>`;
   }
 
   // What an installed game's picture says about it right now, wherever it's shown.
@@ -1219,7 +1219,7 @@
     const rows = list.map((a) => {
       const g = S.library[a.id], pic = gridArt(a) || wideArt(a);
       const badge = stateWord(a);
-      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${packFour(a, 960, 'grid') || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '')}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : a.game || '')}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : ''}</button>`;
+      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${packFour(a, 960, 'grid') || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '')}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : basedGame(a, true))}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : ''}</button>`;
     }).join('');
     return `<div class="tv-lview"><div class="tv-list tv-lcol">${rows}</div><aside class="tv-lpane" id="tv-lpane" data-id="${esc(at.id)}">${listPane(at)}</aside></div>`;
   }
@@ -1973,7 +1973,7 @@
   function dlRow(id, key, { sub = '', end = '', cls = '', more = '' }) {
     const a = downloadOf(id);
     const words = `<span class="k"><span class="nm">${esc(a.name)}</span>${sub ? `<small>${sub}</small>` : ''}</span>`;
-    return `<button type="button" class="tv-item tv-dlrow ${cls}" data-f data-key="${esc(key)}"${a.plug ? ' data-plug="1"' : ` data-go-game="${esc(id)}"`}${more}>${dlPic(a)}${words}${end}</button>`;
+    return `<button type="button" class="tv-item tv-dlrow ${cls}" data-f data-key="${esc(key)}"${a.plug ? ` data-plug="${esc(id)}"` : ` data-go-game="${esc(id)}"`}${more}>${dlPic(a)}${words}${end}</button>`;
   }
   // A part of the page: its heading, how many are in it, what can be done with all of them, its rows.
   function dlPart(title, rows, end = '') {
@@ -2072,9 +2072,9 @@
   async function tvRequest() {
     sfx('select');
     const typed = await window.tvType({ title: t('Request a Recomp'), ask: t('Know of a recomp the launcher doesn\'t have? Paste the link to its project page, and it goes to RecompLauncher for a look.'), hint: 'https://...', max: 300, ok: t('Next'), latin: true });
-    if (!typed) return;
-    const url = window.reqUrl(typed);
-    const known = window.listedFor(url);
+    const url = (typed || '').trim();
+    if (!url) return;
+    const known = await window.listedFor(url);
     if (known) { toast(tf('{name} is already in the launcher. Here it is.', { name: known.name })); return go('game', known.id); }
     const note = await window.tvType({ title: t('Note'), ask: t('Anything to add? Which game it is, or why you\'d like it (optional)'), max: 500, about: url });
     if (note == null) return;
@@ -4098,11 +4098,12 @@
     const past = pastOnes().find((h) => h.id === id);
     return ['d:' + id, 'b:' + id, 'r:' + id].concat(past ? pastKey(past) : []);
   }
-  // The game whose row on Downloads has this key. On the tab: the game whose row went while focus was
+  // The game (or plugin) whose row on Downloads has this key. On the tab: the game whose row went while focus was
   // on it, until Recent has it or the player moves on.
   function dlGame(key) {
     if (key === 'tab:downloads') return TV.dlGone;
-    return $$('.tv-dlrow', stage()).find((e) => e.dataset.key === key)?.dataset.goGame;
+    const row = $$('.tv-dlrow', stage()).find((e) => e.dataset.key === key);
+    return row && (row.dataset.goGame || row.dataset.plug);
   }
   // Where focus on Downloads goes when what it's on (`key`) goes away, best first; that itself while
   // it's still there. With none of these on the page it's the section's tab, never the page's first

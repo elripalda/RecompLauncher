@@ -338,7 +338,7 @@ const drawBody = fn(tv, 'draw');
 const before = drawBody.match(/^    const dlOn = [^]*?dlNext = .*$/m)[0];
 const after = drawBody.slice(drawBody.indexOf('    const first = $('), drawBody.indexOf('    TV.focusKey = null;'));
 function redraw(c, key, change) {
-  const rowsOf = (html) => [...html.matchAll(/<button[^>]*data-key="([^"]*)"[^>]*>/g)].map((m) => ({ row: m[0].includes('tv-dlrow'), dataset: { key: m[1], goGame: (m[0].match(/data-go-game="([^"]*)"/) || [])[1] } }));
+  const rowsOf = (html) => [...html.matchAll(/<button[^>]*data-key="([^"]*)"[^>]*>/g)].map((m) => ({ row: m[0].includes('tv-dlrow'), dataset: { key: m[1], goGame: (m[0].match(/data-go-game="([^"]*)"/) || [])[1], plug: (m[0].match(/data-plug="([^"]*)"/) || [])[1] } }));
   const old = rowsOf(c.pageDownloads()).filter((r) => r.row);
   vm.runInContext(['dlOwnRows', 'dlGame', 'dlAfter'].map((name) => fn(tv, name)).join('\n'), c);
   Object.assign(c.TV, { view: 'downloads' });
@@ -368,6 +368,13 @@ const primeInRecent = (c) => () => { c.S.dlHist = [{ id: 'prime', tag: 'v2', whe
 test('the download in focus finishes: focus goes to its row in Recent, not to an update', () => {
   const c = primeDownloads();
   assert.equal(redraw(c, 'd:prime', () => { primeDone(c)(); primeInRecent(c)(); }), 'scan:prime@v2');
+});
+
+test('a plugin that finished downloading sends focus to the tab, not to a game\'s update', () => {
+  const c = primeDownloads();
+  Object.assign(c, { plugMan: () => null, PUZZLE: '' });
+  c.S.jobs = { 'plugin:notes': { name: 'Notes', plug: { plugin: 'notes' } } };
+  assert.equal(redraw(c, 'd:plugin:notes', primeDone(c)), 'tab:downloads');
 });
 
 test('until Recent has it, focus waits on the tab, then goes to its row there', () => {
