@@ -750,8 +750,10 @@ fn games_of_folder(cat: &Value, p: &Path, libs: &[PathBuf], os: &str) -> Res<Vec
     let folder = name_part.map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     // A folder of games (like "Games"): no program of its own at the top and not a recomp
     // itself, so each folder inside that is a recomp the catalog knows is offered.
+    // An installer or another tool beside them isn't a game.
     let starts = |p: &Path| install::is_program(p, os) || (os == "linux" && install::is_program(p, "windows"));
-    let top_program = app || std::fs::read_dir(p).into_iter().flatten().flatten().any(|e| starts(&e.path()));
+    let is_game = |e: std::fs::DirEntry| starts(&e.path()) && !install::never_the_game(Path::new(&e.file_name()), &[&folder]);
+    let top_program = app || std::fs::read_dir(p).into_iter().flatten().flatten().any(is_game);
     if !top_program && guess(cat, &read_repo(p), &[&folder]).is_none() {
         let many: Vec<Found> = folders_in(p, libs).iter().filter_map(|d| game_in(cat, d, false, os)).collect();
         if !many.is_empty() {
@@ -1708,6 +1710,17 @@ mod tests {
         games.game("CaveQuestRecomp", "CaveQuest.exe");
         let found = games_of_folder(&plain_cat(), &games.0, &[], "linux").unwrap();
         assert_eq!(ids(&found), ["cavequest", "skyracer"]);
+    }
+
+    #[test]
+    fn an_installer_beside_the_games_does_not_make_the_folder_one_game() {
+        let games = Lib::new("windows-setup");
+        games.game("SkyRacerRecomp", "SkyRacer.exe");
+        games.game("CaveQuestRecomp", "CaveQuest.exe");
+        games.game(".", "setup.exe");
+        for os in ["linux", "windows"] {
+            assert_eq!(ids(&games_of_folder(&plain_cat(), &games.0, &[], os).unwrap()), ["cavequest", "skyracer"]);
+        }
     }
 
     #[test]
