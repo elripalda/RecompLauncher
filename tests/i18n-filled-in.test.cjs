@@ -27,6 +27,12 @@ test('each value goes in its own place', async () => {
   assert.equal(t('This is Disc 4. This box needs Disc 1.'), 'Das ist Disc 4. Dieses Feld braucht Disc 1.');
 });
 
+test('a proxy that doesn\'t answer is said in the player\'s language, with its address', async () => {
+  const t = await tIn('de');
+  assert.equal(t('Couldn\'t reach the proxy http://127.0.0.1:7890. Check it in Settings → Networking, or turn the proxy off.'),
+    'Der Proxy http://127.0.0.1:7890 ist nicht erreichbar. Prüf ihn unter Einstellungen → Netzwerk oder schalte den Proxy aus.');
+});
+
 test('of two texts that begin the same, the whole one is taken', async () => {
   const t = await tIn('de');
   assert.equal(t('That folder doesn\'t have game.exe. Pick the folder My Game is in.'), 'In diesem Ordner fehlt game.exe. Wähl den Ordner, in dem My Game liegt.');

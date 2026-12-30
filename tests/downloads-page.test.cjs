@@ -73,7 +73,7 @@ function tvPage(more = {}) {
     S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd: null, version: '0.90.0-beta.67', building: null, buildQ: [], setupJobs: {}, ...more },
     verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '',
-    libAppOf: (id) => ({ id, name: id }), SCAN_TIP: '', progress: () => '', cleanMsg: String,
+    byId: (id) => ({ id, name: id }), plugMan: () => null, PUZZLE: '[puzzle]', SCAN_TIP: '', progress: () => '', cleanMsg: String,
     scanPill: () => '', wasFile: (h) => h, haveFile: (g) => g, nextFile: (id, tag, more) => ({ id, tag, ...more }),
     // The Check for Updates line has its own tests in tv-downloads.test.cjs.
     checkAllState: () => ({ look: '', label: '' }), checkedAgo: () => '', checkAllIcon: () => '',
@@ -85,6 +85,14 @@ function tvPage(more = {}) {
 test('Big Picture lists a game installed three times once', () => {
   const html = tvPage({ dlHist: [1, 2, 3].map((n) => ({ id: 'lostodyssey', tag: 'v1.1.0', when: n })) });
   assert.equal(html.match(/data-key="scan:lostodyssey@v1\.1\.0"/g).length, 1);
+});
+
+test('Big Picture names a plugin\'s download as the desktop does, and opens no game page for it', () => {
+  const jobs = { 'plugin:emu:core': { plug: true, plugin: 'emu', name: 'Hopper Core', phase: 'download' } };
+  const html = tvPage({ jobs });
+  assert.match(html, /<span class="nm">Hopper Core<\/span>/);
+  assert.match(html, /\[puzzle\]/);
+  assert.doesNotMatch(html, /data-go-game="plugin:emu:core"/);
 });
 
 test("Big Picture's Downloads shows a running build with its bar", () => {
@@ -134,12 +142,12 @@ function desktopPage(hist, library, more = {}) {
   const c = vm.createContext({
     ...helpers,
     S: { running: new Set(), uninstalling: new Set(), jobs: {}, paused: {}, recent: [], updates: {}, library, dlHist: hist, settings: { ui: {} }, launcherUpd: null, building: null, buildQ: [], setupJobs: {}, ...more },
-    fmtB: String, byId: (id) => CATALOG[id], scanPill: (h) => (h.update && h.tag ? `[safe ${h.tag}]` : ''), wasFile: (h) => h, haveFile: (g) => ({ tag: g.tag }), nextFile: (id, tag, more) => ({ id, tag, ...more }), pic: () => '', thumbOf: String, N_: (s) => s,
+    fmtB: String, byId: (id) => CATALOG[id], libApp: (g) => g, scanPill: (h) => (h.update && h.tag ? `[safe ${h.tag}]` : ''), wasFile: (h) => h, haveFile: (g) => ({ tag: g.tag }), nextFile: (id, tag, more) => ({ id, tag, ...more }), pic: () => '', thumbOf: String, N_: (s) => s,
     pct: () => 0, DOWN: '', dlLine: (id) => `line of ${id}`, dlTarget: () => 'Update to v2', buildLine: () => 'Building the game · 3%', buildPct: () => 3,
     updateBuildDue: (id) => (more.due || []).includes(id),
   });
   const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause', 'canCancel', 'canSkip'].map(topConst).join('\n');
-  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('settingUp') + topFn('readyUpdates') + topFn('updatesForAll') + topFn('pageDownloads');
+  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('settingUp') + topFn('readyUpdates') + topFn('updatesForAll') + topFn('downloadOf') + topFn('pageDownloads');
   vm.runInContext(code, c);
   return c.pageDownloads();
 }
