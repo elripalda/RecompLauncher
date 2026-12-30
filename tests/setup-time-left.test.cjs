@@ -136,7 +136,7 @@ function desktop() {
   vm.createContext(c);
   vm.runInContext([
     left, line(app, /^const SU_TICK = .*$/m), line(app, /^function suTickStop\(\) \{.*\}$/m),
-    fn(app, 'suTick'), fn(app, 'setupWaits'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), fn(app, 'closeSetup'), 'function nextInLine() {} function quietCancelled() {}', fn(app, 'cancelSetup'), fn(app, 'suAct'),
+    fn(app, 'suTick'), fn(app, 'setupWaits'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), line(app, /^const CANCEL_LOSES = .*$/m), fn(app, 'sureToCancelSetup'), fn(app, 'closeSetup'), 'function nextInLine() {} function quietCancelled() {}', fn(app, 'cancelSetup'), fn(app, 'suAct'),
   ].join('\n'), c);
   return c;
 }
@@ -269,7 +269,7 @@ function bigPicture() {
   vm.createContext(c);
   vm.runInContext([
     left, line(tv, /^ {2}const TS_ORDER = .*$/m), line(tv, /^ {2}const TS_TICK = .*$/m),
-    fn(app, 'setupWaits'), fn(app, 'cancelSetup'), 'function quietCancelled() {}', fn(tv, 'tsLines', '  '), fn(tv, 'tsTick', '  '), fn(tv, 'tsDraw', '  '), fn(tv, 'tsPump', '  '),
+    line(app, /^const CANCEL_LOSES = .*$/m), fn(app, 'setupWaits'), fn(app, 'cancelSetup'), 'function quietCancelled() {}', fn(tv, 'tsLines', '  '), fn(tv, 'tsTick', '  '), fn(tv, 'tsDraw', '  '), fn(tv, 'tsPump', '  '),
   ].join('\n'), c);
   c.line = () => st.el.tks[2].span.textContent;
   return c;
@@ -292,11 +292,44 @@ test('Big Picture: the time left, taking longer than expected when quiet, and ba
   assert.equal(c.ticks.filter(Boolean).length, 0);
 });
 
+test('Big Picture: Cancel Setup asks first, and No goes back to the running setup', () => {
+  const c = bigPicture();
+  send(c, 'TS', { pct: 0 }); c.tsPump();
+  c.TV.sheet.items[1].run();
+  assert.match(c.stage().el.html, /Cancel setup for Test Game\?[^]*Everything done so far is lost\.[^]*>No<[^]*>Yes</);
+  assert.doesNotMatch(c.stage().el.html, /Run in Background/);
+  c.TV.sheet.items[0].run();
+  assert.match(c.stage().el.html, /Run in Background/);
+  assert.ok(!c.invoked.includes('setup_cancel'));
+});
+
+test('Big Picture: B on that question is No', () => {
+  const c = bigPicture();
+  send(c, 'TS', { pct: 0 }); c.tsPump();
+  c.TV.sheet.items[1].run();
+  assert.equal(c.TV.sheet.back(), true);
+  assert.match(c.stage().el.html, /Run in Background/);
+  assert.ok(!c.invoked.includes('setup_cancel'));
+});
+
+test('Big Picture: the question stays while the setup goes on, and goes when it ends', () => {
+  const c = bigPicture();
+  send(c, 'TS', { pct: 0 }); c.tsPump();
+  c.TV.sheet.items[1].run();
+  c.clock = MIN; send(c, 'TS', { pct: 0.25 }); c.tsPump();
+  assert.match(c.stage().el.html, /Cancel setup for/);
+  assert.equal(c.line(), 'Compiling · 3 min left');
+  c.TS.stage = 'ready'; c.tsDraw();
+  assert.doesNotMatch(c.stage().el.html, /Cancel setup for/);
+  assert.equal(c.TS.asks, false);
+});
+
 test('Big Picture: Cancel Setup stops it, and what waits behind it goes on', async () => {
   const c = bigPicture();
   let went = 0;
   c.setTimeout = setTimeout; c.nextInLine = () => { went++; };
   send(c, 'TS', { pct: 0 }); c.tsPump();
+  c.TV.sheet.items[1].run();
   c.TV.sheet.items[1].run();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.ok(c.invoked.includes('setup_cancel'));

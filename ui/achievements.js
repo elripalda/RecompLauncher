@@ -83,6 +83,9 @@
     if (!(p > 0)) return t('Nobody yet');
     return tf('{pct}% of players', { pct: p < 0.1 ? '<0.1' : p < 1 ? p.toFixed(1) : String(Math.round(p)) });
   };
+  // One achievement's, in `mine` (what the website knows of the game). Only with a rate for it: no
+  // entry means not counted yet, not "nobody has it".
+  const rarityOf = (mine, id) => rarityText(((mine.rarity || {})[id] || {}).rate);
   // The same share on its own, written the way the player's language writes a percentage: "0.4%".
   const rarityPct = (rate) => {
     const r = Number(rate) || 0;
@@ -145,9 +148,7 @@
       : `<span class="tag">${esc(t('Locked'))}</span>`;
     const type = TYPES[String(a.type || '').toLowerCase()] ? String(a.type).toLowerCase() : '';
     const typeTag = type ? `<span class="ach-type t-${type}">${type === 'missable' ? WARN : ''}${esc(t(TYPES[type]))}</span>` : '';
-    // Only with a rate for it: no entry means not counted yet, not "nobody has it".
-    const rate = ((mine.rarity || {})[id] || {}).rate;
-    const rare = rate != null ? rarityText(rate) : '';
+    const rare = rarityOf(mine, id);
     const rep = A.reportedNow[`${d.id}:${id}`] || (mine.reported || {})[id];
     const repTag = rep === 'open' ? `<span class="ach-rep">${esc(t('Reported'))}</span>` : rep === 'fixed' ? `<span class="ach-rep fixed">${esc(t('Fixed'))}</span>` : '';
     const bar = !got && pr && pr.target ? `<div class="ach-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.target}" aria-valuenow="${pr.value}"><i style="width:${Math.min(100, (pr.value / pr.target) * 100)}%"></i></div><span class="ach-pr">${esc(tf('{n} of {total}', { n: fmtN(pr.value), total: fmtN(pr.target) }))}</span>` : '';
@@ -230,6 +231,29 @@
     }, t('Reset achievements'));
   }
 
+  // What a game's page shows of its achievements, on the desktop and in Big Picture.
+  function partsOf(d) {
+    const list = d.list && Array.isArray(d.list.achievements) ? d.list.achievements : [];
+    // A native list (Xbox 360) can come without titles: its unlocks show by number.
+    const shown = list.length ? list : (d.unlocks || []).map((u) => ({ id: u.id, title: '', points: 0 }));
+    const main = shown.filter((x) => !isBonus(x)), bonus = shown.filter(isBonus);
+    const has = (x) => (d.unlocked || []).map(Number).includes(Number(x.id));
+    const got = main.filter(has).length;
+    // (Hide Unlocked) The player's choice, kept for every game: only the achievements still to get.
+    // Not for a list without names, which has only the unlocked ones to show.
+    const canHide = list.length > 0 && got > 0;
+    const hideGot = canHide && !!((S.settings.ui || {}).ach_hide_got);
+    const need = hideGot ? main.filter((x) => !has(x)) : main;
+    // A native list with only a "total" (no names yet) counts against that.
+    const of = list.length ? main.length : Math.max(shown.length, Number(d.count) || 0);
+    return { list, shown, main, bonus, has, got, canHide, hideGot, need, of };
+  }
+  async function hideUnlocked(on) {
+    await saveUi({ ach_hide_got: on }, true);
+    render(true);
+    if (window.tvRefresh) window.tvRefresh();
+  }
+
   window.achBody = (a) => {
     const id = a.id;
     const d = A.games[id];
@@ -237,19 +261,9 @@
     d.id = id;
     if (!A.loaded || A.loaded !== id) { A.loaded = id; load(id, true); loadLog(id); }
     const mine = d.mine || {};
-    const list = d.list && Array.isArray(d.list.achievements) ? d.list.achievements : [];
+    const { list, shown, main, bonus, has, got, canHide, hideGot, need, of } = partsOf(d);
     const boards = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : [];
     if (boards.length && A.web[id] === undefined) { A.web[id] = null; loadWeb(id); }
-    // A native list (Xbox 360) can come without titles: its unlocks show by number.
-    const shown = list.length ? list : (d.unlocks || []).map((u) => ({ id: u.id, title: '', points: 0 }));
-    const main = shown.filter((x) => !isBonus(x)), bonus = shown.filter(isBonus);
-    const has = (x) => (d.unlocked || []).includes(Number(x.id));
-    const got = main.filter(has).length;
-    // (Hide Unlocked) The player's choice, kept for every game: only the achievements still to get.
-    const hideGot = !!((S.settings.ui || {}).ach_hide_got);
-    const need = hideGot ? main.filter((x) => !has(x)) : main;
-    // A native list with only a "total" (no names yet) counts against that.
-    const of = list.length ? main.length : Math.max(shown.length, Number(d.count) || 0);
     const pct = of ? Math.round((got / of) * 100) : 0;
     const mastered = !!(d.mastered || mine.mastered), beaten = !mastered && !!mine.beaten;
     // A ReXGlue game is watched through its own unlock file, not the library's channel.
@@ -262,7 +276,7 @@
       <div class="ach-bar big${mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
       ${status ? `<p class="muted" style="margin:12px 0 0">${esc(status)}</p>` : ''}
       ${waitingRow(id, d)}
-      ${got ? `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Hide Unlocked'))}</b><span>${esc(t('Show only the achievements you still need.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${hideGot}" aria-label="${esc(t('Hide Unlocked'))}" data-ach="hide-got" data-id="${esc(id)}"></button></div>` : ''}
+      ${canHide ? `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Hide Unlocked'))}</b><span>${esc(t('Show only the achievements you still need.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${hideGot}" aria-label="${esc(t('Hide Unlocked'))}" data-ach="hide-got" data-id="${esc(id)}"></button></div>` : ''}
       <div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Sound'))}</b><span>${esc(t('A short chime with each toast over the game.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.sound}" aria-label="${esc(t('Unlock Sound'))}" data-ach="sound" data-id="${esc(id)}"></button></div>${resetRow(id, d)}</div>`;
     let body = shown.length
       ? (need.length || !main.length ? `<div class="card ach-list">${need.map((x) => row(x, d)).join('')}</div>` : `<div class="card"><p class="muted" style="margin:0">${esc(t('You have every achievement here. Turn off Hide Unlocked to see them.'))}</p></div>`)
@@ -339,10 +353,7 @@
       try { await invoke('ach_send_now'); } catch (err) { /* it tries again by itself */ }
       load(id, true);
     } else if (k === 'hide-got') {
-      const on = b.getAttribute('aria-checked') !== 'true';
-      await saveUi({ ach_hide_got: on }, true);
-      render(true);
-      if (window.tvRefresh) window.tvRefresh();
+      await hideUnlocked(b.getAttribute('aria-checked') !== 'true');
     } else if (k === 'sound') {
       const on = b.getAttribute('aria-checked') !== 'true';
       b.setAttribute('aria-checked', String(on));
@@ -1245,6 +1256,9 @@ Your account's Terms and Privacy still apply.`;
     A,
     fmtValue,
     rarityText,
+    rarityOf,
+    partsOf,
+    hideUnlocked,
     isBonus,
     topOf,
     nameIn,
