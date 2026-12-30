@@ -79,7 +79,7 @@ test('picking for every game makes every game follow it again', async () => {
     S,
     invoke: async (c) => { invoked.push(c); },
     saveUi: async (patch) => { S.settings.ui = Object.assign({}, S.settings.ui, patch); },
-    forgetSaveStatus() {},
+    forgetSaves() {},
     fail: assert.fail,
   };
   const set = runInNewContext(between(account, 'async function setCloudAll(', '// Waits until nothing else covers') + '\nsetCloudAll', context);
