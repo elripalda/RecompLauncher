@@ -490,14 +490,9 @@ pub(crate) fn beside_backups(g: &Installed) -> PathBuf {
     g.path.parent().unwrap_or(Path::new(".")).join(".backups").join(g.path.file_name().unwrap_or_default())
 }
 
-/// Every save place of an installed game: its own, and those of each of its games that keep their
-/// own saves (one recomp with several games in it).
+/// Every save place of an installed game, with those of its games (see cloud::save_ids).
 fn all_save_spots(st: &App, g: &Installed) -> Vec<saves::Spot> {
-    let mut spots = cloud::spots_of(st, &g.id, g);
-    for game in games_of(st, &g.id, g).iter().filter(|x| !x.saves.is_empty()) {
-        spots.extend(cloud::spots_of(st, &games::full(&g.id, &game.id), g));
-    }
-    spots
+    cloud::save_ids(st, g).iter().flat_map(|id| cloud::spots_of(st, id, g)).collect()
 }
 
 // ---------- installing ----------
