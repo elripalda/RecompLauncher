@@ -11245,6 +11245,42 @@ pub(crate) async fn newer_launcher(st: &App, max_age: u64, player: bool) -> Opti
     (!newest.is_empty() && version_key(&newest) > version_key(env!("CARGO_PKG_VERSION"))).then_some(v)
 }
 
+/// The newest RecompLauncher the player has been told about while this one runs.
+static LAUNCHER_TOLD: Mutex<String> = Mutex::new(String::new());
+
+/// Whether this version is news. Asking makes it known, so it's said once, whoever found it.
+fn launcher_is_news(told: &Mutex<String>, version: &str) -> bool {
+    let mut told = told.lock().unwrap();
+    let news = *told != version;
+    *told = version.to_string();
+    news
+}
+
+fn main_window_hidden(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(true))
+}
+
+/// Looks for a newer RecompLauncher (every few hours, and when a push says there is one) and tells
+/// the player: in the window, and with a notification while that's hidden.
+pub(crate) async fn look_for_launcher(app: &AppHandle) {
+    let Some(v) = newer_launcher(&app.state::<App>(), 0, false).await else { return };
+    let notify = |title: &str| ingame::notify(app, title, "Open RecompLauncher to update.");
+    let to_window = |v: &Value| {
+        let _ = app.emit("launcher-update", v);
+    };
+    tell_launcher(&LAUNCHER_TOLD, &v, main_window_hidden(app), notify, to_window);
+}
+
+/// The window gets every find, and shows a version's message once itself: a file corrected under the same
+/// version brings back the Update button a bad one took away.
+fn tell_launcher(told: &Mutex<String>, v: &Value, hidden: bool, notify: impl Fn(&str), to_window: impl Fn(&Value)) {
+    let version = str_of(v, "version");
+    if launcher_is_news(told, version) && hidden {
+        notify(&format!("RecompLauncher {version} is out"));
+    }
+    to_window(v);
+}
+
 /// Programs a game leaves behind that aren't the game: crash reporters and the like.
 fn leftover_helper(name: &str) -> bool {
     let n = name.to_lowercase();
@@ -11403,25 +11439,30 @@ fn installer_is_version(bytes: &[u8], version: &str) -> bool {
 /// The window asks as it opens (an answer from the last hour is reused, so opening it again and
 /// again doesn't ask again), and with `force` when the player presses Check for Updates.
 #[tauri::command]
-async fn launcher_update(st: State<'_, App>, force: Option<bool>) -> Res<Option<Value>> {
+async fn launcher_update(app: AppHandle, st: State<'_, App>, force: Option<bool>) -> Res<Option<Value>> {
     let force = force.unwrap_or(false);
-    Ok(newer_launcher(&st, if force { 0 } else { 3600 }, force).await)
+    let newer = newer_launcher(&st, if force { 0 } else { 3600 }, force).await;
+    // The window says it itself, so it's no news any more, unless nobody sees the window.
+    if let Some(v) = newer.as_ref().filter(|_| !main_window_hidden(&app)) {
+        launcher_is_news(&LAUNCHER_TOLD, str_of(v, "version"));
+    }
+    Ok(newer)
 }
 
-/// version.json's Linux build as an entry of its own: its version (or the shared one), url and sha256.
-fn linux_entry(v: &Value) -> Option<Value> {
-    let l = v.get("linux")?;
-    let url = str_of(l, "url");
-    if url.is_empty() {
+/// version.json's build for another system than Windows as an entry of its own: its version and
+/// notes (or the shared ones), and only its own address, checksum, minimum and size. The ones at the
+/// top are the Windows installer's.
+fn build_entry(v: &Value, system: &str) -> Option<Value> {
+    let build = v.get(system)?;
+    if str_of(build, "url").is_empty() {
         return None;
     }
     let mut out = v.clone();
-    // A Linux download must never inherit the Windows checksum or required minimum.
-    for k in ["linux", "macos", "url", "sha256", "min", "size"] {
+    for k in ["linux", "macos", "android", "url", "sha256", "min", "size"] {
         out.as_object_mut()?.remove(k);
     }
     for k in ["version", "url", "sha256", "notes", "min", "size"] {
-        if let Some(x) = l.get(k) {
+        if let Some(x) = build.get(k) {
             out[k] = x.clone();
         }
     }
@@ -11439,41 +11480,11 @@ fn older_version(offer: &str, have: &str) -> bool {
 fn launcher_platform_entry(v: &Value, os: &str, arch: &str) -> Option<Value> {
     match os {
         "windows" => Some(v.clone()),
-        "linux" => linux_entry(v),
-        "macos" => {
-            let mac = v.get("macos")?;
-            if str_of(mac, "url").is_empty() || ![arch, "universal"].contains(&str_of(mac, "arch")) {
-                return None;
-            }
-            let mut out = v.clone();
-            for key in ["linux", "macos", "url", "sha256", "min"] {
-                out.as_object_mut()?.remove(key);
-            }
-            for key in ["version", "url", "sha256", "notes", "min"] {
-                if let Some(value) = mac.get(key) {
-                    out[key] = value.clone();
-                }
-            }
-            Some(out)
-        }
+        "linux" => build_entry(v, "linux"),
+        "macos" if [arch, "universal"].contains(&str_of(v.get("macos")?, "arch")) => build_entry(v, "macos"),
         // Android's APK, when one is published: the player downloads it and Android installs it over
         // this one (the launcher can't replace its own app).
-        "android" => {
-            let apk = v.get("android")?;
-            if str_of(apk, "url").is_empty() {
-                return None;
-            }
-            let mut out = v.clone();
-            for key in ["linux", "macos", "android", "url", "sha256", "min", "size"] {
-                out.as_object_mut()?.remove(key);
-            }
-            for key in ["version", "url", "sha256", "notes", "min", "size"] {
-                if let Some(value) = apk.get(key) {
-                    out[key] = value.clone();
-                }
-            }
-            Some(out)
-        }
+        "android" => build_entry(v, "android"),
         _ => None,
     }
 }
@@ -12521,15 +12532,15 @@ const UPDATE_OPENED: &str = "opened";
 /// place of this one on Linux, the .app from the disk image in place of this one on a Mac. Anything
 /// else opens the download page.
 #[tauri::command]
-async fn update_launcher(app: AppHandle, st: State<'_, App>, big_picture: Option<bool>, anyway: Option<bool>) -> Res<Option<&'static str>> {
-    let result = update_launcher_inner(&app, &st, big_picture, anyway).await;
+async fn update_launcher(app: AppHandle, st: State<'_, App>, anyway: Option<bool>) -> Res<Option<&'static str>> {
+    let result = update_launcher_inner(&app, &st, anyway).await;
     if result.is_err() {
         let _ = app.emit("self-update", json!({"failed": true}));
     }
     result
 }
 
-async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<bool>, anyway: Option<bool>) -> Res<Option<&'static str>> {
+async fn update_launcher_inner(app: &AppHandle, st: &App, anyway: Option<bool>) -> Res<Option<&'static str>> {
     if flatpak::sandboxed() {
         return Err(Error::Msg("RecompLauncher updates through Flatpak. Update it from your software center, or run: flatpak update".into()));
     }
@@ -12548,8 +12559,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         }
         // An AppImage reports missing/invalid metadata in the launcher and can be retried there.
         // A missing image on disk is an error too, not a reason to open a browser.
-        let big_picture = _big_picture.unwrap_or_else(|| BIG_PICTURE.load(Ordering::Relaxed));
-        return appimage_update::update(app, st, Path::new(&target), &v, big_picture).await.map(|()| None);
+        return appimage_update::update(app, st, Path::new(&target), &v).await.map(|()| None);
     }
     let file_url = str_of(&v, "url").to_string();
     let ok_host = trusted_update_url(&file_url, &catalog::base());
@@ -12618,7 +12628,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         // Noted, so that if the new version fails to start and this one is put back, its next
         // start tells the player (see update_check_last). No installer to run again on a Mac.
         let _ = std::fs::write(st.dir.join("update-pending.json"), json!({"to": to_ver, "from": env!("CARGO_PKG_VERSION"), "at": now(), "installer": "", "url": file_url, "sha256": want}).to_string());
-        if let Err(e) = mac_update::start_and_watch(&bundle, &st.dir) {
+        if let Err(e) = mac_update::start_and_watch(&bundle, &st.dir, mode_now()) {
             mac_update::forget_old(&bundle);
             let _ = std::fs::remove_file(st.dir.join("update-pending.json"));
             return Err(Error::Msg(format!("The new version is in place, but it didn't start: {e}. Open RecompLauncher again.")));
@@ -12642,7 +12652,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
     // Noted, so the next start can tell whether it went in (see update_check_last).
     let _ = std::fs::write(st.dir.join("update-pending.json"), json!({"to": str_of(&v, "version").trim_start_matches('v'), "from": env!("CARGO_PKG_VERSION"), "at": now(), "installer": file, "url": file_url, "sha256": want}).to_string());
     let portable = portable_dir().and_then(|_| exe_dir());
-    let reopen = reopen_after_update(&app);
+    let reopen = reopen_after_update(&app).then(mode_now);
     update_launch::installer_command(&file, portable.as_deref(), update_launch::Install::Quiet { reopen })
         .spawn()
         .map_err(|e| if is_blocked(&e) { defender_msg(e, "the installer") } else { Error::Msg(format!("Couldn't start the installer: {e}")) })?;
@@ -12712,6 +12722,11 @@ fn replaces_itself() -> bool {
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn replaces_itself() -> bool {
     cfg!(windows)
+}
+
+/// What the launcher is started with to be in the mode it's in now.
+pub(crate) fn mode_now() -> &'static str {
+    update_launch::mode_arg(LAUNCHER_IN_TV.load(Ordering::Relaxed))
 }
 
 /// Whether the launcher opens again after its own update: only while the player still has its
@@ -14665,21 +14680,9 @@ pub fn run() {
             {
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let mut told = String::new();
                     loop {
                         clock::wait(net::spread(LAUNCHER_CHECK_EVERY, 0.1)).await;
-                        let st = h.state::<App>();
-                        if let Some(v) = newer_launcher(&st, 0, false).await {
-                            let ver = str_of(&v, "version").to_string();
-                            if ver != told {
-                                told = ver.clone();
-                                let hidden = h.get_webview_window("main").map(|w| !w.is_visible().unwrap_or(true)).unwrap_or(true);
-                                if hidden {
-                                    ingame::notify(&h, &format!("RecompLauncher {ver} is out"), "Open RecompLauncher to update.");
-                                }
-                                let _ = h.emit("launcher-update", v);
-                            }
-                        }
+                        look_for_launcher(&h).await;
                     }
                 });
             }
@@ -20146,6 +20149,26 @@ mod tests {
     }
 
     #[test]
+    fn a_file_corrected_under_the_same_version_reaches_the_window_with_no_second_notification() {
+        let told = Mutex::new(String::new());
+        let (said, seen) = (Mutex::new(vec![]), Mutex::new(vec![]));
+        for sha in ["bad", "good"] {
+            let v = json!({ "version": "2.0", "sha256": sha });
+            tell_launcher(&told, &v, true, |title| said.lock().unwrap().push(title.to_string()), |v| seen.lock().unwrap().push(str_of(v, "sha256").to_string()));
+        }
+        assert_eq!(*said.lock().unwrap(), ["RecompLauncher 2.0 is out"]);
+        assert_eq!(*seen.lock().unwrap(), ["bad", "good"]);
+    }
+
+    #[test]
+    fn a_new_launcher_is_news_once() {
+        let told = Mutex::new(String::new());
+        assert!(launcher_is_news(&told, "2.0"));
+        assert!(!launcher_is_news(&told, "2.0"), "a push after the usual look");
+        assert!(launcher_is_news(&told, "2.1"));
+    }
+
+    #[test]
     fn android_launcher_updates_use_only_the_apk_entry() {
         let feed = json!({"version":"2.0", "url":"https://example.com/windows.exe", "min":"2.0", "linux":{"url":"https://example.com/linux.AppImage"}});
         assert!(launcher_platform_entry(&feed, "android", "arm64").is_none());
@@ -20208,14 +20231,22 @@ mod tests {
     fn linux_launcher_update_uses_its_own_checksum_and_minimum() {
         let feed = json!({"version":"999.0", "sha256":"windows-sha", "min":"999.0", "size":12,
             "linux":{"url":"https://github.com/owner/repo/Launcher.AppImage"}});
-        let linux = linux_entry(&feed).unwrap();
+        let linux = build_entry(&feed, "linux").unwrap();
         assert_eq!(linux["version"], "999.0");
         for key in ["sha256", "min", "size", "linux"] { assert!(linux.get(key).is_none(), "{key}"); }
         let mut own = feed;
         own["linux"]["sha256"] = json!("linux-sha");
         own["linux"]["min"] = json!("1.0");
-        assert_eq!(linux_entry(&own).unwrap()["sha256"], "linux-sha");
-        assert_eq!(linux_entry(&own).unwrap()["min"], "1.0");
+        assert_eq!(build_entry(&own, "linux").unwrap()["sha256"], "linux-sha");
+        assert_eq!(build_entry(&own, "linux").unwrap()["min"], "1.0");
+    }
+
+    #[test]
+    fn a_mac_never_shows_the_size_of_the_windows_installer() {
+        let mut feed = json!({"version":"2.0", "size":12, "macos":{"arch":"arm64", "url":"https://example.com/mac.dmg"}});
+        assert!(launcher_platform_entry(&feed, "macos", "arm64").unwrap().get("size").is_none());
+        feed["macos"]["size"] = json!(34);
+        assert_eq!(launcher_platform_entry(&feed, "macos", "arm64").unwrap()["size"], 34);
     }
 
     #[test]

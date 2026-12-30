@@ -10257,44 +10257,32 @@ function shortcutFailed(msg) {
   return failedWindow(t('Game Not Started'), unsignedSaid(msg) || wrapperSaid(msg) || startSaid(msg) || msg);
 }
 
-function updateFailedModal(f) {
-  if (document.body.classList.contains('tv-on') || $('.scrim')) { setTimeout(() => updateFailedModal(f), 4000); return; }
+// What there is to say about an update that didn't go in, and what its button offers ('' for none).
+function updateFailedSaid(f) {
+  const versions = { to: verName(f.to), now: verName(S.version) };
   // Twice from the same file: it's the file, not the PC. It isn't offered again; a fixed one is.
-  if (f.bad) {
-    S.launcherUpd = null; renderSide();
-    modal(`<h2>${esc(t('This Update Looks Wrong'))}</h2><p>${esc(tf('RecompLauncher {to} didn\'t install twice, so its update file looks wrong. It won\'t be offered again, and a fixed one shows up on its own once it\'s out. Nothing on your PC needs changing.', { to: verName(f.to) }))}</p>
-    <div class="acts"><button type="button" class="btn main" data-x="no">${esc(t('OK'))}</button></div>`, () => {}, t('This Update Looks Wrong'));
-    return;
-  }
+  if (f.bad) return { title: t('This Update Looks Wrong'), text: tf('RecompLauncher {to} didn\'t install twice, so its update file looks wrong. It won\'t be offered again, and a fixed one shows up on its own once it\'s out. Nothing on your PC needs changing.', versions), go: '' };
   // On a Mac there's no installer: the new app was put in place, didn't start, and this one was
   // put back. Downloading it again is the only thing to offer.
-  if (S.os === 'macos') {
-    modal(`<h2>${esc(t('The Update Didn\'t Start'))}</h2><p>${esc(tf('RecompLauncher {to} was put in place but didn\'t start, so {now} was put back. You can try the update again, or download it from recomplauncher.com.', { to: verName(f.to), now: verName(S.version) }))}</p>
-    <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Not Now'))}</button><button type="button" class="btn main" data-x="go">${esc(t('Try Again'))}</button></div>`, (x, close) => {
-      if (x.dataset.x !== 'go') return;
-      close();
-      selfUpdate();
-    }, t('The Update Didn\'t Start'));
-    return;
-  }
+  if (S.os === 'macos') return { title: t('The Update Didn\'t Start'), text: tf('RecompLauncher {to} was put in place but didn\'t start, so {now} was put back. You can try the update again, or download it from recomplauncher.com.', versions), go: t('Try Again') };
   // On Linux there's no installer: a helper swaps the AppImage once the launcher closes. This is
   // still the old version, so the swap didn't happen or the new one didn't start and was put back.
-  if (S.os === 'linux') {
-    modal(`<h2>${esc(t('The Update Didn\'t Start'))}</h2><p>${esc(tf('RecompLauncher {to} didn\'t go in or didn\'t start, so this is still {now}. You can try the update again, or download it from recomplauncher.com.', { to: verName(f.to), now: verName(S.version) }))}</p>
-    <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Not Now'))}</button><button type="button" class="btn main" data-x="go">${esc(t('Try Again'))}</button></div>`, (x, close) => {
-      if (x.dataset.x !== 'go') return;
-      close();
-      selfUpdate();
-    }, t('The Update Didn\'t Start'));
-    return;
-  }
-  modal(`<h2>${esc(t('The Update Didn\'t Install'))}</h2><p>${esc(tf('RecompLauncher {to} was downloaded, but it didn\'t install, so this is still {now}. Run its installer the usual way to see what\'s stopping it, like an antivirus or a folder Windows protects.', { to: verName(f.to), now: verName(S.version) }))}</p>
-    <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Not Now'))}</button><button type="button" class="btn main" data-x="go">${esc(f.there ? t('Run the Installer') : t('Download It Again'))}</button></div>`, async (x, close) => {
-    if (x.dataset.x !== 'go') return;
-    close();
-    if (!f.there) return selfUpdate();
-    try { await updateAsking('update_retry', undefined, () => {}); } catch (e) { fail(e); }
-  }, t('The Update Didn\'t Install'));
+  if (S.os === 'linux') return { title: t('The Update Didn\'t Start'), text: tf('RecompLauncher {to} didn\'t go in or didn\'t start, so this is still {now}. You can try the update again, or download it from recomplauncher.com.', versions), go: t('Try Again') };
+  return { title: t('The Update Didn\'t Install'), text: tf('RecompLauncher {to} was downloaded, but it didn\'t install, so this is still {now}. Run its installer the usual way to see what\'s stopping it, like an antivirus or a folder Windows protects.', versions), go: f.there ? t('Run the Installer') : t('Download It Again') };
+}
+// Waits for its turn: until Big Picture has started, and while a window or a sheet is open.
+async function updateFailedModal(f) {
+  const starting = !!window.tvWhere && window.tvWhere().starting;
+  if (starting || $('.scrim, .tv-sheet:not(.out), .tv-setup:not(.out)')) { setTimeout(() => updateFailedModal(f), 4000); return; }
+  if (f.bad) { S.launcherUpd = null; renderSide(); }
+  const { title, text, go } = updateFailedSaid(f);
+  const buttons = go
+    ? [{ label: t('Not Now'), icon: 'close', v: null, last: true }, { label: go, icon: 'down', v: 'go', main: true }]
+    : [{ label: t('OK'), icon: 'check', v: null, main: true }];
+  const picked = await ask(title, `<p>${esc(text)}</p>`, buttons, false, `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(text)}</p>`);
+  if (picked !== 'go') return;
+  if (!f.there) return selfUpdate();
+  try { await updateAsking('update_retry', () => {}); } catch (e) { fail(e); }
 }
 // `win`: the update window it was started from, which shows the download in its own button;
 // without one, a toast says it started. True when the download went to the browser instead
@@ -10311,10 +10299,9 @@ async function selfUpdate(win) {
   // "Downloading…" was already up and isn't true while the update waits, or once the browser took it.
   const untoast = () => { for (const el of document.querySelectorAll('#toasts .toast')) if (el.dataset.msg === busyMsg) el.remove(); };
   const asking = (on) => { if (on) untoast(); else if (!win) toast(busyMsg); };
-  const args = S.os === 'linux' ? { bigPicture: document.body.classList.contains('tv-on') } : undefined;
   let r;
   try {
-    r = await updateAsking('update_launcher', args, asking);
+    r = await updateAsking('update_launcher', asking);
   } catch (e) {
     S.selfUpdating = false;
     if (win) updWinReset(win);
