@@ -14,6 +14,7 @@ use crate::profile::{self, GameCopy, Profile};
 use crate::roms::{self, RomFile};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// One file the player has, and the games in the list it's for.
@@ -60,12 +61,12 @@ pub fn look(root: &Path) -> Vec<RomFile> {
     found
 }
 
-/// The files the list's games can use, each with its games, by name. Only files: a game kept as a
-/// folder (an extracted disc) can't be handed over in a file picker. `types`: only the file types each
-/// game takes, as on the desktop.
-pub(crate) fn copies(cat: &Value, found: &[RomFile], root: &Path, types: &crate::CopyTypes) -> Vec<Copy> {
-    let files: Vec<RomFile> = found.iter().filter(|r| r.path.is_file() && !roms::is_extra_package(r)).cloned().collect();
-    let mut picks: Vec<(String, RomFile)> = roms::match_catalog(cat, &files, &|a, r| types.takes(a, r)).into_iter().collect();
+/// The files the list's games can use, each with its games, sorted by file name. Which file is whose
+/// is `copies_for`'s answer, as on the desktop. Only files: a game kept as a folder (an extracted
+/// disc) can't be handed over in a file picker.
+pub(crate) fn copies(cat: &Value, found: &[RomFile], root: &Path, installed: &HashMap<String, crate::library::Installed>, proton: bool) -> Vec<Copy> {
+    let files: Vec<RomFile> = found.iter().filter(|r| r.path.is_file()).cloned().collect();
+    let mut picks: Vec<(String, RomFile)> = crate::copies_for(cat, &files, installed, proton).into_iter().collect();
     picks.sort_by(|a, b| a.0.cmp(&b.0));
     let mut out: Vec<Copy> = vec![];
     for (id, r) in picks {
@@ -263,8 +264,7 @@ mod tests {
             { "id": "banjo-android", "game": "Banjo-Kazooie", "origin": "n64" },
             { "id": "sm64-android", "game": "Super Mario 64", "origin": "n64" }
         ] });
-        let none = std::collections::HashMap::new();
-        let list = copies(&cat, &found, &root, &crate::CopyTypes::new(&none, false));
+        let list = copies(&cat, &found, &root, &HashMap::new(), false);
         assert_eq!(list.len(), 2);
         // Sorted by name; one file serves every game it's for.
         assert_eq!(list[0].name, "Banjo-Kazooie (USA).z64");
@@ -275,6 +275,23 @@ mod tests {
         assert_eq!(list[1].games, vec!["mm-android".to_string(), "mm-other".to_string()]);
         assert_eq!(list[1].size, 4096);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_copy_under_another_name_is_found_by_its_id() {
+        let root = tmp("other-name");
+        fs::create_dir_all(root.join("Download")).unwrap();
+        let mut b = rom("MY DUMP");
+        b[0x3B..0x3F].copy_from_slice(b"NBKE");
+        fs::write(root.join("Download/backup 3.z64"), b).unwrap();
+        let mut a = app(serde_json::json!({ "id": "game", "label": "Your ROM (.z64)", "role": "game", "check": { "ids": ["NBKE"] } }));
+        for (k, v) in [("game", "Banjo-Kazooie"), ("origin", "n64"), ("repo", "example/banjo"), ("tag", "v1"), ("launcher_from", "release")] {
+            a[k] = v.into();
+        }
+        a["launcher"]["format"] = 1.into();
+        let list = copies(&serde_json::json!({ "apps": [a] }), &look(&root), &root, &HashMap::new(), false);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(list.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["backup 3.z64"]);
     }
 
     fn crc(b: &[u8]) -> String {
@@ -396,8 +413,7 @@ mod tests {
         fs::create_dir_all(&x).unwrap();
         let found = vec![RomFile { path: x, system: "x360".into(), title: "Skate 3".into(), region: String::new(), size: 0 }];
         let cat = serde_json::json!({ "apps": [{ "id": "skate3", "game": "Skate 3", "origin": "x360" }] });
-        let none = std::collections::HashMap::new();
-        assert!(copies(&cat, &found, &root, &crate::CopyTypes::new(&none, false)).is_empty());
+        assert!(copies(&cat, &found, &root, &HashMap::new(), false).is_empty());
         let _ = fs::remove_dir_all(&root);
     }
 

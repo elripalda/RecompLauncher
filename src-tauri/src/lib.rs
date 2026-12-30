@@ -2969,14 +2969,14 @@ fn listed_ids(a: &Value, need: Option<&profile::GameCopy>) -> Vec<String> {
 /// (copies_for), the owned-games notice and the phone's copies all go through it, so none of them
 /// offers a file the game would refuse, or only an update or DLC. A game without a box of its own
 /// (a `game` block, or no copy at all) takes any type.
-pub(crate) struct CopyTypes<'a> {
+struct CopyTypes<'a> {
     games: &'a HashMap<String, Installed>,
     proton: bool,
     boxes: std::cell::RefCell<HashMap<String, Option<std::rc::Rc<(Option<inputs::Input>, profile::GameCopy)>>>>,
 }
 
 impl<'a> CopyTypes<'a> {
-    pub(crate) fn new(games: &'a HashMap<String, Installed>, proton: bool) -> Self {
+    fn new(games: &'a HashMap<String, Installed>, proton: bool) -> Self {
         CopyTypes { games, proton, boxes: Default::default() }
     }
 
@@ -2995,7 +2995,7 @@ impl<'a> CopyTypes<'a> {
         found
     }
 
-    pub(crate) fn takes(&self, a: &Value, r: &roms::RomFile) -> bool {
+    fn takes(&self, a: &Value, r: &roms::RomFile) -> bool {
         let b = self.copy_box(a);
         let need = b.as_ref().map(|b| &b.1);
         let takes_extras = need.is_some_and(|n| n.takes_extras);
@@ -18178,8 +18178,7 @@ mod tests {
         let mut cat = switch_game_taking(&["nsp"]);
         cat["apps"][0]["game"] = json!("Hopper");
         cat["apps"][0]["launcher"]["inputs"][0]["check"]["ids"] = json!(["0100ABCD1234A800"]);
-        let none = HashMap::new();
-        let list = phone_copies::copies(&cat, &found, &d, &CopyTypes::new(&none, false));
+        let list = phone_copies::copies(&cat, &found, &d, &HashMap::new(), false);
         let _ = std::fs::remove_dir_all(&d);
         list.into_iter().map(|c| c.name).collect()
     }
