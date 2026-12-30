@@ -495,6 +495,25 @@ fn the_problem_check_says_a_program_the_setup_makes_was_not_built() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The release brought the program, and the player hasn't picked a copy yet: both are said.
+#[test]
+fn the_problem_check_still_says_a_program_of_the_release_is_gone() {
+    let (dir, st) = built_game("check-shipped-program", true);
+    std::fs::remove_file(dir.join("game/build/game")).unwrap();
+    let path = dir.join("game/recomplauncher.json");
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    file.as_object_mut().unwrap().remove("prepare");
+    std::fs::write(path, file.to_string()).unwrap();
+    change_game(&st, |g| {
+        g.setup_inputs.clear();
+        g.files = vec!["build/game".into()];
+    });
+    let checks = troubleshoot_game(&st, "game".into(), None).unwrap();
+    let wrong: Vec<_> = checks.iter().filter(|c| c.level == "bad").map(|c| c.title).collect();
+    assert_eq!(wrong, ["The program it starts isn't there", "Your copy of the game isn't set yet"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// The copy is there and the folder built from it isn't: Easy Setup builds it, picking the copy again doesn't.
 #[test]
 fn the_problem_check_offers_easy_setup_for_a_build_folder_that_is_gone() {
