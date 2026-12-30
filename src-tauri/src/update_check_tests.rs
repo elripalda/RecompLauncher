@@ -476,7 +476,9 @@ fn the_problem_check_says_a_missing_build_is_made_again_without_the_copy() {
     let mut file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     file["prepare"]["done"] = json!(["{install}/build/game", "{install}/build/data.pak"]);
     std::fs::write(path, file.to_string()).unwrap();
-    assert_eq!(copy_checks(&st), [("bad", "The game built from your copy isn't there anymore")]);
+    let checks = troubleshoot_game(&st, "game".into(), None).unwrap();
+    let gone = checks.iter().find(|c| c.title == "The game built from your copy isn't there anymore").unwrap();
+    assert_eq!((gone.level, gone.fix), ("bad", "setup"));
     let _ = std::fs::remove_dir_all(dir);
 }
 
