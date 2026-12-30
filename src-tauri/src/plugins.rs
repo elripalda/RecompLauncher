@@ -894,7 +894,7 @@ fn allowed(dir: &Path, id: &str, perm: &str) -> Res<Manifest> {
     let on = !s.all_off && s.plugins.get(id).map(|e| e.enabled).unwrap_or(false);
     let m = manifest(dir, id).filter(|m| on && runs_here(&m.platforms)).ok_or_else(|| Error::Msg("That plugin is off.".into()))?;
     if !perm.is_empty() && !m.permissions.iter().any(|p| p == perm) {
-        return Err(Error::Msg(format!("{} didn't ask for permission to do that.", m.name)));
+        return Err(not_asked(&m));
     }
     Ok(m)
 }
@@ -1195,6 +1195,7 @@ fn sub_folder(into: &str) -> Res<PathBuf> {
 #[allow(clippy::too_many_arguments)]
 pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, url: String, name: String, headers: Option<BTreeMap<String, String>>, game: Option<String>, into: Option<String>, dir: Option<String>, sha256: Option<String>, manifest: Option<String>, igdb: Option<u32>, update: Option<bool>) -> Res<Installed> {
     let m = allowed(&st.dir, &id, "install")?;
+    own_download(&m)?;
     let want = Wanted { url, name, headers, game, into, dir, sha256, manifest, igdb, update: update.unwrap_or(false), kind: None };
     install_wanted(&app, &st, &m, want).await
 }
@@ -1212,6 +1213,19 @@ pub async fn plugin_program_install(app: AppHandle, st: State<'_, App>, id: Stri
     }
     let want = Wanted { url: p.url, name: p.name, dir, sha256: Some(p.sha256), manifest: p.manifest, update: have.is_some(), game: have.map(|g| g.id), kind: Some(p.kind), ..Wanted::default() };
     install_wanted(&app, &st, &m, want).await
+}
+
+/// A plugin that brings a program downloads nothing else, unless it says that it does: the player was
+/// told of the program only.
+fn own_download(m: &Manifest) -> Res<()> {
+    if m.program.as_ref().is_some_and(|p| !p.own_downloads) {
+        return Err(not_asked(m));
+    }
+    Ok(())
+}
+
+fn not_asked(m: &Manifest) -> Error {
+    Error::Msg(format!("{} didn't ask for permission to do that.", m.name))
 }
 
 /// One download for a plugin: what plugin_install_zip was asked for, or the plugin's own program.
@@ -3046,6 +3060,14 @@ mod tests {
         let mut m = Manifest { permissions: vec!["install".into()], sites: vec!["example.com".into()], ..m() };
         m.provides = vec![json!({"kind": "emulator", "program": {"name": "Emu", "version": "1", "downloads": {"linux": d}}})];
         assert_eq!(check(&mut m), Err("The program it brings needs a name, a version and a download with its url, sha256 and size.".into()));
+    }
+
+    #[test]
+    fn a_plugin_that_only_brings_a_program_cant_download_anything_else() {
+        let program = |own_downloads| Some(Program { own_downloads, ..Program::default() });
+        assert!(own_download(&Manifest { program: program(false), ..m() }).is_err());
+        assert!(own_download(&Manifest { program: program(true), ..m() }).is_ok());
+        assert!(own_download(&m()).is_ok());
     }
 
     #[tokio::test]

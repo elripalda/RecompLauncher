@@ -4061,7 +4061,7 @@
   // `where.dir`: the folder the program it brings goes to, which the player can change here.
   function plugAskTV(r, update, where = {}) {
     const e = r.plugin;
-    const lines = update ? window.plugMoreLines(r) : window.plugListedLines(e);
+    const lines = update ? window.plugMoreLines(r) : window.plugListedLines(e, r.program);
     const on = S.plugins.all_off ? t('Every plugin is turned off now, so it stays off until you turn them back on.') : t('It\'s turned on once it\'s installed.');
     const intro = update ? tf('Version {v} also wants to:', { v: e.version }) : t('It can:');
     const brings = window.programLine(e.id, r.program, update);

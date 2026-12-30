@@ -199,6 +199,7 @@ A plugin of the kind `emulator` can name the program it's for, and the launcher 
 - **`downloads`:** one for each system, named as in `platforms`. Each needs its `url` (https, on one of your `sites`), the `sha256` of the file and its `size` in bytes. The file is a .zip, .7z or .rar, or an AppImage on Linux. A plugin with one that's missing or wrong can't be installed.
 - **`manifest`:** a recomplauncher.json in your plugin's folder that says how the program is set up, as with `rl.install.zip`. With `player_games` in it, the program's page has Add Games.
 - **`about`:** short texts for the program's page in the Library, each with a `title` and paragraphs in `text`. They're shown as plain text, and only as you wrote them: the launcher doesn't translate them.
+- **`own_downloads`:** `true` when your plugin's page downloads other things too, with `rl.install.zip`, like `"own_downloads": true` beside `name`. The player is then told that it downloads add-ons. Without it the player is told only of the program, and `rl.install.zip` is refused.
 
 The program downloads only when the player presses something that says so: Install or Update at your plugin, or the program's own button in Settings → Plugins and on its page. For a new version, change `version` and `downloads` in a new version of your plugin. When your plugin updates on its own, the program waits for its Update button. When the player uninstalls your plugin, the program stays in the Library.
 

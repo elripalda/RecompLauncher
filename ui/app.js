@@ -3247,9 +3247,9 @@ function libTabs() {
   if (!apps.some((a) => libKind(a.id))) return [];
   return LIB_TABS.map(([k, name]) => [k, name, gameCount(apps.filter((a) => inLibTab(a.id, k)))]).filter(([, , n]) => n);
 }
-// What the open tab holds: installed, and added but not installed.
+// What the open tab holds: installed, and added but not installed. A download on its way in is neither.
 const tabRecs = () => libRecs().filter((g) => inLibTab(g.id, S.lib.tab));
-const tabSaved = () => savedItems().filter((x) => inLibTab(x.a.id, S.lib.tab));
+const tabSaved = () => savedItems().filter((x) => !x.coming && inLibTab(x.a.id, S.lib.tab));
 // The updates that are ready in it, and whose update a game goes by: a game added to an emulator
 // has none, the emulator's is its own.
 const tabUpdates = () => readyUpdates().filter((id) => inLibTab(id, S.lib.tab));
@@ -3341,8 +3341,8 @@ function sortLib(list, by = S.lib.sort, all = list) {
 function libList() {
   libFilterOk();
   const q = S.lq.trim();
-  let list = tabRecs().map((g) => ({ g, a: libApp(g) })).concat(tabSaved());
-  if (S.lib.filter === 'saved') list = list.filter((x) => x.saved);
+  let list = tabRecs().map((g) => ({ g, a: libApp(g) })).concat(savedItems().filter((x) => inLibTab(x.a.id, S.lib.tab)));
+  if (S.lib.filter === 'saved') list = list.filter((x) => x.saved && !x.coming);
   if (S.lib.filter === 'inst') list = list.filter((x) => !x.saved);
   if (S.lib.filter === 'update') {
     const ready = tabUpdates();
@@ -9804,7 +9804,8 @@ function modal(html, onClick, label) {
     if (x && onClick) onClick(x, close, e);
   });
   s.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !s.dataset.busy) close(); });
-  const f = $('[data-x="yes"], [data-x]', s);
+  // Not the button for another folder: Enter would open the folder window.
+  const f = $('[data-x]:not([data-x="where"])', s);
   if (f) f.focus();
   return s;
 }

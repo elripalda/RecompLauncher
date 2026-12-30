@@ -46,6 +46,23 @@ test('Get Plugins says before the press what else downloads, how big it is and f
   assert.ok(run('getCard(S.plugCat.plugins[0])').includes(LINE));
 });
 
+const ADDONS = /Download and install add-ons/;
+const own = { ...program, own_downloads: true };
+
+test('a plugin that only brings a program isn\'t said to download add-ons', () => {
+  const { run } = launcher();
+  assert.doesNotMatch(run('listedLines(S.plugCat.plugins[0].plugin, S.plugCat.plugins[0].program).join()'), ADDONS);
+  assert.doesNotMatch(run('installedCard(S.plugins.plugins[0])'), ADDONS);
+});
+
+test('one that downloads other things too is', () => {
+  const p = plugin();
+  p.manifest.program = own;
+  const { run } = launcher({ installed: [p], listed: row({ program: own }) });
+  assert.match(run('listedLines(S.plugCat.plugins[0].plugin, S.plugCat.plugins[0].program).join()'), ADDONS);
+  assert.match(run('installedCard(S.plugins.plugins[0])'), ADDONS);
+});
+
 test('Install brings the plugin and then its program', async () => {
   const l = launcher();
   await l.ctx.window.plugGetListed('emu-plugin', false, async () => true);

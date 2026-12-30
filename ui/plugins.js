@@ -358,9 +358,14 @@ addEventListener('message', async (e) => {
 
 // ---------- Settings → Plugins ----------
 
+// Whether a plugin has downloads of its own, which it asks the player for. Not one that only brings a
+// program: that comes with the player's press, and the core refuses it any other.
+const asksToDownload = (m, program) => (m.permissions || []).includes('install') && (!program || program.own_downloads);
+// The permissions the player is told of.
+const toldPerms = (m, program) => (m.permissions || []).filter((p) => p !== 'install' || asksToDownload(m, program));
 function permLines(m) {
   const sites = (m.sites || []).join(', ');
-  const lines = (m.permissions || []).map((p) => tf(PERM_WORDS[p] || p, { sites }));
+  const lines = toldPerms(m, m.program).map((p) => tf(PERM_WORDS[p] || p, { sites }));
   lines.push(t('Keep its own settings'));
   return lines;
 }
@@ -410,9 +415,9 @@ function whoLine(version, author, ours, checked) {
 const siteWords = (s) => (s.startsWith('*.') ? tf('{site} and its subdomains', { site: s.slice(2) }) : s);
 // What a plugin from the list can do. Its sites count as allowed once it's installed, so they
 // aren't asked about the first time.
-function listedLines(e) {
+function listedLines(e, program) {
   const sites = (e.sites || []).map(siteWords).join(', ');
-  const lines = (e.permissions || []).map((p) => (p === 'network' ? tf('Connect to {sites}', { sites }) : tf(PERM_WORDS[p] || p, { sites })));
+  const lines = toldPerms(e, program).map((p) => (p === 'network' ? tf('Connect to {sites}', { sites }) : tf(PERM_WORDS[p] || p, { sites })));
   lines.push(t('Keep its own settings'));
   return lines;
 }
@@ -586,8 +591,7 @@ function installedCard(p) {
   const on = p.enabled && !S.plugins.all_off;
   const r = catRow(m.id);
   const update = r && r.update && !r.needs_newer ? getButton(r) : '';
-  // Only a plugin with a page asks for downloads of its own. Its program is always the player's press.
-  const asks = m.page || m.game_tab || !m.program ? `<button type="button" class="btn sm" data-act="plug-ask" data-id="${esc(m.id)}">${esc(plugNoAsk(m.id) ? t('Ask Before Each Download') : t('Don\'t Ask Each Time'))}</button>` : '';
+  const asks = asksToDownload(m, m.program) ? `<button type="button" class="btn sm" data-act="plug-ask" data-id="${esc(m.id)}">${esc(plugNoAsk(m.id) ? t('Ask Before Each Download') : t('Don\'t Ask Each Time'))}</button>` : '';
   return `<div class="set-row plug-row" data-plug="${esc(m.id)}"><div class="plug-ic-big">${plugIcon(m, m.icon)}</div><div class="k"><b>${esc(m.name)}</b><span>${esc(whoLine(m.version, m.author, p.ours, p.checked))}</span>${m.description ? `<span>${esc(m.description)}</span>` : ''}
       ${plugCanFold(m)}${plugNotes(p)}${sites ? `<div class="plug-sites"><span>${esc(t('Always allowed:'))}</span>${sites}</div>` : ''}${plugCan(m, 'install') ? `<div class="plug-dl"><span>${esc(tf('Downloads go to {folder}', { folder: plugPrefs(m).folder }))}</span><button type="button" class="btn sm" data-act="plug-dir" data-id="${esc(m.id)}">${esc(t('Change…'))}</button>${asks}</div>` : ''}</div>
     <span class="acts">${update}${programButton(m.id)}${m.settings && on ? `<button type="button" class="btn sm" data-act="plug-settings" data-id="${esc(m.id)}">${esc(t('Settings'))}</button>` : ''}${m.page && on ? `<button type="button" class="btn sm" data-go="plug:${esc(m.id)}">${esc(t('Open'))}</button>` : ''}
@@ -689,7 +693,7 @@ function listedSheet(r, ask, where = {}) {
   const acts = ask ? `<button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Install'))}</button>` : `<button type="button" class="btn main" data-x="no">${esc(t('Close'))}</button>`;
   return new Promise((done) => {
     const s = modal(`<div class="plug-ask-h">${PUZZLE}<b>${esc(e.name)}</b></div><h2>${esc(ask ? tf('Install {name}?', { name: e.name }) : e.name)}</h2>${e.description ? `<p class="muted">${esc(e.description)}</p>` : ''}
-      <p><b>${esc(t('It can:'))}</b></p><ul class="plug-perms">${listedLines(e).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+      <p><b>${esc(t('It can:'))}</b></p><ul class="plug-perms">${listedLines(e, r.program).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
       ${ask || !r.installed ? programNote(e.id, r.program, false) : ''}${ask ? programFolder(e.id, r.program, where) : ''}
       <p class="muted plug-sheet-foot">${esc(who)}</p>${ask ? `<p class="muted plug-sheet-foot">${esc(on)}</p>` : ''}
       <div class="acts${ask ? ' grid2' : ''}">${acts}</div>`, (x, close) => {

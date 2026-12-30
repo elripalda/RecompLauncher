@@ -26,6 +26,9 @@ pub struct Program {
     pub site: String,
     pub sha256: String,
     pub size: u64,
+    /// The plugin's own page downloads other things too (rl.install.zip). Without it the player isn't
+    /// told that the plugin downloads add-ons, and it can't.
+    pub own_downloads: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -44,6 +47,8 @@ struct Written {
     manifest: Option<String>,
     #[serde(default)]
     about: Vec<About>,
+    #[serde(default)]
+    own_downloads: bool,
     downloads: BTreeMap<String, Download>,
 }
 
@@ -94,6 +99,7 @@ pub(crate) fn program_in(provides: &[Value], permissions: &[String], sites: &[St
         url: download.url,
         sha256: download.sha256.trim().to_lowercase(),
         size: download.size,
+        own_downloads: written.own_downloads,
     }))
 }
 
