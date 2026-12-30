@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher tetap berjalan di baki sistem",
  "{name} is still setting up.": "{name} masih disiapkan.",
  "{name} is still setting up ({pct}%).": "{name} masih disiapkan ({pct}%).",
- "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan."
+ "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan.",
+ "Take it off this device": "Hapus dari perangkat ini",
+ "Its saves stay on this device from now on": "Mulai sekarang save-nya tetap di perangkat ini",
+ "Its play time on this device starts again from zero": "Waktu mainnya di perangkat ini mulai lagi dari nol",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "Cloud tidak bisa dijangkau sekarang, jadi hanya salinan di perangkat ini yang ditampilkan.",
+ "Gone from your account for good. Copies on this device stay.": "Hilang dari akunmu untuk selamanya. Salinan di perangkat ini tetap ada.",
+ "It takes the place of the game's saves on this device": "Ini menggantikan save game di perangkat ini",
+ "Your saves stay on this device": "Save-mu tetap di perangkat ini",
+ "No other versions for this device.": "Tidak ada versi lain untuk perangkat ini.",
+ "A file on this device": "File di perangkat ini"
 }

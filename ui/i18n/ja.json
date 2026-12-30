@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher はトレイで実行を続けます",
  "{name} is still setting up.": "{name} はまだセットアップ中です。",
  "{name} is still setting up ({pct}%).": "{name} はまだセットアップ中です（{pct}%）。",
- "{name} is waiting to be set up.": "{name} はセットアップ待ちです。"
+ "{name} is waiting to be set up.": "{name} はセットアップ待ちです。",
+ "Take it off this device": "この端末から削除",
+ "Its saves stay on this device from now on": "今後、セーブデータはこの端末に残します",
+ "Its play time on this device starts again from zero": "この端末でのプレイ時間を 0 から数え直します",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "現在クラウドに接続できないため、この端末のコピーだけを表示しています。",
+ "Gone from your account for good. Copies on this device stay.": "アカウントから完全に削除されました。この端末のコピーは残ります。",
+ "It takes the place of the game's saves on this device": "この端末上のゲームのセーブデータと置き換わります",
+ "Your saves stay on this device": "セーブデータはこの端末に残ります",
+ "No other versions for this device.": "この端末向けのほかのバージョンはありません。",
+ "A file on this device": "この端末のファイル"
 }

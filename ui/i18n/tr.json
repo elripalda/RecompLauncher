@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher sistem tepsisinde çalışmaya devam ediyor",
  "{name} is still setting up.": "{name} hâlâ kuruluyor.",
  "{name} is still setting up ({pct}%).": "{name} hâlâ kuruluyor (%{pct}).",
- "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor."
+ "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor.",
+ "Take it off this device": "Bu cihazdan kaldır",
+ "Its saves stay on this device from now on": "Bundan sonra kayıtları bu cihazda kalır",
+ "Its play time on this device starts again from zero": "Bu cihazdaki oynama süresi sıfırdan başlar",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "Buluta şu an ulaşılamıyor, bu yüzden yalnızca bu cihazdaki kopyalar listeleniyor.",
+ "Gone from your account for good. Copies on this device stay.": "Hesabınızdan kalıcı olarak gitti. Bu cihazdaki kopyalar kalır.",
+ "It takes the place of the game's saves on this device": "Bu cihazdaki oyun kayıtlarının yerini alır",
+ "Your saves stay on this device": "Kayıtlarınız bu cihazda kalır",
+ "No other versions for this device.": "Bu cihaz için başka sürüm yok.",
+ "A file on this device": "Bu cihazdaki bir dosya"
 }

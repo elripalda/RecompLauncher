@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher draait verder in het systeemvak",
  "{name} is still setting up.": "{name} wordt nog ingesteld.",
  "{name} is still setting up ({pct}%).": "{name} wordt nog ingesteld ({pct}%).",
- "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden."
+ "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden.",
+ "Take it off this device": "Van dit apparaat verwijderen",
+ "Its saves stay on this device from now on": "De opgeslagen games blijven vanaf nu op dit apparaat",
+ "Its play time on this device starts again from zero": "De speeltijd op dit apparaat begint weer bij nul",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "De cloud is nu niet bereikbaar, dus alleen de kopieën op dit apparaat staan in de lijst.",
+ "Gone from your account for good. Copies on this device stay.": "Voorgoed uit je account verwijderd. Kopieën op dit apparaat blijven.",
+ "It takes the place of the game's saves on this device": "Deze vervangt de opgeslagen spellen van de game op dit apparaat",
+ "Your saves stay on this device": "Je opgeslagen games blijven op dit apparaat",
+ "No other versions for this device.": "Geen andere versies voor dit apparaat.",
+ "A file on this device": "Een bestand op dit apparaat"
 }

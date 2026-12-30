@@ -4214,5 +4214,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher продължава да работи в системната област",
  "{name} is still setting up.": "{name} още се настройва.",
  "{name} is still setting up ({pct}%).": "{name} още се настройва ({pct}%).",
- "{name} is waiting to be set up.": "{name} чака да бъде настроена."
+ "{name} is waiting to be set up.": "{name} чака да бъде настроена.",
+ "Take it off this device": "Премахни от това устройство",
+ "Its saves stay on this device from now on": "Отсега нататък записите ѝ остават на това устройство",
+ "Its play time on this device starts again from zero": "Отново започва да отчита времето ти за игра на това устройство",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "В момента няма връзка с облака, затова се показват само копията на това устройство.",
+ "Gone from your account for good. Copies on this device stay.": "Премахнато е завинаги от профила ти. Копията на това устройство остават.",
+ "It takes the place of the game's saves on this device": "Заменя записите на играта на това устройство",
+ "Your saves stay on this device": "Записите ти остават на това устройство",
+ "No other versions for this device.": "Няма други версии за това устройство.",
+ "A file on this device": "Файл на това устройство"
 }

@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "يواصل RecompLauncher العمل في علبة النظام",
  "{name} is still setting up.": "لا يزال إعداد {name} جاريًا.",
  "{name} is still setting up ({pct}%).": "لا يزال إعداد {name} جاريًا ({pct}%).",
- "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد."
+ "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد.",
+ "Take it off this device": "إزالتها من هذا الجهاز",
+ "Its saves stay on this device from now on": "ستبقى ملفات الحفظ على هذا الجهاز من الآن",
+ "Its play time on this device starts again from zero": "يبدأ وقت اللعب على هذا الجهاز من الصفر من جديد",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "تعذر الوصول إلى السحابة الآن، لذا تظهر النسخ الموجودة على هذا الجهاز فقط.",
+ "Gone from your account for good. Copies on this device stay.": "أُزيل من حسابك نهائيًا. تبقى النسخ على هذا الجهاز.",
+ "It takes the place of the game's saves on this device": "تحل محل ملفات حفظ اللعبة على هذا الجهاز",
+ "Your saves stay on this device": "تبقى ملفات الحفظ على هذا الجهاز",
+ "No other versions for this device.": "لا توجد إصدارات أخرى لهذا الجهاز.",
+ "A file on this device": "ملف على هذا الجهاز"
 }

@@ -4224,5 +4224,14 @@
  "RecompLauncher keeps going in the tray": "Το RecompLauncher συνεχίζει στην περιοχή ειδοποιήσεων",
  "{name} is still setting up.": "Το {name} ρυθμίζεται ακόμα.",
  "{name} is still setting up ({pct}%).": "Το {name} ρυθμίζεται ακόμα ({pct}%).",
- "{name} is waiting to be set up.": "Το {name} περιμένει να ρυθμιστεί."
+ "{name} is waiting to be set up.": "Το {name} περιμένει να ρυθμιστεί.",
+ "Take it off this device": "Αφαίρεσέ το από αυτή τη συσκευή",
+ "Its saves stay on this device from now on": "Οι αποθηκεύσεις του μένουν σε αυτή τη συσκευή από εδώ και πέρα",
+ "Its play time on this device starts again from zero": "Ο χρόνος παιχνιδιού του σε αυτή τη συσκευή ξεκινά ξανά από το μηδέν",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "Το cloud δεν είναι προσβάσιμο αυτή τη στιγμή, οπότε εμφανίζονται μόνο τα αντίγραφα σε αυτή τη συσκευή.",
+ "Gone from your account for good. Copies on this device stay.": "Διαγράφηκε οριστικά από τον λογαριασμό σου. Τα αντίγραφα σε αυτή τη συσκευή μένουν.",
+ "It takes the place of the game's saves on this device": "Παίρνει τη θέση των αποθηκεύσεων του παιχνιδιού σε αυτή τη συσκευή",
+ "Your saves stay on this device": "Οι αποθηκεύσεις σου μένουν σε αυτή τη συσκευή",
+ "No other versions for this device.": "Καμία άλλη έκδοση για αυτή τη συσκευή.",
+ "A file on this device": "Ένα αρχείο σε αυτή τη συσκευή"
 }

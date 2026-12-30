@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher läuft im Infobereich weiter",
  "{name} is still setting up.": "{name} wird noch eingerichtet.",
  "{name} is still setting up ({pct}%).": "{name} wird noch eingerichtet ({pct} %).",
- "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung."
+ "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung.",
+ "Take it off this device": "Von diesem Gerät entfernen",
+ "Its saves stay on this device from now on": "Seine Spielstände bleiben ab jetzt auf diesem Gerät",
+ "Its play time on this device starts again from zero": "Die Spielzeit auf diesem Gerät beginnt wieder bei null",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "Die Cloud ist gerade nicht erreichbar, deshalb sind nur die Kopien auf diesem Gerät aufgelistet.",
+ "Gone from your account for good. Copies on this device stay.": "Für immer aus deinem Konto entfernt. Kopien auf diesem Gerät bleiben.",
+ "It takes the place of the game's saves on this device": "Sie ersetzt die Spielstände des Spiels auf diesem Gerät",
+ "Your saves stay on this device": "Deine Spielstände bleiben auf diesem Gerät",
+ "No other versions for this device.": "Keine anderen Versionen für dieses Gerät.",
+ "A file on this device": "Eine Datei auf diesem Gerät"
 }

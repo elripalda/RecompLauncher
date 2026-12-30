@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher tiếp tục chạy trong khay hệ thống",
  "{name} is still setting up.": "{name} vẫn đang được thiết lập.",
  "{name} is still setting up ({pct}%).": "{name} vẫn đang được thiết lập ({pct}%).",
- "{name} is waiting to be set up.": "{name} đang chờ được thiết lập."
+ "{name} is waiting to be set up.": "{name} đang chờ được thiết lập.",
+ "Take it off this device": "Gỡ khỏi thiết bị này",
+ "Its saves stay on this device from now on": "Từ giờ dữ liệu lưu chỉ ở trên thiết bị này",
+ "Its play time on this device starts again from zero": "Thời gian chơi trên thiết bị này bắt đầu lại từ 0",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "Hiện không thể kết nối tới đám mây, nên chỉ liệt kê các bản sao trên thiết bị này.",
+ "Gone from your account for good. Copies on this device stay.": "Đã xóa vĩnh viễn khỏi tài khoản của bạn. Các bản sao trên thiết bị này vẫn còn.",
+ "It takes the place of the game's saves on this device": "Nó sẽ thay thế dữ liệu lưu của trò chơi trên thiết bị này",
+ "Your saves stay on this device": "Dữ liệu lưu của bạn vẫn ở trên thiết bị này",
+ "No other versions for this device.": "Không có phiên bản khác cho thiết bị này.",
+ "A file on this device": "Một tệp trên thiết bị này"
 }

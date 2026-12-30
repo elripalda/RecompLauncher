@@ -4367,5 +4367,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher sigue en la bandeja",
  "{name} is still setting up.": "{name} aún se está configurando.",
  "{name} is still setting up ({pct}%).": "{name} aún se está configurando ({pct}%).",
- "{name} is waiting to be set up.": "{name} está esperando su configuración."
+ "{name} is waiting to be set up.": "{name} está esperando su configuración.",
+ "It takes the place of the game's saves on this device": "Reemplaza las partidas del juego en este dispositivo"
 }

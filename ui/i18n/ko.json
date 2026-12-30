@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher가 트레이에서 계속 실행됩니다",
  "{name} is still setting up.": "{name}: 아직 설정 중입니다.",
  "{name} is still setting up ({pct}%).": "{name}: 아직 설정 중입니다({pct}%).",
- "{name} is waiting to be set up.": "{name}: 설정을 기다리는 중입니다."
+ "{name} is waiting to be set up.": "{name}: 설정을 기다리는 중입니다.",
+ "Take it off this device": "이 기기에서 제거",
+ "Its saves stay on this device from now on": "이제부터 저장 데이터를 이 기기에만 둡니다",
+ "Its play time on this device starts again from zero": "이 기기의 플레이 시간을 0부터 다시 셉니다",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "지금은 클라우드에 연결할 수 없어 이 기기의 사본만 표시합니다.",
+ "Gone from your account for good. Copies on this device stay.": "계정에서 영구히 삭제되었습니다. 이 기기의 사본은 남아 있습니다.",
+ "It takes the place of the game's saves on this device": "이 기기에 있는 게임의 저장 데이터를 대체합니다",
+ "Your saves stay on this device": "저장 데이터는 이 기기에 남습니다",
+ "No other versions for this device.": "이 기기용 다른 버전이 없습니다.",
+ "A file on this device": "이 기기의 파일"
 }

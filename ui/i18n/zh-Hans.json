@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher 会在托盘中继续运行",
  "{name} is still setting up.": "{name} 仍在设置。",
  "{name} is still setting up ({pct}%).": "{name} 仍在设置（{pct}%）。",
- "{name} is waiting to be set up.": "{name} 正在等待设置。"
+ "{name} is waiting to be set up.": "{name} 正在等待设置。",
+ "Take it off this device": "从此设备上移除",
+ "Its saves stay on this device from now on": "今后存档保留在此设备上",
+ "Its play time on this device starts again from zero": "它在此设备上的游戏时间从零开始重新计算",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "暂时无法连接云端，所以只列出此设备上的副本。",
+ "Gone from your account for good. Copies on this device stay.": "已从你的账户中永久删除。此设备上的副本会保留。",
+ "It takes the place of the game's saves on this device": "它会替换此设备上该游戏的存档",
+ "Your saves stay on this device": "你的存档保留在此设备上",
+ "No other versions for this device.": "没有适用于此设备的其他版本。",
+ "A file on this device": "此设备上的文件"
 }

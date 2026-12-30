@@ -288,7 +288,7 @@ test('every button a status can show does something in Big Picture, or says to u
     assert.ok(tvAct, want);
     assert.ok(tv.includes(`case '${tvAct[1]}'`), tvAct[1]);
   }
-  assert.match(tv, /step\.act === 'report' \? ` \$\{t\('Report problems from the desktop view'\)\}\.`/);
+  assert.match(tv, /step\.act === 'report' \? onThis\(` \$\{t\('Report problems from the desktop view'\)\}\.`, ''\)/);
   assert.match(tv, /step\.act === 'url' \? ` \$\{t\('Free up space on your account page at recomplauncher\.com\.'\)\}`/);
 });
 

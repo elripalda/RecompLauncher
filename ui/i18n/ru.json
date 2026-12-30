@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher продолжает работать в трее",
  "{name} is still setting up.": "{name}: настройка ещё идёт.",
  "{name} is still setting up ({pct}%).": "{name}: настройка ещё идёт ({pct}%).",
- "{name} is waiting to be set up.": "{name} ждёт настройки."
+ "{name} is waiting to be set up.": "{name} ждёт настройки.",
+ "Take it off this device": "Удалить с этого устройства",
+ "Its saves stay on this device from now on": "Теперь её сохранения остаются на этом устройстве",
+ "Its play time on this device starts again from zero": "Время в игре на этом устройстве начнётся с нуля",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "Облако сейчас недоступно, поэтому показаны только копии на этом устройстве.",
+ "Gone from your account for good. Copies on this device stay.": "Удалено из вашего аккаунта навсегда. Копии на этом устройстве остаются.",
+ "It takes the place of the game's saves on this device": "Она заменит сохранения игры на этом устройстве",
+ "Your saves stay on this device": "Ваши сохранения остаются на этом устройстве",
+ "No other versions for this device.": "Других версий для этого устройства нет.",
+ "A file on this device": "Файл на этом устройстве"
 }

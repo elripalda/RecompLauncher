@@ -4471,5 +4471,14 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher ทำงานต่อในถาดระบบ",
  "{name} is still setting up.": "{name} ยังตั้งค่าอยู่",
  "{name} is still setting up ({pct}%).": "{name} ยังตั้งค่าอยู่ ({pct}%)",
- "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า"
+ "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า",
+ "Take it off this device": "ลบออกจากอุปกรณ์นี้",
+ "Its saves stay on this device from now on": "นับจากนี้เซฟของเกมจะอยู่บนอุปกรณ์นี้",
+ "Its play time on this device starts again from zero": "เวลาเล่นบนอุปกรณ์นี้จะเริ่มนับจากศูนย์ใหม่",
+ "The cloud can't be reached right now, so only the copies on this device are listed.": "ตอนนี้เชื่อมต่อคลาวด์ไม่ได้ จึงแสดงเฉพาะสำเนาในอุปกรณ์นี้",
+ "Gone from your account for good. Copies on this device stay.": "หายไปจากบัญชีของคุณถาวร สำเนาในอุปกรณ์นี้ยังอยู่",
+ "It takes the place of the game's saves on this device": "สำเนานี้จะแทนที่เซฟของเกมบนอุปกรณ์นี้",
+ "Your saves stay on this device": "เซฟของคุณจะอยู่บนอุปกรณ์นี้",
+ "No other versions for this device.": "ไม่มีเวอร์ชันอื่นสำหรับอุปกรณ์นี้",
+ "A file on this device": "ไฟล์ในอุปกรณ์นี้"
 }
