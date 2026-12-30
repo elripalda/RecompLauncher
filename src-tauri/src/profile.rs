@@ -1903,6 +1903,24 @@ impl File {
         self.lines[a..b].iter().find_map(|l| re.captures(l).map(|c| c[2].to_string()))
     }
 
+    /// Takes a setting out of the file.
+    fn remove(&mut self, key: &str) {
+        if self.format == "json" {
+            let (path, last) = key.rsplit_once('/').map_or((vec![], key), |(path, last)| (path.split('/').collect(), last));
+            let within = path.iter().try_fold(&mut self.json, |obj, p| obj.get_mut(*p)?.as_object_mut());
+            if let Some(obj) = within {
+                obj.remove(last);
+            }
+            return;
+        }
+        let (sec, k) = self.split(key);
+        let Some((a, b)) = self.range(sec) else { return };
+        let re = key_line(&self.format, k);
+        if let Some(i) = (a..b).find(|i| re.is_match(&self.lines[*i])) {
+            self.lines.remove(i);
+        }
+    }
+
     pub fn set(&mut self, key: &str, value: &str) {
         if self.format == "json" {
             let v = serde_json::from_str::<Value>(value).unwrap_or(Value::String(value.into()));
@@ -2126,8 +2144,14 @@ impl Profile {
                     set = true;
                 }
             }
+            for (k, v) in &c.always {
+                // Its file was picked once and isn't any more: the path of then goes too.
+                let Some(v) = value(v) else { f.remove(k); continue };
+                f.set(k, &v);
+                set = true;
+            }
             let new = c.new.iter().filter(|_| !f.existed);
-            for (k, v) in c.always.iter().chain(new).filter_map(|(k, v)| Some((k, value(v)?))).collect::<Vec<_>>() {
+            for (k, v) in new.filter_map(|(k, v)| Some((k, value(v)?))).collect::<Vec<_>>() {
                 f.set(k, &v);
                 set = true;
             }
@@ -3948,6 +3972,23 @@ mod tests {
         // Disc 3 isn't picked yet: its key stays out instead of holding the placeholder.
         assert_eq!(config, serde_json::json!({ "first": "/roms/one.iso", "second": "/roms/two.iso" }));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_that_is_not_picked_any_more_leaves_the_settings_file() {
+        for (format, name) in [("json", "config.json"), ("ini", "config.ini"), ("toml", "config.toml")] {
+            let dir = tmp(&format!("config-unpicked-{format}"));
+            let mut p: Profile = serde_json::from_value(serde_json::json!({ "format": 1, "config": [{ "format": format,
+                "file": [{ "path": format!("{{install}}/{name}") }], "always": { "Paths/dlc": "{input:dlc}", "Paths/vsync": "1" } }] })).unwrap();
+            p.input_paths.insert("dlc".into(), PathBuf::from("dlc.pkg"));
+            p.prepare(&dir, None).unwrap();
+            assert!(std::fs::read_to_string(dir.join(name)).unwrap().contains("dlc.pkg"), "{format}");
+            p.input_paths.clear();
+            p.prepare(&dir, None).unwrap();
+            let left = std::fs::read_to_string(dir.join(name)).unwrap();
+            assert!(!left.contains("dlc") && left.contains("vsync"), "{format}: {left}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

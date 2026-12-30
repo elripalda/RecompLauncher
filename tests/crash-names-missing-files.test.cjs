@@ -38,7 +38,7 @@ async function pressed(button, missing, code = DLL_MISSING) {
     goneLine: () => '',
   });
   const lines = ['verKey', 'gameLines', 'noReports', 'isLab', 'isSF', 'isFJ', 'sfName', 'fjPath', 'repoHome', 'repoIssues', 'reportUrl'].map(line).join('\n');
-  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'carriesOn', 'stopLines', 'notSetUpYet', 'namedNotReady', 'asksForCopy', 'startedWithoutFiles', 'logSays', 'crashModal'].map(fn).join('\n');
+  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'carriesOn', 'stopLines', 'notSetUpYet', 'namedNotReady', 'asksForCopy', 'startedWithoutFiles', 'stoppedEarly', 'logSays', 'crashModal'].map(fn).join('\n');
   vm.runInContext(`${lines}\n${block('ghCrashUrl')}\n${code_}`, c);
   await c.crashModal({ id: 'g', code, secs: 0, started: 0 });
   assert.ok(shown.includes(`data-x="${button}"`), `the window has the button ${button}`);

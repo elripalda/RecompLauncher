@@ -18,7 +18,7 @@ function context(log, os, core) {
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v || {})[k]), esc: (s) => String(s),
   });
   c.invoke = async (cmd) => { c.asked.push(cmd); return cmd === 'recent_log' ? ['game.log', log.join('\n')] : (core || {})[cmd] || null; };
-  const names = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'carriesOn', 'stopLines', 'notSetUpYet', 'namedNotReady', 'asksForCopy', 'startedWithoutFiles', 'logSays', 'logChecks', 'crashModal', 'troubleshootModal'];
+  const names = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'carriesOn', 'stopLines', 'notSetUpYet', 'namedNotReady', 'asksForCopy', 'startedWithoutFiles', 'stoppedEarly', 'logSays', 'logChecks', 'crashModal', 'troubleshootModal'];
   vm.runInContext(['verKey', 'noReports', 'gameLines'].map(line).concat(names.map(fn)).join('\n'), c);
   return c;
 }

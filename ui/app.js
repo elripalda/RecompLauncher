@@ -11732,7 +11732,7 @@ async function crashModal(p) {
   // print a setup status and then crash, or run for an hour. What its developer says its exit code
   // means always counts.
   const otherCause = memoryCrash || gpu || gpuReset || gl || vkLoader || vram || oom || dotnet || noWrite || python || noLib || noCmd;
-  const logCounts = p.secs < 60 && !otherCause;
+  const logCounts = stoppedEarly(p.secs) && !otherCause;
   // What's wrong with the copy it has says more than asking for another one, so that comes first.
   const copyIsWrong = wrongDisc || wrongCopy || otherBuild || eboot || needTU || noRom;
   const easy = !!(S.easy && S.easy.has(p.id));

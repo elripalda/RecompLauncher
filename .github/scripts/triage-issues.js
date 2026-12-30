@@ -179,7 +179,9 @@ async function handle(github, repo, issue, apps, opts, core, cache) {
   if (!opts.marked && TEAM.includes(issue.author_association)) return;
   const app = findGame(issue, apps);
   const note = (String(issue.body || '').match(/\*\*What happened:\*\*([^\n]*)/) || [])[1] || whatHappened(issue.body);
-  const setupLog = !!app && saysNotSetUp(issue.body, [app.name, app.game, app.id]);
+  // The crash window writes how long the game ran ("Closed with code 1 after 300 s").
+  const ran = String(issue.body || '').match(/^- Closed with code .* after (\d+) s\s*$/m);
+  const setupLog = !!app && saysNotSetUp(issue.body, [app.name, app.game, app.id], ran ? Number(ran[1]) : undefined);
   if (!opts.marked && (!app || OURS.test(note) || setupLog)) {
     if (!labels.includes(L_LOOK)) await github.rest.issues.addLabels({ ...repo, issue_number: issue.number, labels: [L_LOOK] });
     core.info(`#${issue.number}: kept open (${!app ? 'game not found' : setupLog ? 'not set up yet' : 'the note points at the launcher'})`);

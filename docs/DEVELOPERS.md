@@ -1270,6 +1270,15 @@ Each entry is a file the launcher may edit before every start.
 
 Values are written exactly as given, so TOML strings keep their quotes: `"\"xenos\""`.
 
+A value can name a file the player picked, by its input's id:
+
+```json
+"config": [{ "format": "json", "file": [{ "path": "{install}/config.json" }], "always": { "Paths/dlc": "{input:dlc}" } }]
+```
+
+While the player hasn't picked that file, the key isn't written. A key in `always` is taken out again
+when they clear their pick.
+
 ### `settings`: what the player can change
 
 Each setting is a row with a list of choices. On a controller, left and right move through them.

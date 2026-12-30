@@ -41,10 +41,19 @@ function startedWithoutFiles(text) {
   return /entrypoint xex not found|game files (?:are )?not (?:found|installed)|game data was not found|no game in .{0,160}asking for it|no executable found \(probed|game files not found at|cannot load [^\n]{0,200}default\.xbe|the \.dat file is missing|the game is not set up yet|the game is not built yet/i.test(text);
 }
 
-// Any of these, for a report with nothing but its text to go by.
-function saysNotSetUp(text, names) {
+// Some games print a setup status and then run for an hour: what the log says about the setup counts
+// only for one that stopped early.
+function stoppedEarly(secs) {
+  return secs < 60;
+}
+
+// Any of these, for a report with nothing but its text to go by. `secs`: how long the game ran, when
+// the report says it.
+function saysNotSetUp(text, names, secs) {
   const lines = stopLines(text);
-  return notSetUpYet(lines) || namedNotReady(lines, names) || asksForCopy(lines) || startedWithoutFiles(lines);
+  if (startedWithoutFiles(lines)) return true;
+  if (secs !== undefined && !stoppedEarly(secs)) return false;
+  return notSetUpYet(lines) || namedNotReady(lines, names) || asksForCopy(lines);
 }
 
 if (typeof module !== 'undefined') module.exports = { saysNotSetUp };
