@@ -24,7 +24,7 @@ function fn(src, name) {
 const line = (src, name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 
 const FROM_ACCOUNT = ['setSwitch', 'switchFolderText', 'switchFit', 'askKeepBoth', 'askSwitch', 'switchWait', 'switchMissing', 'switchCloudWait', 'finishSwitch', 'beforePlay'];
-const FROM_APP = ['betterGo', 'startInstall', 'uninstallNow', 'ownFolder', 'ownName'];
+const FROM_APP = ['betterGo', 'startInstall', 'sayUninstalled', 'uninstallNow', 'ownFolder', 'ownName'];
 
 // Two versions of one game, Hookshot (installed, in the library folder) and Longshot.
 // answers: what the questions get, in turn. core: what each core command gives back.
