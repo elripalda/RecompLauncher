@@ -89,19 +89,6 @@
     const pct = (x, digits) => new Intl.NumberFormat(curLocale(), { style: 'percent', maximumFractionDigits: digits }).format(x);
     return r < 0.001 ? '<' + pct(0.001, 1) : r < 0.01 ? pct(r, 1) : pct(r, 0);
   };
-  // Leaderboard values read the same everywhere (the site and the core use the same rules).
-  function fmtValue(v, format) {
-    v = Math.trunc(Number(v) || 0);
-    const neg = v < 0 ? '-' : '', a = Math.abs(v), p2 = (n) => String(n).padStart(2, '0');
-    const clock = (secs, tail) => { const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, x = secs % 60; return h > 0 ? `${neg}${h}:${p2(m)}:${p2(x)}${tail}` : `${neg}${m}:${p2(x)}${tail}`; };
-    switch (format) {
-      case 'frames': case 'time': return clock(Math.floor(a / 60), '.' + p2(Math.floor((a % 60) * 100 / 60)));
-      case 'millisecs': return clock(Math.floor(a / 1000), '.' + String(a % 1000).padStart(3, '0'));
-      case 'seconds': return clock(a, '');
-      case 'minutes': return `${neg}${Math.floor(a / 60)}:${p2(a % 60)}`;
-      default: return fmtNum(v);
-    }
-  }
   const isBonus = (a) => a && (a.bonus === true || a.bonus === 1 || a.bonus === 'true');
   A.web = A.web || {};
   A.reportedNow = A.reportedNow || {};

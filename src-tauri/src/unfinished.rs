@@ -95,7 +95,7 @@ pub fn closing_work(st: tauri::State<'_, App>) -> Vec<Work> {
     now(&st)
 }
 
-fn setups() -> Vec<Work> {
+pub fn setups() -> Vec<Work> {
     let running: Vec<String> = SETUP_RUN.lock().unwrap().iter().flat_map(HashMap::keys).cloned().collect();
     let said = SETUP_STATUS.lock().unwrap().clone().unwrap_or_default();
     running.into_iter().map(|id| setup(said.get(&id), id)).collect()
