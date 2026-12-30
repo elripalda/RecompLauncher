@@ -435,12 +435,21 @@ Your account's Terms and Privacy still apply.`;
   // An answer is kept and shown while a newer one is on its way (again: ask anyway), and a newer
   // answer that failed doesn't take a board off the page.
   const pAsking = new Set();
+  // The regions and countries to pick from. When they don't come, the next look at the players or the
+  // profile asks again.
+  async function loadPlaces() {
+    if (A.places || pAsking.has('places')) return;
+    pAsking.add('places');
+    let got = null;
+    try { got = await invoke('prof_places'); } catch (e) { /* offline */ }
+    pAsking.delete('places');
+    if (!got) return;
+    A.places = got;
+    redraw();
+  }
   async function loadPlayers(again) {
     const key = pkey();
-    if (!A.places && !pAsking.has('places')) {
-      pAsking.add('places');
-      invoke('prof_places').catch(() => null).then((p) => { A.places = p || { regions: {}, countries: [] }; redraw(); });
-    }
+    loadPlaces();
     const had = A.pboards[key];
     if (pAsking.has(key) || (had && !again)) return;
     pAsking.add(key);
@@ -876,7 +885,7 @@ Your account's Terms and Privacy still apply.`;
   async function loadCz(again) {
     if (A.czAsking || (A.cz && A.cz.L && !again)) return;
     A.czAsking = true;
-    if (!A.places) invoke('prof_places').catch(() => null).then((p) => { A.places = p || { regions: {}, countries: [] }; redraw(); });
+    loadPlaces();
     try {
       const L = await invoke('prof_locker');
       const was = czWas(L);
