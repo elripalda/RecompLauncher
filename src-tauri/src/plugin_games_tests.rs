@@ -116,7 +116,7 @@ fn uninstalling_can_delete_the_folder_the_launcher_made() {
 
 #[test]
 fn uninstalling_a_plugins_game_keeps_a_folder_the_player_picked_inside_it() {
-    let f = Fixture::new("picked");
+    let f = Fixture::new("picked-folder");
     let g = f.downloaded("games/Hopper");
     let firmware = f.folder("games/Hopper/firmware");
     f.change(&g.id, |g| { g.setup_inputs.insert("firmware".into(), firmware); });
