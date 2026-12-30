@@ -573,7 +573,7 @@ pub fn version_ok(spec: &str, tag: &str) -> bool {
     if spec.is_empty() || spec == "*" {
         return true;
     }
-    let have = crate::boot::ver_key(tag);
+    let have = crate::version_key(tag);
     spec.split(|c| c == ',' || c == '|').map(str::trim).filter(|x| !x.is_empty()).any(|alt| {
         alt.split_whitespace().all(|one| {
             let (op, v) = [">=", "<=", ">", "<", "="].iter().find_map(|o| one.strip_prefix(o).map(|r| (*o, r.trim()))).unwrap_or(("=", one));
@@ -582,13 +582,13 @@ pub fn version_ok(spec: &str, tag: &str) -> bool {
                 let parts: Vec<String> = tag.trim().trim_start_matches(['v', 'V']).split(['.', '-']).map(str::to_string).collect();
                 return want.iter().enumerate().all(|(i, w)| matches!(*w, "x" | "X" | "*") || parts.get(i).map(|p| p == w).unwrap_or(false));
             }
-            let want = crate::boot::ver_key(v);
+            let want = crate::version_key(v);
             match op {
                 ">=" => have >= want,
                 "<=" => have <= want,
                 ">" => have > want,
                 "<" => have < want,
-                _ => have[..3] == want[..3],
+                _ => (have.0, have.1, have.2) == (want.0, want.1, want.2),
             }
         })
     })
@@ -719,7 +719,7 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     with_store(&st.dir, |d| {
         d.sessions.insert(session.clone(), Session { id: session.clone(), game: s.id.into(), version: s.version.into(), started, checkins: vec![started], casual: (!voided.is_empty()).then(|| format!("voids:{}", voided.join(","))), ..Default::default() });
         // Old sessions with nothing left to send.
-        let unsent: std::collections::HashSet<String> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.clone()).collect();
+        let unsent = sessions_with_unsent(d);
         let mut ended: Vec<(u64, String)> = d.sessions.values().filter(|x| x.ended.is_some() && !unsent.contains(&x.id) && x.server.is_some()).map(|x| (x.started, x.id.clone())).collect();
         ended.sort();
         if ended.len() > 200 {
@@ -1434,14 +1434,21 @@ fn sent_of(r: &Res<(u16, Value)>) -> Sent {
     }
 }
 
-/// Sessions to tell the website about now: not on it yet and either still open or with unlocks
-/// waiting, or with native names to send again. One refused for good waits a day.
+/// The sessions with an unlock or a leaderboard entry the website doesn't have yet.
+fn sessions_with_unsent(d: &Store) -> std::collections::HashSet<String> {
+    let unlocks = d.unlocks.iter().filter(|u| !u.synced).map(|u| &u.session);
+    let entries = d.lboards.iter().filter(|e| !e.synced).map(|e| &e.session);
+    unlocks.chain(entries).cloned().collect()
+}
+
+/// Sessions to tell the website about now: not on it yet and either still open or with unlocks or
+/// leaderboard entries waiting, or with native names to send again. One refused for good waits a day.
 fn sessions_to_start(d: &Store, now: u64) -> Vec<Session> {
-    let unsent: std::collections::HashSet<&str> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.as_str()).collect();
+    let unsent = sessions_with_unsent(d);
     d.sessions
         .values()
         .filter(|s| s.refused.map(|t| now.saturating_sub(t) >= REFUSED_RETRY_SECS).unwrap_or(true))
-        .filter(|s| (s.server.is_none() && (s.ended.is_none() || unsent.contains(s.id.as_str()))) || s.native_pending)
+        .filter(|s| (s.server.is_none() && (s.ended.is_none() || unsent.contains(&s.id))) || s.native_pending)
         .cloned()
         .collect()
 }
@@ -1638,7 +1645,11 @@ pub async fn sync(app: &AppHandle) {
             }
         }
     }
-    sync_lboards(app).await;
+    match sync_lboards(app).await {
+        Sent::Stop => return,
+        Sent::Later => return retry_later(app),
+        Sent::Ok | Sent::Refused => {}
+    }
     // Everything that could go went: the next hiccup waits a minute again.
     RETRY_STEP.store(0, Ordering::SeqCst);
 }
@@ -1763,48 +1774,54 @@ fn board_of(dir: &Path, game: &str, id: Option<&Value>) -> Option<Value> {
 }
 
 /// Leaderboard entries not on the website yet. One just made gets its answer shown: a New Best
-/// toast, or a quiet "Not your best" in the tracker.
-async fn sync_lboards(app: &AppHandle) {
+/// toast, or a quiet "Not your best" in the tracker. What stopped it, or Ok when all of them went.
+async fn sync_lboards(app: &AppHandle) -> Sent {
     let dir = app.state::<App>().dir.clone();
-    let pending: Vec<(usize, LbEntry, Option<String>)> = with_store(&dir, |d| {
-        let v = d.lboards.iter().enumerate().filter(|(_, e)| !e.synced).map(|(i, e)| (i, e.clone(), d.sessions.get(&e.session).and_then(|s| s.server.clone()))).collect();
+    let pending: Vec<(LbEntry, Option<String>)> = with_store(&dir, |d| {
+        let v = d.lboards.iter().filter(|e| !e.synced).map(|e| (e.clone(), d.sessions.get(&e.session).and_then(|s| s.server.clone()))).collect();
         (v, false)
     });
-    for (_, e, server) in pending {
+    for (e, server) in pending {
         let Some(server) = server else { continue };
-        match call(app, "POST", "lboard", &[], Some(json!({"session": server, "board": e.board, "value": e.value, "at": e.at}))).await {
-            Ok((200..=299, v)) => {
-                with_store(&dir, |d| {
-                    if let Some(x) = d.lboards.iter_mut().find(|x| x.session == e.session && x.board == e.board && x.at == e.at && x.value == e.value) {
-                        x.synced = true;
-                    }
-                    ((), true)
-                });
-                if now().saturating_sub(e.at) < 120 {
-                    let b = board_of(&dir, &e.game, Some(&e.board));
-                    let title = b.as_ref().and_then(|b| b.get("title")).and_then(Value::as_str).unwrap_or("Leaderboard").to_string();
-                    let format = b.as_ref().and_then(|b| b.get("format")).and_then(Value::as_str).unwrap_or("score").to_string();
-                    if v.get("new_best").and_then(Value::as_bool).unwrap_or(false) {
-                        let rank = v.get("ranked").and_then(Value::as_bool).unwrap_or(false).then(|| num(&v, "rank")).flatten();
-                        toast(app, json!({"title": title, "best": true, "value": fmt_value(e.value, &format), "rank": rank}));
-                    } else {
-                        notice(app, "not_best");
-                    }
-                }
-                let _ = app.emit("ach-changed", json!({"game": e.game}));
-            }
-            Ok((403, _)) | Err(_) => return,
-            Ok(_) => {
-                // Refused for good (a board that's gone): not sent again.
-                with_store(&dir, |d| {
-                    if let Some(x) = d.lboards.iter_mut().find(|x| x.session == e.session && x.board == e.board && x.at == e.at) {
-                        x.synced = true;
-                    }
-                    ((), true)
-                });
-            }
+        let r = call(app, "POST", "lboard", &[], Some(json!({"session": server, "board": e.board, "value": e.value, "at": e.at}))).await;
+        let sent = sent_of(&r);
+        with_store(&dir, |d| ((), entry_answered(d, &e, sent)));
+        match sent {
+            Sent::Ok => entry_shown(app, &dir, &e, &r.map(|x| x.1).unwrap_or_default()),
+            Sent::Refused => {}
+            Sent::Stop | Sent::Later => return sent,
         }
     }
+    Sent::Ok
+}
+
+/// Takes an entry off the send list once the website has it, or refused it for good (a board that's
+/// gone). Anything else leaves it waiting. Whether the store changed.
+fn entry_answered(d: &mut Store, e: &LbEntry, sent: Sent) -> bool {
+    if matches!(sent, Sent::Stop | Sent::Later) {
+        return false;
+    }
+    // Two entries can be the same in every way (one board, one value, one second): each answer is for one.
+    let same = |x: &&mut LbEntry| !x.synced && x.session == e.session && x.board == e.board && x.at == e.at && x.value == e.value;
+    let Some(x) = d.lboards.iter_mut().find(same) else { return false };
+    x.synced = true;
+    true
+}
+
+/// Shows the website's answer (`v`) to an entry just made.
+fn entry_shown(app: &AppHandle, dir: &Path, e: &LbEntry, v: &Value) {
+    if now().saturating_sub(e.at) < 120 {
+        let b = board_of(dir, &e.game, Some(&e.board));
+        let title = b.as_ref().and_then(|b| b.get("title")).and_then(Value::as_str).unwrap_or("Leaderboard").to_string();
+        let format = b.as_ref().and_then(|b| b.get("format")).and_then(Value::as_str).unwrap_or("score").to_string();
+        if v.get("new_best").and_then(Value::as_bool).unwrap_or(false) {
+            let rank = v.get("ranked").and_then(Value::as_bool).unwrap_or(false).then(|| num(v, "rank")).flatten();
+            toast(app, json!({"title": title, "best": true, "value": fmt_value(e.value, &format), "rank": rank}));
+        } else {
+            notice(app, "not_best");
+        }
+    }
+    let _ = app.emit("ach-changed", json!({"game": e.game}));
 }
 
 /// A leaderboard value as the site shows it: score and value plain; frames and time in 1/60 s as
@@ -2757,7 +2774,7 @@ pub async fn ach_games(app: AppHandle) -> Res<Value> {
 /// The leaderboard (a=board), overall or for one game.
 #[tauri::command]
 pub async fn ach_board(app: AppHandle, game: Option<String>, by: Option<String>) -> Res<Value> {
-    let g = game.unwrap_or_default();
+    let g = achievements_id(&app.state::<App>().dir, game.unwrap_or_default());
     let safe: String = g.chars().filter(|c| c.is_ascii_alphanumeric() || "-_.".contains(*c)).collect();
     let by = if by.as_deref() == Some("score") { "score" } else { "points" };
     let mut q: Vec<(&str, &str)> = if safe.is_empty() { vec![] } else { vec![("game", safe.as_str())] };
@@ -2770,6 +2787,7 @@ pub async fn ach_board(app: AppHandle, game: Option<String>, by: Option<String>)
 /// A game's public page data (a=game): its leaderboards with their top 10.
 #[tauri::command]
 pub async fn ach_game_web(app: AppHandle, game: String) -> Res<Value> {
+    let game = achievements_id(&app.state::<App>().dir, game);
     let safe: String = game.chars().filter(|c| c.is_ascii_alphanumeric() || "-_.".contains(*c)).collect();
     if safe.is_empty() {
         return Ok(Value::Null);
@@ -2802,6 +2820,7 @@ pub async fn ach_report(app: AppHandle, game: String, id: u32, kind: String, not
     let recomp = crate::recomp_of(&app.state::<App>(), &game);
     let version = app.state::<App>().lib.lock().unwrap().installed.get(&recomp).map(|g| g.tag.clone()).unwrap_or_default();
     let note: String = note.unwrap_or_default().trim().chars().take(600).collect();
+    let game = achievements_id(&app.state::<App>().dir, game);
     match call(&app, "POST", "report", &[], Some(json!({"game": game, "id": id, "kind": kind, "note": note, "version": version}))).await? {
         (_, v) if v.get("error").is_some() => Ok(json!({"error": v["error"]})),
         (200..=299, v) => {
@@ -2821,8 +2840,7 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         return Ok(json!({"allowed": false}));
     }
     let dir = app.state::<App>().dir.clone();
-    // A copy the player added of a listed game: its achievements go by the listing's id.
-    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    let id = achievements_id(&dir, id);
     if fresh.unwrap_or(false) {
         let (a, g) = (app.clone(), id.clone());
         tauri::async_runtime::spawn(async move {
@@ -2919,6 +2937,12 @@ pub async fn ach_send_now(app: AppHandle) -> Res<Value> {
     Ok(json!({}))
 }
 
+/// The id a game's achievements go by: its own, or the listing's for a copy of a listed game the
+/// player added (set_alias). Every command about one game's achievements asks this first.
+fn achievements_id(dir: &Path, id: String) -> String {
+    with_store(dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false))
+}
+
 /// A game the player added themselves that's a copy of a listing: its achievements (session,
 /// list, unlocks) go by the listing's id from now on.
 pub fn set_alias(dir: &Path, custom: &str, listing: &str) {
@@ -2951,7 +2975,7 @@ fn unlock_files_from(place: &Path) -> Vec<PathBuf> {
 #[tauri::command]
 pub async fn ach_set_folder(app: AppHandle, id: String, path: String, install: Option<String>) -> Res<Value> {
     let dir = app.state::<App>().dir.clone();
-    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    let id = achievements_id(&dir, id);
     let title = with_store(&dir, |d| (d.sessions.values().filter(|s| s.game == id).max_by_key(|s| s.started).and_then(|s| s.title.clone()), false));
     let place = PathBuf::from(&path);
     let files = tokio::task::spawn_blocking(move || unlock_files_from(&place)).await.map_err(|e| Error::Msg(e.to_string()))?;
@@ -2982,6 +3006,8 @@ pub async fn ach_set_folder(app: AppHandle, id: String, path: String, install: O
 /// session, so the website makes the game's list without another play.
 #[tauri::command]
 pub async fn ach_set_disc(app: AppHandle, id: String, path: String) -> Res<Value> {
+    let dir = app.state::<App>().dir.clone();
+    let id = achievements_id(&dir, id);
     let place = PathBuf::from(&path);
     let read = tokio::task::spawn_blocking(move || crate::xex::table_from_place(&place)).await.map_err(|e| Error::Msg(e.to_string()))?;
     let (src, t) = match read {
@@ -2992,7 +3018,6 @@ pub async fn ach_set_disc(app: AppHandle, id: String, path: String) -> Res<Value
     if names.is_empty() {
         return Ok(json!({"ok": false}));
     }
-    let dir = app.state::<App>().dir.clone();
     with_store(&dir, |d| {
         d.disc.insert(id.clone(), src.to_string_lossy().to_string());
         d.native.insert(id.clone(), names);
@@ -3021,6 +3046,7 @@ pub fn ach_log(app: AppHandle, id: String) -> Vec<Value> {
     if !dev_ok(&app) {
         return vec![];
     }
+    let id = achievements_id(&app.state::<App>().dir, id);
     live(|m| m.get(&id).map(|l| l.log.iter().map(|(at, d, s)| json!({"at": at, "dir": d, "line": s})).collect()).unwrap_or_default())
 }
 
@@ -3043,6 +3069,7 @@ pub async fn ach_peek(app: AppHandle, id: String, address: u32, size: u32) -> Re
     if !dev_ok(&app) {
         return Err(Error::Msg("Not available.".into()));
     }
+    let id = achievements_id(&app.state::<App>().dir, id);
     let b = peek(&app, &id, address, size).await?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
@@ -3054,6 +3081,7 @@ pub async fn ach_rule(app: AppHandle, id: String, rule: String) -> Res<Value> {
         return Err(Error::Msg("Not available.".into()));
     }
     let r = rule::parse(&rule).map_err(Error::Msg)?;
+    let id = achievements_id(&app.state::<App>().dir, id);
     let mut cache: HashMap<u32, Vec<u8>> = HashMap::new();
     // Each address read once, in 16-byte lines.
     let needs = rule::addresses(&r);
@@ -3101,7 +3129,9 @@ pub fn ach_reset(app: AppHandle, id: String) {
     if !dev_ok(&app) {
         return;
     }
-    with_store(&app.state::<App>().dir, |d| {
+    let dir = app.state::<App>().dir.clone();
+    let id = achievements_id(&dir, id);
+    with_store(&dir, |d| {
         d.unlocks.retain(|u| u.game != id);
         d.progress.remove(&id);
         d.broken.remove(&id);
@@ -3147,7 +3177,7 @@ fn set_aside_name(f: &Path, at: u64) -> PathBuf {
 #[tauri::command]
 pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>) -> Res<Value> {
     let dir = app.state::<App>().dir.clone();
-    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    let id = achievements_id(&dir, id);
     if live(|m| m.contains_key(&id)) {
         return Ok(json!({"error": "running"}));
     }
@@ -3196,6 +3226,7 @@ pub fn ach_test_toast(app: AppHandle, id: String, mastered: Option<bool>) {
         return;
     }
     let dir = app.state::<App>().dir.clone();
+    let id = achievements_id(&dir, id);
     let list = effective(&dir, &id, list_for(&dir, &id));
     let first = list.as_ref().map(entries).unwrap_or_default().into_iter().next();
     if mastered.unwrap_or(false) {
@@ -3599,6 +3630,48 @@ mod tests {
         assert_eq!(v, vec!["b"]);
     }
 
+    fn entry(session: &str) -> LbEntry {
+        LbEntry { game: "g".into(), session: session.into(), board: json!(1), value: 900, at: 200, ..Default::default() }
+    }
+
+    #[test]
+    fn an_ended_session_goes_with_only_a_leaderboard_entry_waiting() {
+        let mut d = Store::default();
+        d.sessions.insert("offline".into(), sess("offline", Some(300), None));
+        d.lboards.push(entry("offline"));
+        assert_eq!(sessions_to_start(&d, 400).len(), 1);
+    }
+
+    /// Whether an entry still waits after the website's answer to it.
+    fn entry_waits_after(answer: Res<(u16, Value)>) -> bool {
+        let mut d = Store { lboards: vec![entry("a")], ..Default::default() };
+        let e = d.lboards[0].clone();
+        entry_answered(&mut d, &e, sent_of(&answer));
+        !d.lboards[0].synced
+    }
+
+    #[test]
+    fn a_leaderboard_entry_waits_while_the_website_has_trouble() {
+        assert!(entry_waits_after(Ok((503, Value::Null))));
+        assert!(entry_waits_after(Ok((429, json!({"error": "x"})))));
+        assert!(entry_waits_after(Ok((401, json!({"error": "x"})))));
+    }
+
+    #[test]
+    fn two_entries_that_are_the_same_are_each_sent_once() {
+        let mut d = Store { lboards: vec![entry("a"), entry("a")], ..Default::default() };
+        let e = entry("a");
+        assert!(entry_answered(&mut d, &e, Sent::Ok));
+        assert!(entry_answered(&mut d, &e, Sent::Ok));
+        assert!(sessions_with_unsent(&d).is_empty());
+    }
+
+    #[test]
+    fn a_leaderboard_entry_the_website_took_or_refused_is_done() {
+        assert!(!entry_waits_after(Ok((200, json!({"new_best": true})))));
+        assert!(!entry_waits_after(Ok((404, json!({"error": "No such leaderboard."})))));
+    }
+
     #[test]
     fn sessions_left_open_by_a_crash_end_at_their_last_check_in() {
         let mut d = Store::default();
@@ -3694,6 +3767,16 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         d
     }
+
+    #[test]
+    fn a_copy_of_a_listed_game_goes_by_the_listings_achievements() {
+        let d = tmp("alias");
+        set_alias(&d, "my-copy", "listed");
+        assert_eq!(achievements_id(&d, "my-copy".into()), "listed");
+        assert_eq!(achievements_id(&d, "pack--game".into()), "pack--game", "any other game goes by its own");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     fn unlock(dir: &Path, title: &str, body: &str) -> PathBuf {
         std::fs::create_dir_all(dir.join("achievements")).unwrap();
         let f = dir.join("achievements").join(format!("{title}.toml"));
@@ -4125,6 +4208,13 @@ mod tests {
         assert!(version_ok("1.4.0, 1.4.2", "1.4.2") && !version_ok("1.4.0, 1.4.2", "1.4.1"));
         assert!(version_ok(">=1.2 <2.0", "1.9") && !version_ok(">=1.2 <2.0", "2.0.0"));
         assert!(version_ok("1.0.0 || 2.x", "2.3"));
+    }
+
+    #[test]
+    fn a_list_checked_on_a_beta_counts_for_its_hotfix_and_release_candidate() {
+        assert!(version_ok(">=0.95.0-beta.3", "0.95.0-beta.3.1"));
+        assert!(version_ok(">=0.95.0-beta.3", "0.95.0-rc.1"));
+        assert!(!version_ok(">=0.95.0-rc.1", "0.95.0-beta.3"));
     }
 
     #[test]

@@ -272,6 +272,22 @@ test('updates and removal go to the one install; playing, setup and achievements
   assert.equal(vm.runInContext("gameArgs('get_state', undefined)", c), undefined);
 });
 
+test('every command about one game\'s achievements is sent that game, by the id its achievements go by', () => {
+  const c = ctx();
+  install(c);
+  c.ids = new Map([['cogbox', COG]]);
+  vm.runInContext('addGameApps(ids); expandLib()', c);
+  const rust = fs.readFileSync(path.join(__dirname, '../src-tauri/src/ach.rs'), 'utf8').replace(/\r/g, '');
+  const commands = [...rust.matchAll(/#\[tauri::command[^\]]*\]\npub (?:async )?fn (ach_\w+)\(([^)]*)\)[^]*?\n}/g)];
+  const aboutOne = commands.map(([body, cmd, args]) => ({ body, cmd, key: /\bgame: /.test(args) ? 'game' : /\bid: String/.test(args) ? 'id' : '' })).filter((x) => x.key);
+  assert.ok(aboutOne.length >= 12);
+  for (const { body, cmd, key } of aboutOne) {
+    const sent = vm.runInContext(`gameArgs('${cmd}', { ${key}: 'cogbox--gow1' }).${key}`, c);
+    assert.equal(sent, 'cogbox--gow1', cmd);
+    assert.match(body, /achievements_id\(/, `${cmd} knows a copy of a listed game`);
+  }
+});
+
 test('the tile line and the recomp\'s page: setup, menu pick, part of, and even rows', () => {
   const c = ctx();
   install(c);

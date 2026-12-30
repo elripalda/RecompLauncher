@@ -212,6 +212,10 @@ pub struct Installed {
     /// (game-x86-64.appimage): a newer one they bring in updates it. Its path isn't kept.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub from_appimage: String,
+    /// The plugin that put it in the Library (plugin_games.rs). None for every other game, and for
+    /// one a plugin added before the launcher kept this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_by: Option<crate::plugin_games::AddedBy>,
     /// The look the game starts with (looks.rs), empty for the game's own picture.
     #[serde(default)]
     pub look: String,

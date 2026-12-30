@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withKeyboard } = require('./osk-context.cjs');
 
 // Issue #1177: holding Start for 3 seconds turns an 8BitDo controller off. Holding Menu switches
 // between the desktop view and Big Picture mode as it's let go (after a second or two), not while
@@ -30,6 +31,7 @@ async function controller() {
     performance: { now: () => time }, setTimeout: fn => timers.push(fn),
     pad: button => presses.push(button),
   });
+  withKeyboard(context);
   vm.runInContext(tv.slice(start, end), context);
   for (let i = 0; i < 5; i++) await new Promise(setImmediate);
   return {
