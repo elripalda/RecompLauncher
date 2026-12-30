@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Bir resim seçin: PNG, JPG, WebP, GIF veya BMP.",
  "Pick the game's folder.": "Oyunun klasörünü seçin.",
  "Play the game once first: it makes its settings file then.": "Önce oyunu bir kez oynayın: ayar dosyasını o zaman oluşturur.",
- "Plugins can install .zip, .7z and .rar files only.": "Eklentiler yalnızca .zip, .7z ve .rar dosyaları yükleyebilir.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Eklentiler .zip, .7z ve .rar dosyalarını, Linux'ta ise ayrı bir program olarak AppImage yükleyebilir.",
  "Remove shared keys from the shared-key controls.": "Paylaşılan anahtarları paylaşılan anahtar denetimlerinden kaldırın.",
  "Close to tray": "Sistem tepsisine kapat",
  "Start with your PC": "Bilgisayarla başlat",
@@ -3059,6 +3059,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "Yüklü oyunlar Steam kitaplığınıza, bir RecompLauncher koleksiyonuna girer ve kaldırdığınızda oradan çıkar",
  "Keep Steam in Sync": "Steam'i eşitlenmiş tut",
  "Saves are up to date.": "Kayıtlar güncel.",
+ "Some save files couldn't be read.": "Bazı kayıt dosyaları okunamadı.",
  "Some save files couldn't be read. Try syncing again.": "Bazı kayıt dosyaları okunamadı. Yeniden eşitlemeyi deneyin.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam'de yüklü oyunlarınızın hepsi zaten var.",
@@ -3152,7 +3153,7 @@
  "Stars on {host}": "{host} yıldızları",
  "The RecompLauncher update is too large. Try again later.": "RecompLauncher güncellemesi çok büyük. Daha sonra tekrar deneyin.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Bu Linux güncellemesinin güvenilir bir HTTPS AppImage indirmesi yok. Daha sonra tekrar deneyin.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Bu Linux güncellemesi henüz geçerli bir sağlama toplamı yayımlamadı. Daha sonra tekrar deneyin.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Bu güncelleme henüz geçerli bir sağlama toplamı yayımlamadı. Daha sonra tekrar deneyin.",
  "View on {host}": "{host} üzerinde görüntüle",
  "Add a Recomp": "Recomp ekle",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "Bu projeyi okuyamadık. Bağlantıyı kontrol edin veya projenin sizin derlemelerinizi içeren bir sürümü olduğundan emin olun.",
@@ -3405,6 +3406,7 @@
  "the version it has": "sahip olduğu sürüm",
  "updates paused": "güncellemeler duraklatıldı",
  "{file} goes to the {bin}. You can put it back from there.": "{file} şuraya gider: {bin}. Oradan geri alabilirsin.",
+ "These files go to the {bin}. You can put them back from there.": "Bu dosyalar şuraya gider: {bin}. Oradan geri alabilirsin.",
  "{name} gets updates again.": "{name} yeniden güncelleme alıyor.",
  "{name} plays from {path} now.": "{name} artık {path} konumundan açılıyor.",
  "{name} stays on the version it has.": "{name} sahip olduğu sürümde kalıyor.",
@@ -4469,5 +4471,6 @@
  "Caps": "Caps",
  "Move Left": "Sola git",
  "Move Right": "Sağa git",
- "Nothing to paste.": "Yapıştırılacak bir şey yok."
+ "Nothing to paste.": "Yapıştırılacak bir şey yok.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} eklentisinin recomplauncher.json dosyası kullanılamıyor, bu yüzden hiçbir şey indirilmedi: {why}"
 }

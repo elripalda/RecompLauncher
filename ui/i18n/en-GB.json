@@ -250,6 +250,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them",
  "Keep Steam in Sync": "Keep Steam in Sync",
  "Saves are up to date.": "Saves are up to date.",
+ "Some save files couldn't be read.": "Some save files couldn't be read.",
  "Some save files couldn't be read. Try syncing again.": "Some save files couldn't be read. Try syncing again.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam already has all your installed games.",

@@ -11,9 +11,9 @@ const appCss = fs.readFileSync(path.join(__dirname, '..', 'ui/app.css'), 'utf8')
 
 const line = (name) => accountJs.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const fn = (name) => accountJs.match(new RegExp(`^function ${name}\\([^)]*\\) \\{[\\s\\S]*?^\\}$`, 'm'))[0];
-const PAGE = [line('savesHead'), ...['blocks', 'rootCard', 'noSavesLine', 'savesWait', 'pageSaves'].map(fn)].join('\n');
+const PAGE = [line('savesHead'), ...['blocks', 'rootCard', 'noSavesLine', 'savesWait', 'saveBadgeInfo', 'savePlace', 'pageSaves'].map(fn)].join('\n');
 
-const GAMES = [{ id: 'sm64', copies: 2, size: 2048, newest: { when: 1, device: 'PC' } }];
+const GAMES = [{ id: 'sm64', copies: 2, size: 2048, state: 'up-to-date', newest: { when: 1, device: 'PC' } }];
 
 // The Saves page's HTML with this overview (null: not read yet), and whether it asked for the list.
 function savesPage(overview) {
@@ -21,6 +21,7 @@ function savesPage(overview) {
   const context = {
     S: { savesAll: overview, account: { signedIn: true, used: 0, quota: 300 * 1024 * 1024 }, library: { sm64: { name: 'Super Mario 64' } }, running: new Set() },
     loadSavesAll: () => asked.push(true),
+    parentId: (id) => id,
     byId: (id) => ({ id, name: 'Super Mario 64' }),
     pic: (u) => `<img src="${u}">`,
     esc: (s) => String(s),

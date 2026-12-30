@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "เลือกรูปภาพ: PNG, JPG, WebP, GIF หรือ BMP",
  "Pick the game's folder.": "เลือกโฟลเดอร์ของเกม",
  "Play the game once first: it makes its settings file then.": "เล่นเกมก่อนสักครั้ง เกมจะสร้างไฟล์การตั้งค่าตอนนั้น",
- "Plugins can install .zip, .7z and .rar files only.": "ปลั๊กอินติดตั้งได้เฉพาะไฟล์ .zip, .7z และ .rar",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "ปลั๊กอินติดตั้งไฟล์ .zip, .7z และ .rar ได้ และบน Linux ติดตั้ง AppImage เป็นโปรแกรมแยกได้",
  "Remove shared keys from the shared-key controls.": "นำคีย์ที่ใช้ร่วมกันออกจากส่วนควบคุมคีย์ที่ใช้ร่วมกัน",
  "Close to tray": "ปิดไปที่ถาดระบบ",
  "Start with your PC": "เริ่มพร้อมพีซี",
@@ -3059,6 +3059,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "เกมที่ติดตั้งแล้วจะเข้าไปอยู่ในคลัง Steam ของคุณ ในคอลเลกชัน RecompLauncher และจะออกไปเมื่อคุณถอนการติดตั้ง",
  "Keep Steam in Sync": "ซิงค์กับ Steam เสมอ",
  "Saves are up to date.": "เซฟเป็นปัจจุบันแล้ว",
+ "Some save files couldn't be read.": "อ่านไฟล์เซฟบางไฟล์ไม่ได้",
  "Some save files couldn't be read. Try syncing again.": "อ่านไฟล์เซฟบางไฟล์ไม่ได้ ลองซิงค์อีกครั้ง",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam มีเกมที่ติดตั้งไว้ของคุณครบแล้ว",
@@ -3152,7 +3153,7 @@
  "Stars on {host}": "ดาวบน {host}",
  "The RecompLauncher update is too large. Try again later.": "อัปเดต RecompLauncher ใหญ่เกินไป ลองอีกครั้งในภายหลัง",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "อัปเดต Linux นี้ไม่มีลิงก์ดาวน์โหลด AppImage ผ่าน HTTPS ที่เชื่อถือได้ ลองอีกครั้งในภายหลัง",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "อัปเดต Linux นี้ยังไม่ได้เผยแพร่ checksum ที่ถูกต้อง ลองอีกครั้งในภายหลัง",
+ "This update hasn't published a valid checksum yet. Try again later.": "อัปเดตนี้ยังไม่ได้เผยแพร่ checksum ที่ถูกต้อง ลองอีกครั้งในภายหลัง",
  "View on {host}": "ดูบน {host}",
  "Add a Recomp": "เพิ่ม Recomp",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "เราอ่านโปรเจกต์นั้นไม่ได้ ตรวจสอบลิงก์ หรือดูให้แน่ใจว่ามีรุ่นที่เผยแพร่ซึ่งมีบิลด์สำหรับคุณ",
@@ -3405,6 +3406,7 @@
  "the version it has": "เวอร์ชันที่มี",
  "updates paused": "หยุดอัปเดตชั่วคราวแล้ว",
  "{file} goes to the {bin}. You can put it back from there.": "{file} จะไปที่: {bin} คุณกู้คืนจากที่นั่นได้",
+ "These files go to the {bin}. You can put them back from there.": "ไฟล์เหล่านี้จะไปที่: {bin} คุณกู้คืนจากที่นั่นได้",
  "{name} gets updates again.": "{name} กลับมารับอัปเดตแล้ว",
  "{name} plays from {path} now.": "{name} เปิดจาก {path} แล้ว",
  "{name} stays on the version it has.": "{name} อยู่ที่เวอร์ชันที่มี",
@@ -4469,5 +4471,6 @@
  "Caps": "Caps",
  "Move Left": "เลื่อนไปทางซ้าย",
  "Move Right": "เลื่อนไปทางขวา",
- "Nothing to paste.": "ไม่มีอะไรให้วาง"
+ "Nothing to paste.": "ไม่มีอะไรให้วาง",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}"
 }

@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "画像を選んでください：PNG、JPG、WebP、GIF、BMP。",
  "Pick the game's folder.": "ゲームのフォルダーを選んでください。",
  "Play the game once first: it makes its settings file then.": "先に一度プレイしてください。そのときに設定ファイルが作られます。",
- "Plugins can install .zip, .7z and .rar files only.": "プラグインがインストールできるのは .zip、.7z、.rar ファイルだけです。",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "プラグインがインストールできるのは .zip、.7z、.rar ファイルと、Linux では単独のプログラムとしての AppImage です。",
  "Remove shared keys from the shared-key controls.": "共有キーは共有キーの操作から削除してください。",
  "Close to tray": "閉じるとトレイに格納",
  "Start with your PC": "PC と一緒に起動",
@@ -3059,6 +3059,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "インストール済みのゲームは Steam ライブラリの RecompLauncher コレクションに追加され、アンインストールすると削除されます",
  "Keep Steam in Sync": "Steam を同期し続ける",
  "Saves are up to date.": "セーブデータは最新です。",
+ "Some save files couldn't be read.": "一部のセーブファイルを読み取れませんでした。",
  "Some save files couldn't be read. Try syncing again.": "一部のセーブファイルを読み取れませんでした。もう一度同期してください。",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam にはすでにインストール済みのゲームがすべてあります。",
@@ -3152,7 +3153,7 @@
  "Stars on {host}": "{host} のスター",
  "The RecompLauncher update is too large. Try again later.": "RecompLauncher のアップデートが大きすぎます。しばらくしてからもう一度お試しください。",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "この Linux 用アップデートには、信頼できる HTTPS の AppImage ダウンロードがありません。しばらくしてからもう一度お試しください。",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "この Linux 用アップデートは、まだ有効なチェックサムを公開していません。しばらくしてからもう一度お試しください。",
+ "This update hasn't published a valid checksum yet. Try again later.": "このアップデートは、まだ有効なチェックサムを公開していません。しばらくしてからもう一度お試しください。",
  "View on {host}": "{host} で見る",
  "Add a Recomp": "リコンプを追加",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "そのプロジェクトを読み取れませんでした。リンクを確認するか、お使いの環境向けのビルドを含むリリースがあるか確かめてください。",
@@ -3405,6 +3406,7 @@
  "the version it has": "今のバージョン",
  "updates paused": "更新を一時停止中",
  "{file} goes to the {bin}. You can put it back from there.": "{file} を {bin} に移動します。そこから元に戻せます。",
+ "These files go to the {bin}. You can put them back from there.": "これらのファイルを {bin} に移動します。そこから元に戻せます。",
  "{name} gets updates again.": "{name} は再び更新を受け取ります。",
  "{name} plays from {path} now.": "{name} は {path} から起動するようになりました。",
  "{name} stays on the version it has.": "{name} は今のバージョンのままです。",
@@ -4469,5 +4471,6 @@
  "Caps": "Caps",
  "Move Left": "左へ移動",
  "Move Right": "右へ移動",
- "Nothing to paste.": "貼り付けるものがありません。"
+ "Nothing to paste.": "貼り付けるものがありません。",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} の recomplauncher.json は使用できないため、何もダウンロードされませんでした: {why}"
 }

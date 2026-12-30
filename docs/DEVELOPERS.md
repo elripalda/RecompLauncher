@@ -1665,7 +1665,9 @@ picked as in [`start`](#start): the first one made for the player's system.
   (its `folders.game`: of a list, the first entry whose `if` exists) and can run again from there without it, like an update that rebuilds
   from what the first build unpacked. Then a player who deleted their copy to save space isn't
   asked for it again: when a new release is installed, or a file of `done` is missing, Play builds
-  the game again from what you kept, and Easy Setup runs the step the same way when no copy is picked. The
+  the game again from what you kept, and Easy Setup runs the step the same way when no copy is picked.
+  Free Up Space on the game's page offers to delete only the copies of the game the player picked (roles `game`,
+  `disc`, `update` and `dlc`): a `key` or `other` file stays picked, and your step still gets it. The
   launcher leaves out every argument (and `prepare.env` value) with `{input:game}` in it, so write the copy as one argument
   (`--game={input:game}`, not `"--game", "{input:game}"`); option args (`--fetch-ngx-sdk`) are still added. List
   `done` too, so the launcher can tell when the build is finished. When your build folder is gone,
