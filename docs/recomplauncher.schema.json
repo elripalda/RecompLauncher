@@ -738,7 +738,7 @@
     },
     "saves": {
       "type": "array",
-      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. A * matches files in the last part of the path only ({data}/saves/*.sav), never a folder before it. Backups and cloud saves copy these. To move them in a later release, keep the same number of entries in the same order and change each path in place: copies are matched by position. Never keep the old place listed.",
+      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. A * matches files in the last part of the path only ({data}/saves/*.sav), never a folder before it. Backups and cloud saves copy these. To move them in a later release, keep the same number of entries in the same order and change each path in place: copies are matched by position. Never keep the old place listed. A folder in {data} or {install} that ends with a slash is made before every start (RecompLauncher 0.95 Beta 4 and later).",
       "items": {
         "type": "string"
       },

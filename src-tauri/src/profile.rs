@@ -1744,6 +1744,12 @@ pub fn data_dir(install: &Path) -> PathBuf {
     install.join(DATA_DIR)
 }
 
+/// Whether a path in a recomplauncher.json has a ".." part: it climbs out of {install} or {data}
+/// ("{data}/../logs"), so it counts as outside them.
+pub fn climbs(t: &str) -> bool {
+    t.split(['/', '\\']).any(|part| part == "..")
+}
+
 pub fn fill(t: &str, install: &Path, game: Option<&Path>) -> String {
     if !t.contains('{') {
         return t.to_string();

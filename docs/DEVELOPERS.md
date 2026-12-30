@@ -835,6 +835,11 @@ A `*` matches files in the last part of the path only, like `{data}/saves/*.sav`
 before it (`{data}/profiles/*/saves`) matches nothing, so nothing would be backed up: the
 Developer tab shows it as an error. List the folder above it instead (`{data}/profiles`).
 
+A folder that ends with a slash, like `"{data}/saves/"`, is made by the launcher before every start
+(RecompLauncher 0.95 Beta 4 and later), for a game that saves only in a folder that's there already.
+It has to be in `{data}` or `{install}`. The same goes for the `saves` of one of your
+[`games`](#games-several-games-or-one-game-for-several-consoles).
+
 Its `{data}/cache`, and the launcher's own work folders, are never copied, even when you list the
 whole of `{data}`. When a
 player uninstalls the game, a copy of its saves inside its folder is made first, unless they ask
@@ -1127,7 +1132,7 @@ beside them. The launcher never moves, copies or deletes the player's files.
 - `args`: added after `start.args` when one of these games is played. One of them has to hold
   `{game}`, the player's file. When your program is opened by itself, none of them are added.
 - `saves`: where each game keeps its own saves, as [`saves`](#saves) but with `{game_id}` in the path.
-  Without it the games share your program's `saves`.
+  A slash at the end means the same there. Without it the games share your program's `saves`.
 
 `{game_id}` is 1 to 16 of `a-z` and `0-9`: the ID on the disc or cartridge when the launcher can read
 it, else one made from the file's name. It's the same on every PC and when the player adds the game

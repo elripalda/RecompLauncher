@@ -57,7 +57,7 @@ pub struct Spot {
 /// a game saves, it only reads that folder), so a folder the player picked before one was named
 /// isn't used anymore. Empty when nobody says: the launcher doesn't know where this game saves.
 pub fn spots(dev: &[String], catalog: &[String], g: &Installed) -> Vec<Spot> {
-    let list = |v: &[String], from: &'static str| v.iter().filter(|t| !t.trim().is_empty()).map(|t| Spot { template: t.trim().to_string(), from }).collect::<Vec<_>>();
+    let list = |v: &[String], from: &'static str| v.iter().filter(|t| !t.trim().is_empty()).map(|t| Spot { template: no_slash(t.trim()).to_string(), from }).collect::<Vec<_>>();
     let named = list(dev, "developer");
     if !named.is_empty() {
         return named;
@@ -76,6 +76,22 @@ pub fn spots(dev: &[String], catalog: &[String], g: &Installed) -> Vec<Spot> {
         }
     }
     mine.into_iter().map(|template| Spot { template, from: "player" }).collect()
+}
+
+/// A save place without the slash at its end, which only says that the launcher makes the folder: copies
+/// know a place by its text, and it's the same place with and without.
+fn no_slash(t: &str) -> &str {
+    if t.starts_with('{') { t.trim_end_matches('/') } else { t }
+}
+
+/// Makes the save folders of a game about to start, those written with a slash at their end: some
+/// programs save only in a folder that's there. Only in the game's own folder. One that can't be made
+/// doesn't keep the game from starting.
+pub fn make_folders<'a>(places: impl Iterator<Item = &'a String>, g: &Installed) {
+    let ours = |t: &&String| (t.starts_with("{install}/") || t.starts_with("{data}/")) && !t.contains('*') && !crate::profile::climbs(t);
+    for place in places.filter(|t| t.ends_with('/')).filter(ours) {
+        let _ = fs::create_dir_all(resolve_for(place, g));
+    }
 }
 
 /// The player may put their own folder in place of the one the developer or RecompLauncher named
@@ -1270,7 +1286,10 @@ fn read_manifest(zip_file: &Path) -> Option<Manifest> {
     let mut e = z.by_name("rlsave.json").ok()?;
     let mut s = String::new();
     e.read_to_string(&mut s).ok()?;
-    serde_json::from_str(&s).ok()
+    let mut m: Manifest = serde_json::from_str(&s).ok()?;
+    // Launchers before 0.95 Beta 4 kept a slash at the end of a place.
+    m.spots.iter_mut().for_each(|t| *t = no_slash(t).to_string());
+    Some(m)
 }
 
 /// Whether a copy is of these folders. Its checksum is of the files alone: the same ones from other
@@ -3586,6 +3605,76 @@ pub(crate) mod tests {
         let newest = dir_of(&app, "g", &g).join(&list(&app, "g", &g)[0].name);
         assert_eq!(read_manifest(&newest).unwrap().spots, ["{install}/new", "{install}/more"]);
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_save_place_is_the_same_with_and_without_a_slash_at_its_end() {
+        let g = Installed::default();
+        let named = |t: &str| spots(&[t.into()], &[], &g).remove(0).template;
+        assert_eq!(named("{data}/saves/"), named("{data}/saves"));
+    }
+
+    /// A launcher before 0.95 Beta 4 wrote the slash into the copy.
+    #[test]
+    fn a_copy_made_with_a_slash_at_the_end_of_its_place_is_still_of_that_place() {
+        let d = tmp("copy-with-slash");
+        let (app, g) = (d.join("app"), game(&d.join("game")));
+        fs::create_dir_all(g.path.join("save")).unwrap();
+        fs::write(g.path.join("save/slot.sav"), "old").unwrap();
+        let before = [Spot { template: "{install}/save/".into(), from: "developer" }];
+        let copy = backup(&app, "g", &before, &g).unwrap().unwrap();
+        let zip = dir_of(&app, "g", &g).join(copy.name);
+        let now = spots(&["{install}/save/".into()], &[], &g);
+        assert!(is_of(&zip, &now));
+
+        fs::write(g.path.join("save/slot.sav"), "new").unwrap();
+        restore(&app, "g", &zip, &now, &g).unwrap();
+        assert_eq!(fs::read_to_string(g.path.join("save/slot.sav")).unwrap(), "old");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// The folder of a game in `d` after a start with this save place.
+    fn started(d: &Path, place: &str) -> Installed {
+        let g = Installed { path: d.join("game"), ..Default::default() };
+        make_folders([place.to_string()].iter(), &g);
+        g
+    }
+
+    #[test]
+    fn a_save_place_that_ends_with_a_slash_is_a_folder_made_before_the_start() {
+        let d = tmp("save-folder");
+        let made = started(&d, "{data}/saves/abc/").path.join("recompdata/saves/abc").is_dir();
+        let _ = fs::remove_dir_all(&d);
+        assert!(made);
+    }
+
+    #[test]
+    fn a_save_place_without_a_slash_is_left_to_the_game() {
+        let d = tmp("save-file");
+        let made = started(&d, "{data}/abc.ps2").path.exists();
+        let _ = fs::remove_dir_all(&d);
+        assert!(!made);
+    }
+
+    #[test]
+    fn a_save_folder_outside_the_games_own_is_not_made() {
+        let d = tmp("save-outside");
+        for place in ["{data}/../../beside/", "{install}/../beside/", "../beside/", &format!("{}/beside/", d.display())] {
+            started(&d, place);
+        }
+        let made = fs::read_dir(&d).unwrap().count();
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(made, 0);
+    }
+
+    #[test]
+    fn a_save_folder_that_cant_be_made_stops_nothing() {
+        let d = tmp("save-in-the-way");
+        fs::create_dir_all(d.join("game")).unwrap();
+        fs::write(d.join("game/recompdata"), b"a file where the folder would go").unwrap();
+        let still_a_file = started(&d, "{data}/saves/").path.join("recompdata").is_file();
+        let _ = fs::remove_dir_all(&d);
+        assert!(still_a_file);
     }
 
     /// The look that made the copies can miss a save the next one finds: on a slow drive it stops
