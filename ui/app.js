@@ -2128,6 +2128,11 @@ function readyRows(a) {
   if (st && st.detail === 'cut' && askCopy) rows.push(cutRow());
   return rows;
 }
+// How many of those rows are still a thing to do, for the desktop's card and Big Picture's page. A
+// file not set up yet counts too (the main button does it), unless it's a copy found on this PC.
+function readyTodo(rows) {
+  return rows.filter((r) => r.v === false || r.todo).length;
+}
 // The graphics APIs `system.*.graphics` names, as players know them.
 const GRAPHICS_NAMES = { vulkan: 'Vulkan', opengl: 'OpenGL', d3d12: 'Direct3D 12', d3d11: 'Direct3D 11', d3d9: 'Direct3D 9', metal: 'Metal' };
 // Windows 10 and 11 by their build numbers, as players know them ("Windows 10 2004").
@@ -2323,9 +2328,7 @@ function readyCard(a) {
   // no files to ask for has no card.
   const rows = readyRows(a);
   if (!rows.length) return '';
-  // Rows have no buttons: a file not set up yet still counts as a thing to do (the main button does
-  // it), unless it's a copy found on this PC.
-  const bad = rows.filter((r) => r.v === false || r.todo).length;
+  const bad = readyTodo(rows);
   return `<div class="card ready"><div class="card-h"><h3>${esc(bad || !S.library[a.id] ? t('Before you play') : t('Ready to play'))}</h3><span>${esc(bad ? tn(bad, '1 thing to do', '{n} things to do') : t('Everything it needs is here'))}</span></div>
     ${rows.map(checkRow).join('')}</div>`;
 }
