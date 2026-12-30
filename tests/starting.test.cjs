@@ -54,7 +54,7 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     ...more,
   });
   const starting = app.match(/^const STARTING = [^]*?^async function whileStarting\([^]*?^}/m)[0];
-  vm.runInContext([starting, ...['status', 'actions', 'tile', 'playGame', 'playGame2'].map(fn), ...['mainButton', 'mainItem', 'mainWords', 'heroText'].map(tvFn), tvLine('heroKick')].join('\n'), c);
+  vm.runInContext([starting, ...['status', 'actions', 'tile', 'playGame', 'playGame2'].map(fn), ...['mainActs', 'mainButton', 'mainItem', 'mainWords', 'heroText'].map(tvFn), tvLine('heroKick'), tvLine('playButton'), tvLine('actItem')].join('\n'), c);
   const draw = {
     page: () => c.actions({ id: 'g' }, 'big'),
     home: () => c.actions({ id: 'g' }, 'big', { lone: true }),
