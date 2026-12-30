@@ -9755,7 +9755,10 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // As Play asks it: only a game that takes files has a setup to be done with.
     let status = prof.as_ref().filter(|p| !p.inputs.is_empty()).map(|p| easy_status(st, &id, &g, p, sub));
     let Some(exe) = started_exe(&st, &id, &g) else {
-        out.push(check("bad", "The program it starts isn't there", "Antivirus may have taken it out, or the download was cut short.", "setexe"));
+        // Its setup makes the program: then it's not there because that isn't done.
+        let not_done = prof.as_ref().zip(status.as_ref()).filter(|(_, s)| !s.ready).map(|(p, s)| setup_checks(p, &g, s));
+        let gone = || vec![check("bad", "The program it starts isn't there", "Antivirus may have taken it out, or the download was cut short.", "setexe")];
+        out.extend(not_done.filter(|rows| rows.iter().any(|c| c.level != "ok")).unwrap_or_else(gone));
         return Ok(out);
     };
     let name = exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();

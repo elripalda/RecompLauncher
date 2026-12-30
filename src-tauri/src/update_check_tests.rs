@@ -482,6 +482,17 @@ fn the_problem_check_says_a_missing_build_is_made_again_without_the_copy() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// What the setup builds is the game's own program here.
+#[test]
+fn the_problem_check_says_a_program_the_setup_makes_was_not_built() {
+    let (dir, st) = built_game("check-no-program", true);
+    std::fs::remove_file(dir.join("game/build/game")).unwrap();
+    let checks = troubleshoot_game(&st, "game".into(), None).unwrap();
+    let wrong: Vec<_> = checks.iter().filter(|c| c.level == "bad").map(|c| (c.title, c.fix)).collect();
+    assert_eq!(wrong, [("The game built from your copy isn't there anymore", "setup")]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// The copy is there and the folder built from it isn't: Easy Setup builds it, picking the copy again doesn't.
 #[test]
 fn the_problem_check_offers_easy_setup_for_a_build_folder_that_is_gone() {
