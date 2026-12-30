@@ -994,8 +994,9 @@ fn client_for(headers: &BTreeMap<String, String>) -> Res<reqwest::Client> {
 }
 
 /// Where a redirect may go: https, a site the plugin lists, and one the player allowed, or a
-/// subdomain of one they allowed (a site's own download servers).
-fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url> {
+/// subdomain of one they allowed (a site's own download servers). `said`: the player pressed a button
+/// that named this very file, known by its checksum, so another site on the way to it isn't asked about.
+fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url, said: bool) -> Res<reqwest::Url> {
     let host = u.host_str().unwrap_or("").to_lowercase();
     // No port or sign-in in the address, as check_url asks of the first one.
     let plain = u.username().is_empty() && u.password().is_none() && u.port().is_none();
@@ -1003,7 +1004,7 @@ fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url
         return Err(Error::Msg(format!("The site sent {} somewhere it didn't list ({host}), so the launcher stopped there.", m.name)));
     }
     // As before Get Plugins: a redirect may also go to a subdomain of an allowed host.
-    let ok = grants(dir, &m.id).iter().any(|a| site_matches(a, &host) || host.ends_with(&format!(".{a}")));
+    let ok = said || grants(dir, &m.id).iter().any(|a| site_matches(a, &host) || host.ends_with(&format!(".{a}")));
     if ok {
         return Ok(u);
     }
@@ -1026,7 +1027,8 @@ impl Limits {
 
 /// Sends a plugin's request, following redirects by hand (up to 10) so each step is checked.
 /// The answer and the address it came from.
-async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: reqwest::Method, mut u: reqwest::Url, mut body: Option<String>, limits: Limits) -> Res<(reqwest::Response, reqwest::Url)> {
+#[allow(clippy::too_many_arguments)]
+async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: reqwest::Method, mut u: reqwest::Url, mut body: Option<String>, limits: Limits, said: bool) -> Res<(reqwest::Response, reqwest::Url)> {
     let too_long = || Error::Msg("A site took too long to answer. Try again in a minute.".into());
     let deadline = std::time::Instant::now() + limits.whole;
     for _ in 0..10 {
@@ -1044,7 +1046,7 @@ async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: re
             return Ok((r, u));
         }
         let Some(next) = r.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()).and_then(|l| u.join(l).ok()) else { return Ok((r, u)) };
-        u = check_redirect(dir, m, next)?;
+        u = check_redirect(dir, m, next, said)?;
         if matches!(r.status().as_u16(), 301..=303) {
             method = reqwest::Method::GET;
             body = None;
@@ -1065,7 +1067,7 @@ pub(crate) async fn store_download(dir: &Path, plugin: &str, store: &str, url: &
     }
     let u = check_url(dir, &m, url)?;
     let client = client_for(&BTreeMap::new())?;
-    let (r, _) = send(dir, &m, &client, reqwest::Method::GET, u, None, Limits::up_to(limit)).await?;
+    let (r, _) = send(dir, &m, &client, reqwest::Method::GET, u, None, Limits::up_to(limit), false).await?;
     Ok(r)
 }
 
@@ -1084,7 +1086,7 @@ pub async fn plugin_fetch(st: State<'_, App>, id: String, url: String, method: O
         _ => return Err(Error::Msg("That kind of request isn't allowed.".into())),
     };
     let client = client_for(&headers.unwrap_or_default())?;
-    let (r, _) = send(&st.dir, &m, &client, method, u, body, Limits::up_to(std::time::Duration::from_secs(60))).await?;
+    let (r, _) = send(&st.dir, &m, &client, method, u, body, Limits::up_to(std::time::Duration::from_secs(60)), false).await?;
     let status = r.status().as_u16();
     let hs: BTreeMap<String, String> = r.headers().iter().filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_string(), v.to_string()))).collect();
     let bytes = r.bytes().await.map_err(|e| Error::Msg(e.to_string()))?;
@@ -1380,7 +1382,7 @@ async fn install_zip(
     let staging = st.dir.join("cache").join("plugin-unpack").join(own);
     // Where the file really is, after the site's redirects (each one checked).
     let client = client_for(&headers.unwrap_or_default())?;
-    let (_, at) = send(&st.dir, m, &client, reqwest::Method::GET, u, None, Limits::up_to(std::time::Duration::from_secs(60))).await?;
+    let (_, at) = send(&st.dir, m, &client, reqwest::Method::GET, u, None, Limits::up_to(std::time::Duration::from_secs(60)), kind.is_some()).await?;
     let asset = crate::assets::Asset { name: file_name, size: 0, digest: None, browser_download_url: at.to_string(), url: None };
     let report = |p: crate::install::Progress| tell(p.phase, p.done, p.total, p.speed, None);
     // Big files from a site that sends parts come down in pieces at once.
@@ -1690,12 +1692,12 @@ mod tests {
         s.plugins.insert("example-tools".into(), Entry { enabled: true, sites: vec!["example.com".into()], installed_at: 1, ..Default::default() });
         store(&d, &s);
         let u = |x: &str| reqwest::Url::parse(x).unwrap();
-        assert!(check_redirect(&d, &man, u("https://example.com/b")).is_ok());
+        assert!(check_redirect(&d, &man, u("https://example.com/b"), false).is_ok());
         // The site's own servers (a subdomain of one the player allowed, and listed).
-        assert!(check_redirect(&d, &man, u("https://dl1.cdn.example.com/f.zip")).is_ok());
+        assert!(check_redirect(&d, &man, u("https://dl1.cdn.example.com/f.zip"), false).is_ok());
         // Somewhere it didn't list, or not https.
-        assert!(check_redirect(&d, &man, u("https://evil.net/f.zip")).unwrap_err().to_string().contains("didn't list"));
-        assert!(check_redirect(&d, &man, u("http://example.com/f.zip")).is_err());
+        assert!(check_redirect(&d, &man, u("https://evil.net/f.zip"), false).unwrap_err().to_string().contains("didn't list"));
+        assert!(check_redirect(&d, &man, u("http://example.com/f.zip"), false).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -2428,7 +2430,7 @@ mod tests {
         let limits = Limits { start: std::time::Duration::from_millis(200), whole: std::time::Duration::from_secs(20) };
         let started = std::time::Instant::now();
         let (plugin, client) = (m(), client_for(&BTreeMap::new()).unwrap());
-        let asked = send(Path::new(""), &plugin, &client, reqwest::Method::GET, u, None, limits);
+        let asked = send(Path::new(""), &plugin, &client, reqwest::Method::GET, u, None, limits, false);
         let said = tauri::async_runtime::block_on(asked).unwrap_err().to_string();
         assert_eq!(said, "A site took too long to answer. Try again in a minute.");
         assert!(started.elapsed() < std::time::Duration::from_secs(10));
@@ -2460,6 +2462,16 @@ mod tests {
     }
 
     #[test]
+    fn a_plugins_own_program_may_come_from_another_site_it_lists_without_a_question() {
+        let d = std::env::temp_dir().join(format!("rl-plug-said-{}", std::process::id()));
+        let man = Manifest { sites: vec!["example.com".into(), "files.example.net".into()], ..m() };
+        let to = |url: &str, said| check_redirect(&d, &man, reqwest::Url::parse(url).unwrap(), said);
+        assert!(to("https://files.example.net/emu.7z", false).unwrap_err().to_string().starts_with("ASK_SITE|"));
+        assert!(to("https://files.example.net/emu.7z", true).is_ok());
+        assert!(to("https://evil.net/emu.7z", true).is_err());
+    }
+
+    #[test]
     fn a_redirect_with_a_port_or_a_sign_in_is_refused() {
         let d = std::env::temp_dir().join(format!("rl-plug-r-plain-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -2470,8 +2482,8 @@ mod tests {
         s.plugins.insert("example-tools".into(), Entry { enabled: true, sites: vec!["example.com".into()], installed_at: 1, ..Default::default() });
         store(&d, &s);
         let u = |x: &str| reqwest::Url::parse(x).unwrap();
-        assert!(check_redirect(&d, &man, u("https://example.com:8443/f.zip")).is_err());
-        assert!(check_redirect(&d, &man, u("https://me:pw@example.com/f.zip")).is_err());
+        assert!(check_redirect(&d, &man, u("https://example.com:8443/f.zip"), false).is_err());
+        assert!(check_redirect(&d, &man, u("https://me:pw@example.com/f.zip"), false).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 
