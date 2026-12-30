@@ -309,6 +309,9 @@ mod job {
 
 #[cfg(unix)]
 mod group {
+    #[cfg(target_os = "linux")]
+    use super::linux::Read;
+
     extern "C" {
         fn kill(pid: std::ffi::c_int, sig: std::ffi::c_int) -> std::ffi::c_int;
         fn getpgrp() -> std::ffi::c_int;
@@ -316,8 +319,10 @@ mod group {
 
     // The same numbers on Linux and macOS.
     pub const SIGKILL: i32 = 9;
-    #[cfg(not(target_os = "linux"))]
     const ANY: i32 = 0;
+    /// kill()'s answer about a group with no program left in it, not even an ended one.
+    #[cfg(target_os = "linux")]
+    const NONE_LEFT: i32 = 3;
 
     /// A signal to a program, or to a whole group when `pid` is minus its id. Whether it was sent.
     pub fn signal(pid: i32, sig: i32) -> bool {
@@ -353,10 +358,39 @@ mod group {
         usize::from(any_left(group))
     }
 
-    /// Whether any program of the group still runs.
+    /// Whether any program of the group still runs. A look lists the programs first and reads them
+    /// one by one after that: one that starts the next and closes in between hides both. It leaves a
+    /// trace: it's there as ended, or it was listed and is gone. So another look follows any trace,
+    /// and only a look without one says that nothing runs. Each look reads only what the ones before
+    /// didn't, so it's over in a moment and other programs that come and go hardly ever get in it.
     #[cfg(target_os = "linux")]
     pub fn any_left(group: i32) -> bool {
-        !super::linux::members(group).is_empty()
+        let mut read = std::collections::HashSet::new();
+        while exists(group) {
+            let mut trace = false;
+            for pid in super::linux::pids() {
+                if read.contains(&pid) {
+                    continue;
+                }
+                match super::linux::read(pid) {
+                    Read::Program(p) if p.group == group && !p.ended => return true,
+                    Read::Program(p) => trace |= p.group == group,
+                    Read::Gone => trace = true,
+                    Read::Unreadable => {}
+                }
+                read.insert(pid);
+            }
+            if !trace {
+                return false;
+            }
+        }
+        false
+    }
+
+    /// Whether the group has any program, also only ended ones that nobody has cleared away.
+    #[cfg(target_os = "linux")]
+    fn exists(group: i32) -> bool {
+        signal(-group, ANY) || std::io::Error::last_os_error().raw_os_error() != Some(NONE_LEFT)
     }
 
     /// Whether any program of the group still runs (never the launcher's own group).
@@ -368,31 +402,56 @@ mod group {
 
 #[cfg(target_os = "linux")]
 mod linux {
-    /// A running program, as /proc says.
+    /// A program, as /proc says. `ended`: it only waits for its parent to read how it ended.
     pub struct Proc {
         pub pid: i32,
         pub parent: i32,
         pub group: i32,
+        pub ended: bool,
     }
 
+    /// What reading a listed program gave.
+    pub enum Read {
+        Program(Proc),
+        Gone,
+        Unreadable,
+    }
+
+    /// Every program's id, in rising order.
+    pub fn pids() -> impl Iterator<Item = i32> {
+        let dir = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+        dir.filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()))
+    }
+
+    /// The programs that run.
     pub fn processes() -> Vec<Proc> {
-        let Ok(dir) = std::fs::read_dir("/proc") else { return vec![] };
-        let pids = dir.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()));
-        pids.filter_map(proc_of).collect()
+        let running = |pid| match read(pid) {
+            Read::Program(p) if !p.ended => Some(p),
+            _ => None,
+        };
+        pids().filter_map(running).collect()
     }
 
-    /// Its parent and group from /proc/<pid>/stat, unless it has already ended (a zombie only waits
-    /// for its parent to read how it ended). Its name comes first, in brackets, and can hold spaces
-    /// and brackets itself: the fields are read after the last ')'.
-    fn proc_of(pid: i32) -> Option<Proc> {
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    pub fn read(pid: i32) -> Read {
+        /// The program ended while its file was open.
+        const ENDED: i32 = 3;
+        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Ok(stat) => proc_of(pid, &stat).map_or(Read::Unreadable, Read::Program),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(ENDED) => Read::Gone,
+            Err(_) => Read::Unreadable,
+        }
+    }
+
+    /// Its parent and group from what /proc/<pid>/stat says. Its name comes first, in brackets, and
+    /// can hold spaces and brackets itself: the fields are read after the last ')'.
+    fn proc_of(pid: i32, stat: &str) -> Option<Proc> {
         let after_name = stat.get(stat.rfind(')')? + 1..)?;
         let mut fields = after_name.split_whitespace();
         let state = fields.next()?;
         let parent = fields.next()?.parse().ok()?;
         let group = fields.next()?.parse().ok()?;
         let ended = matches!(state, "Z" | "X");
-        (!ended).then_some(Proc { pid, parent, group })
+        Some(Proc { pid, parent, group, ended })
     }
 
     /// The group's programs, then their children and theirs: a program that made a session of its
@@ -473,6 +532,63 @@ mod tests {
     extern "C" {
         fn getpgid(pid: std::ffi::c_int) -> std::ffi::c_int;
         fn getpgrp() -> std::ffi::c_int;
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_game_that_keeps_starting_itself_again_is_seen_at_every_look() {
+        // Each program starts the next one and closes.
+        let (_game, tree) = start(r#"export NEXT='sleep 0.1; sh -c "$NEXT" &'; sh -c "$NEXT" &"#);
+        let started = Instant::now();
+        let mut seen = true;
+        while seen && started.elapsed() < Duration::from_secs(3) {
+            seen = tree.any_left();
+        }
+        tree.end();
+        assert!(seen, "not seen after {:?}", started.elapsed());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_game_that_starts_itself_again_at_once_is_seen_at_every_look() {
+        // As above, without a moment in between: the next one runs before a look is over. Short, for
+        // a container that never clears ended programs away has room for only so many.
+        let (_game, tree) = start(r#"export NEXT='sh -c "$NEXT" &'; sh -c "$NEXT" &"#);
+        let started = Instant::now();
+        let mut seen = true;
+        while seen && started.elapsed() < Duration::from_millis(300) {
+            seen = tree.any_left();
+        }
+        tree.end();
+        assert!(seen, "not seen after {:?}", started.elapsed());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_group_with_only_an_ended_program_has_none_left() {
+        // Nobody waits for it, so it stays in its group as ended.
+        let (game, tree) = start("exit 0");
+        let pid = game.id().unwrap() as i32;
+        until("it ended", || matches!(linux::read(pid), linux::Read::Program(p) if p.ended)).await;
+        assert!(!tree.any_left());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn other_programs_coming_and_going_dont_hold_up_the_answer() {
+        let (game, tree) = start("exit 0");
+        let pid = game.id().unwrap() as i32;
+        until("it ended", || matches!(linux::read(pid), linux::Read::Program(p) if p.ended)).await;
+        let busy: Vec<(Game, Tree)> = (0..4).map(|_| start("while :; do /bin/true; done")).collect();
+        let started = Instant::now();
+        for _ in 0..50 {
+            assert!(!tree.any_left());
+        }
+        let took = started.elapsed();
+        for (_, other) in &busy {
+            other.end();
+        }
+        assert!(took < Duration::from_secs(10), "50 answers took {took:?}");
     }
 
     #[cfg(unix)]

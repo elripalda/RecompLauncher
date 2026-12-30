@@ -2576,7 +2576,12 @@
     const onStore = (on) => (on ? ' · ' + tf('on {store}', { store: on }) : '');
     const tsItem = (p, on) => `<button type="button" class="tv-item" data-f data-key="mo:${esc(p.full)}" data-mod="${esc(p.full)}">${pic(p.icon)}<span class="k"><span data-raw>${esc(p.name)}</span><small>${esc(tf('By {who} · {n} downloads', { who: p.owner, n: fmtN(p.downloads) }) + onStore(on) + ' · ' + p.desc)}</small></span>${pill(p.full)}</button>`;
     const gbItem = (x, on) => `<button type="button" class="tv-item" data-f data-key="go:${x.id}" data-gbmod="${x.id}">${pic(x.image)}<span class="k"><span data-raw>${esc(x.name)}</span><small>${esc(tf('By {who}', { who: x.author }) + (x.category ? ' · ' + x.category : '') + onStore(on))}</small></span>${pill('gb:' + x.id)}</button>`;
-    let list = '', head;
+    // What the first rows are, by the order the desktop's Mods tab can put a store's list in.
+    const orders = { popular: t('Most popular'), new: t('Newest'), liked: t('Most liked') };
+    let list = '', head, top = orders.popular;
+    // The store's first rows, without the installed ones. None left, or a store with none, says so.
+    const none = (q) => `<p class="tv-empty">${esc(q ? t('Nothing matches.') : t('No other mods in this list.'))}</p>`;
+    const firstOf = (rows, item, q) => rows.slice(0, 30).map(item).join('') || none(q);
     // Try Again under a list that couldn't be read: `kind` is all-retry, ts-retry or gb-retry.
     const retryItem = (kind) => `<button type="button" class="tv-item" data-f data-key="${kind}" data-${kind}="${esc(id)}"><span class="k">${esc(t('Try again'))}</span></button>`;
     // A store whose plugin isn't on: where its mods come from, and the way to the Plugins page.
@@ -2593,29 +2598,32 @@
       if (!st.rows && !st.loading && !st.error) allLoad(id);
       const mine = (r) => have.has(r.ts ? r.ts.full : 'gb:' + r.gb.id);
       const item = (r) => (r.ts ? tsItem(r.ts, 'Thunderstore') : gbItem(r.gb, 'GameBanana'));
-      list = st.error ? `<p class="tv-empty">${esc(t(st.error))}</p>${retryItem('all-retry')}` : !st.rows || st.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : st.rows.filter((r) => !mine(r)).slice(0, 30).map(item).join('');
+      list = st.error ? `<p class="tv-empty">${esc(t(st.error))}</p>${retryItem('all-retry')}` : !st.rows || st.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : firstOf(st.rows.filter((r) => !mine(r)), item);
+      top = orders[st.sort];
       head = t('From GameBanana and Thunderstore');
     } else if (src === 'ts') {
       if (!S.modList[id]) loadModList(id);
       const ml = S.modList[id] || { loading: true, list: [] };
       const item = (p) => tsItem(p, '');
-      list = ml.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="tv-empty">${esc(t(ml.error))}</p>${retryItem('ts-retry')}` : (ml.list || []).filter((p) => !have.has(p.full)).slice(0, 30).map(item).join('');
+      list = ml.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="tv-empty">${esc(t(ml.error))}</p>${retryItem('ts-retry')}` : firstOf((ml.list || []).filter((p) => !have.has(p.full)), item);
       head = t('From Thunderstore. Turn them on and off in the game\'s own Mods menu.');
     } else if (!src) {
-      const none = m === null ? t('This game doesn\'t take mods from the launcher.') : ready ? t('No mods yet.') : t('Loading the mods…');
-      list = mine.length ? '' : `<p class="tv-empty">${esc(none)}</p>`;
+      const why = m === null ? t('This game doesn\'t take mods from the launcher.') : ready ? t('No mods yet.') : t('Loading the mods…');
+      list = mine.length ? '' : `<p class="tv-empty">${esc(why)}</p>`;
       head = '';
     } else {
       const g = gbState(id);
       if (ready && !g.mods.length && !g.loading && !g.error && !g.tried) { g.tried = true; gbLoad(id); }
       const item = (x) => gbItem(x, '');
-      list = g.error ? `<p class="tv-empty">${esc(t(g.error))}</p>${retryItem('gb-retry')}` : !g.mods.length ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : g.mods.filter((x) => !have.has('gb:' + x.id)).slice(0, 30).map(item).join('');
+      list = g.error ? `<p class="tv-empty">${esc(t(g.error))}</p>${retryItem('gb-retry')}` : g.loading && !g.mods.length ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : firstOf(g.mods.filter((x) => !have.has('gb:' + x.id)), item, g.q);
+      // The desktop's search and order stay while the launcher is open.
+      top = g.q ? tf('Results for “{q}”', { q: g.q }) : orders[g.sort];
       head = t('From GameBanana. Mods are turned on when they install.');
     }
     return `${backdrop(a, 'dim')}${gameBar()}
       ${region(`${pageHead(tf('{name}: mods', { name: a.name }), head)}
         ${mine.length || hand.length ? `<h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${mine.concat(hand).join('')}${unchecked}</div>` : ''}
-        ${src && !noPlugin ? `<h3 class="tv-subh">${esc(t('Most popular'))}</h3>` : ''}
+        ${src && !noPlugin ? `<h3 class="tv-subh">${esc(top)}</h3>` : ''}
         <div class="tv-list">${list}</div>${src && S.library[id] ? tvModsAutoRow(id) : ''}`, 'top')}
       ${hints([['A', t('Install or remove')], ['B', t('Back')]].concat(both ? [['X', modStoreName(modStoreNext(id, m))]] : []))}`;
   }
@@ -2743,10 +2751,13 @@
     const waiting = su === undefined || su === 'loading' || (win && !(window.Looks && Looks.failed()) && (li === undefined || li === 'loading' || !LD));
     const prof = su && su !== 'loading' ? su : null;
     const look = li && li.ok && LD ? LD.looks.find((l) => l.id === li.look) : null;
+    // Why there's no shader to pick, in the desktop's words.
+    const noShader = win && window.Looks && Looks.failed() ? [t('Shaders didn\'t load'), t('Restart the launcher to try again.')]
+      : li && li.why && !li.ok ? [t('Shaders aren\'t available for this game'), t(li.why)] : null;
     const lookRows = li && li.ok && LD ? [
       `<button type="button" class="tv-item" data-f data-key="gs:__look" data-gset="__look" data-id="${esc(id)}"><span class="k">${esc(t('Shader'))}<small>${esc(S.os === 'linux' ? t('Drawn over the game by vkBasalt.') : t('Drawn over the game by ReShade.'))}</small></span><span class="tv-cycle">${svg('chevL', 22)}<b>${esc(look ? t(look.name) : t('Original'))}</b>${svg('chevR', 22)}</span></button>`,
       `<button type="button" class="tv-item${look ? '' : ' off'}" data-f data-key="gs:__amount" data-gset="__amount" data-id="${esc(id)}"${look ? '' : ' disabled'}><span class="k">${esc(t('Amount'))}<small>${esc(t('How strong the shader is.'))}</small></span><span class="tv-cycle">${svg('chevL', 22)}<b>${esc(tf('{pct}%', { pct: li.amount }))}</b>${svg('chevR', 22)}</span></button>`,
-    ] : [];
+    ] : noShader ? [`<div class="tv-item tv-static" data-f data-key="gs:__look"><span class="k">${esc(noShader[0])}<small>${esc(noShader[1])}</small></span></div>`] : [];
     const items = waiting ? `<p class="tv-empty">${esc(t('Loading…'))}</p>` : [
       prof && prof.needs ? (() => {
         // Built from a copy that's gone since: it plays without it, as on the desktop.
@@ -2758,7 +2769,7 @@
       ...tvSettingRows(id, prof),
       ...(prof ? prof.actions : []).map((x) => `<button type="button" class="tv-item" data-f data-key="ga:${esc(x.id)}" data-tvact="gaction" data-k="${esc(x.id)}" data-id="${esc(id)}"><span class="k">${esc(x.label)}<small>${esc(x.help)}</small></span><span class="tv-pill on">${esc(x.kind === 'clear' ? t('Clear') : t('Open'))}</span></button>`),
     ].join('') || `<p class="tv-empty">${esc(t('Nothing to set for this game.'))}</p>`;
-    const sub = prof && prof.settings.length ? t('Saved in the game\'s own settings, so they\'re the same in its own launcher.') : S.os === 'linux' ? t('Shaders are drawn over the game. Press Home while you play to turn one off and on.') : t('Shaders are drawn over the game. Press Home while you play to fine-tune one.');
+    const sub = prof && prof.settings.length ? t('Saved in the game\'s own settings, so they\'re the same in its own launcher.') : noShader ? '' : S.os === 'linux' ? t('Shaders are drawn over the game. Press Home while you play to turn one off and on.') : t('Shaders are drawn over the game. Press Home while you play to fine-tune one.');
     return `${backdrop(a, 'dim')}${gameBar()}
       ${region(`${pageHead(tf('{name}: settings', { name: a.name }), sub)}<div class="tv-setwrap"><div class="tv-list">${items}</div><aside class="tv-setpanel" id="tv-setpanel" aria-live="polite"></aside></div>`, 'top')}
       ${hints([['A', t('Change')], ['B', t('Back')]])}`;
@@ -3560,6 +3571,7 @@
     if (QUIET.has(id)) return quietAsked(id);
     if (TS.id !== id) setupOpened(id);
     const activeJob = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
+    if (activeJob && activeJob.upd) return updWindow(id);
     if (activeJob) {
       if (TV.sheet) closeSheet();
       Object.assign(TS, {
@@ -3643,17 +3655,13 @@
       setTimeout(() => runtimeFetch(id, TS.named, () => { if (TS.id === id && TS.stage === 'steps') tsDraw(); }), 0);
       setTimeout(() => stepsCopySync(id, TS.named, () => { if (TS.id === id && TS.stage === 'steps') tsDraw(); }), 0);
     } else if (TS.stage === 'run') {
-      const { order, sub } = tsLines();
-      const names = { read: N_('Reading your copy'), verify: N_('Checking your copy'), extras: N_('Getting the extras'), setup: N_('Setting it up') };
+      const { order, names, sub, whole } = setupSteps(TS);
       const s = TS.steps, cur = order.indexOf(TS.step);
       if (!TS.tick) TS.tick = setInterval(tsTick, TS_TICK);
       const fill = (k, i) => (i < cur ? 100 : i === cur ? Math.round(((s[k] && s[k].pct) || 0) * 100) : 0);
-      const weight = { read: 5, verify: TS.extras ? 70 : 80, extras: 15, setup: 10 };
-      let tot = 0, have = 0;
-      order.forEach((k, i) => { tot += weight[k]; have += weight[k] * fill(k, i) / 100; });
       const drawn = TS.step + order.length + (TS.asks ? ' asks' : '');
       if (el.dataset.stage === 'run' && el.dataset.step === drawn && $('.track', el)) {
-        $('.pct', el).textContent = tf('{pct}%', { pct: Math.floor((have / tot) * 100) });
+        $('.pct', el).textContent = tf('{pct}%', { pct: whole });
         $$('.tk', el).forEach((tk, i) => { $('u', tk).style.width = fill(order[i], i) + '%'; $('span', tk).textContent = sub[order[i]]; });
         return;
       }
@@ -3661,8 +3669,8 @@
       const two = (key, first, second) => `<div class="two" style="margin-top:20px"><button type="button" class="tv-btn" data-f data-key="${key}:0" data-sheet="0"><span>${esc(first)}</span></button><button type="button" class="tv-btn" data-f data-key="${key}:1" data-sheet="1"><span>${esc(second)}</span></button></div>`;
       // Asked right here: the build goes on meanwhile, and may end before the answer.
       const sure = () => `<div class="tt"><h2>${esc(tf('Cancel setup for {name}?', { name: a.name }))}</h2><p>${esc(t(CANCEL_LOSES))}</p></div>${two('tc', t('No'), t('Yes'))}`;
-      body = `${med(cur <= 0 ? 'is-in' : 'is-busy')}<div class="tt"><div class="pct">${esc(tf('{pct}%', { pct: Math.floor((have / tot) * 100) }))}</div><p>${esc(tf('Setting up {name}', { name: a.name }))}</p></div>
-        <div class="track" style="grid-template-columns:repeat(${order.length},minmax(0,1fr))">${order.map((k, i) => `<div class="tk${i > cur ? ' w' : i === cur ? ' now' : ''}"><i><u style="width:${fill(k, i)}%"></u></i><b>${esc(t(names[k]))}</b><span>${esc(sub[k])}</span></div>`).join('')}</div>
+      body = `${med(cur <= 0 ? 'is-in' : 'is-busy')}<div class="tt"><div class="pct">${esc(tf('{pct}%', { pct: whole }))}</div><p>${esc(TS.upd ? tf('Updating {name}', { name: a.name }) : tf('Setting up {name}', { name: a.name }))}</p></div>
+        <div class="track" style="grid-template-columns:repeat(${order.length},minmax(0,1fr))">${order.map((k, i) => `<div class="tk${i > cur ? ' w' : i === cur ? ' now' : ''}"><i><u style="width:${fill(k, i)}%"></u></i><b>${esc(names[k])}</b><span>${esc(sub[k])}</span></div>`).join('')}</div>
         ${TS.asks ? sure() : two('ts', t('Run in Background'), t('Cancel Setup'))}`;
       const showAsk = (on) => { TS.asks = on; tsDraw(); };
       items = TS.asks ? [
@@ -3797,23 +3805,13 @@
     const f = same || main || retry || $('[data-sheet]', el);
     if (f) focus(f, true);
   }
-  // The running setup's steps and the line under each, the running one with its time left.
-  function tsLines() {
-    const order = (TS.kept ? [] : ['read', 'verify']).concat(TS.extras ? ['extras'] : [], ['setup']);
-    const s = TS.steps;
-    const sub = { read: (s.read && s.read.text) || baseName(TS.path), verify: verifyLine(s.verify, t('Reading all of it')), extras: (s.extras && t(s.extras.text)) || t('What the game needs from your copy'), setup: t('Settings, controller and your copy') };
-    const left = stepLeft(s[TS.step]);
-    if (left) sub[TS.step] += ` · ${left}`;
-    if (setupWaits(TS.id)) sub[order[0]] = t('Waiting for the build before it');
-    return { order, sub };
-  }
   // As on the desktop (suTick): a quiet step sends no events, so its line is looked at again every
   // TS_TICK while setup runs on this screen, and the check stops with the run or the sheet.
   const TS_TICK = 10000;
   function tsTick() {
     const el = TV.on && TS.id && TS.stage === 'run' && $('.tv-setup:not(.out)', stage() || document);
     if (!el) { clearInterval(TS.tick); TS.tick = 0; return; }
-    const { order, sub } = tsLines();
+    const { order, sub } = setupSteps(TS);
     const line = $$('.tk span', el)[order.indexOf(TS.step)];
     if (line) line.textContent = sub[TS.step];
   }
@@ -3864,7 +3862,7 @@
   function tsAgain() {
     TS.stage = 'steps';
     TS.err = '';
-    TS.named = Object.assign({}, TS.named, { copy: '', busy: false });
+    TS.named = stepsOtherCopy(TS.named, TS.path);
     setTimeout(tsDraw, 0);
   }
   // Big Picture is left without closing the screen first (F11, a controller gone): the plain copy
@@ -3926,7 +3924,7 @@
   T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && setupShows(p.id) && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
   window.tvSetup = tvSetup;
   window.tvSetupId = () => (TV.on ? TS.id : null);
-  window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run' } : null);
+  window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run', upd: TS.upd } : null);
 
   // Older Releases: the desktop's Updates tab as a sheet. Releases with no build for this PC are left
   // out before the newest few are taken, so the ones there can all be picked. The list can take a while:
@@ -3984,7 +3982,7 @@
     const cat = S.plugCat || { state: 'none', plugins: [] };
     const rows = (cat.plugins || []).filter((r) => r.plugin && r.plugin.version);
     const busy = window.plugBusyText || (() => '');
-    const updates = rows.filter((r) => r.installed && r.update && !r.needs_newer && cat.state === 'ok').map((r) => {
+    const updates = (window.plugUpdates ? window.plugUpdates() : []).map((r) => {
       const more = r.more && ((r.more.permissions || []).length || (r.more.sites || []).length);
       const sub = more ? tf('Version {v} is out. It wants to do more than this one.', { v: r.plugin.version }) : tf('Version {v} is out.', { v: r.plugin.version });
       return `<button type="button" class="tv-item" data-f data-key="pupd:${esc(r.plugin.id)}" data-plug-upd="${esc(r.plugin.id)}"><span class="k"><span>${esc(tf('Update {name}', { name: r.plugin.name }))}<i class="plug-dot"></i></span><small>${esc(sub)}</small></span><span class="tv-pill on">${esc(busy(r.plugin.id) || t('Update'))}</span></button>`;
@@ -4411,7 +4409,8 @@
       html = `<span class="k">${esc(t('Setting'))}</span><h3>${esc(kEl ? kEl.firstChild.textContent : '')}</h3>${segs.length ? `<div class="val">${svg('chevL', 34)}<b>${esc(val)}</b>${svg('chevR', 34)}</div><div class="dots">${segs.map((x) => `<i class="${x.classList.contains('on') ? 'on' : ''}"></i>`).join('')}</div>` : val ? `<div class="val solo"><b>${esc(val)}</b></div>` : ''}<p>${esc(($('small', el) || {}).textContent || '')}</p>${el.dataset.note ? aloneLine(el.dataset.note) : ''}`;
     } else {
       const kEl = $('.k', el);
-      html = `<span class="k">${esc(t('Button'))}</span><h3>${esc(kEl ? kEl.firstChild.textContent : '')}</h3><p>${esc(($('small', el) || {}).textContent || '')}</p>`;
+      const what = el.dataset.key === 'gs:__look' ? t('Shader') : t('Button');
+      html = `<span class="k">${esc(what)}</span><h3>${esc(kEl ? kEl.firstChild.textContent : '')}</h3><p>${esc(($('small', el) || {}).textContent || '')}</p>`;
     }
     // Fades only when it moves to another setting, not when the page redraws around the same one
     // (changing a setting redraws it).
