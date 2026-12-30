@@ -19,7 +19,7 @@ const APP = [
   until(app, '// Smart App Control stopped a program', '// The program the player starts the game through'),
   app.match(/^const STARTING = [^]*?^async function whileStarting\([^]*?^}/m)[0],
   ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailShort', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupFailDetails', 'setupFailAct', 'newPrepOpts', 'verifyLine',
-    'jobSteps', 'suPump', 'suDraw', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'suBackground', 'closeSetup', 'sureToCancelSetup', 'cancelSetup', 'setupRunOf', 'setupWaits', 'rereadSetup',
+    'jobSteps', 'suPump', 'suDraw', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'suBackground', 'closeSetup', 'sureToCancelSetup', 'setupOver', 'cancelSetup', 'setupRunOf', 'setupWaits', 'rereadSetup',
     'askOpts', 'askNewOpts', 'updateNext', 'buildAgain', 'buildsNow', 'startNextBuild', 'status', 'playGame', 'playGame2', 'setupWindow', 'readSetupAfter', 'takeSetupNote'].map(fn),
   // Easy Setup itself is only noted (opened): this is the one a press of Change gets.
   fn('setupModal').replace('function setupModal', 'function pressChange'),
