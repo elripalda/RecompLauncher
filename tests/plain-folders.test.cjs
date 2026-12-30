@@ -29,7 +29,7 @@ test('the message comes from one listener, so the desktop and Big Picture say th
 });
 
 test('the folder an AppImage was unpacked into is the launcher\'s own, even for a game the player added', () => {
-  const ownFolder = new Function('S', `${fn(app, 'ownFolder')}; return ownFolder;`)({ settings: { library_dir: '/home/me/Games/Recomp Library' } });
+  const ownFolder = new Function('S', `${fn(app, 'pathKey')} ${fn(app, 'ownFolder')}; return ownFolder;`)({ settings: { library_dir: '/home/me/Games/Recomp Library' } });
   assert.equal(ownFolder({ id: 'own-mine', local: true, unpacked: true, path: '/home/me/Games/Recomp Library/Mine' }), true);
   assert.equal(ownFolder({ id: 'own-mine', local: true, path: '/home/me/Games/Recomp Library/Mine' }), false);
 });
@@ -38,7 +38,6 @@ test('I Already Have It doesn\'t ask where an AppImage plays from: it is always 
   const haveIt = fn(app, 'haveIt');
   assert.match(haveIt, /const image = S\.os === 'linux' && \/\\\.appimage\$\/i\.test\(String\(r\.exe \|\| ''\)\);/);
   assert.match(haveIt, /const where = image \? 'unpack' : await ask\(/);
-  assert.match(tv, /case 'haveit': sfx\('select'\); return window\.haveIt\(id\);/);
 });
 
 test('Bring Your Recomps doesn\'t move a game that was unpacked into the library already', () => {

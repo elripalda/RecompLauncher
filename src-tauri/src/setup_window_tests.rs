@@ -380,3 +380,26 @@ fn a_release_put_in_during_setup_isnt_marked_set_up() {
 fn a_release_spelled_another_way_is_still_the_one_set_up() {
     assert_eq!(release_set_up("v1.0.0", "1.0.0"), Ok("v1.0.0".to_string()));
 }
+
+#[test]
+fn a_setup_counts_the_steps_before_the_one_its_on() {
+    assert_eq!(setup_whole("verify", 0.5, true, false), 25);
+    assert_eq!(setup_whole("extras", 0.5, true, false), 70);
+}
+
+#[test]
+fn a_setup_only_counts_the_steps_it_has() {
+    assert_eq!(setup_whole("verify", 0.5, false, false), 50);
+    assert_eq!(setup_whole("extras", 0.5, true, true), 45);
+}
+
+#[test]
+fn a_setup_that_waits_its_turn_is_at_nothing() {
+    assert_eq!(setup_whole("queued", 0.0, true, false), 0);
+}
+
+#[test]
+fn a_setups_percentage_never_leaves_0_to_100() {
+    assert_eq!(setup_whole("setup", 7.0, true, false), 100);
+    assert_eq!(setup_whole("read", -1.0, true, false), 0);
+}

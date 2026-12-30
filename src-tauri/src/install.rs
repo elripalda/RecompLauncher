@@ -155,6 +155,10 @@ pub async fn download_split(
                                 at += n;
                                 win_bytes += n;
                                 done.fetch_add(n, Ordering::Relaxed);
+                                // One held back by the player's limit isn't a slow one: it's looked at afresh.
+                                if keep_to_limit(n, || cancel.load(Ordering::Relaxed)).await? {
+                                    (win, win_bytes) = (Instant::now(), 0);
+                                }
                                 if at >= to {
                                     break;
                                 }
@@ -314,6 +318,59 @@ fn rate_for(limit: u64, playing: bool) -> u64 {
     }
 }
 
+/// When everything downloaded so far is paid for at the player's limit. One for the whole launcher:
+/// downloads at the same time, and the connections of one download, share the limit.
+#[derive(Default)]
+struct Pace(Option<Instant>);
+
+impl Pace {
+    /// How long to wait at `now`, after `bytes` more came in, to keep to `rate` bytes a second (0
+    /// for no limit). Time nothing came in is made up for a fifth of a second at most, so a quiet
+    /// spell isn't followed by a burst.
+    fn wait(&mut self, bytes: u64, rate: u64, now: Instant) -> Duration {
+        if rate == 0 {
+            self.0 = None;
+            return Duration::ZERO;
+        }
+        let earliest = now.checked_sub(Duration::from_millis(200)).unwrap_or(now);
+        let paid = self.0.unwrap_or(now).max(earliest) + Duration::from_secs_f64(bytes as f64 / rate as f64);
+        self.0 = Some(paid);
+        paid.saturating_duration_since(now)
+    }
+}
+
+static PACE: std::sync::Mutex<Pace> = std::sync::Mutex::new(Pace(None));
+
+/// After `bytes` more of a download: waits as long as the player's limit (or a running game) asks,
+/// a little at a time so `stopped` (a pause, a cancel) still answers at once. Whether it waited, or
+/// Cancelled: the last piece has no other look at `stopped` after it.
+async fn keep_to_limit(bytes: u64, stopped: impl Fn() -> bool) -> Result<bool, Error> {
+    let now = Instant::now();
+    let until = now + PACE.lock().unwrap().wait(bytes, rate_now(), now);
+    while Instant::now() < until && !stopped() {
+        tokio::time::sleep(until.saturating_duration_since(Instant::now()).min(Duration::from_millis(200))).await;
+    }
+    if stopped() {
+        return Err(Error::Cancelled);
+    }
+    Ok(until > now)
+}
+
+/// How long the whole of one download may take: hours, for a big file on a slow line or a low limit.
+pub const WHOLE_TIME: Duration = Duration::from_secs(60 * 60 * 6);
+/// A download that sends nothing for this long has stopped.
+const QUIET: Duration = Duration::from_secs(40);
+
+/// The next piece of a file that's downloaded in one go, kept to the player's limit. `None` at its end.
+pub async fn next_piece(r: &mut reqwest::Response) -> Result<Option<impl std::ops::Deref<Target = [u8]>>, Error> {
+    let site = r.url().host_str().map(str::to_string);
+    let piece = tokio::time::timeout(QUIET, r.chunk()).await.map_err(|_| Error::too_long(site.as_deref()))??;
+    if let Some(b) = &piece {
+        keep_to_limit(b.len() as u64, || false).await?;
+    }
+    Ok(piece)
+}
+
 pub async fn download(
     http: &reqwest::Client,
     asset: &Asset,
@@ -410,7 +467,7 @@ async fn download_with_api(
     };
     'attempt: loop {
         tries += 1;
-        let mut req = http.get(&src).timeout(Duration::from_secs(60 * 60 * 6));
+        let mut req = http.get(&src).timeout(WHOLE_TIME);
         if by_api {
             req = req.header(reqwest::header::ACCEPT, "application/octet-stream");
         }
@@ -501,14 +558,13 @@ async fn download_with_api(
         let mut stream = r.bytes_stream();
         let (mut last, mut mark, mut mark_bytes, mut speed) = (Instant::now() - Duration::from_secs(1), Instant::now(), done, 0u64);
         let mut quiet = Instant::now();
-        let (mut pace_at, mut pace_bytes, mut pace_rate) = (Instant::now(), 0u64, 0u64);
         loop {
             if cancelled() {
                 break 'attempt;
             }
             let next = match tokio::time::timeout(Duration::from_millis(500), stream.next()).await {
                 Ok(n) => n,
-                Err(_) if quiet.elapsed() < Duration::from_secs(40) => continue,
+                Err(_) if quiet.elapsed() < QUIET => continue,
                 // Nothing for 40 seconds: ask again from where it got to.
                 Err(_) if tries < 6 => { f.flush().await?; try_api(tries, &mut src, &mut by_api); continue 'attempt; }
                 Err(_) => return Err(Error::Msg(format!("The download of {} stopped. Press Install again; it carries on from where it got to.", asset.name))),
@@ -519,26 +575,13 @@ async fn download_with_api(
                 Err(_) if tries < 6 => { f.flush().await?; if !try_api(tries, &mut src, &mut by_api) { tokio::time::sleep(Duration::from_secs(2)).await; } continue 'attempt; }
                 Err(e) => return Err(e.into()),
             };
-            quiet = Instant::now();
             hash.update(&chunk);
             f.write_all(&chunk).await?;
             done += chunk.len() as u64;
-            // Kept to the player's limit (and slower while a game is running): ahead of it, it waits
-            // the difference, a little at a time so pausing and cancelling still answer at once.
-            let rate = rate_now();
-            if rate > 0 {
-                if pace_rate != rate { pace_rate = rate; pace_at = Instant::now(); pace_bytes = 0; }
-                pace_bytes += chunk.len() as u64;
-                let due = Duration::from_secs_f64(pace_bytes as f64 / rate as f64);
-                while pace_at.elapsed() < due && !cancelled() {
-                    tokio::time::sleep(due.saturating_sub(pace_at.elapsed()).clamp(Duration::from_millis(1), Duration::from_millis(200))).await;
-                }
-                quiet = Instant::now();
-                // A fresh window now and then, so a short burst after a pause isn't held against it.
-                if pace_at.elapsed() > Duration::from_secs(4) { pace_at = Instant::now(); pace_bytes = 0; }
-            } else {
-                pace_rate = 0;
+            if keep_to_limit(chunk.len() as u64, cancelled).await.is_err() {
+                break 'attempt;
             }
+            quiet = Instant::now();
             if mark.elapsed() >= Duration::from_millis(800) {
                 speed = ((done - mark_bytes) as f64 / mark.elapsed().as_secs_f64()) as u64;
                 mark = Instant::now();
@@ -1440,8 +1483,9 @@ const QUICK_WORDS: [&str; 3] = ["play", "quick", "direct"];
 
 /// The version of find_exe's rules. Raise it when they pick better, and installs picked by older
 /// rules get looked at again on their next Play (repick::look_again).
-pub const EXE_RULES: u8 = 23;
-/// Rules newer than these only find programs these missed (23: a Linux one with a dot in its name).
+pub const EXE_RULES: u8 = 24;
+/// Rules newer than these only find programs these missed (23: a Linux one with a dot in its name,
+/// 24: one named for the game, where the recomp and its repo have another name).
 /// A game these found a program for keeps it, so one that works is never traded for a new find.
 /// Raise it too when newer rules choose better between the programs that were already found.
 pub const RULES_THAT_CHOOSE: u8 = 22;
@@ -1618,11 +1662,11 @@ const CLEANS_UP: [&str; 2] = ["cleanup", "cleaner"];
 /// A Windows script the player can start the game with ("PLAY.bat"), for the lists they pick a
 /// program from: named to start it, by find_exe's own words, so the ones that install, build or
 /// update something stay out. `rel`: from the game's folder.
-pub fn is_start_script(rel: &Path, name: &str) -> bool {
+pub fn is_start_script(rel: &Path, names: &[&str]) -> bool {
     let t = tokens(rel.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
-    let want = tokens(name);
+    let want: Vec<String> = names.iter().flat_map(|n| tokens(n)).collect();
     let cleans_up = t.iter().any(|x| CLEANS_UP.contains(&x.as_str()) && !want.contains(x));
-    is_script(rel) && !mac_metadata(rel) && named_to_start(&t, &want) && !cleans_up && !not_the_game(&t, &want) && !looks_like_tool(rel, &[name])
+    is_script(rel) && !mac_metadata(rel) && named_to_start(&t, &want) && !cleans_up && !not_the_game(&t, &want) && !looks_like_tool(rel, names)
 }
 
 /// A Linux start script ("run.sh", "launcher.sh", "Play.sh"): the release's own way in, which sets
@@ -1683,7 +1727,7 @@ pub fn is_installer_file(p: &Path) -> bool {
     let program = is_program(p, "windows") || is_program(p, crate::assets::os_now());
     let t = tokens(program_name(p));
     let named_setup = t.iter().any(|x| SETUP_WORDS.contains(&x.as_str()));
-    let not_ours = t.iter().any(|x| NOT_A_SETUP.iter().any(|n| x == n || x.starts_with("unins")));
+    let not_ours = t.iter().any(|x| NOT_A_SETUP.contains(&x.as_str())) || is_uninstaller(p);
     program && named_setup && !not_ours
 }
 
@@ -1761,6 +1805,11 @@ pub fn is_program(p: &Path, os: &str) -> bool {
     false
 }
 
+/// How a word starts that puts a program below the others where the player picks one ("AssetBuilder",
+/// "Translation"; not "Dispatch"). Not among TOOL_WORDS: a game Install finds only under such a name
+/// would be left without a program, and here it's just lower in the list.
+const LIKE_A_TOOL: [&str; 13] = ["xlate", "translat", "tool", "patch", "extract", "unpack", "build", "convert", "config", "shader", "compil", "deps", "server"];
+
 /// A program that comes with a game but is never the game: an uninstaller, installer, crash
 /// handler, runtime installer or one of its tools (crashpad_handler.exe, vc_redist.x64.exe,
 /// x86_64-w64-mingw32-clang++.exe). A word that's in the game's own names doesn't count.
@@ -1769,7 +1818,8 @@ pub fn never_the_game(rel: &Path, names: &[&str]) -> bool {
     let stem = program_name(rel);
     looks_like_setup(rel)
         || looks_like_tool(rel, names)
-        || tokens(stem).iter().any(|x| !want.contains(x) && NOT_THE_GAME.iter().any(|n| x == n || (n.len() >= 5 && x.starts_with(n))))
+        || not_the_game(&tokens(stem), &want)
+        || tokens(stem).iter().any(|x| !want.contains(x) && LIKE_A_TOOL.iter().any(|w| x.starts_with(w)))
 }
 
 /// The program to start, relative to `dir`: the one whose name looks most like the game's, near the
@@ -1815,6 +1865,62 @@ fn best(list: &[Candidate]) -> Option<&Candidate> {
     top
 }
 
+/// A program in a game's folder, or a Windows script, and how many folders down it is.
+struct Found {
+    path: PathBuf,
+    depth: usize,
+    /// The name of the Mac app it starts.
+    bundle_name: Option<String>,
+}
+
+/// Every program in a game's folder, four folders down at most, and a Windows game's scripts. What
+/// Install picks from and what the player picks from both come from here.
+fn program_files(dir: &Path, os: &str) -> Vec<Found> {
+    let mut out = vec![];
+    let mut stack = vec![(dir.to_path_buf(), 0usize)];
+    while let Some((d, depth)) = stack.pop() {
+        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
+            let mut path = e.path();
+            // The old release's program waits there while an update goes in: never the game.
+            if e.file_type().map(|t| t.is_symlink()).unwrap_or(true) || e.file_name() == crate::swap::FOLDER {
+                continue;
+            }
+            let bundle_name = if os == "macos" && crate::macos::is_bundle(&path) {
+                let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("").to_string();
+                let Some(exe) = crate::macos::bundle_executable(&path, crate::assets::arch_now()) else { continue };
+                path = exe;
+                Some(name)
+            } else { None };
+            if path.is_dir() {
+                if depth < 4 {
+                    stack.push((path, depth + 1));
+                }
+                continue;
+            }
+            let windows_script = os == "windows" && is_script(&path) && !mac_metadata(&path);
+            if windows_script || is_program(&path, os) {
+                out.push(Found { path, depth, bundle_name });
+            }
+        }
+    }
+    out
+}
+
+/// The programs the player can pick from, relative to the game's folder, and a Windows game's own
+/// start scripts (PLAY.bat), which Play starts like a program. The ones that are never the game
+/// come last, so the first is the likeliest. Uninstallers are left out.
+pub fn programs_to_pick(dir: &Path, os: &str, names: &[&str]) -> Vec<PathBuf> {
+    let found = program_files(dir, os).into_iter().filter_map(|f| f.path.strip_prefix(dir).ok().map(Path::to_path_buf));
+    let mut list: Vec<PathBuf> = found.filter(|p| !is_uninstaller(p) && (!is_script(p) || is_start_script(p, names))).collect();
+    list.sort_by_key(|p| never_the_game(p, names));
+    list
+}
+
+/// An uninstaller, by its name (unins000.exe).
+fn is_uninstaller(p: &Path) -> bool {
+    tokens(program_name(p)).iter().any(|x| x.starts_with("unins"))
+}
+
 fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
     // A Mac app that is the game's folder itself: the program its Info.plist names, never a helper
     // inside it, and nothing when that program is missing or not for this Mac.
@@ -1853,98 +1959,75 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
     want.sort();
     want.dedup();
     let mut list: Vec<Candidate> = vec![];
-    let mut stack = vec![(dir.to_path_buf(), 0usize)];
-    while let Some((d, depth)) = stack.pop() {
-        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
-            let mut p = e.path();
-            // The old release's program waits there while an update goes in: never the game.
-            if e.file_type().map(|t| t.is_symlink()).unwrap_or(true) || e.file_name() == crate::swap::FOLDER {
-                continue;
-            }
-            let bundle_name = if os == "macos" && crate::macos::is_bundle(&p) {
-                let name = p.file_stem().and_then(|n| n.to_str()).unwrap_or("").to_string();
-                let Some(exe) = crate::macos::bundle_executable(&p, crate::assets::arch_now()) else { continue };
-                p = exe;
-                Some(name)
-            } else { None };
-            if p.is_dir() {
-                if depth < 4 {
-                    stack.push((p, depth + 1));
-                }
-                continue;
-            }
-            let windows_script = os == "windows" && is_script(&p) && !mac_metadata(&p);
-            if !windows_script && !is_program(&p, os) {
-                continue;
-            }
-            let stem = bundle_name.as_deref().unwrap_or_else(|| program_name(&p));
-            let t = tokens(stem);
-            if not_the_game(&t, &want) {
-                continue;
-            }
-            // Words of the game's names in this one's name, also run together (BotWLauncher).
-            let squashed: String = stem.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
-            let named = want.iter().filter(|w| t.iter().any(|x| x == *w || (x.len() > 3 && w.starts_with(x.as_str())) || (w.len() > 3 && x.starts_with(w.as_str()))) || (w.len() >= 4 && squashed.contains(w.as_str()))).count() as i64;
-            let launch = t.iter().any(|x| LAUNCH_WORDS.contains(&x.as_str()));
-            // A Linux start script ("run.sh") is the release's way in, like a Windows launch script.
-            let linux_script = os == "linux" && is_linux_script(&p) && launch;
-            let script = windows_script || linux_script;
-            let mut s;
-            if script {
-                // A script the release starts the game with, named for it ("Launch Madden NFL
-                // 08.bat"): it passes the options the game needs, so it goes ahead of the program.
-                if !named_to_start(&t, &[]) {
-                    continue;
-                }
-                // A Windows launch script has to be named for the game; a Linux one doesn't:
-                // "run.sh" and "start.sh" set the runtime (.NET's DOTNET_ROOT) or the libraries the
-                // program needs before starting it, so they go ahead of the program they start.
-                let generic_linux = os == "linux";
-                if !generic_linux && named == 0 {
-                    continue;
-                }
-                s = if generic_linux {
-                    130 - depth as i64 * 12 + named * 30
-                } else {
-                    44 - depth as i64 * 12 + named * 30 + 40
-                };
-            } else {
-                let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
-                s = (size.max(1) as f64).log2() as i64 * 2 - depth as i64 * 12 + named * 30;
-                // The game's own launcher (BotWLauncher.exe) sets things up and starts the engine,
-                // so it goes ahead of the engine. A bare Launcher.exe doesn't, and neither does a
-                // quick-play program ("Play inFAMOUS Second Son.exe" skips the launcher it needs).
-                if named > 0 && t.iter().any(|x| x == "launcher" || x == "launch") {
-                    s += 40;
-                }
-                // Of two alike, the plain name is the game: Harbor, not Harbor.Desktop.
-                if os == "linux" && dotted_linux_name(&p) {
-                    s -= 1;
-                }
-                // The old version kept beside the new one.
-                if t.iter().any(|x| OLD_WORDS.contains(&x.as_str())) {
-                    s -= 15;
-                }
-                if t.first().map(|x| QUICK_WORDS.contains(&x.as_str())).unwrap_or(false) {
-                    s -= 10;
-                }
-                // A command-line build beside the windowed one (eden-cli.exe next to eden.exe):
-                // it needs options the player would have to type, so the windowed one goes first.
-                if t.last().map(|x| x == "cli" || x == "cmd" || x == "console").unwrap_or(false) {
-                    s -= 25;
-                }
-            }
-            if t.iter().any(|x| x == "recompiled" || x == "recomp") {
-                s += 10;
-            }
-            let Ok(rel) = p.strip_prefix(dir).map(Path::to_path_buf) else { continue };
-            // One of its tools: behind every program that isn't.
-            let tool = looks_like_tool(&rel, names);
-            if tool {
-                s -= 1000;
-            }
-            list.push(Candidate { rel, score: s, named: named > 0, script, tool });
+    for Found { path: p, depth, bundle_name } in program_files(dir, os) {
+        let windows_script = os == "windows" && is_script(&p);
+        let stem = bundle_name.as_deref().unwrap_or_else(|| program_name(&p));
+        let t = tokens(stem);
+        if not_the_game(&t, &want) {
+            continue;
         }
+        // Words of the game's names in this one's name, also run together (BotWLauncher).
+        let squashed: String = stem.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+        let named = want.iter().filter(|w| t.iter().any(|x| x == *w || (x.len() > 3 && w.starts_with(x.as_str())) || (w.len() > 3 && x.starts_with(w.as_str()))) || (w.len() >= 4 && squashed.contains(w.as_str()))).count() as i64;
+        let launch = t.iter().any(|x| LAUNCH_WORDS.contains(&x.as_str()));
+        // A Linux start script ("run.sh") is the release's way in, like a Windows launch script.
+        let linux_script = os == "linux" && is_linux_script(&p) && launch;
+        let script = windows_script || linux_script;
+        let mut s;
+        if script {
+            // A script the release starts the game with, named for it ("Launch Madden NFL
+            // 08.bat"): it passes the options the game needs, so it goes ahead of the program.
+            if !named_to_start(&t, &[]) {
+                continue;
+            }
+            // A Windows launch script has to be named for the game; a Linux one doesn't:
+            // "run.sh" and "start.sh" set the runtime (.NET's DOTNET_ROOT) or the libraries the
+            // program needs before starting it, so they go ahead of the program they start.
+            let generic_linux = os == "linux";
+            if !generic_linux && named == 0 {
+                continue;
+            }
+            s = if generic_linux {
+                130 - depth as i64 * 12 + named * 30
+            } else {
+                44 - depth as i64 * 12 + named * 30 + 40
+            };
+        } else {
+            let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+            s = (size.max(1) as f64).log2() as i64 * 2 - depth as i64 * 12 + named * 30;
+            // The game's own launcher (BotWLauncher.exe) sets things up and starts the engine,
+            // so it goes ahead of the engine. A bare Launcher.exe doesn't, and neither does a
+            // quick-play program ("Play inFAMOUS Second Son.exe" skips the launcher it needs).
+            if named > 0 && t.iter().any(|x| x == "launcher" || x == "launch") {
+                s += 40;
+            }
+            // Of two alike, the plain name is the game: Harbor, not Harbor.Desktop.
+            if os == "linux" && dotted_linux_name(&p) {
+                s -= 1;
+            }
+            // The old version kept beside the new one.
+            if t.iter().any(|x| OLD_WORDS.contains(&x.as_str())) {
+                s -= 15;
+            }
+            if t.first().map(|x| QUICK_WORDS.contains(&x.as_str())).unwrap_or(false) {
+                s -= 10;
+            }
+            // A command-line build beside the windowed one (eden-cli.exe next to eden.exe):
+            // it needs options the player would have to type, so the windowed one goes first.
+            if t.last().map(|x| x == "cli" || x == "cmd" || x == "console").unwrap_or(false) {
+                s -= 25;
+            }
+        }
+        if t.iter().any(|x| x == "recompiled" || x == "recomp") {
+            s += 10;
+        }
+        let Ok(rel) = p.strip_prefix(dir).map(Path::to_path_buf) else { continue };
+        // One of its tools: behind every program that isn't.
+        let tool = looks_like_tool(&rel, names);
+        if tool {
+            s -= 1000;
+        }
+        list.push(Candidate { rel, score: s, named: named > 0, script, tool });
     }
     Programs::Weighed(list)
 }
@@ -3792,6 +3875,86 @@ mod connection_fallback_tests {
     }
     impl Drop for TempDir {
         fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    }
+
+    #[test]
+    fn the_limit_is_shared_by_everything_that_downloads() {
+        let mut pace = Pace::default();
+        let now = Instant::now();
+        // Two connections at 1000 bytes a second: the second waits for the first one's bytes too.
+        assert_eq!(pace.wait(500, 1000, now), Duration::from_millis(500));
+        assert_eq!(pace.wait(500, 1000, now), Duration::from_millis(1000));
+        // Exactly as fast as the limit: nothing more to wait than its own bytes.
+        assert_eq!(pace.wait(500, 1000, now + Duration::from_millis(1000)), Duration::from_millis(500));
+    }
+
+    #[test]
+    fn a_quiet_spell_is_not_followed_by_a_burst() {
+        let mut pace = Pace::default();
+        let now = Instant::now();
+        pace.wait(1000, 1000, now);
+        assert_eq!(pace.wait(1000, 1000, now + Duration::from_secs(60)), Duration::from_millis(800));
+    }
+
+    #[test]
+    fn no_limit_waits_for_nothing() {
+        let mut pace = Pace::default();
+        let now = Instant::now();
+        pace.wait(5000, 1000, now);
+        assert_eq!(pace.wait(5000, 0, now), Duration::ZERO);
+        // And what came before it isn't held against a limit set later.
+        assert_eq!(pace.wait(100, 1000, now), Duration::from_millis(100));
+    }
+
+    #[tokio::test]
+    async fn a_cancel_while_the_last_piece_waits_is_a_cancel() {
+        assert!(matches!(keep_to_limit(1, || true).await, Err(Error::Cancelled)));
+    }
+
+    /// A site that sends parts of a file of `total` zeros, for as long as the test runs.
+    fn parts_site(total: u64) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/big.zip", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                std::thread::spawn(move || send_part(stream, total));
+            }
+        });
+        url
+    }
+
+    fn send_part(mut stream: std::net::TcpStream, total: u64) {
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            let mut buf = [0; 1024];
+            let Ok(n) = stream.read(&mut buf) else { return };
+            if n == 0 {
+                return;
+            }
+            request.extend_from_slice(&buf[..n]);
+        }
+        let request = String::from_utf8(request).unwrap().to_lowercase();
+        let range = request.split("range: bytes=").nth(1).unwrap().lines().next().unwrap();
+        let (from, to) = range.split_once('-').unwrap();
+        let (from, to) = (from.parse::<u64>().unwrap(), to.parse::<u64>().unwrap());
+        let long = to + 1 - from;
+        let head = format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {long}\r\nContent-Range: bytes {from}-{to}/{total}\r\nConnection: close\r\n\r\n");
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(&vec![0; long as usize]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_download_over_several_connections_keeps_to_the_limit() {
+        let dir = TempDir::new();
+        let total = 48 << 20;
+        // High enough that the other tests' small downloads don't notice it.
+        set_limits(16 << 20, false);
+        let started = Instant::now();
+        let got = download_split(&reqwest::Client::new(), &parts_site(total), "big.zip", &dir.0, "split-limit", Arc::new(AtomicBool::new(false)), &|_| {}).await;
+        let took = started.elapsed();
+        set_limits(0, true);
+        assert_eq!(fs::metadata(got.unwrap().unwrap().file).unwrap().len(), total);
+        assert!(took >= Duration::from_millis(2700), "48 MB at 16 MB a second took {took:?}");
     }
 
     const COMPLETE: &str = "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nabcdef";

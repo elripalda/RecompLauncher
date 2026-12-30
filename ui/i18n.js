@@ -45,6 +45,7 @@
     '{site} isn\'t answering right now. Try again in a minute; the download carries on from where it got to.',
     '{file} didn\'t download right (its checksum doesn\'t match GitHub\'s). Try again.',
     '{file} isn\'t the file {plugin} expected, so nothing was installed.',
+    'The recomplauncher.json from {plugin} can\'t be used, so nothing was downloaded: {why}',
     '{site} doesn\'t have {file} anymore (error {code}).',
     '{site} is getting too many downloads right now (error {code}). Try again in a few minutes.',
     '{site} had a problem sending {file} (error {code}). That\'s on their side; try again in a bit.',
@@ -63,9 +64,12 @@
     'Not enough space to copy {file} ({size}) into the game\'s folder: {free} is free on that drive. Free some space, or keep your game files on the same drive as your library so they don\'t need copying.',
     '{program} is missing. Reinstall the game, or pick its program in the game\'s settings.',
     '{name} is already open. Close it (or wait for it to finish closing), then press Play.',
+    'Couldn\'t find {file}. Connect the drive it\'s on, or pick the file again.',
+    '{name} can\'t open this kind of file: {file}',
     '{program} isn\'t built for this PC\'s processor (Exec format error). Pick the build for your system on the game\'s page, or choose another program in Troubleshoot.',
     '{name} is still open. Close it, then uninstall it.',
     'There\'s already a {file} in this folder.',
+    '{file} is already in the game\'s mods folder, from another mod. Take that one out first.',
     'There isn\'t enough space on that drive to extract it ({free} free).',
     '{why} Nothing was changed: the game is as it was before the update.',
     '{why} The update was undone: the game is as it was before it.',
@@ -90,8 +94,9 @@
     return s;
   }
   // A launcher text with what a program printed under it, on lines of its own: the text is
-  // translated, and the program's words stay as it printed them.
-  const firstLine = (s) => { const nl = s.indexOf('\n'); return nl > 0 && has(s.slice(0, nl)) ? dict[s.slice(0, nl)] + s.slice(nl) : s; };
+  // translated, and the program's words stay as it printed them. The launcher's reason can be under
+  // it too, so what follows is looked up the same way.
+  const firstLine = (s) => { const nl = s.indexOf('\n'); return nl > 0 && has(s.slice(0, nl)) ? `${dict[s.slice(0, nl)]}\n${t(s.slice(nl + 1))}` : s; };
   const t = (s) => (s == null ? '' : has(s) ? dict[s] : typeof s === 'string' ? refill(firstLine(s)) : s);
   // English in a table that t() is given later.
   const N_ = (s) => s;

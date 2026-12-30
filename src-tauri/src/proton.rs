@@ -39,7 +39,9 @@ pub fn windows_user() -> Option<PathBuf> {
 
 fn windows_user_in(base: &Path, r: Option<&Runner>) -> Option<PathBuf> {
     let pfx = base.join("pfx/drive_c/users/steamuser");
-    if pfx.is_dir() {
+    // The two keep their own Windows folders: what plays games now says which one has the saves.
+    let wine = matches!(r, Some(Runner::Wine(_)));
+    if !wine && (r.is_some() || pfx.is_dir()) {
         return Some(pfx);
     }
     let users = base.join("wine/drive_c/users");
@@ -53,11 +55,7 @@ fn windows_user_in(base: &Path, r: Option<&Runner>) -> Option<PathBuf> {
             return other;
         }
     }
-    match r {
-        Some(Runner::Wine(_)) => me,
-        Some(_) => Some(pfx),
-        None => None,
-    }
+    me.filter(|_| wine)
 }
 
 fn on_path(name: &str) -> Option<PathBuf> {
@@ -335,13 +333,18 @@ fn umu_runtime_broken(dir: &Path, version: Option<(u32, u32, u32)>) -> bool {
     has_files && !dir.join("umu").exists() && !original_entry
 }
 
-/// umu-run's Steam runtime folder when it's half there (a download that failed its checksum,
-/// parts missing): Settings offers to repair it. None when umu-run isn't used or the runtime is fine.
+/// Whether nothing starts through umu-run with this runtime of its: half there (a download that
+/// failed its checksum, or parts missing). Settings and Play both ask this.
+fn umu_cant_use(dir: &Path, version: Option<(u32, u32, u32)>) -> bool {
+    umu_runtime_broken(dir, version) || has_bad_download(dir)
+}
+
+/// umu-run's Steam runtime folder when it's half there: Settings offers to repair it. None when umu-run isn't used or the runtime is fine.
 pub fn umu_broken_runtime() -> Option<PathBuf> {
     let umu = on_path("umu-run")?;
     let version = umu_version(&umu);
     let base = dirs::data_dir()?.join("umu");
-    ["steamrt4", "steamrt3"].into_iter().map(|n| base.join(n)).find(|d| umu_runtime_broken(d, version) || has_bad_download(d))
+    ["steamrt4", "steamrt3"].into_iter().map(|n| base.join(n)).find(|d| umu_cant_use(d, version))
 }
 
 /// A download umu-run gave up on leaves its archive next to the runtime (a "Digest mismatched"):
@@ -370,13 +373,9 @@ pub fn runner() -> Option<Runner> {
         // match … with a container runtime"): that Proton runs on its own instead.
         let newer = proton.as_ref().map(|p| newer_runtime(&p.0)).unwrap_or(false);
         let old = newer && umu_version(&umu).map(|v| v < (1, 4, 0)).unwrap_or(false);
-        // Its Steam runtime half there (a download that failed its checksum, or parts missing):
-        // nothing starts through it, so a Proton of the PC's own runs on its own instead.
-        // Only before umu-launcher 1.4: newer ones start through _v2-entry-point when umu isn't
-        // there, and every umu-run puts a missing umu-shim back itself.
+        // Its Steam runtime half there: a Proton of the PC's own runs on its own instead.
         let broken = proton.is_some()
-            && umu_version(&umu).map(|v| v < (1, 4, 0)).unwrap_or(false)
-            && dirs::data_dir().map(|d| umu_runtime_broken(&d.join("umu").join(if newer { "steamrt4" } else { "steamrt3" }), umu_version(&umu))).unwrap_or(false);
+            && dirs::data_dir().map(|d| umu_cant_use(&d.join("umu").join(if newer { "steamrt4" } else { "steamrt3" }), umu_version(&umu))).unwrap_or(false);
         if !old && !broken {
             return Some(Runner::Umu(umu, proton.map(|p| p.0)));
         }
@@ -617,6 +616,19 @@ printf '%s\n' 'umu-launcher version 1.3.0'
     }
 
     #[test]
+    fn a_runtime_whose_download_failed_its_check_cant_be_used() {
+        let d = std::env::temp_dir().join(format!("rl-umu-digest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("SteamLinuxRuntime_4.tar.xz"), b"half").unwrap();
+        std::fs::write(d.join("umu"), b"").unwrap();
+        assert!(super::umu_cant_use(&d, Some((1, 4, 0))));
+        std::fs::write(d.join("_v2-entry-point"), b"").unwrap();
+        assert!(!super::umu_cant_use(&d, Some((1, 4, 0))));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn a_modern_umu_runtime_can_use_its_original_entry_point() {
         let dir = std::env::temp_dir().join(format!("rl-umu-modern-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -760,6 +772,19 @@ printf '%s\n' 'umu-launcher version 1.3.0'
             assert!(env.iter().any(|(k, v)| k.eq_ignore_ascii_case("WINEPREFIX") && Path::new(v) == base.join("proton").join("pfx")));
             assert_eq!(c.get_args().next().map(|a| a.to_string_lossy().to_string()).as_deref(), Some("winetricks"));
         }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn saves_are_looked_for_where_games_are_played_now() {
+        let base = std::env::temp_dir().join(format!("rl-pfx-both-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (pfx, wine) = (base.join("pfx/drive_c/users/steamuser"), base.join("wine/drive_c/users/player"));
+        std::fs::create_dir_all(&pfx).unwrap();
+        std::fs::create_dir_all(&wine).unwrap();
+        // Played through Proton once, and Wine plays them now.
+        assert_eq!(windows_user_in(&base, Some(&Runner::Wine(PathBuf::from("/usr/bin/wine")))), Some(wine));
+        assert_eq!(windows_user_in(&base, Some(&Runner::Proton(PathBuf::from("/p"), PathBuf::from("/s")))), Some(pfx));
         let _ = std::fs::remove_dir_all(&base);
     }
 

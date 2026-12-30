@@ -95,18 +95,16 @@ pub fn closing_work(st: tauri::State<'_, App>) -> Vec<Work> {
     now(&st)
 }
 
-fn setups() -> Vec<Work> {
+pub fn setups() -> Vec<Work> {
     let running: Vec<String> = SETUP_RUN.lock().unwrap().iter().flat_map(HashMap::keys).cloned().collect();
     let said = SETUP_STATUS.lock().unwrap().clone().unwrap_or_default();
     running.into_iter().map(|id| setup(said.get(&id), id)).collect()
 }
 
-/// A percentage only for the recomp's own setup step, as its tile shows it: the steps before it
-/// each count from 0 again.
 fn setup(said: Option<&SetupEv>, id: String) -> Work {
     let step = said.map_or("", |ev| ev.step.as_str());
     let kind = if step == "queued" { Kind::SetupQueued } else { Kind::Setup };
-    let pct = said.filter(|_| step == "extras").map(|ev| (ev.pct.clamp(0.0, 1.0) * 100.0).round() as u32);
+    let pct = said.map(|ev| u32::from(ev.whole));
     Work { kind, id, pct: pct.filter(|p| *p > 0) }
 }
 
@@ -172,13 +170,14 @@ mod tests {
     }
 
     #[test]
-    fn a_setup_says_how_far_its_own_step_is() {
-        assert_eq!(setup(Some(&step("extras", 0.8)), "g".into()).pct, Some(80));
+    fn a_setup_says_how_far_the_whole_of_it_is() {
+        let ev = SetupEv { whole: 63, ..step("extras", 0.8) };
+        assert_eq!(setup(Some(&ev), "g".into()).pct, Some(63));
     }
 
     #[test]
-    fn a_setup_still_checking_the_copy_says_no_percentage() {
-        assert_eq!(setup(Some(&step("verify", 0.8)), "g".into()), Work::new(Kind::Setup, "g"));
+    fn a_setup_that_just_started_says_no_percentage() {
+        assert_eq!(setup(Some(&step("read", 0.0)), "g".into()), Work::new(Kind::Setup, "g"));
     }
 
     #[test]

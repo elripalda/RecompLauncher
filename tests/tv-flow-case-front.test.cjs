@@ -15,7 +15,7 @@ const fn = (name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm')
 // tv.js's own libView, in Cover Flow, on a small stand-in page.
 function coverFlow(apps) {
   const c = vm.createContext({
-    S: { settings: { ui: { tv_view: 'flow' } }, running: new Set(), updates: {} },
+    S: { settings: { ui: { tv_view: 'flow' } }, running: new Set() }, updateOf: () => '',
     TV: { flowId: apps[0].id }, FLOW: {},
     flowGeom: () => ({ css: 'transform:none' }),
     packWall: () => [], packFour: () => '', esc: (s) => String(s), media: (u) => u, thumbOf: (u) => u, t: (s) => s,

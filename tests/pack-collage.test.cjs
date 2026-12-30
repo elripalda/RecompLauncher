@@ -24,10 +24,10 @@ function load(apps, { ui = {}, library = {}, arts = {} } = {}) {
   const quiet = ['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'betterNote', 'badNote', 'stateNote', 'soonNote', 'includesBox', 'gameBody',
     'coverLabel', 'coverLabelPush', 'consoleLine', 'newConId', 'svg', 'easyDot', 'favMark'];
   const c = vm.createContext({
-    S: { settings: { ui }, library, arts, gameSets: {}, mods: {}, setup: {}, owned: {}, jobs: {}, running: new Set(), updates: {}, missing: new Set(), site: 'https://recomplauncher.com', thumbs: '' },
+    S: { settings: { ui }, library, arts, gameSets: {}, mods: {}, setup: {}, owned: {}, jobs: {}, running: new Set(), missing: new Set(), site: 'https://recomplauncher.com', thumbs: '' },
     T: { core: {} }, TV: { view: 'home' }, window: { devicePixelRatio: 1 }, devicePixelRatio: 1, LOADED: new Set(), GENRES: {}, OS_NAME: {}, CHEV_L: '', TICK: none,
     t: (x) => x, tf: (x) => x, tn: (n, one, many) => many, fmtNum: String, index: () => ({ ids }), verGroup: () => null, fileSrc: (p) => 'file:' + p,
-    status: () => 'get', isSaved: () => false, easyTag: () => false, devOf: () => null,
+    status: () => 'get', updateOf: () => '', isSaved: () => false, easyTag: () => false, devOf: () => null,
     android: () => false, gameTabs: () => [], bgMode: () => 'art', loadMods: none, loadSetup: none, setUpByYou: none, savedSoon: () => false, originName: none, ...Object.fromEntries(quiet.map((k) => [k, none])),
   });
   const run = (src) => vm.runInContext(src, c);
@@ -173,7 +173,7 @@ function logos(more, options, id = 'p') {
   Object.assign(c, { BAD_LOGOS: new Set(), heroKick: none, timeLine: none, storeVersion: none, gamePlaytime: none, verText: none });
   vm.runInContext(fn(app, 'slideTitle'), c);
   const tvAt = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${tv.slice(tv.indexOf('  const titleOf = '), tv.indexOf('  // Pinned games'))} ${fn(tv, 'listPane')} return { titleOf, listPane }; })()`, c);
-  const ph = vm.runInContext(`(() => { const cardW = () => 300, screenW = () => 400, conMark = none, sizeOf = none, stateOf = none, devName = none, heroWord = none, scoreNow = none, ctaHTML = none;
+  const ph = vm.runInContext(`(() => { const cardW = () => 300, screenW = () => 400, conMark = none, sizeOf = none, stateOf = none, devName = none, heroWord = none, versionOf = none, scoreNow = none, ctaHTML = none;
     function none() { return ''; }
     const img = (u) => '<img src="' + u + '">'; ${line(phone, 'heroUrl')} ${line(phone, 'coverUrl')} ${line(phone, 'fourBox')}
     ${fn(phone, 'heroSlide')} ${fn(phone, 'bpListPanel')} ${fn(phone, 'bpInfo')} return { heroSlide, bpListPanel, bpInfo }; })()`, c);
@@ -218,7 +218,7 @@ function backgrounds(more) {
   c.a = vm.runInContext("byId('p')", c);
   Object.assign(c, { heroKick: none, timeLine: none, storeVersion: none, gamePlaytime: none, ago: none, verText: none });
   const tvBox = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${fn(tv, 'card')} ${fn(tv, 'listPane')} return { card, listPane }; })()`, c);
-  const ph = vm.runInContext(`(() => { const last = a, S2 = S, cardW = () => 300, screenW = () => 400, ic = () => '', secHead = () => '', playedFor = () => '', sizeOf = () => '', libApp = () => a;
+  const ph = vm.runInContext(`(() => { const last = a, S2 = S, cardW = () => 300, screenW = () => 400, ic = () => '', secHead = () => '', playedFor = () => '', sizeOf = () => '', versionOf = () => '', libApp = () => a;
     const img = (u) => '<img src="' + u + '">'; ${line(phone, 'heroUrl')} ${line(phone, 'coverUrl')} ${line(phone, 'fourBox')}
     ${fn(phone, 'continueRow')} ${fn(phone, 'bpListPanel')} ${line(phone, 'jump')} return { row: continueRow(), jump, panel: bpListPanel(a) }; })()`, c);
   const covers = (html) => pics(html).filter((u) => !/logo/.test(u));

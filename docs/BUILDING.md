@@ -65,8 +65,8 @@ The deployment target is macOS 11; this is a build target, not a claim that ever
 release has been tested. Intel launcher builds are not part of this initial support.
 
 The **PR checks** workflow tests and builds on an Apple Silicon `macos-26` runner.
-Its `installers-macos-26` artifact contains a ZIP, a DMG and SHA-256 checksums, retained for
-14 days. These are test builds: the workflow does not publish releases, and does not use an
+A run started by hand keeps a ZIP, a DMG and SHA-256 checksums as `installers-macos-26` for
+3 days. These are test builds: the workflow does not publish releases, and does not use an
 Apple Developer ID certificate or notarization. The app is ad-hoc signed. ZIP packaging uses
 `ditto` to preserve the application's links and permissions. The **Release builds** workflow
 signs the release's app with the Developer ID certificate and notarizes it when the repository's
@@ -142,9 +142,9 @@ Set `RL_API` to point the launcher somewhere other than recomplauncher.com, for 
 Start the launcher with `RECOMPLAUNCHER_TEST_CONTROL` set to a token of your own, and an MCP client
 (an AI agent, or a script) can drive it: see [TEST-CONTROL.md](TEST-CONTROL.md). It's off otherwise.
 
-## Android (test builds)
+## Android
 
-The Android app is in early testing and isn't released. It needs Android 8.0 or newer (the RAR unpacker and installing other apps both need it). It's the same Rust core and window as
+The Android app is in early testing. Each release has its APK, and the `Android` workflow makes a test one for pull requests. It needs Android 8.0 or newer (the RAR unpacker and installing other apps both need it). It's the same Rust core and window as
 the PC launcher, built with Tauri's Android support; the Android Studio project is
 `src-tauri/gen/android`.
 
@@ -171,8 +171,9 @@ in as `RL_ANDROID_KEYSTORE` (from the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEY
 secrets; alias `recomplauncher`, key password the same as the keystore's). Android only installs
 an update signed with the same key as the installed app, so that key never changes. A test APK
 and a release are signed differently: going from one to the other means uninstalling first.
-Each release's `versionCode` is made from its version so it always goes up: 0.95.0-beta.1 is
-9500001, 0.95.0-beta.2 is 9500002, 0.95.0 is 9500999. The release APK is
+Each release's `versionCode` is made from its version so it always goes up: 0.95.0-beta.4 is
+9500040, a fix for it (0.95.0-beta.4.1) 9500041, 0.95.0-rc.1 9500910, 0.95.0 9500999
+(`bash tools/release-version.sh android <version>`). The release APK is
 `RecompLauncher_<version>_arm64.apk`.
 
 On Android there's no desktop view. There are two layouts instead:
@@ -414,12 +415,12 @@ itself stops answering, that's a warning, not a failure.
 ## Pull request builds
 
 The `PR checks` GitHub Actions workflow runs the Rust and UI tests and builds installers on
-Windows, Linux and macOS for every pull request, pushes to `main`, and manual runs. Download
-the `installers-windows-latest`, `installers-ubuntu-24.04` or `installers-macos-26` artifact from
+Windows, Linux and macOS for every pull request, pushes to `main`, and manual runs. Only a manual
+run keeps them, for 3 days. Download the `installers-windows-latest`, `installers-ubuntu-24.04` or `installers-macos-26` artifact from
 a successful workflow run for the NSIS `.exe`, Linux `.deb` and `.AppImage`, or Mac app ZIP
 and `.dmg` packages. The Mac job builds natively on Apple Silicon, using the default
-`src-tauri/target/release/bundle/` output path before staging its artifacts. Artifacts
-are retained for 14 days; these builds do not publish a release. Windows CI packages
+`src-tauri/target/release/bundle/` output path before staging its artifacts. These
+builds do not publish a release. Windows CI packages
 use Tauri's standard installer screens; the optional branding step above is not run.
 
 A separate `Arch Linux package` reusable workflow builds a native x86_64 `.pkg.tar.zst`

@@ -44,6 +44,7 @@ function launcher(answers = []) {
   vm.runInContext(read('i18n.js'), ctx);
   Object.assign(ctx, window);
   vm.runInContext(read('badge.js'), ctx);
+  vm.runInContext(read('app.js').match(/^function newestAsked\([^]*?^}/m)[0], ctx);
   vm.runInContext(read('player-card.js'), ctx);
   // What it puts on window is what the rest of the launcher calls.
   Object.assign(ctx, window);
@@ -374,4 +375,19 @@ test('an animated ring moves when drawn large, and shows its still picture when 
   assert.equal(img.src, 'rlimg:///media/profile/ring-49-a.png');
   classes.delete('lighter'); ctx.pfRingsRefresh();
   assert.equal(img.src, 'rlimg:///media/profile/ring-49-b.webp');
+});
+
+test('what can change is asked again half a minute after a failure, not at every redraw', async () => {
+  const L = await profile([() => Promise.reject(new Error('offline')), LOCKER]);
+  let now = Date.now();
+  vm.runInContext('Date', L.ctx).now = () => now;
+  const asks = () => L.asked.filter(([cmd]) => cmd === 'prof_locker').length;
+  const draw = async () => { L.ctx.pfSettings(group, row); await tick(); };
+  await draw();
+  await draw();
+  assert.equal(asks(), 1);
+  now += 31000;
+  await draw();
+  assert.equal(asks(), 2);
+  assert.match(L.ctx.pfSettings(group, row), /45 days/);
 });

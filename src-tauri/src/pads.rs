@@ -664,10 +664,8 @@ pub fn start(app: AppHandle) {
                 ingame::take_screenshot(&app);
                 continue;
             }
-            // The quick menu is up: View closes it again.
-            if playing && name == "view" && app.state::<App>().overlay_open.load(Ordering::Relaxed) {
-                view_used = true;
-                ingame::toggle_overlay(&app);
+            if quick_menu_takes(&app, name, kind) {
+                view_used |= name == "view";
                 continue;
             }
             send(&app, "pad", name, kind);
@@ -684,6 +682,39 @@ fn waits_for_release(app: &AppHandle, held_over: &HeldOver, name: &str) -> bool 
 /// Whether a press now goes to the launcher's own window (see `send`).
 fn window_gets(app: &AppHandle) -> bool {
     !app.state::<App>().overlay_open.load(Ordering::Relaxed) && main_window_takes(in_front(), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed))
+}
+
+/// What a press does to the quick menu.
+#[derive(Debug, PartialEq)]
+enum MenuPress {
+    /// It isn't up: the press is for the launcher's window.
+    NotUp,
+    /// View closes it again.
+    Closes,
+    Gets,
+}
+
+fn menu_press(up: bool, playing: bool, name: &str) -> MenuPress {
+    if !up {
+        return MenuPress::NotUp;
+    }
+    if playing && name == "view" {
+        return MenuPress::Closes;
+    }
+    MenuPress::Gets
+}
+
+/// Gives a press to the quick menu while that's up. False when it isn't. A real controller and test
+/// control's (`test_control/mcp.rs`) both ask here.
+pub fn quick_menu_takes(app: &AppHandle, name: &str, kind: &str) -> bool {
+    let st = app.state::<App>();
+    let playing = !st.running.lock().unwrap().is_empty();
+    match menu_press(st.overlay_open.load(Ordering::Relaxed), playing, name) {
+        MenuPress::NotUp => return false,
+        MenuPress::Closes => ingame::hide_overlay(app),
+        MenuPress::Gets => send(app, "pad", name, kind),
+    }
+    true
 }
 
 /// The quick menu gets the controller while it's up, focused or not (Windows may not let it take
@@ -768,6 +799,24 @@ pub fn connected() -> Vec<Pad> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_press_while_the_quick_menu_is_up_is_the_menus() {
+        assert_eq!(menu_press(true, true, "down"), MenuPress::Gets);
+        assert_eq!(menu_press(true, true, "a"), MenuPress::Gets);
+    }
+
+    #[test]
+    fn view_closes_the_quick_menu() {
+        assert_eq!(menu_press(true, true, "view"), MenuPress::Closes);
+    }
+
+    #[test]
+    fn a_press_without_the_quick_menu_is_the_windows() {
+        assert_eq!(menu_press(false, true, "down"), MenuPress::NotUp);
+        assert_eq!(menu_press(false, true, "view"), MenuPress::NotUp);
+    }
+
     use sdl::SDL_GamepadAxis as A;
     use sdl::SDL_GamepadButton as B;
     use sdl::SDL_GamepadButtonLabel as L;

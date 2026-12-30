@@ -38,6 +38,12 @@ function stepsRows(id, su, ns) {
   return rows;
 }
 
+// The picks with the copy that didn't work out of its box (ns.tried). The game's kept copy or the one
+// in the player's folders doesn't put that same file back; choosing it again does.
+function stepsOtherCopy(ns, path) {
+  return Object.assign({}, ns, { copy: '', tried: path, busy: false });
+}
+
 function stepsRowsGiven(id, su, ns) {
   const rows = namedInputRows(su).map((r) => Object.assign({}, r));
   const picked = ns.picked || {};
@@ -50,8 +56,10 @@ function stepsRowsGiven(id, su, ns) {
   // A copy that is only a folder takes no file types, whatever files its console has.
   const fm = copyFormats(id);
   game.extensions = game.file ? fm.exts : [];
+  const owned = S.owned[id];
+  if (ns.tried && game.path === ns.tried) Object.assign(game, { path: '', how: '' });
   if (ns.copy) Object.assign(game, { path: ns.copy, how: '' });
-  else if (!game.path && S.owned[id]) Object.assign(game, { path: S.owned[id].path, how: 'found' });
+  else if (!game.path && owned && owned.path !== ns.tried) Object.assign(game, { path: owned.path, how: 'found' });
   // A copy picked or found here isn't kept until Set Up: what it holds (an update or DLC in a .nup)
   // is the core's answer once stepsCopySync has sent it, not the kept copy's. Not sent yet:
   // nothing counts as held.

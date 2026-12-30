@@ -54,7 +54,7 @@ function storeWords(store, e) {
   if (code === 'gone') return tf('That mod isn\'t on {store} anymore.', { store: name });
   // The launcher's own words (a site the player didn't allow, say) are already the player's.
   const msg = String((e && e.message) || '');
-  if (msg && !msg.startsWith('STORE|')) return t(msg.replace(/^[A-Z_]+\|/, ''));
+  if (msg && !msg.startsWith('STORE|')) return errText(e);
   return tf('{store} couldn\'t answer. Try again in a moment.', { store: name });
 }
 
