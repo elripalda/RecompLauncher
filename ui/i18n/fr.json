@@ -3405,6 +3405,7 @@
  "the version it has": "la version qu’il a",
  "updates paused": "mises à jour suspendues",
  "{file} goes to the {bin}. You can put it back from there.": "{file} va dans : {bin}. Vous pouvez l’en restaurer.",
+ "These files go to the {bin}. You can put them back from there.": "Ces fichiers vont dans : {bin}. Vous pouvez les en restaurer.",
  "{name} gets updates again.": "{name} reçoit de nouveau les mises à jour.",
  "{name} plays from {path} now.": "{name} démarre maintenant depuis {path}.",
  "{name} stays on the version it has.": "{name} reste sur la version qu’il a.",

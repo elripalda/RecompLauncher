@@ -3405,6 +3405,7 @@
  "the version it has": "de versie die het heeft",
  "updates paused": "updates gepauzeerd",
  "{file} goes to the {bin}. You can put it back from there.": "{file} gaat naar: {bin}. Je kunt het daar terugzetten.",
+ "These files go to the {bin}. You can put them back from there.": "Deze bestanden gaan naar: {bin}. Je kunt ze daar terugzetten.",
  "{name} gets updates again.": "{name} krijgt weer updates.",
  "{name} plays from {path} now.": "{name} start nu vanuit {path}.",
  "{name} stays on the version it has.": "{name} blijft op de versie die het heeft.",

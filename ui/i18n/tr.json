@@ -3405,6 +3405,7 @@
  "the version it has": "sahip olduğu sürüm",
  "updates paused": "güncellemeler duraklatıldı",
  "{file} goes to the {bin}. You can put it back from there.": "{file} şuraya gider: {bin}. Oradan geri alabilirsin.",
+ "These files go to the {bin}. You can put them back from there.": "Bu dosyalar şuraya gider: {bin}. Oradan geri alabilirsin.",
  "{name} gets updates again.": "{name} yeniden güncelleme alıyor.",
  "{name} plays from {path} now.": "{name} artık {path} konumundan açılıyor.",
  "{name} stays on the version it has.": "{name} sahip olduğu sürümde kalıyor.",
