@@ -1254,6 +1254,7 @@
  "Mods in the Game": "ゲーム内の MOD",
  "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "このゲームの MOD は RecompLauncher でインストールできます。押すと Mods のリコンパイル版をすべて表示します。",
  "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "MOD は RecompLauncher ではなく、ゲーム内かゲームのフォルダーで追加します。押すと Mods のリコンパイル版をすべて表示します。",
+ "{meaning} Press to see all recomps with it.": "{meaning} 押すと、このタグを持つリコンパイル版をすべて表示します。",
  "Take a screenshot": "スクリーンショットを撮る",
  "Take it off this PC": "この PC から削除",
  "Taken before every update: the saves in its folder.": "アップデートのたびに作成されます：フォルダー内のセーブデータ。",

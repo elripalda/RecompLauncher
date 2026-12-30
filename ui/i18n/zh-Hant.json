@@ -1254,6 +1254,7 @@
  "Mods in the Game": "遊戲內模組",
  "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher 可以為這款遊戲安裝模組。按下即可查看所有帶有 Mods 的重新編譯遊戲。",
  "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "模組需在遊戲內或遊戲資料夾中新增，而不是在 RecompLauncher 中。按下即可查看所有帶有 Mods 的重新編譯遊戲。",
+ "{meaning} Press to see all recomps with it.": "{meaning} 按下即可查看所有帶有此標籤的重新編譯遊戲。",
  "Take a screenshot": "擷取螢幕畫面",
  "Take it off this PC": "從這台電腦上移除",
  "Taken before every update: the saves in its folder.": "每次更新前建立：它資料夾中的存檔。",

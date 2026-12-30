@@ -98,7 +98,7 @@ function tile(a, wide) {
   const src = app.slice(start, app.indexOf('\n}', start) + 2);
   const same = (x) => x;
   const c = vm.createContext({
-    S: { library: {}, owned: {}, jobs: {}, missing: new Set() }, status: () => 'none', esc: same, t: same, tf: same, tn: same,
+    S: { library: {}, owned: {}, jobs: {}, missing: new Set() }, isMissing: () => false, status: () => 'none', esc: same, t: same, tf: same, tn: same,
     packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', logoOf: (a) => a.logo || '', media: same, thumbOf: same, pct: () => 0, verGroup: () => null, easyTag: () => false,
     isSaved: () => false, savedSoon: () => false, favMark: () => '', coverLabelPush: () => '', coverLabel: () => '', pic: (u) => `<img src="${u}">`,
     tileThumb: () => 160, fmtNum: same,

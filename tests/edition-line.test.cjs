@@ -42,11 +42,11 @@ function ctx(ui = {}) {
     window: { dropIcon: () => '<drop>' }, invoke: async () => ({}), N_: (v) => v,
     t: (v) => v, tf, tn: (n, one, many) => tf(n === 1 ? one : many, { n }), listOf: (w) => w.join(' and '),
     verGroup: () => null, ownName: () => '', gameTileLine: () => '',
-    media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
+    media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, stateBadge: () => '', isMissing: () => false, status: () => '', isSaved: () => false,
     poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', shownName: (a) => a.name,
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '', CHEV_L: '',
     wantCounts: () => {}, loadMods: () => {}, loadSetup: () => {}, packWall: () => [], pageWall: () => '', packFour: () => '', pic: () => '', tileThumb: () => 0, wallTiles: () => '',
-    gameTitle: () => '', actions: () => '', soonNote: () => '', replacedNote: () => '', betterNote: () => '', badNote: () => '', stateNote: () => '',
+    gameTitle: () => '', actions: () => '', soonNote: () => '', pageNote: () => '',
     includesBox: () => '', gameTabs: () => [], gameBody: () => '',
   });
   c.byId = (id) => c.apps[id];
