@@ -1982,7 +1982,7 @@ impl File {
 
     /// One more line for an INI key that has one already, under its last.
     fn add(&mut self, key: &str, value: &str) {
-        if breaks_line(value) {
+        if breaks_line(key) || breaks_line(value) {
             return;
         }
         let (sec, k) = self.split(key);
@@ -4014,6 +4014,13 @@ mod tests {
     fn an_ini_value_with_a_line_break_is_left_out() {
         let new = serde_json::json!({ "a": "1\nb=2", "c": ["3", "4\rd=5"], "e\nf": "6" });
         assert_eq!(made_new("config-break", "ini", new), "c=3\n");
+    }
+
+    #[test]
+    fn a_line_break_in_the_key_of_a_second_line_is_left_out() {
+        let mut f = File { path: PathBuf::new(), format: "ini".into(), lines: vec!["[S]".into(), "a=1".into()], json: Default::default(), existed: false };
+        f.add("S/a\n", "2");
+        assert_eq!(f.lines, ["[S]", "a=1"]);
     }
 
     #[test]
