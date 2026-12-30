@@ -926,19 +926,30 @@ pub fn is_local(st: &App, id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{add_folder, SetupMode};
+    use super::{add_folder, Installed, SetupMode};
     use crate::library::Library;
     use std::path::PathBuf;
 
-    /// Who sets up a game folder added as `tag`, with these settings of the window's.
-    fn added_mode(name: &str, tag: &str, ui: serde_json::Value) -> SetupMode {
+    /// A game folder added as `tag`, with these settings of the window's.
+    fn added(name: &str, tag: &str, ui: serde_json::Value) -> Installed {
         let d = std::env::temp_dir().join(format!("rl-devtools-mode-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("Hopper")).unwrap();
         let mut lib = Library::default();
         lib.settings.ui = ui;
         let st = crate::tests::app_in(&d, lib);
-        add_folder(&st, d.join("Hopper").to_string_lossy().to_string(), None, tag).unwrap().mode
+        add_folder(&st, d.join("Hopper").to_string_lossy().to_string(), None, tag).unwrap()
+    }
+
+    /// Who sets up that game.
+    fn added_mode(name: &str, tag: &str, ui: serde_json::Value) -> SetupMode {
+        added(name, tag, ui).mode
+    }
+
+    #[test]
+    fn a_shader_starts_at_half_for_a_game_the_player_added() {
+        let g = added("look", "own", serde_json::json!({}));
+        assert_eq!(g.look_amount.0, 50);
     }
 
     #[test]

@@ -2686,15 +2686,11 @@
     a.keys.forEach((key, i) => items.push({ label: tf('Clear {key}', { key }), gap: i === 0, run: () => { TV.focusKey = `gb:${k}:${ai}`; return window.bindSet(id, k, ai, a.keys.filter((_, j) => j !== i)); } }));
     sheet(a.label, items);
   }
-  // A slider, one step from the value it really has; written a moment after the last press.
+  // A slider, one step up or down; written a moment after the last press.
   const tvSlideWrites = {};
   function stepSlider(el, o, step) {
-    const sl = o.slider, cur = parseFloat(sl.value);
-    const k = ((Number.isFinite(cur) ? cur : sl.min) - sl.min) / sl.step;
-    const n = step > 0 ? Math.floor(k + 1e-9) + 1 : Math.ceil(k - 1e-9) - 1;
-    const places = Math.max(stepPlaces(sl.step), stepPlaces(sl.min)), m = 10 ** places;
-    const v = Math.min(sl.max, Math.max(sl.min, Math.round((sl.min + n * sl.step) * m) / m));
-    sl.value = v.toFixed(places);
+    const sl = o.slider, v = slideStep(sl, step > 0);
+    sl.value = v.toFixed(slidePlaces(sl));
     const b = el.querySelector('.tv-cycle b');
     if (b) { b.textContent = sl.value; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
     setPanel(el);
@@ -4283,7 +4279,7 @@
       const o = (su.settings || []).find((x) => x.id === k);
       if (!o) return;
       if (o.slider) {
-        const sl = o.slider, pct = Math.max(0, Math.min(100, ((parseFloat(sl.value) - sl.min) / ((sl.max - sl.min) || 1)) * 100)) || 0;
+        const sl = o.slider, pct = Math.max(0, Math.min(100, ((slideAt(sl) - sl.min) / ((sl.max - sl.min) || 1)) * 100));
         html = `<span class="k">${esc(o.applies ? t('Setting') : t('Not used right now'))}</span><h3>${esc(o.label)}</h3>
           <div class="val">${svg('chevL', 34)}<b>${esc(sl.value)}</b>${svg('chevR', 34)}</div>
           <div class="tv-slbar"><i style="width:${pct.toFixed(1)}%"></i></div><p>${esc(o.help)}</p>`;

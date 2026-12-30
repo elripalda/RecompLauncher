@@ -928,7 +928,6 @@ fn add_known(st: &App, cat: &Value, items: Vec<Adopt>) -> (Vec<Installed>, Vec<A
                 path: it.path.clone(),
                 exe,
                 installed_at: crate::library::now(),
-                look_amount: 50,
                 // Played somewhere else before: its setup, if it has one, already ran.
                 setup_checked: true,
                 files_in_place: true,

@@ -220,8 +220,8 @@ pub struct Installed {
     #[serde(default)]
     pub look: String,
     /// How strong it is, 0 to 100.
-    #[serde(default = "half")]
-    pub look_amount: u8,
+    #[serde(default)]
+    pub look_amount: LookAmount,
     /// Cloud saves for this game, when the player switched them for it (its Manage tab). None:
     /// what they picked for every game (see `cloud_on`).
     #[serde(default)]
@@ -357,8 +357,16 @@ impl Installed {
     }
 }
 
-fn half() -> u8 {
-    50
+/// How strong a game's look is, 0 to 100: half for a game whose player never moved it, however the
+/// game came into the Library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LookAmount(pub u8);
+
+impl Default for LookAmount {
+    fn default() -> LookAmount {
+        LookAmount(50)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
