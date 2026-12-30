@@ -4113,6 +4113,7 @@
  "Version {v} is out.": "Βγήκε η έκδοση {v}.",
  "Version {v} is out. It wants to do more than this one.": "Βγήκε η έκδοση {v}. Θέλει να κάνει περισσότερα από αυτήν.",
  "You have every plugin on the list.": "Έχεις κάθε πρόσθετο της λίστας.",
+ "No other mods in this list.": "Δεν υπάρχουν άλλα mods σε αυτή τη λίστα.",
  "{name} is installed.": "Το {name} εγκαταστάθηκε.",
  "{site} and its subdomains": "{site} και οι υποτομείς του",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Όλα τα πρόσθετα είναι τώρα απενεργοποιημένα. Ενεργοποίησέ τα ξανά από τις Ρυθμίσεις > Πρόσθετα στην επιφάνεια εργασίας.",

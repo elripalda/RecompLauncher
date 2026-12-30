@@ -4363,6 +4363,7 @@
  "Version {v} is out.": "È uscita la versione {v}.",
  "Version {v} is out. It wants to do more than this one.": "È uscita la versione {v}. Vuole fare più di questa.",
  "You have every plugin on the list.": "Hai tutti i plugin della lista.",
+ "No other mods in this list.": "Nessun'altra mod in questo elenco.",
  "{name} is installed.": "{name} è installato.",
  "{site} and its subdomains": "{site} e i suoi sottodomini",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Ora tutti i plugin sono disattivati. Riattivali in Impostazioni > Plugin sul desktop.",
