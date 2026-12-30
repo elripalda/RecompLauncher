@@ -878,7 +878,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The file types it opens, without the dot."
+          "description": "The file types it opens, without the dot. A whole file name, like \"eboot.bin\", takes only files called that, and each game goes by the folder it is in."
         },
         "args": {
           "type": "array",

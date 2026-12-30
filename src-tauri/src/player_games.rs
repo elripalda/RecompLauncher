@@ -19,7 +19,8 @@ const PAST_SCAN_MINIMUM: u64 = 64 * 1024 * 1024;
 /// What a program takes: its `player_games`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct Takes {
-    /// File types, without the dot.
+    /// File types, without the dot, and whole names ("eboot.bin") of a program file that stands for
+    /// the folder its game is in.
     pub types: Vec<String>,
     /// Added after `start.args` when one of these games is played.
     pub args: Vec<String>,
@@ -29,10 +30,22 @@ pub struct Takes {
 }
 
 impl Takes {
-    /// Whether it opens a file, by its type.
+    /// Whether it opens a file, by its type or its whole name.
     pub fn opens(&self, file: &Path) -> bool {
         let Some(ext) = file.extension().and_then(|e| e.to_str()) else { return false };
-        self.types.iter().any(|t| t.eq_ignore_ascii_case(ext))
+        self.names(file) || self.types.iter().any(|t| t.eq_ignore_ascii_case(ext))
+    }
+
+    /// Whether its whole name is on the list. Such a file is called the same in every game.
+    fn names(&self, file: &Path) -> bool {
+        let name = file.file_name().unwrap_or_default();
+        self.types.iter().any(|t| t.contains('.') && name.eq_ignore_ascii_case(t))
+    }
+
+    /// What a game goes by: its file, or its folder when the file is called the same in every game.
+    pub fn place(&self, file: &Path) -> PathBuf {
+        let folder = Some(file).filter(|f| self.names(f)).and_then(crate::roms::game_folder);
+        folder.unwrap_or_else(|| file.to_path_buf())
     }
 }
 
@@ -85,15 +98,16 @@ fn as_game(takes: &Takes, g: &PlayerGame) -> Game {
 }
 
 /// Adds a file to the list. False when it's there already. `own`: the ids of the release's own games.
-pub fn add(list: &mut Vec<PlayerGame>, own: &[Game], file: &Path, name: &str) -> bool {
+pub fn add(list: &mut Vec<PlayerGame>, own: &[Game], takes: &Takes, file: &Path, name: &str) -> bool {
     if list.iter().any(|g| g.file.exists() && same_path(&g.file, file)) {
         return false;
     }
-    let file_name = file.file_name().unwrap_or_default().to_string_lossy();
-    let known: Vec<String> = disc_id(file).into_iter().chain([hash_id(&file_name)]).collect();
+    let place = takes.place(file);
+    let own_name = name_of(&place);
+    let known: Vec<String> = disc_id(&place).into_iter().chain([hash_id(&own_name)]).collect();
     // The same game, moved to another folder: its play time and saves stay with it. Not by the disc ID
     // alone: disc 2 has the ID of a disc 1 that's on a drive not plugged in now.
-    let same_name = |g: &PlayerGame| g.file.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == file_name.to_lowercase());
+    let same_name = |g: &PlayerGame| name_of(&takes.place(&g.file)).to_lowercase() == own_name.to_lowercase();
     let moved = list.iter_mut().find(|g| known.contains(&g.id) && same_name(g) && !g.file.exists());
     if let Some(g) = moved {
         g.file = file.to_path_buf();
@@ -104,30 +118,40 @@ pub fn add(list: &mut Vec<PlayerGame>, own: &[Game], file: &Path, name: &str) ->
     // files of one name by where they are.
     let by_place = hash_id(&file.to_string_lossy());
     let Some(id) = known.into_iter().chain([by_place]).find(|id| !taken(id)) else { return false };
-    let (title, console) = known_as(file);
+    let (title, console) = known_as(&place);
     let typed = Some(name.trim().to_string()).filter(|n| !n.is_empty());
     let name = typed.unwrap_or(title);
     list.push(PlayerGame { id, name, file: file.to_path_buf(), console });
     true
 }
 
-/// A file's game and console, as far as the file says. The game is its file's name otherwise.
-pub fn known_as(file: &Path) -> (String, String) {
+/// The last part of a path, or all of it for a drive.
+pub fn name_of(place: &Path) -> String {
+    place.file_name().unwrap_or(place.as_os_str()).to_string_lossy().to_string()
+}
+
+/// The game and console at a game's place (Takes::place), as far as its files say. The game is
+/// called like its file or folder otherwise.
+pub fn known_as(place: &Path) -> (String, String) {
+    let folder = place.is_dir();
     // The scan passes over small disc images, which are rarely games. The player picked this one.
-    let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0).max(PAST_SCAN_MINIMUM);
-    let found = crate::roms::identify(file, size);
+    let size = std::fs::metadata(place).map(|m| m.len()).unwrap_or(0).max(PAST_SCAN_MINIMUM);
+    let found = if folder { crate::roms::identify_extracted(place) } else { crate::roms::identify(place, size) };
     let title = found.as_ref().map(|f| f.title.clone()).filter(|t| !t.trim().is_empty());
-    let stem = file.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    // A folder's name has no type to leave out: "Game 1.5".
+    let stem = if folder { name_of(place) } else { place.file_stem().unwrap_or_default().to_string_lossy().to_string() };
     // "playstation" is either of two consoles: then none is named.
     let console = found.map(|f| f.system).filter(|s| s != "playstation").unwrap_or_default();
     (title.unwrap_or(stem), console)
 }
 
-/// The files of a folder, and of those in it, that the program opens. Hidden folders are left out.
+/// The files of a folder, and of those in it, that the program opens. Hidden folders are left out,
+/// and so are the program files of an update or DLC kept beside its game.
 pub fn files_in(folder: &Path, takes: &Takes) -> Vec<PathBuf> {
     let mut out = vec![];
     let mut been = std::collections::HashSet::new();
     let mut pending = vec![folder.to_path_buf()];
+    let game = |file: &Path| takes.opens(file) && !(takes.names(file) && crate::roms::is_update(&takes.place(file)));
     while let Some(dir) = pending.pop() {
         // A link back up would go round forever.
         if !been.insert(std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone())) {
@@ -138,7 +162,7 @@ pub fn files_in(folder: &Path, takes: &Takes) -> Vec<PathBuf> {
             let hidden = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
             if path.is_dir() && !hidden {
                 pending.push(path);
-            } else if path.is_file() && !hidden && takes.opens(&path) {
+            } else if path.is_file() && !hidden && game(&path) {
                 out.push(path);
             }
         }
@@ -159,10 +183,11 @@ const HIDDEN: &str = "(the player's file)";
 
 /// A log or a note without where the player's files are and what they're called, as a program may
 /// write them: with either slash, doubled ones, a drive in front (Proton) and %20 for a space.
-pub fn hide_files(text: &str, games: &[PlayerGame]) -> String {
+/// `places`: Takes::place of each.
+pub fn hide_files(text: &str, places: &[PathBuf]) -> String {
     let mut out = text.to_string();
     // Longest first, so a name inside another leaves nothing of the longer one.
-    let mut files: Vec<&Path> = games.iter().map(|g| g.file.as_path()).collect();
+    let mut files: Vec<&Path> = places.iter().map(PathBuf::as_path).collect();
     files.sort_by_key(|f| std::cmp::Reverse(f.as_os_str().len()));
     let mut plain = plain_form(&out);
     for file in files {
@@ -267,7 +292,7 @@ mod tests {
         let d = folder("disc");
         disc(&d.join("one.iso"), "GABC01");
         let mut list = vec![];
-        assert!(add(&mut list, &[], &d.join("one.iso"), "My Game"));
+        assert!(add(&mut list, &[], &takes(), &d.join("one.iso"), "My Game"));
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!((list[0].id.as_str(), list[0].name.as_str(), list[0].console.as_str()), ("gabc01", "My Game", "gc"));
     }
@@ -277,8 +302,8 @@ mod tests {
         let d = folder("once");
         disc(&d.join("one.iso"), "GABC01");
         let mut list = vec![];
-        add(&mut list, &[], &d.join("one.iso"), "");
-        let again = add(&mut list, &[], &d.join("one.iso"), "");
+        add(&mut list, &[], &takes(), &d.join("one.iso"), "");
+        let again = add(&mut list, &[], &takes(), &d.join("one.iso"), "");
         let _ = std::fs::remove_dir_all(&d);
         assert!(!again);
         assert_eq!(list.len(), 1);
@@ -290,8 +315,8 @@ mod tests {
         disc(&d.join("one.iso"), "GABC01");
         disc(&d.join("two.iso"), "GABC01");
         let mut list = vec![];
-        add(&mut list, &[], &d.join("one.iso"), "");
-        assert!(add(&mut list, &[], &d.join("two.iso"), ""));
+        add(&mut list, &[], &takes(), &d.join("one.iso"), "");
+        assert!(add(&mut list, &[], &takes(), &d.join("two.iso"), ""));
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(list.len(), 2);
         assert_ne!(list[0].id, list[1].id);
@@ -303,10 +328,10 @@ mod tests {
         let d = folder("moved");
         disc(&d.join("one.iso"), "GABC01");
         let mut list = vec![];
-        add(&mut list, &[], &d.join("one.iso"), "My Name");
+        add(&mut list, &[], &takes(), &d.join("one.iso"), "My Name");
         std::fs::create_dir_all(d.join("new")).unwrap();
         std::fs::rename(d.join("one.iso"), d.join("new/one.iso")).unwrap();
-        assert!(add(&mut list, &[], &d.join("new/one.iso"), ""));
+        assert!(add(&mut list, &[], &takes(), &d.join("new/one.iso"), ""));
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].name.as_str(), list[0].file.as_path()), ("My Name", d.join("new/one.iso").as_path()));
@@ -318,9 +343,9 @@ mod tests {
         disc(&d.join("Disc 1.iso"), "GABC01");
         disc(&d.join("Disc 2.iso"), "GABC01");
         let mut list = vec![];
-        add(&mut list, &[], &d.join("Disc 1.iso"), "");
+        add(&mut list, &[], &takes(), &d.join("Disc 1.iso"), "");
         std::fs::remove_file(d.join("Disc 1.iso")).unwrap();
-        assert!(add(&mut list, &[], &d.join("Disc 2.iso"), ""));
+        assert!(add(&mut list, &[], &takes(), &d.join("Disc 2.iso"), ""));
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(list.iter().map(|g| g.file.clone()).collect::<Vec<_>>(), [d.join("Disc 1.iso"), d.join("Disc 2.iso")]);
     }
@@ -331,9 +356,9 @@ mod tests {
         std::fs::create_dir_all(d.join("new")).unwrap();
         std::fs::write(d.join("Some Game.iso"), b"nothing").unwrap();
         let mut list = vec![];
-        add(&mut list, &[], &d.join("Some Game.iso"), "");
+        add(&mut list, &[], &takes(), &d.join("Some Game.iso"), "");
         std::fs::rename(d.join("Some Game.iso"), d.join("new/Some Game.iso")).unwrap();
-        assert!(add(&mut list, &[], &d.join("new/Some Game.iso"), ""));
+        assert!(add(&mut list, &[], &takes(), &d.join("new/Some Game.iso"), ""));
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].id.clone(), list[0].file.clone()), (hash_id("some game.iso"), d.join("new/Some Game.iso")));
@@ -347,8 +372,8 @@ mod tests {
             std::fs::write(d.join(file), b"nothing").unwrap();
         }
         let mut list = vec![];
-        add(&mut list, &[], &d.join("Game.iso"), "");
-        assert!(add(&mut list, &[], &d.join("b/Game.iso"), ""));
+        add(&mut list, &[], &takes(), &d.join("Game.iso"), "");
+        assert!(add(&mut list, &[], &takes(), &d.join("b/Game.iso"), ""));
         let _ = std::fs::remove_dir_all(&d);
         assert_ne!(list[0].id, list[1].id);
     }
@@ -358,8 +383,8 @@ mod tests {
         let d = folder("spelling");
         std::fs::write(d.join("one.iso"), b"nothing").unwrap();
         let mut list = vec![];
-        add(&mut list, &[], &d.join("one.iso"), "");
-        assert!(!add(&mut list, &[], &d.join("ONE.iso"), ""));
+        add(&mut list, &[], &takes(), &d.join("one.iso"), "");
+        assert!(!add(&mut list, &[], &takes(), &d.join("ONE.iso"), ""));
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(list.len(), 1);
     }
@@ -369,14 +394,99 @@ mod tests {
         let d = folder("plain");
         std::fs::write(d.join("Some Game.iso"), b"nothing").unwrap();
         let mut list = vec![];
-        add(&mut list, &[], &d.join("Some Game.iso"), "");
+        add(&mut list, &[], &takes(), &d.join("Some Game.iso"), "");
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(list[0].id, hash_id("some game.iso"));
         assert_eq!(list[0].name, "Some Game");
     }
 
+    fn by_name() -> Takes {
+        read(&json!({ "types": ["iso", "eboot.bin"], "args": ["{game}"] })).unwrap()
+    }
+
+    /// An extracted game that doesn't say what it is.
+    fn plain_game(folder: &Path) -> PathBuf {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("eboot.bin"), b"nothing").unwrap();
+        folder.join("eboot.bin")
+    }
+
+    #[test]
+    fn a_whole_file_name_counts_in_any_letter_case() {
+        assert!(by_name().opens(Path::new("a/EBOOT.BIN")));
+        assert!(!by_name().opens(Path::new("a/data.bin")));
+        assert!(by_name().opens(Path::new("a/Game.iso")));
+    }
+
+    #[test]
+    fn an_extracted_game_goes_by_its_title_and_id() {
+        let d = folder("title");
+        crate::roms::tests::ps4_folder(&d.join("Some Folder"), "Marble Harbor", "CUSA00001");
+        let mut list = vec![];
+        add(&mut list, &[], &by_name(), &d.join("Some Folder/eboot.bin"), "");
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!((list[0].id.as_str(), list[0].name.as_str(), list[0].console.as_str()), ("cusa00001", "Marble Harbor", "ps4"));
+    }
+
+    #[test]
+    fn extracted_games_that_say_nothing_go_by_their_folders() {
+        let d = folder("by-folder");
+        let mut list = vec![];
+        for name in ["One 1.5", "Two"] {
+            add(&mut list, &[], &by_name(), &plain_game(&d.join(name)), "");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(list.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["One 1.5", "Two"]);
+        assert_eq!(list.iter().map(|g| g.id.clone()).collect::<Vec<_>>(), [hash_id("one 1.5"), hash_id("two")]);
+    }
+
+    #[test]
+    fn a_ps3_disc_goes_by_the_folder_above_ps3_game() {
+        let d = folder("ps3");
+        let mut list = vec![];
+        add(&mut list, &[], &by_name(), &plain_game(&d.join("Marble/PS3_GAME/USRDIR")), "");
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!((list[0].name.as_str(), list[0].id.clone()), ("Marble", hash_id("marble")));
+    }
+
+    #[test]
+    fn a_moved_game_folder_is_the_same_game() {
+        let d = folder("moved-folder");
+        let mut list = vec![];
+        add(&mut list, &[], &by_name(), &plain_game(&d.join("Marble")), "My Name");
+        std::fs::create_dir_all(d.join("new")).unwrap();
+        std::fs::rename(d.join("Marble"), d.join("new/Marble")).unwrap();
+        assert!(add(&mut list, &[], &by_name(), &d.join("new/Marble/eboot.bin"), ""));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0].name.as_str(), list[0].file.as_path()), ("My Name", d.join("new/Marble/eboot.bin").as_path()));
+    }
+
+    #[test]
+    fn another_game_does_not_take_the_place_of_one_whose_drive_is_away() {
+        let d = folder("folder-away");
+        let mut list = vec![];
+        add(&mut list, &[], &by_name(), &plain_game(&d.join("One")), "");
+        std::fs::remove_dir_all(d.join("One")).unwrap();
+        add(&mut list, &[], &by_name(), &plain_game(&d.join("Two")), "");
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(list.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["One", "Two"]);
+    }
+
+    #[test]
+    fn an_update_beside_its_game_is_not_listed() {
+        let d = folder("update");
+        crate::roms::tests::ps4_folder(&d.join("CUSA00001"), "Marble Harbor", "CUSA00001");
+        crate::roms::tests::ps4_folder(&d.join("CUSA00001-UPDATE"), "Marble Harbor", "CUSA00001");
+        let update = crate::roms::tests::sfo_of(&[("CATEGORY", "gp"), ("TITLE", "Marble Harbor"), ("TITLE_ID", "CUSA00001")]);
+        std::fs::write(d.join("CUSA00001-UPDATE/sce_sys/param.sfo"), update).unwrap();
+        let found = files_in(&d, &by_name());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(found, [d.join("CUSA00001/eboot.bin")]);
+    }
+
     fn hidden(text: &str, file: &str) -> String {
-        hide_files(text, &[PlayerGame { file: file.into(), ..Default::default() }])
+        hide_files(text, &[file.into()])
     }
 
     #[test]
@@ -399,6 +509,11 @@ mod tests {
     #[test]
     fn a_files_name_alone_is_hidden_in_any_case() {
         assert_eq!(hidden("opened MARBLE.ISO, wrote marble.sav", "/g/Marble.iso"), format!("opened {HIDDEN}, wrote {HIDDEN}.sav"));
+    }
+
+    #[test]
+    fn a_game_folder_is_hidden_with_its_name() {
+        assert_eq!(hidden("reading /g/Marble Harbor/sce_sys/param.sfo of Marble Harbor", "/g/Marble Harbor"), format!("reading {HIDDEN}/sce_sys/param.sfo of {HIDDEN}"));
     }
 
     #[test]

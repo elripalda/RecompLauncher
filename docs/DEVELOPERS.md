@@ -1123,7 +1123,9 @@ beside them. The launcher never moves, copies or deletes the player's files.
 }
 ```
 
-- `types`: the file types your program opens.
+- `types`: the file types your program opens. For games that are a folder, give the whole name of the
+  file inside that starts one: `["iso", "eboot.bin"]` takes every `.iso` and only the `.bin` files called
+  `eboot.bin`, in any letter case. Such a game goes by its folder, and `{game}` is still the file.
 - `args`: added after `start.args` when one of these games is played. One of them has to hold
   `{game}`, the player's file. When your program is opened by itself, none of them are added.
   A player who skips Easy Setup gets them too, but not `start.args` or `config`: `args` alone should be
