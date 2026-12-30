@@ -1264,6 +1264,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_yes_to_the_restart_does_not_ask_the_open_steam_again() {
+        let (d, list) = steam_folder("restart-at-once");
+        let (st, loaded) = launcher_beside_open_steam(&d);
+        assert_eq!(crate::game_in_steam(&st, &d, "banjo", true).await.unwrap(), "added:1");
+        assert_eq!(shortcuts::STEAM_ASKED.get(), 0);
+        assert_eq!(loaded.load(Ordering::SeqCst), 1);
+        assert_eq!(entries(Some(&fs::read(&list).unwrap())).unwrap()[0].1.str("AppName"), "Banjo");
+        shortcuts::TEST_APPIMAGE.take();
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
     async fn an_open_steam_is_asked_once_and_the_game_gets_its_pictures() {
         let (d, _) = steam_folder("steam-adds");
         let (st, loaded) = launcher_beside_open_steam(&d);

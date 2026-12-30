@@ -3842,7 +3842,8 @@ async fn game_in_steam(st: &App, steam: &Path, id: &str, restart: bool) -> Res<S
     let g = installed_or_game(st, id)?;
     // Its turn before looking whether Steam is open, as for the launcher itself (launcher_in_steam).
     let busy = steam_sync::Busy::wait().await?;
-    if shortcuts::steam_running() {
+    // Not after a yes to the restart: an open Steam had its chance before that question.
+    if !restart && shortcuts::steam_running() {
         if let Some(answer) = added_by_open_steam(st, &busy, steam, id, &g).await {
             return Ok(answer);
         }
