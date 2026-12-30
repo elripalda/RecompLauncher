@@ -1113,9 +1113,11 @@ pub fn plugin_library(st: State<'_, App>, id: String) -> Res<Value> {
 
 /// A folder the player confirmed, added to the Library for a plugin (with "library.add").
 #[tauri::command(async)]
-pub fn plugin_add_folder(st: State<'_, App>, id: String, folder: String, name: Option<String>) -> Res<Installed> {
+pub fn plugin_add_folder(app: AppHandle, st: State<'_, App>, id: String, folder: String, name: Option<String>, igdb: Option<u32>) -> Res<Installed> {
     let m = allowed(&st.dir, &id, "library.add")?;
-    crate::plugin_games::add(&st, &m, Path::new(&folder), &name.unwrap_or_default(), false)
+    let g = crate::plugin_games::add(&st, &m, Path::new(&folder), &name.unwrap_or_default(), false, igdb)?;
+    crate::plugin_info::ask_about(&app, &g.id);
+    Ok(g)
 }
 
 /// What's in an installed game's folder (or a folder inside it), one level: names, sizes, folders.
@@ -1162,7 +1164,7 @@ fn sub_folder(into: &str) -> Res<PathBuf> {
 /// cancelled there.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, url: String, name: String, headers: Option<BTreeMap<String, String>>, game: Option<String>, into: Option<String>, dir: Option<String>, sha256: Option<String>, manifest: Option<String>) -> Res<Installed> {
+pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, url: String, name: String, headers: Option<BTreeMap<String, String>>, game: Option<String>, into: Option<String>, dir: Option<String>, sha256: Option<String>, manifest: Option<String>, igdb: Option<u32>) -> Res<Installed> {
     let m = allowed(&st.dir, &id, "install")?;
     let u = check_url(&st.dir, &m, &url)?;
     let want = sha256.as_deref().map(checksum).transpose()?;
@@ -1188,10 +1190,13 @@ pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, 
         }
     };
     tell("prepare", 0, 0, 0, None);
-    let r = install_zip(&st, &m, u, &name, headers, game, into, dir, want, manifest, &job, cancel, &tell).await;
+    let r = install_zip(&st, &m, u, &name, headers, game, into, dir, want, manifest, igdb, &job, cancel, &tell).await;
     st.jobs.lock().unwrap().remove(&job);
     match &r {
-        Ok(_) => tell("done", 0, 0, 0, None),
+        Ok(g) => {
+            crate::plugin_info::ask_about(&app, &g.id);
+            tell("done", 0, 0, 0, None)
+        }
         Err(Error::Cancelled) => tell("cancelled", 0, 0, 0, None),
         Err(e) => tell("error", 0, 0, 0, Some(e.to_string())),
     }
@@ -1254,6 +1259,7 @@ async fn install_zip(
     dir: Option<String>,
     want: Option<String>,
     manifest: Option<Vec<u8>>,
+    igdb: Option<u32>,
     job: &str,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     tell: &(dyn Fn(&str, u64, u64, u64, Option<String>) + Send + Sync),
@@ -1337,7 +1343,7 @@ async fn install_zip(
         Some(why) => Error::Msg(format!("Couldn't unpack it: {why}")),
         None => e,
     })?;
-    crate::plugin_games::add(st, m, &target, name, true)
+    crate::plugin_games::add(st, m, &target, name, true, igdb)
 }
 
 // ---------- serving a plugin's files ----------
@@ -1373,10 +1379,10 @@ pub const SDK: &str = r#"(() => {
   });
   const call = (method, args) => new Promise((ok, no) => { const k = ++n; wait.set(k, [ok, no]); parent.postMessage({ rl: 1, n: k, call: method, args: args || {} }, '*'); });
   window.rl = Object.freeze({
-    library: Object.freeze({ list: () => call('library.list'), addFolder: (folder, name) => call('library.addFolder', { folder, name }), files: (game, sub) => call('library.files', { game, sub: sub || '' }) }),
+    library: Object.freeze({ list: () => call('library.list'), addFolder: (folder, name, o) => call('library.addFolder', { folder, name, igdb: (o && o.igdb) || null }), files: (game, sub) => call('library.files', { game, sub: sub || '' }) }),
     net: Object.freeze({ fetch: (url, o) => call('net.fetch', Object.assign({ url }, o || {})) }),
     install: Object.freeze({
-      zip: (url, name, o) => call('install.zip', { url, name, headers: (o && o.headers) || null, game: (o && o.game) || null, into: (o && o.into) || null, sha256: o && 'sha256' in o ? String(o.sha256) : null, manifest: (o && o.manifest) || null }),
+      zip: (url, name, o) => call('install.zip', { url, name, headers: (o && o.headers) || null, game: (o && o.game) || null, into: (o && o.into) || null, sha256: o && 'sha256' in o ? String(o.sha256) : null, manifest: (o && o.manifest) || null, igdb: (o && o.igdb) || null }),
       prefs: () => call('install.prefs'),
       chooseFolder: () => call('install.chooseFolder'),
       setAsk: (ask) => call('install.setAsk', { ask: !!ask }),
@@ -2570,7 +2576,7 @@ mod tests {
         let job = format!("plugin-example-tools-{name}");
         let want = sha256.map(checksum).transpose()?;
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        install_zip(app, &m(), url, name, None, game.map(String::from), None, None, want, None, &job, cancel, &|_, _, _, _, _| {}).await
+        install_zip(app, &m(), url, name, None, game.map(String::from), None, None, want, None, None, &job, cancel, &|_, _, _, _, _| {}).await
     }
 
     #[tokio::test]
@@ -2645,7 +2651,7 @@ mod tests {
         let get = |says: &str, job: &'static str| {
             let (app, url) = (&app, site_with("toolkit", zip_with("tool.txt", says)));
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            async move { install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, None, job, cancel, &|_, _, _, _, _| {}).await.unwrap() }
+            async move { install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, None, None, job, cancel, &|_, _, _, _, _| {}).await.unwrap() }
         };
         let (one, two) = tokio::join!(get("one", "plugin-a-toolkit"), get("two", "plugin-b-toolkit"));
         assert_ne!(one.path, two.path);
@@ -2679,7 +2685,7 @@ mod tests {
     /// rl.install.zip for a program of its own, with the recomplauncher.json its plugin brings.
     async fn install_with(app: &App, url: reqwest::Url, manifest: &str) -> Res<Installed> {
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, Some(manifest.into()), "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
+        install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, Some(manifest.into()), None, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
     }
 
     const BROUGHT: &str = r#"{"format":1,"start":{"program":["tool"]}}"#;
