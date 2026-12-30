@@ -91,8 +91,10 @@ pub fn add(list: &mut Vec<PlayerGame>, own: &[Game], file: &Path, name: &str) ->
     }
     let file_name = file.file_name().unwrap_or_default().to_string_lossy();
     let known: Vec<String> = disc_id(file).into_iter().chain([hash_id(&file_name)]).collect();
-    // The same game, moved to another folder: its play time and saves stay with it.
-    let moved = list.iter_mut().find(|g| known.contains(&g.id) && !g.file.exists());
+    // The same game, moved to another folder: its play time and saves stay with it. Not by the disc ID
+    // alone: disc 2 has the ID of a disc 1 that's on a drive not plugged in now.
+    let same_name = |g: &PlayerGame| g.file.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == file_name.to_lowercase());
+    let moved = list.iter_mut().find(|g| known.contains(&g.id) && same_name(g) && !g.file.exists());
     if let Some(g) = moved {
         g.file = file.to_path_buf();
         return true;
@@ -228,11 +230,25 @@ mod tests {
         disc(&d.join("one.iso"), "GABC01");
         let mut list = vec![];
         add(&mut list, &[], &d.join("one.iso"), "My Name");
-        std::fs::rename(d.join("one.iso"), d.join("new.iso")).unwrap();
-        assert!(add(&mut list, &[], &d.join("new.iso"), ""));
+        std::fs::create_dir_all(d.join("new")).unwrap();
+        std::fs::rename(d.join("one.iso"), d.join("new/one.iso")).unwrap();
+        assert!(add(&mut list, &[], &d.join("new/one.iso"), ""));
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(list.len(), 1);
-        assert_eq!((list[0].name.as_str(), list[0].file.as_path()), ("My Name", d.join("new.iso").as_path()));
+        assert_eq!((list[0].name.as_str(), list[0].file.as_path()), ("My Name", d.join("new/one.iso").as_path()));
+    }
+
+    #[test]
+    fn a_second_disc_leaves_the_first_alone_while_its_drive_is_away() {
+        let d = folder("disc-away");
+        disc(&d.join("Disc 1.iso"), "GABC01");
+        disc(&d.join("Disc 2.iso"), "GABC01");
+        let mut list = vec![];
+        add(&mut list, &[], &d.join("Disc 1.iso"), "");
+        std::fs::remove_file(d.join("Disc 1.iso")).unwrap();
+        assert!(add(&mut list, &[], &d.join("Disc 2.iso"), ""));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(list.iter().map(|g| g.file.clone()).collect::<Vec<_>>(), [d.join("Disc 1.iso"), d.join("Disc 2.iso")]);
     }
 
     #[test]
