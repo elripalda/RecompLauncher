@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "แถบเลื่อนที่มุมขวาล่างของคลัง สำหรับปรับขนาดหน้าปกและสลับเป็นไทล์แบบกว้าง",
  "The start-up sound and a soft click as you move around": "เสียงตอนเริ่มต้นและเสียงคลิกเบาๆ ตอนเลื่อนไปมา",
  "The start-up sound and a soft click as you move around.": "เสียงตอนเริ่มต้นและเสียงคลิกเบาๆ ตอนเลื่อนไปมา",
- "Sounds can't play: GStreamer's base plugins are missing.": "เล่นเสียงไม่ได้: ไม่มีปลั๊กอินพื้นฐานของ GStreamer",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "เล่นเสียงไม่ได้: ไม่มีปลั๊กอิน base หรือ good ของ GStreamer",
  "The website didn't answer properly. Try again in a moment.": "เว็บไซต์ตอบกลับไม่ถูกต้อง ลองอีกครั้งในอีกสักครู่",
  "Theme": "ธีม",
  "Then paste it into another folder": "แล้ววางในโฟลเดอร์อื่น",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "ว่าง {free} ในไดรฟ์นี้",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "ว่าง {gb} GB บางเกมต้องใช้พื้นที่สำหรับเซฟและแคชเชเดอร์",
- "{h} h {m} min": "{h} ชม. {m} นาที",
  "{i} of {n}": "{i} จาก {n}",
- "{m} min": "{m} นาที",
  "{name} can't be installed on this PC.": "ติดตั้ง {name} บนพีซีเครื่องนี้ไม่ได้",
  "{name} closed unexpectedly": "{name} ปิดไปโดยไม่คาดคิด",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} มีหลายเวอร์ชัน เลือกเวอร์ชันที่ต้องการ แล้วค่อยติดตั้งเวอร์ชันอื่นภายหลังได้",
@@ -2376,7 +2374,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "เมนูด่วนในเกมและการถ่ายภาพหน้าจอยังใช้บน Mac ไม่ได้",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "วาดเชดเดอร์ทับเกมบน Linux มาจากแพ็กเกจของดิสโทรของคุณ ส่วนใหญ่ชื่อ vkbasalt",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "เกมปิดไปไม่นานหลังเริ่มขณะเปิดเชดเดอร์อยู่ บางเกมเข้ากับ ReShade ไม่ได้ ลองเล่นโดยไม่ใช้เชดเดอร์",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "Steam Linux Runtime ของ umu-launcher ดาวน์โหลดไม่เสร็จ จึงเปิดเกมไม่ได้ ลบโฟลเดอร์ steamrt ใน ~/.local/share/umu แล้วเล่นอีกครั้ง หรืออัปเดต umu-launcher",
  "Play Without the Shader": "เล่นโดยไม่ใช้เชดเดอร์",
  "The shader only tries one way in": "เชดเดอร์ลองแค่วิธีเดียว",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "ตั้งแต่เกมแครชตอนเริ่มครั้งหนึ่ง เชดเดอร์จะเข้าทาง {way} เท่านั้น ถ้าเชดเดอร์ไม่แสดง ให้มันลองทั้งสองวิธีอีกครั้ง",
@@ -4465,5 +4462,10 @@
  "Move Left": "เลื่อนไปทางซ้าย",
  "Move Right": "เลื่อนไปทางขวา",
  "Nothing to paste.": "ไม่มีอะไรให้วาง",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "ความปลอดภัยของ Windows บล็อก {file} เพราะคิดว่าไฟล์นี้เป็นอันตราย",
+ "RecompLauncher keeps going in the tray": "RecompLauncher ทำงานต่อในถาดระบบ",
+ "{name} is still setting up.": "{name} ยังตั้งค่าอยู่",
+ "{name} is still setting up ({pct}%).": "{name} ยังตั้งค่าอยู่ ({pct}%)",
+ "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า"
 }

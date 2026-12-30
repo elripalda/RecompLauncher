@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "الشريط في أسفل يمين المكتبة، لتغيير حجم الأغلفة والتبديل إلى المربعات العريضة.",
  "The start-up sound and a soft click as you move around": "صوت البدء ونقرة ناعمة أثناء التنقل",
  "The start-up sound and a soft click as you move around.": "صوت البدء ونقرة ناعمة أثناء التنقل.",
- "Sounds can't play: GStreamer's base plugins are missing.": "تعذّر تشغيل الأصوات: إضافات GStreamer الأساسية مفقودة.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "تعذّر تشغيل الأصوات: إضافات GStreamer من حزمة base أو good مفقودة.",
  "The website didn't answer properly. Try again in a moment.": "لم يستجب الموقع بشكل صحيح. حاول مرة أخرى بعد قليل.",
  "Theme": "السمة",
  "Then paste it into another folder": "ثم ألصقه في مجلد آخر",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "{free} متاحة على محرك الأقراص هذا",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "{gb} جيجابايت متاحة. تحتاج بعض الألعاب إلى مساحة لملفات الحفظ وذاكرة التظليل المؤقتة.",
- "{h} h {m} min": "{h} س {m} د",
  "{i} of {n}": "{i} من {n}|{i} من {n}|{i} من {n}|{i} من {n}",
- "{m} min": "{m} دقيقة",
  "{name} can't be installed on this PC.": "لا يمكن تثبيت {name} على هذا الكمبيوتر.",
  "{name} closed unexpectedly": "أغلقت {name} بشكل غير متوقع",
  "{name} comes in versions. Pick the one you want; you can install another later.": "يتوفر {name} بعدة إصدارات. اختر الإصدار الذي تريده، ويمكنك تثبيت إصدار آخر لاحقًا.",
@@ -2376,7 +2374,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "القائمة السريعة داخل اللعبة والتقاط لقطات الشاشة غير متاحين على Mac بعد.",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "يرسم الشيدرات فوق الألعاب على Linux. يأتي من حزم توزيعتك، عادةً باسم vkbasalt.",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "أُغلقت بعد وقت قصير من بدء التشغيل والشيدر مفعَّل. بعض الألعاب لا تتوافق مع ReShade: جرّبها بدون الشيدر.",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "لم يكتمل تنزيل Steam Linux Runtime الخاص بـ umu-launcher، لذا لا يمكنه تشغيل الألعاب. احذف مجلدات steamrt في ~/.local/share/umu والعب مرة أخرى، أو حدّث umu-launcher.",
  "Play Without the Shader": "العب بدون الشيدر",
  "The shader only tries one way in": "الشيدر يجرّب طريقة واحدة فقط",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "منذ تشغيلٍ انتهى بتعطّل، يدخل شيدرها عبر {way} فقط. إذا لم يظهر الشيدر، فدعه يجرّب الطريقتين مجددًا.",
@@ -4465,5 +4462,10 @@
  "Move Left": "تحريك إلى اليسار",
  "Move Right": "تحريك إلى اليمين",
  "Nothing to paste.": "لا يوجد شيء للصقه.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "لا يمكن استخدام ملف recomplauncher.json من {plugin}، لذلك لم يُنزَّل أي شيء: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "لا يمكن استخدام ملف recomplauncher.json من {plugin}، لذلك لم يُنزَّل أي شيء: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "حظر أمان Windows {file}: يعتقد أن الملف ضار.",
+ "RecompLauncher keeps going in the tray": "يواصل RecompLauncher العمل في علبة النظام",
+ "{name} is still setting up.": "لا يزال إعداد {name} جاريًا.",
+ "{name} is still setting up ({pct}%).": "لا يزال إعداد {name} جاريًا ({pct}%).",
+ "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد."
 }

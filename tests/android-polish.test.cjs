@@ -73,7 +73,7 @@ test('Catalog has a Sort button in the phone layout and in its Big Picture mode,
   assert.match(phone, /const az = sortList\(all\);/);
   assert.match(phone, /secHead\(t\('All Games'\), sortBtn\)/);
   assert.match(phone, /case 'sort-pick': await save\('phone_sort', b\.dataset\.k\);/);
-  assert.match(phone, /let list = sortList\(pool\(\)\);/);
+  assert.match(phone, /let list = sortList\(pool\(\)\.concat\(soon\)\)\.sort\(soonLast\);/);
   assert.match(phone, /data-bp="sort" data-key="sort"/);
 });
 
