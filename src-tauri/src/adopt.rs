@@ -153,23 +153,27 @@ fn recomp_named(cat: &Value, repo: &str, names: &[&str]) -> Option<Found> {
 // ---------- where they are ----------
 
 /// The non-Steam games in Steam: (name, program, start folder), for every Steam account on this PC.
-fn steam_games() -> Vec<(String, PathBuf, PathBuf)> {
-    let Some(steam) = shortcuts::steam_dir() else { return vec![] };
+/// `data`: the launcher's own folder, where the scripts are that Steam starts its games with.
+fn steam_games(steam: &Path, data: &Path) -> Vec<(String, PathBuf, PathBuf)> {
     let me = shortcuts::launcher_exe();
     // The launcher's own shortcuts start it by start_path (an AppImage, or a package's wrapper
     // such as the Nix one), which can be another file than the program running now.
     let started_as = shortcuts::start_path();
     let mut out = vec![];
-    for user in shortcuts::steam_users(&steam) {
+    for user in shortcuts::steam_users(steam) {
         let Ok(b) = std::fs::read(user.join("config/shortcuts.vdf")) else { continue };
         let Some(top) = shortcuts::parse_vdf(&b) else { continue };
         for (_, list) in &top {
             let shortcuts::Node::Map(items) = list else { continue };
-            for (_, it) in items {
+            let ours = crate::steam_sync::all_of_ours(items, &|exe| shortcuts::script_game(data, exe), true);
+            for (key, it) in items {
+                if ours.iter().any(|o| &o.key == key) {
+                    continue;
+                }
                 let name = it.str("AppName").to_string();
                 let exe = PathBuf::from(it.str("Exe").trim().trim_matches('"'));
                 let start = PathBuf::from(it.str("StartDir").trim().trim_matches('"'));
-                // Ours (they start RecompLauncher) and anything that isn't a program on this PC.
+                // Added by hand to start the launcher, and anything that isn't a program on this PC.
                 if exe.as_os_str().is_empty() || exe == me || exe == started_as || !exe.is_file() {
                     continue;
                 }
@@ -483,7 +487,7 @@ fn from_library(cat: &Value, root: &Path, os: &str) -> Vec<Found> {
         let folder = e.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let stem = |p: Option<&PathBuf>| p.and_then(|x| x.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let noted = stem(e.exe.as_ref());
-        let exe = if e.installed { e.exe.or_else(|| install::find_exe(&e.path, os, &[&e.name])) } else { None };
+        let exe = if e.installed { e.exe.or_else(|| program_in(&e.path, os, &[&e.name])) } else { None };
         let program = stem(exe.as_ref());
         let hints = [e.name.as_str(), folder.as_str(), noted.as_str(), program.as_str()];
         let sure = repo_match(cat, &e.repo);
@@ -559,7 +563,7 @@ fn names(cat: &Value, id: &str) -> Vec<String> {
 /// launcher has that it couldn't place, with an empty id, so the player can say which it is).
 /// `every` (Settings → Bring Your Games) also keeps another launcher's projects that aren't on this
 /// PC and the ones in its list that don't look like recomps: the player decides about those.
-fn scan(cat: &Value, every: bool, libs: &[PathBuf], have: &[Installed]) -> Vec<Found> {
+fn scan(cat: &Value, every: bool, libs: &[PathBuf], have: &[Installed], data: &Path) -> Vec<Found> {
     let os = crate::assets::os_now();
     let mut out: Vec<Found> = vec![];
     for root in library_roots() {
@@ -578,7 +582,8 @@ fn scan(cat: &Value, every: bool, libs: &[PathBuf], have: &[Installed]) -> Vec<F
             out.push(f);
         }
     }
-    for (name, exe, start) in steam_games() {
+    let steam = shortcuts::steam_dir();
+    for (name, exe, start) in steam.map(|s| steam_games(&s, data)).unwrap_or_default() {
         let (path, rel) = split(&exe, Some(&start));
         if out.iter().any(|f| f.path == path) {
             continue;
@@ -622,7 +627,8 @@ fn libraries_and_games(lib: &Mutex<Library>) -> (Vec<PathBuf>, Vec<Installed>) {
 async fn look_for_games(st: &App, every: bool) -> Res<Vec<Found>> {
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let (libs, have) = libraries_and_games(&st.lib);
-    let mut found = tokio::task::spawn_blocking(move || scan(&cat, every, &libs, &have)).await.map_err(|e| Error::Msg(e.to_string()))?;
+    let data = st.dir.clone();
+    let mut found = tokio::task::spawn_blocking(move || scan(&cat, every, &libs, &have, &data)).await.map_err(|e| Error::Msg(e.to_string()))?;
     // Looked at again: a game can have been added while the folders were read.
     let (_, have) = libraries_and_games(&st.lib);
     mark(&mut found, &have);
@@ -654,6 +660,13 @@ pub async fn migrate_pick(st: State<'_, App>, path: String) -> Res<Vec<Found>> {
     let have: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
     mark(&mut found, &have);
     Ok(found)
+}
+
+/// The program a game in this folder starts with. On Linux a Windows build counts too when there's
+/// no Linux one: it plays through Proton.
+fn program_in(dir: &Path, os: &str, names: &[&str]) -> Option<PathBuf> {
+    let windows = || (os == "linux").then(|| install::find_exe(dir, "windows", names)).flatten();
+    install::find_exe(dir, os, names).or_else(windows)
 }
 
 /// A developer's recomplauncher.json names its repo.
@@ -691,12 +704,9 @@ fn game_in(cat: &Value, dir: &Path, ours: bool, os: &str) -> Option<Found> {
     let name = dir.file_name()?.to_string_lossy().to_string();
     let listing = listing_of_folder(cat, &name).filter(|_| ours);
     let listed = listing.map(|a| crate::str_of(a, "id").to_string());
-    let program = |system: &str| install::find_exe(dir, system, &[&name]);
     let (root, exe, sure) = match listing {
         Some(entry) => check_folder(dir, entry, &names(cat, crate::str_of(entry, "id")), os),
-        // The library on Linux has Windows builds too: they play through Proton.
-        None if ours && os == "linux" => (dir.to_path_buf(), program(os).or_else(|| program("windows")), false),
-        None => (dir.to_path_buf(), program(os), false),
+        None => (dir.to_path_buf(), program_in(dir, os, &[&name]), false),
     };
     let exe = root.join(exe?);
     let stem = exe.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -740,14 +750,15 @@ fn games_of_folder(cat: &Value, p: &Path, libs: &[PathBuf], os: &str) -> Res<Vec
     let folder = name_part.map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     // A folder of games (like "Games"): no program of its own at the top and not a recomp
     // itself, so each folder inside that is a recomp the catalog knows is offered.
-    let top_program = app || std::fs::read_dir(p).into_iter().flatten().flatten().any(|e| install::is_program(&e.path(), os));
+    let starts = |p: &Path| install::is_program(p, os) || (os == "linux" && install::is_program(p, "windows"));
+    let top_program = app || std::fs::read_dir(p).into_iter().flatten().flatten().any(|e| starts(&e.path()));
     if !top_program && guess(cat, &read_repo(p), &[&folder]).is_none() {
         let many: Vec<Found> = folders_in(p, libs).iter().filter_map(|d| game_in(cat, d, false, os)).collect();
         if !many.is_empty() {
             return Ok(many);
         }
     }
-    let exe = install::find_exe(p, os, &[&folder]).ok_or_else(no_program)?;
+    let exe = program_in(p, os, &[&folder]).ok_or_else(no_program)?;
     let stem = exe.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let id = guess(cat, &read_repo(p), &[&folder, &stem]).unwrap_or_default();
     Ok(vec![Found { id, name: folder, path: p.to_path_buf(), exe: Some(exe), from: "folder".into(), ..Default::default() }])
@@ -824,9 +835,7 @@ pub fn check_folder(dir: &Path, entry: &Value, names: &[String], os: &str) -> (P
                 continue;
             }
         }
-        // On Linux a Windows build counts too: it plays through Proton.
-        let found = install::find_exe(root, os, &n).or_else(|| (os == "linux").then(|| install::find_exe(root, "windows", &n)).flatten());
-        if let Some(exe) = found {
+        if let Some(exe) = program_in(root, os, &n) {
             // Words that are in many recomps' names ("Recompiled", "Port", "Edition") don't count.
             let want: Vec<String> = n.iter().flat_map(|x| install::tokens(x)).filter(|t| t.len() > 2 && t != "the" && !install::TAIL_WORDS.contains(&t.as_str())).collect();
             // A Mac app's name says which game it is; the program inside may be just "Engine".
@@ -843,7 +852,7 @@ pub fn check_folder(dir: &Path, entry: &Value, names: &[String], os: &str) -> (P
     }
     // Not it, as far as can be told: its best program, for Use It Anyway.
     let root = roots[0].clone();
-    let exe = install::find_exe(&root, os, &n).or_else(|| (os == "linux").then(|| install::find_exe(&root, "windows", &n)).flatten()).map(|e| e.strip_prefix(&root).map(Path::to_path_buf).unwrap_or(e));
+    let exe = program_in(&root, os, &n).map(|e| e.strip_prefix(&root).map(Path::to_path_buf).unwrap_or(e));
     (root, exe, false)
 }
 
@@ -872,8 +881,7 @@ pub async fn adopt_check(st: State<'_, App>, id: String, path: String) -> Res<Va
     if let Some(name) = taken {
         return Ok(serde_json::json!({ "path": root, "taken": name }));
     }
-    let proton = os == "linux" && exe.as_ref().map(|e| crate::proton::is_windows_program(e)).unwrap_or(false);
-    Ok(serde_json::json!({ "path": root, "exe": exe, "fits": fits, "tag": "", "proton": proton }))
+    Ok(serde_json::json!({ "path": root, "exe": exe, "fits": fits, "tag": "" }))
 }
 
 #[derive(Debug, Deserialize)]
@@ -883,17 +891,11 @@ pub struct Adopt {
     pub exe: Option<PathBuf>,
     #[serde(default)]
     pub tag: String,
-    /// A Windows build on Linux (from a game's page, I Already Have It): it plays through Proton.
-    #[serde(default)]
-    pub proton: bool,
 }
 
-/// Whether a game that's brought in plays through Proton, so its updates stay the Windows build:
-/// said for a folder picked on the game's page (`asked`), and true of a Windows build in the
-/// player's own library on Linux, which the launcher only installs to play that way.
-fn through_proton(asked: bool, game: &Path, exe: Option<&Path>, libs: &[PathBuf], os: &str) -> bool {
-    let ours = game.parent().is_some_and(|p| libs.iter().any(|l| crate::library::same_path(l, p)));
-    asked || (os == "linux" && ours && exe.is_some_and(crate::proton::is_windows_program))
+/// Whether a game that's brought in plays through Proton, so its updates stay the Windows build.
+fn through_proton(exe: Option<&Path>, os: &str) -> bool {
+    os == "linux" && exe.is_some_and(crate::proton::is_windows_program)
 }
 
 /// The ones the catalog knows, into the Library. -> the ones added, and the ones it doesn't know.
@@ -917,8 +919,8 @@ fn add_known(st: &App, cat: &Value, items: Vec<Adopt>) -> (Vec<Installed>, Vec<A
             }
             let s = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("").to_string();
             let n = names(&cat, &it.id);
-            let exe = it.exe.filter(|e| it.path.join(e).is_file()).or_else(|| install::find_exe(&it.path, os, &n.iter().map(String::as_str).collect::<Vec<_>>()));
-            let proton = through_proton(it.proton, &it.path, exe.as_deref(), &libs, os);
+            let exe = it.exe.filter(|e| it.path.join(e).is_file()).or_else(|| program_in(&it.path, os, &n.iter().map(String::as_str).collect::<Vec<_>>()));
+            let proton = through_proton(exe.as_deref(), os);
             let g = Installed {
                 id: it.id.clone(),
                 name: s("name"),
@@ -1205,7 +1207,7 @@ mod tests {
         lib.settings.ui = ui;
         let st = crate::tests::app_in(&d, lib);
         let cat = json!({ "apps": [{ "id": "hopper", "name": "Hopper", "repo": "someone/hopper" }] });
-        let item = Adopt { id: "hopper".into(), path: d.join("Hopper"), exe: None, tag: "v1".into(), proton: false };
+        let item = Adopt { id: "hopper".into(), path: d.join("Hopper"), exe: None, tag: "v1".into() };
         add_known(&st, &cat, vec![item]);
         let mode = st.lib.lock().unwrap().installed["hopper"].mode;
         mode
@@ -1686,11 +1688,61 @@ mod tests {
         let lib = Lib::new("proton");
         lib.game("skyracer", "SkyRacer.exe");
         let found = lib.pick("linux").unwrap();
-        let libs = [lib.0.clone()];
         assert_eq!(found[0].exe.as_deref(), Some(Path::new("SkyRacer.exe")));
-        assert!(through_proton(false, &found[0].path, found[0].exe.as_deref(), &libs, "linux"));
-        assert!(!through_proton(false, &found[0].path, found[0].exe.as_deref(), &[], "linux"));
-        assert!(!through_proton(false, &found[0].path, Some(Path::new("SkyRacer")), &libs, "linux"));
+        assert!(through_proton(found[0].exe.as_deref(), "linux"));
+        assert!(!through_proton(Some(Path::new("SkyRacer")), "linux"));
+    }
+
+    #[test]
+    fn a_folder_with_only_a_windows_build_is_found_on_linux() {
+        let games = Lib::new("windows-only");
+        let picked = games.game("SkyRacerRecomp", "SkyRacer.exe");
+        let found = games_of_folder(&plain_cat(), &picked, &[], "linux").unwrap();
+        assert_eq!(found[0].exe.as_deref(), Some(Path::new("SkyRacer.exe")));
+    }
+
+    #[test]
+    fn a_folder_of_windows_builds_gives_each_one_on_linux() {
+        let games = Lib::new("windows-folder");
+        games.game("SkyRacerRecomp", "SkyRacer.exe");
+        games.game("CaveQuestRecomp", "CaveQuest.exe");
+        let found = games_of_folder(&plain_cat(), &games.0, &[], "linux").unwrap();
+        assert_eq!(ids(&found), ["cavequest", "skyracer"]);
+    }
+
+    #[test]
+    fn a_windows_game_with_folders_inside_is_one_game_on_linux() {
+        let games = Lib::new("windows-tools");
+        let picked = games.game("SkyRacerRecomp", "SkyRacer.exe");
+        games.game("SkyRacerRecomp/CaveQuestRecomp", "CaveQuest.exe");
+        let found = games_of_folder(&plain_cat(), &picked, &[], "linux").unwrap();
+        assert_eq!(ids(&found), ["skyracer"]);
+    }
+
+    #[test]
+    fn the_launchers_own_steam_entries_are_not_games_to_bring_in() {
+        let d = Lib::new("steam-ours");
+        let data = d.0.join("data");
+        let script = shortcuts::write_steam_script(&data, "Sky Racer", "skyracer", Path::new("/apps/RL.AppImage")).unwrap();
+        let other = d.game("CaveQuestRecomp", "CaveQuest.exe").join("CaveQuest.exe");
+        let entry = |bytes: Option<&[u8]>, name: &str, exe: &Path| shortcuts::add_shortcut(bytes, name, &exe.to_string_lossy(), ".", "", "").0;
+        let list = entry(Some(&entry(None, "Sky Racer", &script)), "Cave Quest", &other);
+        // Added by hand, so it has no mark of the launcher's.
+        let mut top = shortcuts::parse_vdf(&list).unwrap();
+        unmark(&mut top, "Cave Quest");
+        let config = d.0.join("steam/userdata/1/config");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(config.join("shortcuts.vdf"), shortcuts::write_vdf(&top)).unwrap();
+        let found = steam_games(&d.0.join("steam"), &data);
+        assert_eq!(found.iter().map(|(name, ..)| name.as_str()).collect::<Vec<_>>(), ["Cave Quest"]);
+    }
+
+    /// Takes the launcher's mark off one entry of a shortcuts.vdf.
+    fn unmark(top: &mut [(String, shortcuts::Node)], name: &str) {
+        let shortcuts::Node::Map(items) = &mut top[0].1 else { panic!("no list") };
+        let entry = items.iter_mut().find(|(_, e)| e.str("AppName") == name).unwrap();
+        let shortcuts::Node::Map(fields) = &mut entry.1 else { panic!("no entry") };
+        fields.retain(|(key, _)| key != "tags");
     }
 
     #[test]
@@ -1702,7 +1754,7 @@ mod tests {
         state.settings.library_dir = lib.0.clone();
         state.settings.ui = json!({ "easy_skip_all": true });
         let st = crate::tests::app_in(&lib.0, state);
-        let item = Adopt { id: found.id, path: found.path, exe: found.exe, tag: found.tag, proton: false };
+        let item = Adopt { id: found.id, path: found.path, exe: found.exe, tag: found.tag };
         let (added, _) = add_known(&st, &plain_cat(), vec![item]);
         assert_eq!(added[0].mode, SetupMode::Own);
     }
