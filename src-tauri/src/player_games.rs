@@ -4,6 +4,7 @@
 //! play time and saves. The files stay where the player keeps them; only where they are is kept.
 
 use crate::games::{id_ok, Game};
+use crate::library::same_path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -85,22 +86,22 @@ fn as_game(takes: &Takes, g: &PlayerGame) -> Game {
 
 /// Adds a file to the list. False when it's there already. `own`: the ids of the release's own games.
 pub fn add(list: &mut Vec<PlayerGame>, own: &[Game], file: &Path, name: &str) -> bool {
-    if list.iter().any(|g| g.file == file) {
+    if list.iter().any(|g| g.file.exists() && same_path(&g.file, file)) {
         return false;
     }
-    let disc = disc_id(file);
+    let file_name = file.file_name().unwrap_or_default().to_string_lossy();
+    let known: Vec<String> = disc_id(file).into_iter().chain([hash_id(&file_name)]).collect();
     // The same game, moved to another folder: its play time and saves stay with it.
-    let moved = list.iter_mut().find(|g| Some(&g.id) == disc.as_ref() && !g.file.exists());
+    let moved = list.iter_mut().find(|g| known.contains(&g.id) && !g.file.exists());
     if let Some(g) = moved {
         g.file = file.to_path_buf();
         return true;
     }
     let taken = |id: &String| list.iter().any(|g| g.id == *id) || own.iter().any(|g| g.id == *id);
-    let file_name = file.file_name().unwrap_or_default().to_string_lossy();
     // A second copy with the same disc ID (a disc 2, a changed game) goes by its file's name, and two
     // files of one name by where they are.
-    let ids = [disc, Some(hash_id(&file_name)), Some(hash_id(&file.to_string_lossy()))];
-    let Some(id) = ids.into_iter().flatten().find(|id| !taken(id)) else { return false };
+    let by_place = hash_id(&file.to_string_lossy());
+    let Some(id) = known.into_iter().chain([by_place]).find(|id| !taken(id)) else { return false };
     // The scan passes over small disc images, which are rarely games. The player picked this one.
     let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0).max(PAST_SCAN_MINIMUM);
     let found = crate::roms::identify(file, size);
@@ -232,6 +233,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].name.as_str(), list[0].file.as_path()), ("My Name", d.join("new.iso").as_path()));
+    }
+
+    #[test]
+    fn a_moved_file_that_says_nothing_is_the_same_game() {
+        let d = folder("moved-plain");
+        std::fs::create_dir_all(d.join("new")).unwrap();
+        std::fs::write(d.join("Some Game.iso"), b"nothing").unwrap();
+        let mut list = vec![];
+        add(&mut list, &[], &d.join("Some Game.iso"), "");
+        std::fs::rename(d.join("Some Game.iso"), d.join("new/Some Game.iso")).unwrap();
+        assert!(add(&mut list, &[], &d.join("new/Some Game.iso"), ""));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0].id.clone(), list[0].file.clone()), (hash_id("some game.iso"), d.join("new/Some Game.iso")));
+    }
+
+    #[test]
+    fn two_files_of_one_name_are_two_games() {
+        let d = folder("one-name");
+        std::fs::create_dir_all(d.join("b")).unwrap();
+        for file in ["Game.iso", "b/Game.iso"] {
+            std::fs::write(d.join(file), b"nothing").unwrap();
+        }
+        let mut list = vec![];
+        add(&mut list, &[], &d.join("Game.iso"), "");
+        assert!(add(&mut list, &[], &d.join("b/Game.iso"), ""));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_ne!(list[0].id, list[1].id);
+    }
+
+    #[test]
+    fn another_spelling_of_the_same_path_adds_nothing() {
+        let d = folder("spelling");
+        std::fs::write(d.join("one.iso"), b"nothing").unwrap();
+        let mut list = vec![];
+        add(&mut list, &[], &d.join("one.iso"), "");
+        assert!(!add(&mut list, &[], &d.join("ONE.iso"), ""));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(list.len(), 1);
     }
 
     #[test]

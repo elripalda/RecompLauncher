@@ -7896,7 +7896,7 @@ fn move_player_game(st: &App, id: &str, file: PathBuf) -> Res<()> {
     let p = player_game(st, id)?;
     usable_file(st, &p.g, &file)?;
     let mut list = p.g.player_games.clone();
-    if list.iter().any(|g| g.file == file && g.id != p.game.id) {
+    if list.iter().any(|g| library::same_path(&g.file, &file) && g.id != p.game.id) {
         return Err(Error::Msg("That file is another game in your Library.".into()));
     }
     list.iter_mut().filter(|g| g.id == p.game.id).for_each(|g| g.file = file.clone());
