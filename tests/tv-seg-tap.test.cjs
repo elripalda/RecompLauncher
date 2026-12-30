@@ -80,7 +80,7 @@ function bigPicture() {
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     curLocale: () => 'en-US', LANGS: [['en', 'English']], systemLang: () => 'en',
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '', svg: () => '', HEART: '',
-    touchHere: () => false, buildsAloneNote: () => '', startAtLoginNote: () => '',
+    touchHere: () => false, onThis: (pc) => pc, shares: () => false, usageText: () => '', statsText: () => '', buildsAloneNote: () => '', startAtLoginNote: () => '',
     window: { monitorPicked: () => null, monitorName: () => '' },
     performance: { now: () => 0 },
     sfx: (n) => sounds.push(n),

@@ -415,51 +415,6 @@ pub async fn usage_event(app: AppHandle, kind: String, game: String, version: Op
     Ok(())
 }
 
-/// This PC's home folder and user name, for the window to hide in a crash report before it goes
-/// on GitHub: { forms, names }. Guessing a home folder from a path's shape misses some (Bazzite's
-/// /var/home, Wine's Z:\home, Windows' \\?\ long form), so the window gets the real ones.
-pub fn home_for_reports() -> Value {
-    let user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
-    let Some(home) = dirs::home_dir() else { return json!({ "forms": [], "names": [user] }) };
-    let real = std::fs::canonicalize(&home).ok();
-    let forms = home_forms(&home.to_string_lossy(), real.as_ref().map(|p| p.to_string_lossy().to_string()).as_deref(), &user);
-    let folder = home.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let mut names = vec![user];
-    if !names.iter().any(|n| n.eq_ignore_ascii_case(&folder)) {
-        names.push(folder);
-    }
-    names.retain(|n| !n.is_empty());
-    json!({ "forms": forms, "names": names })
-}
-
-/// Every way a home folder shows up in a log: as it is, its real path (/home is a link to
-/// /var/home on Bazzite and Silverblue), Wine's view of it (Z:\home\me, and C:\users\me inside a
-/// prefix) and on Windows the \\?\ long form. Longest first, so a shorter one never cuts a longer
-/// one in half.
-fn home_forms(home: &str, real: Option<&str>, user: &str) -> Vec<String> {
-    let strip = |p: &str| p.strip_prefix(r"\\?\").unwrap_or(p).trim_end_matches(['/', '\\']).to_string();
-    let mut base = vec![strip(home)];
-    if let Some(r) = real.map(strip) {
-        base.push(r);
-    }
-    let mut forms = vec![];
-    for b in base.into_iter().filter(|b| b.len() > 1) {
-        if b.starts_with('/') {
-            forms.push(format!("Z:{}", b.replace('/', "\\")));
-            if !user.is_empty() {
-                forms.push(format!(r"C:\users\{user}"));
-            }
-        } else if b.as_bytes().get(1) == Some(&b':') {
-            forms.push(format!(r"\\?\{b}"));
-        }
-        forms.push(b);
-    }
-    let mut seen = std::collections::HashSet::new();
-    forms.retain(|f| seen.insert(f.to_lowercase()));
-    forms.sort_by_key(|f| std::cmp::Reverse(f.len()));
-    forms
-}
-
 // ---------- "How did it run?": reports developers can act on ----------
 
 /// The site's PC store API: reports, the player's own reports, answering a developer.
@@ -587,7 +542,7 @@ fn report_log(st: &App, id: &str) -> Option<(String, String)> {
         Some((other_name, other_bytes)) => two_logs((&label(&p), &bytes), (&other_name, &other_bytes)),
         None => log_tail(&bytes, LOG_MAX),
     };
-    Some((name, text))
+    Some((name, crate::no_name::hide(&text)))
 }
 
 /// Two logs in one file of at most `LOG_MAX`, each under a line naming it: the shown one first,
@@ -730,49 +685,13 @@ pub async fn review_delete(app: AppHandle, id: String) -> Res<bool> {
 
 // ---------- Request a recomp: a project link the player wants in the launcher ----------
 
-/// The longest link and note a request carries. Anything longer is a paste gone wrong.
-const REQUEST_URL_MAX: usize = 300;
+/// The longest note a request carries. Anything longer is a paste gone wrong.
 const REQUEST_NOTE_MAX: usize = 500;
 
-/// A project link as the player typed it, made into one the site can open: https, a real host, and
-/// a path to the project itself (github.com alone says nothing). A bare "github.com/owner/repo"
-/// gets its https; a trailing slash or ".git" goes, so the same project reads the same twice.
-/// The project has to be on GitHub or GitLab, as for submissions on the website.
-pub fn project_link(input: &str) -> Result<String, String> {
-    let raw = input.trim();
-    if raw.is_empty() {
-        return Err("Paste the project's link first.".into());
-    }
-    if raw.len() > REQUEST_URL_MAX || raw.chars().any(char::is_whitespace) {
-        return Err("That doesn't look like a project link.".into());
-    }
-    let with_scheme = if raw.contains("://") { raw.to_string() } else { format!("https://{raw}") };
-    let Ok(mut u) = reqwest::Url::parse(&with_scheme) else {
-        return Err("That doesn't look like a project link.".into());
-    };
-    if u.scheme() == "http" {
-        let _ = u.set_scheme("https");
-    }
-    if u.scheme() != "https" {
-        return Err("Use the project's web link (https://…).".into());
-    }
-    // A sign-in tucked into the link would go to the site in the open.
-    if !u.username().is_empty() || u.password().is_some() {
-        return Err("Leave the sign-in out of the link.".into());
-    }
-    let host = u.host_str().unwrap_or("").to_ascii_lowercase();
-    if !host.contains('.') || host.starts_with('.') || host.ends_with('.') {
-        return Err("That doesn't look like a project link.".into());
-    }
-    let host = host.strip_prefix("www.").unwrap_or(&host).to_string();
-    let _ = u.set_host(Some(&host));
-    let path = u.path().trim_end_matches('/').trim_end_matches(".git").trim_end_matches('/').to_string();
-    if path.is_empty() {
-        return Err("Link to the project itself, not just the site.".into());
-    }
-    u.set_path(&path);
-    u.set_fragment(None);
-    Ok(u.to_string())
+/// The address of the project the player's link points to.
+async fn requested(http: &reqwest::Client, link: &str) -> Res<String> {
+    let project = crate::catalog::project_there(http, link).await;
+    project.map(|p| crate::catalog::repo_home(&p)).ok_or_else(|| Error::Msg("That doesn't look like a project link.".into()))
 }
 
 /// Asks recomplauncher.com for a recomp the launcher doesn't list yet: its project link, and what
@@ -781,11 +700,7 @@ pub fn project_link(input: &str) -> Result<String, String> {
 #[tauri::command]
 pub async fn recomp_request(app: AppHandle, url: String, note: Option<String>) -> Res<Value> {
     let st = app.state::<App>();
-    let link = project_link(&url).map_err(Error::Msg)?;
-    // GitHub, GitLab and SourceForge by their address; any other server only when it answers as a
-    // Forgejo or Gitea server, as Add a Recomp asks.
-    let known = ["https://github.com/", "https://gitlab.com/", "https://sourceforge.net/"].iter().any(|h| link.starts_with(h));
-    let link = if known { link } else { crate::catalog::repo_home(&crate::repo_of_link(&st, &link).await?) };
+    let link = requested(&st.http, &url).await?;
     let note: String = note.unwrap_or_default().trim().chars().take(REQUEST_NOTE_MAX).collect();
     let version = app.package_info().version.to_string();
     let body = json!({"a": "recomp-request", "install": install_id(&st.dir), "url": link, "note": note, "version": version});
@@ -805,6 +720,15 @@ pub async fn recomp_request(app: AppHandle, url: String, note: Option<String>) -
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn only_a_project_is_requested() {
+        let http = reqwest::Client::new();
+        assert_eq!(super::requested(&http, "github.com/someone/project/releases").await.unwrap(), "https://github.com/someone/project");
+        // No server has a name that ends in .invalid, so this one doesn't answer as Forgejo does.
+        let refused = super::requested(&http, "https://news.example.invalid/news/article").await.unwrap_err();
+        assert_eq!(refused.to_string(), "That doesn't look like a project link.");
+    }
+
     #[test]
     fn a_report_signed_out_asks_to_sign_in_with_the_sites_words() {
         let v = serde_json::json!({ "ok": false, "needSignIn": true, "error": "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it." });
@@ -897,23 +821,6 @@ mod tests {
     }
 
     #[test]
-    fn a_linux_home_comes_in_every_form_a_log_shows() {
-        let forms = home_forms("/home/ruben", Some("/var/home/ruben"), "ruben");
-        assert_eq!(forms, [r"Z:\var\home\ruben", "/var/home/ruben", r"C:\users\ruben", r"Z:\home\ruben", "/home/ruben"]);
-    }
-
-    #[test]
-    fn a_windows_home_comes_with_its_long_form() {
-        let forms = home_forms(r"C:\Users\Ruben", Some(r"\\?\C:\Users\Ruben"), "Ruben");
-        assert_eq!(forms, [r"\\?\C:\Users\Ruben", r"C:\Users\Ruben"]);
-    }
-
-    #[test]
-    fn a_home_that_is_its_real_path_is_listed_once() {
-        assert_eq!(home_forms("/Users/ruben/", Some("/Users/ruben"), "ruben"), [r"Z:\Users\ruben", r"C:\users\ruben", "/Users/ruben"]);
-    }
-
-    #[test]
     fn a_graphics_card_is_named_from_the_pci_list() {
         let list = "# comment\n1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t163f  VanGogh [AMD Custom GPU 0405]\n\t\t1002 0123  Some subsystem\n\t73df  Navi 22 [Radeon RX 6700/6700 XT/6750 XT / 6800M/6850M XT]\n10de  NVIDIA Corporation\n\t2504  GA106 [GeForce RTX 3060 Lite Hash Rate]\n\t1234  Plain Name\n8086  Intel Corporation\n\t163f  Not this one\n";
         assert_eq!(pci_lookup(list, "1002", "163f").as_deref(), Some("AMD Custom GPU 0405"));
@@ -992,38 +899,5 @@ mod tests {
         assert_eq!(specs_line(&pc), "SteamOS 3.7.13 · Custom APU 0405 · Custom GPU 0405 · 15 GB");
         let pc = PcInfo { osver: "Windows 10".into(), cpu: "Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz".into(), ..Default::default() };
         assert_eq!(specs_line(&pc), "Windows 10 · Core i7-9700K");
-    }
-
-    #[test]
-    fn a_requested_project_link_keeps_its_forge() {
-        assert_eq!(project_link("https://github.com/owner/repo").unwrap(), "https://github.com/owner/repo");
-        assert_eq!(project_link("https://gitlab.com/group/sub/repo").unwrap(), "https://gitlab.com/group/sub/repo");
-        assert_eq!(project_link("https://www.github.com/owner/repo").unwrap(), "https://github.com/owner/repo");
-    }
-
-    #[test]
-    fn a_requested_project_on_another_server_keeps_its_own_address() {
-        // Whether that server is a Forgejo or Gitea one is asked when it's sent (repo_of_link).
-        assert_eq!(project_link("https://codeberg.org/owner/repo").unwrap(), "https://codeberg.org/owner/repo");
-        assert_eq!(project_link("https://github.com.example.com/owner/repo").unwrap(), "https://github.com.example.com/owner/repo");
-        assert!(project_link("https://sourceforge.net/projects/gamebox").unwrap().starts_with("https://sourceforge.net/"));
-    }
-
-    #[test]
-    fn a_requested_project_link_is_tidied() {
-        assert_eq!(project_link("  github.com/owner/repo/ ").unwrap(), "https://github.com/owner/repo");
-        assert_eq!(project_link("http://github.com/owner/repo.git").unwrap(), "https://github.com/owner/repo");
-        assert_eq!(project_link("https://github.com/owner/repo#readme").unwrap(), "https://github.com/owner/repo");
-    }
-
-    #[test]
-    fn a_requested_project_link_must_point_at_a_project() {
-        assert!(project_link("").is_err());
-        assert!(project_link("https://github.com/").is_err());
-        assert!(project_link("not a link").is_err());
-        assert!(project_link("localhost/repo").is_err());
-        assert!(project_link("ftp://example.com/repo").is_err());
-        assert!(project_link("https://user:pass@github.com/owner/repo").is_err());
-        assert!(project_link(&format!("https://github.com/{}", "a".repeat(400))).is_err());
     }
 }

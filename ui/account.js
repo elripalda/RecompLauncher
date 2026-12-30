@@ -21,7 +21,7 @@ async function loadAccount(fresh) {
   const sponsWas = typeof sponsAccountOff === 'function' && sponsAccountOff();
   try { S.account = await invoke('account_state', { fresh: !!fresh }); } catch (e) { S.account = S.account || { signedIn: false }; }
   // Signed in (or out) just now: what the pages knew of its saves and reviews is out of date.
-  if (was !== !!S.account.signedIn) { forgetSaves(); S.myReports = S.myRepNew = null; }
+  if (was !== !!S.account.signedIn) { forgetSaves(); forgetReports(); }
   // Android's list is for testers only for now: it's asked for again with the new sign-in.
   if (was !== !!S.account.signedIn && S.os === 'android' && S.cat && (S.listGate || was) && typeof loadCatalog === 'function') loadCatalog(true).then(() => { render(true); androidRedraw(); });
   renderAccountBits();
@@ -42,14 +42,24 @@ async function loadAccount(fresh) {
 }
 
 // ---------- your reports ----------
+const reportsAsked = newestAsked();
 async function loadMyReports() {
-  if (!(S.account && S.account.signedIn)) { S.myReports = null; return renderAccountBits(); }
+  if (!(S.account && S.account.signedIn)) { forgetReports(); return renderAccountBits(); }
   if (S.myReports && S.myReports.loading) return;
   const had = (S.myReports && S.myReports.list) || null;
   S.myReports = { list: had, loading: true };
+  const newest = reportsAsked();
+  let got;
   // A review just deleted stays out while the website's list may still have it.
-  try { const r = await invoke('my_reports'); S.myReports = { list: ((r && r.reports) || []).filter((x) => !(window.reviewGone && window.reviewGone(x.app))) }; } catch (e) { S.myReports = { list: had, error: String(e && e.message ? e.message : e) }; }
+  try { const r = await invoke('my_reports'); got = { list: ((r && r.reports) || []).filter((x) => !(window.reviewGone && window.reviewGone(x.app))) }; } catch (e) { got = { list: had, error: String(e && e.message ? e.message : e) }; }
+  if (!newest()) return;
+  S.myReports = got;
   renderAccountBits();
+}
+// An answer still on its way is for the account that left, so it's dropped too.
+function forgetReports() {
+  reportsAsked();
+  S.myReports = S.myRepNew = null;
 }
 window.loadMyReports = loadMyReports;
 // A developer answered and the player hasn't looked yet: the newest developer answer on each report, against what was seen.
@@ -1129,8 +1139,7 @@ async function askKeepBoth(id, why, words) {
 // (the one A Better Version Is Out was on); otherwise the one played last. tag: a chosen release.
 async function askSwitch(id, prefer, tag) {
   const a = byId(id);
-  const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
-  const others = a ? otherInstalled(a).sort(lastPlayed) : [];
+  const others = a ? otherInstalled(a).sort((x, y) => lastPlayed(y.id) - lastPlayed(x.id)) : [];
   const old = others.find((v) => v.id === prefer) || others[0];
   if (!old) return true;
   // Two versions of one game: with Show Game Names on, their shown names would read the same.

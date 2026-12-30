@@ -470,7 +470,7 @@ function stateRead() {
     invoke: () => new Promise((ok) => answers.push((theme) => ok({ settings: { theme } }))),
     ...Object.fromEntries(names.map((n) => [n, () => {}])),
   });
-  vm.runInContext(fn('refreshState'), c);
+  vm.runInContext(fn('setupJobsRead') + fn('refreshState'), c);
   return { c, S: c.S, answers };
 }
 
@@ -516,7 +516,7 @@ test('F5 while a folder opens in the file browser doesn\'t call it off', async (
 test('F5 while a folder opens in Big Picture\'s file browser doesn\'t call it off', async () => {
   const waiting = [];
   const c = vm.createContext({
-    TB: { el: {}, path: 'old', n: 0, menu: null, busy: '' }, window: {}, focused: () => null, tbDraw() {},
+    TB: { el: {}, path: 'old', n: 0, menu: null, busy: '' }, TB_ROWS: 400, window: {}, focused: () => null, tbDraw() {},
     invoke: (cmd, { path: p }) => new Promise((ok) => waiting.push(() => ok({ path: p, entries: [] }))),
   });
   const part = tv.match(/^ {2}window\.tvBrowseRefresh = [^]*?(?=^ {2}function tbClose)/m)[0];

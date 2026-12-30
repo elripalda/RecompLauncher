@@ -251,7 +251,7 @@ async function deleteFrom(where, answer, pick = (items) => items.find((x) => x.l
   const calls = [], asked = [];
   const press = new Function('invoke', 'ask', 'pick', `
     const N_ = (x) => x, t = (x) => x, esc = (x) => String(x), toast = () => {}, sfx = () => {}, fail = (e) => { throw e; };
-    const loadSaves = () => {}, loadGameSaves = () => {}, sheet = (title, items, cls, head) => pick(items, head);
+    const loadSaves = () => {}, loadGameSaves = () => {}, onThis = (pc) => pc, sheet = (title, items, cls, head) => pick(items, head);
     ${line(account, 'const RESTORE_HELP = ')}
     ${block(account, 'async function deleteCloudSave(')}
     return async (id, el) => { switch (1) { case 1: ${where === 'desktop' ? line(account, "case 'saves-cloud-delete':").replace(/^[^:]*:/, '') : block(tv, "case 'gs-restore':").replace(/^[^:]*:/, '')} } };`);
@@ -349,7 +349,7 @@ test('every button a status can show does something in Big Picture, or says to u
     assert.ok(tvAct, want);
     assert.ok(tv.includes(`case '${tvAct[1]}'`), tvAct[1]);
   }
-  assert.match(tv, /step\.act === 'report' \? ` \$\{t\('Report problems from the desktop view'\)\}\.`/);
+  assert.match(tv, /step\.act === 'report' \? onThis\(` \$\{t\('Report problems from the desktop view'\)\}\.`, ''\)/);
   assert.match(tv, /step\.act === 'url' \? ` \$\{t\('Free up space on your account page at recomplauncher\.com\.'\)\}`/);
 });
 

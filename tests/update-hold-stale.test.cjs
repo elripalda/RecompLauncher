@@ -21,10 +21,10 @@ async function paused() {
     renderSide() {}, checkModUpdates() {}, render() {}, toast() {}, t: (s) => s, tf: (s) => s,
     updatingLine: () => '', readyLine: () => '', badVersion: () => false,
     byId: (id) => ({ id }), autoUpdates: () => true,
-    updateGame: (id) => { starts.push(id); }, fail: (error) => { throw error; },
+    updateGame: (id) => { starts.push(id); }, fail: (error) => { throw error; }, parentId: (id) => id,
   });
   const code = ['checkUpdates', 'stillChecked', 'holdUpdates', 'heldIds', 'toggleHold'].map(fn).join('\n');
-  vm.runInContext(code + '\n' + app.match(/^function dlArgs\(.*$/m)[0], c);
+  vm.runInContext(code + '\n' + app.match(/^function dlArgs\(.*$/m)[0] + '\n' + app.match(/^const isHeld = .*$/m)[0], c);
   await c.checkUpdates();
   return { S, c, starts };
 }

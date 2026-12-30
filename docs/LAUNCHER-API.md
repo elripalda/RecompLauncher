@@ -152,22 +152,22 @@ accounts are turned off on the website, and are rate limited per IP.
   first one (or with the next hello), 200 at most. A send that doesn't get through is tried again 10
   to 15 minutes later while the launcher is open.
 - `POST ?a=recomp-request {a, install, url, note, version}`: Request a Recomp, from the Coming Soon
-  page. `url` is a project link the launcher has already tidied (https, no sign-in, no trailing
-  slash or `.git`, 300 characters at most) on GitHub or GitLab only: the player picks one and types
-  `developer/project` (GitLab can have groups in between). `note` is up to 500 characters, often empty. Answers `{ok: true}`, or
+  page. `url` is the web address of the project itself, however the player typed the link:
+  `https://github.com/owner/name`, the same on GitLab (which can have groups in between) or another
+  server, or `https://sourceforge.net/projects/name`. `note` is up to 500 characters, often empty. Answers `{ok: true}`, or
   `{ok: false, error}` with words the launcher shows as they are (already requested, too many
   requests today). Until the site has it, the launcher says the request didn't go through.
 
-Hello and events only go when "Share usage and diagnostics" is on (Settings, General; on by default,
-and in first-time setup). Turning it off deletes the events still waiting in `cache/events.json`, so
+Hello and events only go when "Share usage and diagnostics" is on (Settings, General; off until the
+player turns it on there or in first-time setup). Turning it off deletes the events still waiting in `cache/events.json`, so
 they aren't sent then, nor after it's turned on again. The admin page shows them on its Players and
 Problems tabs.
 
 ## RecompLauncher's own updates
 
 `GET /launcher/version.json` → `{version, notes, url, sha256, size, date}`. The launcher checks on
-start (reusing an answer from the last hour) and about every 6 hours, downloads `url`, checks `sha256`, and runs the installer with `/P /R`
-(quiet, then opens again). `notes` (Markdown) shows once as What's new. The admin page's Updates
+start (reusing an answer from the last hour) and about every 6 hours, downloads `url`, checks `sha256`, and runs the installer with
+`/S /UPDATE /R /ARGS --desktop` or `--bigpicture` (no window, then opens again in the mode it was in). `notes` (Markdown) shows once as What's new. The admin page's Updates
 tab uploads an installer to `/launcher/` and publishes version.json.
 
 For Linux, publish a `linux` object with an HTTPS AppImage `url` (from GitHub, this site, or the
@@ -304,5 +304,5 @@ The launcher (`homePlan` in app.js) skips kinds and rows it doesn't know, puts b
 
 A box can also have `"tr": {LANG: {"title", "text", "btn"}}`: its words in each language the website translated them into when the admin saved (any of them can be missing). `homeWord` in app.js shows the player's language, then its base language for the four regional ones (`es` for `es-419`; `zh-Hant` never falls back to `zh`), else the words as typed. The answer holds every language, so the copy in `cache/home.json` follows a language change offline too.
 
-Big Picture's Home (`tvHomeRows` in tv.js) follows the same list under its row of your games. It has its own rows, matched by the same ids (`played` is Continue playing, shown when that row holds your pinned games; `found`, `ready`, `easy`, `news`, `updated`, `new`, `trend`); `favs` and `follow` aren't in Big Picture, so their place is skipped. Info boxes (in the player's language, `homeWord`) and banners are as wide as a row and picked with the controller (a box's button does what it does on the desktop, `homeBoxAct`); a box with nothing to press shows with the row under it. Without the list it keeps its own order, with no banner.
+Big Picture's Home (`tvHomeRows` in tv.js) follows the same list under its row of your games. It has its own rows, matched by the same ids (`played` is Continue Playing, shown when that row holds your pinned games; `found`, `ready`, `easy`, `news`, `updated`, `new`, `trend`); `favs` and `follow` aren't in Big Picture, so their place is skipped. Info boxes (in the player's language, `homeWord`) and banners are as wide as a row and picked with the controller (a box's button does what it does on the desktop, `homeBoxAct`); a box with nothing to press shows with the row under it. Without the list it keeps its own order, with no banner.
 

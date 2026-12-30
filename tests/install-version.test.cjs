@@ -18,6 +18,7 @@ function context(extra) {
     tf: (x, v) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]),
     esc: (x) => String(x),
     parentId: (id) => id,
+    updateOf: (id) => c.S.updates[id],
     window: {},
   }, extra));
   vm.runInContext(app.match(/^const relKey = .*$/m)[0].replace(/^const /, 'globalThis.'), c);
@@ -39,12 +40,15 @@ test('an update installs the version on offer by name', () => {
 test('automatic updates, Update All and the Update buttons all go through updateGame', () => {
   assert.match(app, /for \(const id of auto\) updateGame\(id\);/);
   assert.match(app, /for \(const id of ids\) updateGame\(id\);/);
-  assert.match(app, /case 'install': return S\.library\[parentId\(id\)\] && S\.updates\[parentId\(id\)\] \? updateGame\(id\) : startInstall\(id\);/);
 });
 
-test('a version picked in Big Picture is installed by name, the newest too', () => {
-  assert.doesNotMatch(tv, /v\.newest \? null : v\.tag/);
-  assert.match(tv, /startInstall\(id, undefined, v\.tag\)/);
+test('the Update button updates, and Install installs', async () => {
+  const did = [];
+  const c = context({ updateGame: (id) => did.push('update ' + id), startInstall: (id) => did.push('install ' + id) });
+  Object.assign(c.S, { library: { a: {}, b: {} }, updates: { a: 'v2' } });
+  vm.runInContext(fn('act'), c);
+  for (const id of ['a', 'b', 'c']) await c.act({ dataset: { act: 'install', id } });
+  assert.deepEqual(did, ['update a', 'install b', 'install c']);
 });
 
 test('a picked nightly says it goes back to the store version', () => {

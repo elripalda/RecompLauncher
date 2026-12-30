@@ -8,8 +8,8 @@ const fnOf = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))
 const constOf = (name) => app.match(new RegExp(`^const ${name} = [^]*?;$`, 'm'))[0];
 
 // The System requirements card out of app.js, with the core's answer (system_requirements) given
-// as already read. Other calls (install_room) are counted and answered with `room`. The pills' words
-// (pillName, tested in system-needs.test.cjs) come along.
+// as already read. Other calls (install_room) are counted and answered with `room`. The checks' words
+// (checkName, tested in system-needs.test.cjs) come along.
 // `answer` is what the core gives for a call: by default `room` for every call.
 function load(answer, room = null, reply = () => Promise.resolve(room)) {
   const start = app.indexOf('S.sysreq = {};');
@@ -22,7 +22,7 @@ function load(answer, room = null, reply = () => Promise.resolve(room)) {
   const fmtB = (b) => (b ? `${Math.round(b / 1073741824)} GB` : '');
   const calls = [], catalog = {};
   const invoke = (cmd) => { calls.push(cmd); return reply(cmd); };
-  const names = [constOf('GRAPHICS_NAMES'), constOf('WINDOWS_RELEASES'), fnOf('windowsName'), fnOf('graphicsName'), fnOf('pillName')].join('\n');
+  const names = [constOf('GRAPHICS_NAMES'), constOf('WINDOWS_RELEASES'), fnOf('windowsName'), fnOf('graphicsName'), fnOf('checkName')].join('\n');
   const fns = new Function('S', 'N_', 't', 'tf', 'esc', 'fmtB', 'SIZE_UNITS', 'fmtNum', 'byId', 'osIcon', 'OS_NAME', 'invoke', 'refreshGame',
     `${names}\n${app.slice(start, end)} return { sysReqCard, sysReqTable, sysReqGrid, sysReqOf, sysRoomOf, sysRoomText };`);
   const out = fns(S, (s) => s, (s) => s, tf, esc, fmtB, ['{n} B'], String, (id) => catalog[id] || null, () => '', { windows: 'Windows', linux: 'Linux', macos: 'macOS' },
@@ -63,7 +63,7 @@ test('a Your PC value the launcher does not know stays empty, with no dash', () 
   const r = { systems: [shared([line('cpu', 'x'), line('vram', '2 GB')])], yours: '', pc };
   const html = load(r).sysReqCard({ id: 'g' });
   // The vram row: the developer gave it, the launcher has nothing beside it.
-  assert.match(html, /vram<\/span><span class="sr-v end" dir="auto" title="2 GB"><span>2 GB<\/span><\/span><span class="sr-v you end" dir="auto"><span><\/span><\/span>/);
+  assert.match(html, /vram<\/span><span class="sr-v end" dir="auto" title="2 GB"><span>2 GB<\/span><\/span><div class="sr-v you end"><i class="sr-m"><\/i><div class="sr-t"><\/div><\/div>/);
   assert.doesNotMatch(html, /sr-none/);
 });
 
@@ -143,65 +143,95 @@ test('notes go under the table', () => {
   assert.match(load(r).sysReqCard({ id: 'g' }), /<p class="sr-notes" dir="auto">Tested on a Steam Deck.<\/p><\/div>$/);
 });
 
-// The core's pills (sysneeds::Pill), as LAS on an old PC gives them.
-const pill = (row, what, version, have, level = 'minimum') => ({ row, level, what, version, have });
+// The core's checks (sysneeds::Check), as LAS on an old PC gives them.
+const check = (row, what, version, have, level = 'minimum') => ({ row, level, what, version, have });
 const lasOld = {
   systems: [shared([line('os', 'Windows 10 or 11'), line('cpu', 'Haswell or newer'), line('gpu', 'GTX 900')])], yours: '', pc,
-  pills: [pill('os', 'windows', '10.0.19041', false), pill('gpu', 'vulkan', '1.3', true), pill('gpu', 'd3d12', '12_0', null), pill('cpu', 'avx2', '', false)],
+  checks: [check('os', 'windows', '10.0.19041', false), check('gpu', 'vulkan', '1.3', true), check('gpu', 'd3d12', '12_0', null), check('cpu', 'avx2', '', false)],
 };
+// The Your PC cells of a card, each as its mark (the class of its picture) and its text.
+function yourCells(r) {
+  const html = load(r).sysReqCard({ id: 'g' });
+  const cells = html.match(/<div class="sr-v you[^]*?<\/div><\/div>/g) || [];
+  const mark = (c) => (c.match(/<i class="sr-m"><svg class="(\w+)"/) || [])[1] || '';
+  const parts = (c) => [...c.matchAll(/<bdi>([^<]*)<\/bdi>|<small class="sr-n (\w+)">([^<]*)</g)].map((m) => m[1] || `${m[2]}: ${m[3]}`);
+  return cells.map((c) => [mark(c), ...parts(c)].map((s) => s.replace('\u00a0', ' ')));
+}
+const memory = (have, asks) => ({ systems: [shared([line('ram', '8 GB')], [line('ram', '16 GB')])], yours: '', pc: have ? { ram_gb: have } : {}, checks: asks });
 
-test('a pill goes under its row\'s text in the Minimum column, unmarked', () => {
+test("what the launcher checks is a small line under the developer's words, with no mark", () => {
   const html = load(lasOld).sysReqCard({ id: 'g' });
-  assert.match(html, /title="Haswell or newer"><span>Haswell or newer<\/span><span class="sr-pills"><span class="sr-pill" dir="auto">AVX2<\/span><\/span><\/span>/);
+  assert.match(html, /title="Haswell or newer"><span>Haswell or newer<\/span><small class="sr-n">AVX2<\/small><\/span>/);
 });
 
-test('under Your PC a pill this PC has gets a tick', () => {
-  const html = load(lasOld).sysReqCard({ id: 'g' });
-  assert.match(html, /<span class="sr-pill ok" dir="auto" title="Yes"><svg[^>]*aria-label="Yes">[^]*?<\/svg>Vulkan 1\.3<\/span>/);
+test("something met puts a tick before the PC's own value", () => {
+  const r = { systems: [], yours: '', pc, checks: [check('gpu', 'vulkan', '1.3', true)] };
+  assert.deepEqual(yourCells(r), [['ok', 'NVIDIA GeForce RTX 3070', 'ok: Meets Vulkan 1.3']]);
 });
 
-test('under Your PC a pill this PC lacks gets a cross, said as Missing', () => {
-  const html = load(lasOld).sysReqCard({ id: 'g' });
-  assert.match(html, /<span class="sr-pill no" dir="auto" title="Missing"><svg[^>]*aria-label="Missing">[^]*?<\/svg>AVX2<\/span>/);
-  assert.match(html, /<span class="sr-pill no"[^>]*><svg[^>]*>[^]*?<\/svg>Windows 10 2004<\/span>/);
+test('below the minimum gets a cross', () => {
+  assert.deepEqual(yourCells(lasOld)[0], ['bad', 'Windows 11 Pro 23H2', 'bad: Needs Windows 10 2004']);
 });
 
-test('under Your PC a pill the launcher cannot tell is grey, with no mark', () => {
-  const html = load(lasOld).sysReqCard({ id: 'g' });
-  assert.match(html, /<span class="sr-pill unk" dir="auto" title="Not sure">Direct3D 12<\/span>/);
+test('below the recommended only gets the triangle', () => {
+  const r = { systems: [], yours: '', pc, checks: [check('cpu', 'avx2', '', false, 'recommended')] };
+  assert.deepEqual(yourCells(r), [['warn', 'Intel Core i7-12700K', 'warn: AVX2 is recommended']]);
 });
 
-test('pills alone give the table their rows and the Minimum column', () => {
-  const r = { systems: [], yours: '', pc: {}, pills: [pill('os', 'windows', '10', true), pill('gpu', 'd3d11', '11_0', null)] };
+test("what the launcher can't tell gets the question mark, and what it could still says so", () => {
+  assert.deepEqual(yourCells(lasOld)[2], ['unk', 'NVIDIA GeForce RTX 3070', 'unk: Can\'t check Direct3D 12', 'ok: Meets Vulkan 1.3']);
+});
+
+test('enough memory for both levels says only the larger one', () => {
+  const r = memory(16, [check('ram', 'ram', '8', true), check('ram', 'ram', '16', true, 'recommended')]);
+  assert.deepEqual(yourCells(r), [['ok', '16 GB', 'ok: Meets 16 GB']]);
+});
+
+test('memory between the two levels gets the triangle', () => {
+  const r = memory(8, [check('ram', 'ram', '8', true), check('ram', 'ram', '16', false, 'recommended')]);
+  assert.deepEqual(yourCells(r), [['warn', '8 GB', 'warn: 16 GB is recommended']]);
+});
+
+test('memory below the minimum gets the cross', () => {
+  const r = memory(4, [check('ram', 'ram', '8', false), check('ram', 'ram', '16', false, 'recommended')]);
+  assert.deepEqual(yourCells(r), [['bad', '4 GB', 'bad: Needs 8 GB']]);
+});
+
+test("memory that isn't known gets the question mark and no value", () => {
+  const r = memory(0, [check('ram', 'ram', '8', null)]);
+  assert.deepEqual(yourCells(r), [['unk', 'unk: Can\'t check 8 GB']]);
+});
+
+test("a memory text the core didn't check gets no mark and no line", () => {
+  const r = { systems: [shared([line('ram', 'Tested with 8 GB')])], yours: '', pc };
+  assert.deepEqual(yourCells(r), [['', '16 GB']]);
+});
+
+test("checked memory isn't said twice in what the game asks for", () => {
+  const html = load(memory(16, [check('ram', 'ram', '8', true)])).sysReqCard({ id: 'g' });
+  assert.match(html, /title="8 GB"><span>8 GB<\/span><\/span>/);
+});
+
+test('checks alone give the table their rows and the Minimum column', () => {
+  const r = { systems: [], yours: '', pc: {}, checks: [check('os', 'windows', '10', true), check('gpu', 'd3d11', '11_0', null)] };
   const tb = load(r).sysReqTable(r);
   assert.deepEqual(tb.rows.map((x) => x.label), ['Operating System', 'Graphics Card']);
   assert.deepEqual(tb.cols.map((c) => c.label), ['Minimum', 'Your PC']);
 });
 
-test('a row with only a pill gets no dash', () => {
-  const r = { systems: [], yours: '', pc: {}, pills: [pill('gpu', 'd3d11', '11_0', null)] };
+test('a row with only a check gets no dash', () => {
+  const r = { systems: [], yours: '', pc: {}, checks: [check('gpu', 'd3d11', '11_0', null)] };
   const html = load(r).sysReqCard({ id: 'g' });
   assert.doesNotMatch(html, /sr-none/);
-  assert.match(html, /<span class="sr-pill" dir="auto">Direct3D 11<\/span>/);
+  assert.match(html, /<span class="sr-v end" dir="auto"><span>Direct3D 11<\/span><\/span>/);
 });
 
-test('a recommended pill goes in the Recommended column, and Your PC shows it once', () => {
-  const r = { systems: [shared([line('ram', '8 GB')])], yours: '', pc: {}, pills: [pill('cpu', 'avx2', '', true, 'recommended'), pill('cpu', 'avx2', '', true)] };
+test('a recommended check goes in the Recommended column, and Your PC shows it once', () => {
+  const r = { systems: [shared([line('ram', '8 GB')])], yours: '', pc: {}, checks: [check('cpu', 'avx2', '', true, 'recommended'), check('cpu', 'avx2', '', true)] };
   const tb = load(r).sysReqTable(r);
   const cpu = tb.rows.find((x) => x.label === 'Processor');
-  assert.deepEqual(cpu.pills.map((list) => list.length), [1, 1, 1]);
+  assert.deepEqual(cpu.checks.map((list) => list.length), [1, 1, 1]);
   assert.deepEqual(tb.cols.map((c) => c.label), ['Minimum', 'Recommended', 'Your PC']);
-});
-
-test('Big Picture shows the same pills, and no list under its table', () => {
-  assert.match(tv, /sysReqGrid\(tb, 'tv'\)/);
-  assert.match(tvCss, /\.sr-grid\.tv \.sr-pill\.no\{/);
-  assert.doesNotMatch(tv, /tv-sr-also/);
-});
-
-test('a pill\'s marks use the theme\'s colours, light and dark alike', () => {
-  assert.match(appCss, /\.sr-pill\.ok\{color:var\(--ok/);
-  assert.match(appCss, /\.sr-pill\.no\{color:var\(--bad\)/);
 });
 
 test('Big Picture shows the same table', () => {
@@ -271,12 +301,12 @@ test('Big Picture shows nothing for a game that gives nothing', () => {
   assert.equal(tvBlock(null), '');
 });
 
-test('Big Picture shows the lines and a pill in its table', () => {
-  const r = { systems: [shared([line('ram', '8 GB')])], yours: '', pc: {}, pills: [pill('cpu', 'avx2', '', false)] };
+test('Big Picture shows the lines and the checks in its table', () => {
+  const r = { systems: [shared([line('ram', '8 GB')])], yours: '', pc: {}, checks: [check('cpu', 'avx2', '', false)] };
   const html = tvBlock(r);
-  assert.match(html, /class="sr-grid tv/);
+  assert.match(html, /class="sr-grid with-you tv"/);
   assert.match(html, /8 GB/);
-  assert.match(html, /AVX2/);
+  assert.match(html, /<svg class="bad"[^]*Needs AVX2/);
 });
 
 test("Big Picture's notes are a stop of their own, apart from the table", () => {
@@ -293,7 +323,7 @@ test('Big Picture shows notes alone when there is no table', () => {
 });
 
 test("Big Picture doesn't cut the text: it has no pointer for the tooltip", () => {
-  assert.match(tvCss, /\.sr-grid\.tv \.sr-v>span\{display:block;-webkit-line-clamp:unset/);
+  assert.match(tvCss, /\.sr-grid\.tv :is\(\.sr-v,\.sr-t\)>span\{display:block;-webkit-line-clamp:unset/);
 });
 
 test('before install, the requirements are read again when only the Linux build gets a new release', () => {

@@ -24,7 +24,7 @@ function fn(src, name) {
 const line = (src, name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 
 const FROM_ACCOUNT = ['setSwitch', 'switchFolderText', 'switchFit', 'askKeepBoth', 'askSwitch', 'switchWait', 'switchMissing', 'switchCloudWait', 'finishSwitch', 'beforePlay'];
-const FROM_APP = ['betterGo', 'startInstall', 'sayUninstalled', 'uninstallNow', 'ownFolder', 'ownName'];
+const FROM_APP = ['betterGo', 'startInstall', 'sayUninstalled', 'uninstallNow', 'pathKey', 'ownFolder', 'ownName'];
 
 // Two versions of one game, Hookshot (installed, in the library folder) and Longshot.
 // answers: what the questions get, in turn. core: what each core command gives back.
@@ -43,7 +43,7 @@ function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe', clo
     running: new Set(), jobs: {}, updates: {}, uninstalling: new Set(), os: 'windows',
   };
   const c = vm.createContext({
-    S, calls, asked, toasts, ownApp: () => false,
+    S, calls, asked, toasts, ownApp: () => false, clearNewerApk: async () => true,
     t: (x) => x, N_: (x) => x,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
     esc: (x) => String(x),
