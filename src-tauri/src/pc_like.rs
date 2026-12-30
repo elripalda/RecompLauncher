@@ -209,13 +209,16 @@ pub fn own_systems(this_sys: &str) -> Vec<&str> {
 /// says in `reports.mixed` whether `items` has any from another system. The site sends the newest 60 of
 /// the systems it was asked for as `sys_items`. An answer without them (an older copy on disk, or a site
 /// that doesn't know the question yet) has only the newest 60 of every system, so they're picked from those.
+/// So are they when `sys_items` has none from here: a portable folder used on Windows and on Linux keeps one
+/// answer for both, asked for on the other.
 pub fn split_own(reports: &mut Value, this_sys: &str) {
     let systems = own_systems(this_sys);
     let is_own = |x: &Value| x.get("sys").and_then(Value::as_str).is_some_and(|s| systems.contains(&s));
     let list = |k: &str| reports.get(k).and_then(Value::as_array);
-    let items = list("items");
-    let own: Vec<Value> = list("sys_items").or(items).into_iter().flatten().filter(|x| is_own(x)).cloned().collect();
-    let mixed = items.is_some_and(|all| !all.iter().all(is_own));
+    let own_in = |k: &str| -> Vec<Value> { list(k).into_iter().flatten().filter(|x| is_own(x)).cloned().collect() };
+    let asked = own_in("sys_items");
+    let own = if asked.is_empty() { own_in("items") } else { asked };
+    let mixed = list("items").is_some_and(|all| !all.iter().all(is_own));
     let Some(o) = reports.as_object_mut() else { return };
     o.remove("sys_items");
     o.insert("own".into(), Value::Array(own));
@@ -385,6 +388,13 @@ mod tests {
         let mut reps = json!({ "items": [json!({ "n": 1, "sys": "linux", "proton": true })] });
         split_own(&mut reps, "linux");
         assert_eq!(own(&reps), [1]);
+    }
+
+    #[test]
+    fn an_answer_kept_for_another_system_still_gives_the_own_reviews() {
+        let mut reps = json!({ "items": [from(1, "windows"), from(2, "linux")], "sys_items": [from(1, "windows")] });
+        split_own(&mut reps, "linux");
+        assert_eq!(own(&reps), [2]);
     }
 
     #[test]
