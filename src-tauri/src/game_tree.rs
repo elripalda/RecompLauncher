@@ -316,8 +316,9 @@ mod group {
 
     // The same numbers on Linux and macOS.
     pub const SIGKILL: i32 = 9;
-    #[cfg(not(target_os = "linux"))]
     const ANY: i32 = 0;
+    #[cfg(target_os = "linux")]
+    const LOOKS: usize = 5;
 
     /// A signal to a program, or to a whole group when `pid` is minus its id. Whether it was sent.
     pub fn signal(pid: i32, sig: i32) -> bool {
@@ -353,10 +354,13 @@ mod group {
         usize::from(any_left(group))
     }
 
-    /// Whether any program of the group still runs.
+    /// Whether any program of the group still runs. A look lists the programs first and reads them
+    /// one by one after that: one that starts the next and closes in between hides both. The group is
+    /// still there then, so it's looked at again. Not forever: a group with only ended programs that
+    /// nobody has cleared away is there too.
     #[cfg(target_os = "linux")]
     pub fn any_left(group: i32) -> bool {
-        !super::linux::members(group).is_empty()
+        (0..LOOKS).any(|look| (look == 0 || signal(-group, ANY)) && !super::linux::members(group).is_empty())
     }
 
     /// Whether any program of the group still runs (never the launcher's own group).
@@ -473,6 +477,20 @@ mod tests {
     extern "C" {
         fn getpgid(pid: std::ffi::c_int) -> std::ffi::c_int;
         fn getpgrp() -> std::ffi::c_int;
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_game_that_keeps_starting_itself_again_is_seen_at_every_look() {
+        // Each program starts the next one and closes.
+        let (_game, tree) = start(r#"export NEXT='sleep 0.1; sh -c "$NEXT" &'; sh -c "$NEXT" &"#);
+        let started = Instant::now();
+        let mut seen = true;
+        while seen && started.elapsed() < Duration::from_secs(3) {
+            seen = tree.any_left();
+        }
+        tree.end();
+        assert!(seen, "not seen after {:?}", started.elapsed());
     }
 
     #[cfg(unix)]
