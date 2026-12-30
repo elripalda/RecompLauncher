@@ -4965,7 +4965,7 @@ async function suAct(b) {
 function suOtherCopy() {
   SU.stage = 'steps';
   SU.err = '';
-  SU.named = Object.assign({}, SU.named, { copy: '', busy: false });
+  SU.named = stepsOtherCopy(SU.named, SU.path);
   suDraw();
 }
 // A required option (prepare.options "required") this PC is offered that isn't on: Set Up waits for
@@ -5208,11 +5208,13 @@ function updateNext(id) {
 }
 // Built in the background as it is: nothing to ask the player first.
 const buildsQuietly = (id) => updateNext(id) === 'quiet';
+// The copy a build after an update reads: the one it was set up with, or none when it kept what it needs.
+const rebuildCopy = (su) => (su.kept ? '' : su.copy || '');
 // Runs its setup again from the files it was set up with, or from what it kept.
 function buildAgain(id) {
   const su = S.setup[id];
   const named = (su.inputs || []).length > 0;
-  return named ? invoke('setup_inputs_run', { id, copy: null }) : invoke('setup_copy', { id, path: su.kept ? '' : su.copy });
+  return named ? invoke('setup_inputs_run', { id, copy: null }) : invoke('setup_copy', { id, path: rebuildCopy(su) });
 }
 // A build after an update finished: remembered per game with the version it built, so its row
 // in Recent says Built.
@@ -8209,6 +8211,16 @@ function paintSetupProgress(id) {
 }
 
 // ---------- talking to the core ----------
+// The setups the core says are running, by their id on the page. Which one Play started after an
+// update (upd) only the window knows, so it's carried over.
+function setupJobsRead(jobs) {
+  const was = S.setupJobs || {};
+  const one = ([core, ev]) => {
+    const id = idOnPage(core);
+    return [id, Object.assign({}, ev, { quiet: QUIET.has(id), upd: !!(was[id] || {}).upd })];
+  };
+  return Object.fromEntries(Object.entries(jobs || {}).map(one));
+}
 async function refreshState() {
   const before = S.settings;
   const st = await invoke('get_state');
@@ -8244,7 +8256,7 @@ async function refreshState() {
   for (const id of Object.keys(S.jobs)) if (!live.has(id) && !S.jobs[id].held && now - (S.jobs[id].at || 0) > 5000) delete S.jobs[id];
   for (const id of live) if (!S.jobs[id] && !(now - (ENDED[id] || 0) < 5000)) S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: now };
   // Setups running in the background come with the state, so this is one call, not two.
-  S.setupJobs = Object.fromEntries(Object.entries(st.setupJobs || {}).map(([id, ev]) => [idOnPage(id), Object.assign({}, ev, { quiet: QUIET.has(idOnPage(id)) })]));
+  S.setupJobs = setupJobsRead(st.setupJobs);
   await renewSupport();
 }
 const ENDED = {};

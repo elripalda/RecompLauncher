@@ -380,7 +380,7 @@
         },
         "label": {
           "type": "string",
-          "description": "Shown under 'Getting the extras'."
+          "description": "Shown under 'Building the game'."
         },
         "done": {
           "type": "array",

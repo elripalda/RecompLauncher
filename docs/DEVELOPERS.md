@@ -1541,7 +1541,7 @@ disc or building a cache, give the launcher a way to run it without a window:
 }
 ```
 
-It runs on the setup screen as "Getting the extras", after the copy is checked and before the
+It runs on the setup screen as "Building the game", after the copy is checked and before the
 settings are written. It runs again whenever the player changes their copy. Its `program` is
 picked as in [`start`](#start): the first one made for the player's system.
 

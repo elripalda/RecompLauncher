@@ -260,7 +260,9 @@ function updWindow(id, error) {
   job.upd = true;
   const step = job.step || 'read';
   const steps = jobSteps(Object.assign({}, job, { step }));
-  const run = { id, upd: true, stage: 'run', named: { at: 0 }, step, steps, ev: job, q: error ? [error] : [], at: Date.now(), path: job.copy || '', kept: stepsFromKept(id, job.copy), extras: !!job.extras, result: null, err: '', note: '' };
+  // A build refused before it read the copy has no job to say which one.
+  const copy = job.copy || rebuildCopy(S.setup[id] || {});
+  const run = { id, upd: true, stage: 'run', named: { at: 0 }, step, steps, ev: job, q: error ? [error] : [], at: Date.now(), path: copy, kept: stepsFromKept(id, copy), extras: !!job.extras, result: null, err: '', note: '' };
   if (inTV()) return window.tvUpdateRun(run);
   closeSetup(true);
   Object.assign(SU, run);

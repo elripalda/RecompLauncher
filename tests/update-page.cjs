@@ -14,13 +14,13 @@ const tvLine = (start) => tv.slice(tv.indexOf(start), tv.indexOf('\n', tv.indexO
 const until = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
 
 const APP = [
-  ...['SU', 'STEP_QUIET', 'took', 'QUIET', 'SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED', 'setupClosing', 'setupOpened', 'setupClosed', 'setupStatus', 'updateBuildDue', 'buildsQuietly', 'buildWaits', 'setupShownId', 'setupShows'].map(line),
+  ...['SU', 'STEP_QUIET', 'took', 'QUIET', 'SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED', 'setupClosing', 'setupOpened', 'setupClosed', 'setupStatus', 'updateBuildDue', 'buildsQuietly', 'buildWaits', 'rebuildCopy', 'setupShownId', 'setupShows'].map(line),
   // Smart App Control's texts and what puts them together, whole.
   until(app, '// Smart App Control stopped a program', '// The program the player starts the game through'),
   app.match(/^const STARTING = [^]*?^async function whileStarting\([^]*?^}/m)[0],
   ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailShort', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupFailDetails', 'setupFailAct', 'newPrepOpts', 'verifyLine',
     'jobSteps', 'suPump', 'suDraw', 'suTick', 'setupSteps', 'suOtherCopy', 'stepLeft', 'stepEvent', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'suBackground', 'closeSetup', 'cancelSetup', 'setupRunOf', 'setupWaits', 'rereadSetup',
-    'askOpts', 'askNewOpts', 'updateNext', 'buildAgain', 'buildsNow', 'startNextBuild', 'status', 'playGame', 'playGame2', 'setupWindow', 'readSetupAfter', 'takeSetupNote'].map(fn),
+    'setupJobsRead', 'askOpts', 'askNewOpts', 'updateNext', 'buildAgain', 'buildsNow', 'startNextBuild', 'status', 'playGame', 'playGame2', 'setupWindow', 'readSetupAfter', 'takeSetupNote'].map(fn),
   // Easy Setup itself is only noted (opened): this is the one a press of Change gets.
   fn('setupModal').replace('function setupModal', 'function pressChange'),
   app.match(/^T\.event\.listen\('setup',[^]*?^}\);/m)[0],
@@ -115,6 +115,7 @@ function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', ans
     started: () => w.count('play') > 0,
     says: () => (c.isStarting(id) ? 'Starting…' : c.status({ id }) === 'installed' ? 'Play' : c.status({ id })),
     stage: () => shown().stage,
+    copyInBox: () => c.stepsRows(id, c.S.setup[id], shown().named).find((r) => r.id === 'game').path,
     isOpen: () => (bigPicture ? !!c.TS.id : !!c.SU.el),
     small: () => classes.has('upd') && !classes.has('su'),
   });
