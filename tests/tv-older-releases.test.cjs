@@ -28,7 +28,7 @@ function bigPicture({ list, info = {}, S = {}, tag = 'v1.0', store = '' }) {
     ...['askUpdInfo', 'relOffer', 'storeTag', 'latestRel', 'stableOnly', 'setStableOnly', 'relChipsNeeded', 'relPickOn', 'shownRels'].map(fn), ...['relKey', 'relBusy'].map(line),
     tv.match(/^  async function versionsSheet\([^]*?^  }/m)[0],
   ].join('\n'), c);
-  const open = async () => { await c.versionsSheet('g'); return sheets.at(-1); };
+  const open = async (id = 'g') => { await c.versionsSheet(id); return sheets.at(-1); };
   return { S: c.S, did, open };
 }
 const names = (items) => items.map((x) => x.label);
@@ -76,4 +76,14 @@ test('an older release installs by its name, and the update on offer goes as an 
   items[0].run();
   items[2].run();
   assert.deepEqual(bp.did, [['update', 'g'], ['install', 'g', 'v0.9']]);
+});
+
+test('one game of a pack shows the pack\'s version as installed, and offers the pack\'s update', async () => {
+  const pack = { id: 'pack', tag: 'v1.0', repo: 'x/g' };
+  const S = { library: { pack, 'pack--a': { ...pack, id: 'pack--a' } }, updates: { pack: 'v1.1' } };
+  const bp = bigPicture({ list: [rel('v1.1'), rel('v1.0')], S, info: { offered: 'v1.1' } });
+  const items = await bp.open('pack--a');
+  assert.equal(items[1].sub, 'Installed');
+  items[0].run();
+  assert.deepEqual(bp.did, [['update', 'pack--a']]);
 });
