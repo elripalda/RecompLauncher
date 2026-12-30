@@ -1739,6 +1739,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name} Kitaplığında. İstediğin zaman yükle.",
  "{name} is in your Start menu.": "{name} Başlat menünüzde.",
  "{name} is in your Steam library.": "{name} artık Steam kitaplığınızda.",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name} artık Steam kitaplığınızda, Steam Dışı bölümünde. Görselleri Steam bir sonraki açılışında görünür.",
  "{name} is in your app menu.": "{name} uygulama menünüzde.",
  "{name} is installed and on.": "{name} yüklendi ve açık.",
  "{name} is installed. Set it up from its page.": "{name} yüklendi. Sayfasından kurun.",

@@ -1736,6 +1736,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name} está na sua Biblioteca. Instale quando quiser.",
  "{name} is in your Start menu.": "{name} está no menu Iniciar.",
  "{name} is in your Steam library.": "{name} está na sua biblioteca do Steam.",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name} está na sua biblioteca do Steam, em Não Steam. As imagens aparecem na próxima vez que o Steam iniciar.",
  "{name} is in your app menu.": "{name} está no menu de aplicativos.",
  "{name} is installed and on.": "{name} está instalado e ativado.",
  "{name} is installed. Set it up from its page.": "{name} está instalado. Configure na página do jogo.",
