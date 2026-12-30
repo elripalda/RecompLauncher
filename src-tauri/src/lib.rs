@@ -23,6 +23,7 @@ pub mod clock;
 #[cfg(desktop)]
 mod closing;
 pub mod cloud;
+pub mod consoles;
 mod crypto_start;
 pub mod devtools;
 pub mod display;
@@ -1032,7 +1033,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     if let (Some(p), true) = (&prev, backup_first) {
         report(Progress::new(id, "backup", 0, 0));
         let (g, spots, bdir) = (p.clone(), all_save_spots(st, p), backups_dir(&st.dir, p));
-        let made = tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await;
+        let made = tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &bdir)).await;
         if let Ok(Err(e)) = made {
             trail::note(format!("Install {id}: no backup of its saves before the update ({e})"));
         }
@@ -2142,36 +2143,44 @@ fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(
     let mut kept = 0;
     let mut covered: HashSet<PathBuf> = HashSet::new();
     for (id, spots) in own {
-        let files = saves::files_inside(spots, g);
+        let (now, files) = saves_inside_now(spots, g)?;
         if files.is_empty() {
             continue;
         }
-        keep_save_copy(app_dir, id, spots, g, folder_goes)?;
+        keep_save_copy(app_dir, id, spots, g, &now, folder_goes)?;
         covered.extend(files.iter().map(|f| same_file(&g.path.join(f))));
         kept += 1;
     }
-    let files = saves::files_inside(recomp, g);
+    let (now, files) = saves_inside_now(recomp, g)?;
     let left_over = files.iter().any(|f| !covered.contains(&same_file(&g.path.join(f))));
     if !left_over {
         return Ok(kept);
     }
-    keep_save_copy(app_dir, &g.id, recomp, g, folder_goes)?;
+    keep_save_copy(app_dir, &g.id, recomp, g, &now, folder_goes)?;
     Ok(kept + 1)
+}
+
+/// The saves as they are now, and which of them are in the game's folder. An error when a place in
+/// the folder was too big to look through: its saves would be deleted without a copy.
+fn saves_inside_now(spots: &[saves::Spot], g: &Installed) -> Result<(saves::Current, Vec<PathBuf>), Error> {
+    let now = saves::current(spots, g);
+    let (files, not_seen) = saves::inside(&now.0, &now.3, spots, g);
+    not_seen.map_or(Ok((now, files)), Err)
 }
 
 /// One save copy made before the saves are deleted or written over. A save that can't be read would
 /// be missing from it, so then there is none.
-fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed, folder_goes: bool) -> Result<(), Error> {
+fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed, now: &saves::Current, folder_goes: bool) -> Result<(), Error> {
     let copies = saves::dir_of(app_dir, id, g);
     if folder_goes && library::inside(&copies, &g.path) {
         return Err(Error::Msg("its copies would be inside the folder being deleted".into()));
     }
-    let (found, read, ..) = saves::current(spots, g);
+    let (found, read, ..) = now;
     if read.len() < found.len() {
         return Err(Error::Msg("Some save files couldn't be read.".into()));
     }
     // None: nothing changed since the newest copy, which already holds them.
-    saves::backup(app_dir, id, spots, g)?;
+    saves::backup_current(app_dir, id, spots, g, now, &[])?;
     Ok(())
 }
 
@@ -2316,19 +2325,10 @@ async fn game_sizes(st: State<'_, App>) -> Res<serde_json::Value> {
     let games: Vec<(String, PathBuf)> = st.lib.lock().unwrap().installed.iter().map(|(id, g)| (id.clone(), g.path.clone())).collect();
     let out = tokio::task::spawn_blocking(move || {
         let mut sizes = serde_json::Map::new();
-        let mut drives: Vec<(String, u64)> = Vec::new();
-        for (id, p) in games {
-            if !p.is_dir() {
-                continue;
-            }
-            sizes.insert(id, json!(manage::game_size(&p)));
-            let root = p.components().next().map(|c| c.as_os_str().to_string_lossy().to_string()).unwrap_or_default();
-            if !drives.iter().any(|(r, _)| *r == root) {
-                if let Some(f) = manage::free_space(&p) {
-                    drives.push((root, f));
-                }
-            }
+        for (id, p) in games.iter().filter(|(_, p)| p.is_dir()) {
+            sizes.insert(id.clone(), json!(manage::game_size(p)));
         }
+        let drives = manage::drives_of(games.iter().map(|(_, p)| p.as_path()));
         json!({ "sizes": sizes, "drives": drives.into_iter().map(|(r, f)| json!({ "drive": r, "free": f })).collect::<Vec<_>>() })
     })
     .await
@@ -2482,7 +2482,15 @@ async fn backup_now(st: State<'_, App>, id: String) -> Res<Option<manage::Backup
         return Err(Error::Msg(cloud::SAVES_UNKNOWN.into()));
     }
     let bdir = backups_dir(&st.dir, &g);
-    tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await.map_err(|e| Error::Msg(e.to_string()))?
+    tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &bdir)).await.map_err(|e| Error::Msg(e.to_string()))?
+}
+
+/// The backup before an update, of the saves in the game's folder. An error also when a place there
+/// was too big to look through: the saves that were found are backed up all the same.
+fn backup_in_folder(g: &Installed, spots: &[saves::Spot], backups: &Path) -> Res<Option<manage::Backup>> {
+    let (files, not_seen) = saves::files_inside(spots, g);
+    let made = manage::backup(&g.path, &files, backups, 5)?;
+    not_seen.map_or(Ok(made), Err)
 }
 
 #[tauri::command]
@@ -2513,7 +2521,7 @@ fn restore_over_kept_saves(app_dir: &Path, g: &Installed, places: &SavePlaces, b
     let not_kept = |why: String| Error::Msg(format!("{}\n{why}", saves::CURRENT_NOT_KEPT));
     keep_saves_of(app_dir, g, &places.recomp, &places.own, false).map_err(|why| not_kept(why.to_string()))?;
     let every_place = places.own.iter().map(|(_, spots)| spots).chain([&places.recomp]);
-    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g)).map(|f| same_file(&g.path.join(f))).collect();
+    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g).0).map(|f| same_file(&g.path.join(f))).collect();
     if let Some(file) = manage::lost_by_restore(backup, &g.path, |f| kept.contains(&same_file(f)))? {
         return Err(not_kept(file.display().to_string()));
     }
@@ -4177,14 +4185,6 @@ fn bat_target(script: &Path) -> Option<(PathBuf, Vec<String>)> {
         found = Some((path, args));
     }
     found
-}
-
-/// A line of numbers a game prints about how it's running (frame times, shader and pipeline
-/// counts): "shader libraries missing (left to a worker)" there is a count, not something it needs.
-/// Lowercased already.
-fn stats_line(l: &str) -> bool {
-    const WORDS: [&str; 12] = ["vk_pipeline", "frametime", "fast links", "lookups", "pipelines swapped", "cache hits", "shader cache", "fps", "frames in", " ms,", "telemetry", "[stats]"];
-    WORDS.iter().any(|w| l.contains(w))
 }
 
 /// A line from what runs a game on Linux, not from the game: Proton and its fixes, umu, Wine,
@@ -8539,12 +8539,13 @@ fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requi
     let os = pc.osver.trim().to_string();
     req.pc = sysneeds::YourPc { os, cpu: pc.cpu, gpu: pc.gpu, ram_gb: Some(pc.ram_gb).filter(|g| *g > 0) };
     // The pills: what the file asks for that this PC can be checked for.
-    let (os_version, glibc) = (sysneeds::os_version(), sysneeds::glibc_version());
+    let (os_version, glibc, vulkan_version) = (sysneeds::os_version(), sysneeds::glibc_version(), dllcheck::vulkan_here());
     let facts = sysneeds::PcFacts {
         os: assets::os_now(),
         os_version: os_version.as_deref(),
         glibc: glibc.as_deref(),
         vulkan: manage::has_vulkan(),
+        vulkan_version: vulkan_version.as_deref(),
         feature: &sysneeds::pc_has,
     };
     sysneeds::check_pills(&mut req.pills, &facts);
@@ -9296,7 +9297,15 @@ pub(crate) fn last_run(dir: &Path, id: &str) -> Option<String> {
     std::fs::read_to_string(dir.join("cache/runs").join(format!("{}.txt", run_file(id)))).ok()
 }
 
-/// The newest log the game wrote since it started, for the crash screen: its last 60 lines.
+/// How much of a game's log is read for what went wrong. The reason can stand well above the end: a
+/// game that stops often prints a page of cleanup after it.
+const LOG_LINES_READ: usize = 120;
+
+/// How much of it a report carries. The crash screen shows as much (ui/app.js crashModal).
+const LOG_LINES_SENT: usize = 60;
+
+/// The newest log the game wrote since it started, and its last lines, for the crash screen and
+/// Check What's Wrong to read.
 #[tauri::command(async)]
 fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, String)> {
     recent_log_of(&st, &id, since)
@@ -9304,17 +9313,17 @@ fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, Str
 
 fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     let p = recent_log_path(st, id, since)?;
-    let tail = last_lines(&p);
+    let tail = last_lines(&p, LOG_LINES_READ);
     Some((p.to_string_lossy().into(), tail))
 }
 
-/// A log's last 60 lines, as the crash screen and the reports show them: without the colour codes
-/// a game prints for a terminal, which come out as junk anywhere else.
-fn last_lines(p: &Path) -> String {
+/// A log's last lines, without the colour codes a game prints for a terminal, which come out as junk
+/// anywhere else.
+fn last_lines(p: &Path, count: usize) -> String {
     let text = log_end(p);
     let text = plain_text(&String::from_utf8_lossy(&text));
     let lines: Vec<&str> = text.lines().collect();
-    lines[lines.len().saturating_sub(60)..].join("\n")
+    lines[lines.len().saturating_sub(count)..].join("\n")
 }
 
 /// How much later than the game's own newest log what it printed must have been written to be the
@@ -9624,14 +9633,16 @@ fn missing_made(st: State<'_, App>, id: String) -> Vec<String> {
 }
 
 /// The files a game's program loads that aren't on this PC (the DLLs it needs on Windows, the
-/// libraries it links to on Linux): for the crash window, when Windows said one was missing.
+/// libraries it links to on Linux), and the runtime they're part of (dllcheck::runtime_of): for the
+/// crash window, when Windows said one was missing.
 #[tauri::command(async)]
-fn missing_files(st: State<'_, App>, id: String) -> Vec<String> {
-    let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return vec![] };
-    match started_exe(&st, &id, &g) {
-        Some(e) => missing_libraries(&e, &g.path).into_iter().take(8).collect(),
-        None => vec![],
-    }
+fn missing_files(st: State<'_, App>, id: String) -> Value {
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned();
+    let exe = g.as_ref().and_then(|g| started_exe(&st, &id, g));
+    let mut files = exe.zip(g).map(|(e, g)| missing_libraries(&e, &g.path)).unwrap_or_default();
+    let runtime = dllcheck::runtime_of(&files);
+    files.truncate(8);
+    json!({ "files": files, "runtime": runtime })
 }
 
 /// Before a picked copy is set up: the ID read off the disc or cartridge when the catalog lists the
@@ -9709,17 +9720,15 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // to (Linux). The most common reason a game closes the moment it starts.
     let lacking = missing_libraries(&exe, &g.path);
     if !lacking.is_empty() {
-        let low: Vec<String> = lacking.iter().map(|d| d.to_lowercase()).collect();
-        let vc = low.iter().any(|d| d.starts_with("msvcp") || d.starts_with("vcruntime") || d.starts_with("concrt") || d.starts_with("vcomp"));
-        let dx = low.iter().any(|d| d.starts_with("d3dx9_") || d.starts_with("d3dx10_") || d.starts_with("d3dx11_") || d.starts_with("xinput1_3") || d.starts_with("x3daudio") || d.starts_with("xaudio2_7") || d.starts_with("d3dcompiler_4"));
+        let runtime = dllcheck::runtime_of(&lacking);
         let made = if makes_its_files(&st, &id, &g) { dllcheck::made_by_game(&lacking, &g.files) } else { vec![] };
         let (detail, fix) = if !made.is_empty() {
             // Files the game makes from the player's copy (it translates the disc into them):
             // reinstalling won't bring them back; setting up the copy does.
             ("Missing: {files}. The game makes them itself from your copy of the game, with its setup. Set up your game copy (or run its setup), then press Play again.", "setup")
-        } else if vc {
+        } else if runtime == "vcredist" {
             ("Missing: {files}. It needs the Visual C++ runtime, and part of it is missing.", "vcredist")
-        } else if dx {
+        } else if runtime == "dxruntime" {
             ("Missing: {files}. It needs the older DirectX runtime (June 2010), which Windows doesn't come with.", "dxruntime")
         } else if cfg!(windows) {
             ("Missing: {files}. They should come with the game. Reinstall it; if they're still missing, its developer needs to know.", "reinstall")
@@ -9835,26 +9844,6 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // What it printed last time.
     if let Ok(text) = std::fs::read_to_string(game_output_path(&st.dir, &id)) {
         let text = plain_text(&text);
-        // It said it's missing something (its game files, most often).
-        let missing = text.lines().rev().take(80).find(|l| {
-            let l = l.to_lowercase();
-            !stats_line(&l) && !runtime_line(&l) && (l.contains("status=missing") || l.contains("no executable found") || l.contains("could not find") || l.contains("couldn't find") || l.contains("not found") || l.contains("no such file") || l.contains(" missing"))
-        });
-        let needs_copy = prof.as_ref().is_some_and(|p| p.main_input().is_some());
-        let said = |w: &str| text.lines().rev().take(120).any(|l| l.contains(w));
-        if said("GLIBC_") && said("not found") {
-            // A Linux build made on a newer Linux than this one (SteamOS, an older distro).
-            out.push(check("bad", "Its Linux build needs a newer Linux", "It was built for a newer system library (glibc) than this Linux has. Its Windows version usually runs fine through Proton: switch to it from the game's page, or update your system.", ""));
-        } else if said("Required extensions are missing") || said("Missing required extension: VK_") || said("Unable to create instance") {
-            // Vulkan's own words for a graphics driver that can't run it: not a missing file.
-            out.push(check("bad", "Your graphics driver can't run it", "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.", "driver"));
-        } else if let Some(line) = missing {
-            out.push(check("bad", "It says something it needs is missing", line.trim().chars().take(300).collect::<String>(), if needs_copy { "copy" } else { "files" }));
-        } else if let Some(line) = text.lines().rev().take(80).find(|l| wrong_copy_line(l)) {
-            // It found game files, but not the right ones (another game, a bad dump, a folder one
-            // level off): picked again in Easy Setup.
-            out.push(check("bad", "It says your game files aren't the right ones", line.trim().chars().take(300).collect::<String>(), if needs_copy { "copy" } else { "" }));
-        }
         let tail: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
         let tail = tail[tail.len().saturating_sub(12)..].join("\n");
         if !tail.is_empty() {
@@ -9862,16 +9851,6 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
         }
     }
     Ok(out)
-}
-
-/// A line where a game says the files it was given aren't its own (wrong game or region, a bad
-/// dump, a folder one level off).
-fn wrong_copy_line(l: &str) -> bool {
-    let l = l.to_lowercase();
-    ["wrong game", "wrong rom", "wrong disc", "wrong region", "invalid rom", "bad rom", "bad dump", "unsupported rom", "unrecognized rom", "unrecognised rom", "checksum mismatch", "hash mismatch", "one level too"]
-        .iter()
-        .any(|w| l.contains(w))
-        || (l.contains("is not the ") && l.contains(" disc"))
 }
 
 /// The libraries a program loads that this PC doesn't have, by name. Windows: its DLLs, looked
@@ -12489,7 +12468,7 @@ async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, me
             for p in std::iter::once(p.clone()).chain(other_log(st, id, &p)) {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
                 form.push(("name[]".into(), name));
-                form.push(("text[]".into(), last_lines(&p)));
+                form.push(("text[]".into(), last_lines(&p, LOG_LINES_SENT)));
             }
         }
     }
@@ -13969,9 +13948,7 @@ fn console_folders_targets(folders: Vec<String>) -> Vec<Value> {
 /// The folder names the scanner reads a console from, for Settings' Console Folder Names window.
 #[tauri::command]
 fn console_folder_names() -> Vec<Value> {
-    // Each console's name too, for when the catalog (which names them in the player's list) isn't loaded.
-    let label = |console: &str| ghinfo::CONSOLES.iter().find(|(id, ..)| *id == console).map(|(_, name, _)| *name);
-    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name, "label": label(console) })).collect()
+    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name })).collect()
 }
 
 /// ~/Games/ROMs, made if it isn't there: a ROM folder the Flatpak reads directly (its sandbox
@@ -17950,24 +17927,11 @@ mod tests {
     }
 
     #[test]
-    fn running_stats_are_not_something_missing() {
-        assert!(super::stats_line("[host] vk_pipeline: gpl: 57 fast links (9 by workers; avg 0.01 ms, max 0.13 ms, 0 failed), 16 draws lookups found shader libraries missing (left to a worker)"));
-        assert!(super::stats_line("[host] frametime: 60 s: 3509 frames in 60.0 s, mean 58.5 fps"));
-        assert!(!super::stats_line("error: default.xex is missing"));
-        assert!(!super::stats_line("could not find game data in ./assets"));
+    fn what_proton_and_wine_print_is_not_the_games() {
         for l in ["ProtonFixes[56194] WARN: Game title not found in CSV", "Proton: Error: unable to use parent for game drive, path /run/media/duke/GamingDrive", "ERROR: ld.so: object '/home/wes/.local/share/Steam/steamrt32/gameoverlayrenderer.so' from LD_PRELOAD cannot be preloaded (wrong ELF class: ELFCLASS32): ignored."] {
             assert!(super::runtime_line(&l.to_lowercase()), "{l}");
         }
         assert!(!super::runtime_line("error: default.xex is missing"));
-    }
-
-    #[test]
-    fn a_game_saying_its_files_are_wrong_is_heard() {
-        assert!(wrong_copy_line("=== Super Mario Strikers: wrong game data ==="));
-        assert!(wrong_copy_line("That folder is not the Super Mario Strikers disc."));
-        assert!(wrong_copy_line("The path is probably pointing one level too high or too low"));
-        assert!(!wrong_copy_line("Loading the disc..."));
-        assert!(!wrong_copy_line("Region: USA"));
     }
 
     #[test]
@@ -18464,6 +18428,15 @@ mod tests {
         let (path, tail) = got.unwrap();
         assert_eq!(PathBuf::from(path), d.join("game/logs/game.log"));
         assert_eq!(tail, "loading level 3\nerror: out of memory");
+    }
+
+    #[test]
+    fn a_reason_above_a_page_of_cleanup_is_still_read() {
+        let d = std::env::temp_dir().join(format!("rl-long-log-{}", std::process::id()));
+        let st = game_with_logs(&d, &format!("ROM checksum mismatch\n{}", "closing\n".repeat(119)), "started\n");
+        let got = recent_log_of(&st, "g", a_minute_ago());
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(got.unwrap().1.starts_with("ROM checksum mismatch\n"));
     }
 
     #[test]
@@ -19004,6 +18977,50 @@ mod tests {
         st.lib.lock().unwrap().installed.insert("g".into(), game);
         uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
         assert!(!folder.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A game in the library with a save place in its folder that holds more than any save place
+    /// does, in files each small enough to be a save (sparse: they take no room on the disk).
+    fn game_with_a_save_folder_too_big(name: &str) -> (PathBuf, App, Installed) {
+        let (d, st) = one_game(name);
+        let folder = d.join(library::folder_name("g"));
+        std::fs::create_dir_all(folder.join("saves")).unwrap();
+        std::fs::write(folder.join("recomplauncher.json"), r#"{ "format": 1, "saves": ["{install}/saves"] }"#).unwrap();
+        for n in 0..20 {
+            std::fs::File::create(folder.join(format!("saves/slot-{n}.sav"))).unwrap().set_len(60 * 1024 * 1024).unwrap();
+        }
+        let mut l = st.lib.lock().unwrap();
+        let g = l.installed.get_mut("g").unwrap();
+        g.local = false;
+        g.asset = "g.zip".into();
+        g.path = folder;
+        let g = g.clone();
+        drop(l);
+        (d, st, g)
+    }
+
+    #[test]
+    fn a_folder_with_saves_too_big_to_copy_stays_unless_the_player_lets_them_go() {
+        let (d, st, g) = game_with_a_save_folder_too_big("saves-too-big");
+        assert!(save_places(&st, &g).all_known());
+        let r = uninstall_game(&st, "g".into(), true, Some(true)).unwrap();
+        assert_eq!((&r["saves_stuck"], &r["saves_kept"]), (&json!(true), &json!(false)));
+        assert!(g.path.join("saves/slot-0.sav").is_file());
+        st.lib.lock().unwrap().installed.insert("g".into(), g.clone());
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!g.path.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_backup_says_when_a_save_folder_was_too_big_and_keeps_the_rest() {
+        let (d, _, g) = game_with_a_save_folder_too_big("backup-too-big");
+        std::fs::write(g.path.join("profile.sav"), b"progress").unwrap();
+        let spots = saves::spots(&["{install}/saves".to_string(), "{install}/profile.sav".to_string()], &[], &g);
+        let why = backup_in_folder(&g, &spots, &d.join("backups")).unwrap_err().to_string();
+        assert!(why.contains("({install}/saves)"), "{why}");
+        assert_eq!(manage::list_backups(&d.join("backups")).len(), 1);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -20387,7 +20404,7 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let log = d.join("game.log");
         std::fs::write(&log, "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m window made\nplain line\n").unwrap();
-        assert_eq!(last_lines(&log), "12:00:00  INFO window made\nplain line");
+        assert_eq!(last_lines(&log, 60), "12:00:00  INFO window made\nplain line");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -20408,14 +20425,6 @@ mod tests {
         let printed = "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32mINFO\u{1b}[0m window made\nplain line\n";
         let detail = troubleshoot_detail("coloured-output", printed, "What it printed last time");
         assert_eq!(detail.as_deref(), Some("12:00:00 INFO window made\nplain line"));
-    }
-
-    #[test]
-    fn troubleshoot_finds_what_is_missing_on_a_coloured_line() {
-        // The codes sit inside the words it looks for.
-        let printed = "\u{1b}[31mgame.iso\u{1b}[0m not \u{1b}[1mfound\u{1b}[0m\n";
-        let detail = troubleshoot_detail("coloured-missing", printed, "It says something it needs is missing");
-        assert_eq!(detail.as_deref(), Some("game.iso not found"));
     }
 
     #[test]

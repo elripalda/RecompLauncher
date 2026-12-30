@@ -1131,7 +1131,7 @@
       "additionalProperties": { "type": "string", "description": "Anything else, shown with its key as the label. Example: \"vram\": \"2 GB\"." }
     },
     "systemGraphics": {
-      "description": "The graphics API the build draws with, and the oldest version it needs: {\"vulkan\": \"1.3\"}. Shown as a pill in the Graphics card row of the game's System requirements. Only Vulkan is checked, and only that a Vulkan driver is there (its version can't be read); the other APIs show with no mark.",
+      "description": "The graphics API the build draws with, and the oldest version it needs: {\"vulkan\": \"1.3\"}. Shown as a pill in the Graphics card row of the game's System requirements. Only Vulkan is checked: that a driver is there and, on Windows, that its version is new enough. Where the version can't be read, a driver being there is enough. The other APIs show with no mark.",
       "type": "object",
       "propertyNames": { "enum": ["vulkan", "opengl", "d3d12", "d3d11", "d3d9", "metal"] },
       "additionalProperties": { "type": "string", "pattern": "^\\d+([._]\\d+)*$" }
