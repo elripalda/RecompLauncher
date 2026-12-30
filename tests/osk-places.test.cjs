@@ -126,7 +126,7 @@ const GAMES = [{ id: 'moon', name: 'Moon Temple' }, { id: 'ember', name: 'Ember 
 function search(found = (q) => GAMES.filter((a) => a.name.toLowerCase().includes(q))) {
   const p = place(`const FOUND_MAX = 24;\n${inTv('tvSearch')}`, {
     TV: { on: true, view: 'discover', dq: '' }, media: String, thumbOf: String, shownName: (a) => a.name, recompCount: (l) => l.length, tn: (n, one) => one,
-    discoverFound: (q) => ({ list: found(q), each: found(q) }),
+    discoverFound: (q) => ({ list: found(q), count: found(q).length }),
   });
   return { ...p, TV: p.kb.context.TV };
 }

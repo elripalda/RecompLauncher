@@ -15,11 +15,12 @@ const NAMES = app.slice(app.indexOf('// The pictures Customize changes'), app.in
 
 const PEAK = { id: 'peak', name: 'Summit Port', game: 'Mountain Racer', title: 'peak', origin: 'n64', genre: 'racing', parentName: 'Alpine Box', author: 'peakdev', dev: 'peakdev', tags: ['Stereoscopic 3D'], systems: ['linux', 'android'] };
 const OTHER = { id: 'other', name: 'Moss Quest', game: 'Moss Quest', title: 'moss', origin: 'gc', genre: 'rpg', author: 'mossdev', systems: ['linux', 'android'] };
+const SOON = { id: 'glen', name: 'Hidden Glen', title: 'glen', origin: 'gc', author: 'glendev', soon: true, systems: ['linux', 'android'] };
 const GERMAN = { Racing: 'Rennspiele' };
 
 // added: games in the Library the catalog doesn't have.
 function load(ui = {}, added = {}) {
-  const apps = [{ ...PEAK }, { ...OTHER }];
+  const apps = [{ ...SOON }, { ...PEAK }, { ...OTHER }];
   const ids = new Map(apps.map((a) => [a.id, a]));
   const devs = new Map([['peakdev', { slug: 'peakdev', name: 'Peak Studio' }]]);
   const yes = () => true, none = () => '', same = (l) => l;
@@ -30,14 +31,14 @@ function load(ui = {}, added = {}) {
     },
     TV: {}, OS_NAME: {}, DISC_S: '', N_: (s) => s, t: (s) => GERMAN[s] || s, tf: (s) => s, tn: (n, one, many) => (n === 1 ? one : many), esc: String,
     index: () => ({ ids, devs, titles: new Map() }), verGroup: () => null, isPackPage: () => false, artId: (id) => id, favs: () => [], savedItems: () => [], needsCopySetup: () => false, libFilterOk: none,
-    visible: () => apps, pool: () => apps, forOS: yes, showOk: yes, runsFits: yes, runsNow: none, onHandheld: () => false, isMulti: () => false, easyTag: () => false, greatHandheld: () => false, isEnded: () => false,
+    visible: () => apps, pool: () => apps.filter((a) => !a.soon), forOS: yes, showOk: yes, runsFits: yes, runsNow: none, onHandheld: () => false, isMulti: () => false, easyTag: () => false, greatHandheld: () => false, isEnded: () => false,
     byGame: () => false, hiddenByProton: yes, runsPick: none, keepEnded: yes, asRecomp: (a) => a,
-    byDl: () => 0, byDlConsolesFirst: () => 0, byNew: () => 0, byUpdated: () => 0, recompCount: (l) => l.length, sideBySide: same, oneEach: same, turnkeyFirst: same, sortList: same, wantCounts: none,
+    byDl: () => 0, byDlConsolesFirst: () => 0, byNew: () => 0, byUpdated: () => 0, recompCount: (l) => l.filter((a) => !a.soon).length, sideBySide: same, oneEach: same, turnkeyFirst: same, sortList: same, wantCounts: none,
     svg: none, catIcon: none, backdrop: none, bar: none, hints: none, pageHead: none, region: String, grid: (l) => l.map((a) => `<i data-id="${a.id}">`).join(''),
     lrow: (a) => `<i data-id="${a.id}">`, empty: none, pcOn: () => false, bp: {},
   });
   c.window = c;
-  const consts = ['GENRES', 'fold', 'sfold', 'originName', 'tagsOf'].map((n) => line(app, n));
+  const consts = ['GENRES', 'fold', 'sfold', 'originName', 'tagsOf', 'soonLast'].map((n) => line(app, n)).concat(line(tv, 'findable'));
   vm.runInContext([...consts, block(app, 'sMatch'), 'window.sMatch = sMatch;', NAMES].join('\n'), c);
   vm.runInContext(read('games.js'), c);
   vm.runInContext([block(app, 'sortLib'), block(app, 'libList'), block(app, 'discoverList'), block(tv, 'discoverFound'), block(tv, 'pageDiscover'), block(phone, 'searchResults'), block(phone, 'bpPool')].join('\n'), c);
@@ -45,6 +46,7 @@ function load(ui = {}, added = {}) {
   apps.forEach(vm.runInContext('(a) => byId(a.id)', c));
   const drawn = (html) => [...html.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]);
   return {
+    count: (q) => c.discoverFound(q).count,
     'the Library': (q) => { c.S.lq = q; return [...c.libList().map((x) => x.a.id)]; },
     'the Catalog': (q) => { c.S.q = q; return [...c.discoverList().map((a) => a.id)]; },
     'Big Picture\'s Catalog': (q) => { c.TV.dq = q; return drawn(c.pageDiscover()); },
@@ -69,10 +71,31 @@ const WORDS = {
   'a tag': ['stereoscopic', {}],
   'the developer name its page shows': ['peak studio', {}],
 };
+const PLACES = Object.keys(load()).filter((k) => k !== 'count');
 for (const [what, [q, ui]] of Object.entries(WORDS)) {
-  for (const place of Object.keys(load())) {
+  for (const place of PLACES) {
     test(`${place} finds a recomp by ${what}`, () => {
       assert.deepEqual(load(ui)[place](q), ['peak']);
     });
   }
 }
+
+// The Library has only the player's own games.
+for (const place of PLACES.filter((k) => k !== 'the Library')) {
+  test(`${place} finds a game that is coming soon`, () => {
+    assert.deepEqual(load()[place]('hidden glen'), ['glen']);
+  });
+  test(`${place} puts a game that is coming soon last`, () => {
+    assert.deepEqual(load()[place]('gamecube'), ['other', 'glen']);
+  });
+}
+for (const place of ['Big Picture\'s Catalog', 'the phone\'s Big Picture']) {
+  test(`${place} leaves games that are coming soon out until the player searches`, () => {
+    assert.ok(!load()[place]('').includes('glen'));
+  });
+}
+
+test('Big Picture counts a game that is coming soon only when it found nothing else', () => {
+  assert.equal(load().count('hidden glen'), 1);
+  assert.equal(load().count('gamecube'), 1);
+});

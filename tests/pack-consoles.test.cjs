@@ -106,7 +106,7 @@ test('Big Picture\'s console choices count what the Catalog finds under each', (
     visible: () => top, byGame: () => false, forOS: yes, showOk: yes, runsFits: yes, runsPick: none, tagsOf: () => [], keepEnded: yes,
     byDlConsolesFirst: () => 0, oneEach: (l) => l, sideBySide: (l) => l, turnkeyFirst: (l) => l, asRecomp: (a) => a, recompName: (a) => a.name,
   });
-  vm.runInContext(line(app, 'recompCount'), c);
+  vm.runInContext(line(app, 'recompCount') + '\n' + line(app, 'soonLast'), c);
   vm.runInContext(fn(app, 'discoverList'), c);
   const offered = Object.fromEntries(c.consoleChoices(top).map(([o, n]) => [o.id, n]));
   assert.deepEqual(offered, { ps2: 2, x360: 1, n64: 1, switch: 2, ps4: 1 });
