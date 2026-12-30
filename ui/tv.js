@@ -4876,11 +4876,12 @@
         sfx('open');
         const name = el.dataset.name || null, v = el.dataset.v || null, cv = el.dataset.cv || null;
         const del = { label: t('Delete from the cloud'), sub: t('Gone from your account for good. Copies on this PC stay.'), icon: 'bin', cls: 'danger', run: async () => { if (await deleteCloudSave(id, cv)) loadGameSaves(id); } };
-        return sheet(t('Restore this save?'), [
+        const head = `<h3>${esc(t('Restore this save?'))}</h3><p class="tv-sreq-p">${esc(t(RESTORE_HELP))}</p>`;
+        return sheet('', [
           { label: t('Keep what\'s there'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
-          { label: t('Restore it'), sub: t(RESTORE_HELP), icon: 'history', run: async () => { await restoreSave(id, name, v); loadGameSaves(id); } },
+          { label: t('Restore it'), icon: 'history', run: async () => { await restoreSave(id, name, v); loadGameSaves(id); } },
           ...(cv ? [del] : []),
-        ]);
+        ], 'sreq', head);
       }
     }
     if (el.dataset.goGame) {

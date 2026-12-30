@@ -247,19 +247,24 @@ test('Big Picture takes one of several picked folders off the list, as the deskt
 
 // Deleting a cloud save, from the desktop's row and from Big Picture's sheet. `answer`: what the
 // player says to the question.
-async function deleteFrom(where, answer) {
+async function deleteFrom(where, answer, pick = (items) => items.find((x) => x.label === 'Delete from the cloud').run()) {
   const calls = [], asked = [];
   const press = new Function('invoke', 'ask', 'pick', `
     const N_ = (x) => x, t = (x) => x, esc = (x) => String(x), toast = () => {}, sfx = () => {}, fail = (e) => { throw e; };
-    const loadSaves = () => {}, loadGameSaves = () => {}, sheet = (title, items) => pick(items);
+    const loadSaves = () => {}, loadGameSaves = () => {}, sheet = (title, items, cls, head) => pick(items, head);
     ${line(account, 'const RESTORE_HELP = ')}
     ${block(account, 'async function deleteCloudSave(')}
     return async (id, el) => { switch (1) { case 1: ${where === 'desktop' ? line(account, "case 'saves-cloud-delete':").replace(/^[^:]*:/, '') : block(tv, "case 'gs-restore':").replace(/^[^:]*:/, '')} } };`);
   const ask = async (title) => { asked.push(title); return answer; };
-  const pick = (items) => items.find((x) => x.label === 'Delete from the cloud').run();
   await press(async (cmd) => { calls.push(cmd); }, ask, pick)('g', { dataset: { v: 'v1', cv: 'v1' } });
   return { calls, asked };
 }
+test('Big Picture says that a restore keeps a copy of what is there now', async () => {
+  let said = '';
+  await deleteFrom('Big Picture', null, (items, head) => { said = head; });
+  assert.match(said, /What's there now is kept as a copy first/);
+});
+
 for (const where of ['desktop', 'Big Picture']) {
   test(`${where}: Delete From the Cloud asks first, and Cancel keeps the save`, async () => {
     assert.deepEqual(await deleteFrom(where, null), { calls: [], asked: ['Delete this save from the cloud?'] });
