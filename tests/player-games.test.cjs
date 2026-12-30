@@ -95,6 +95,23 @@ test('a moved file is picked again and the game starts', async () => {
   assert.equal(c.played, 1);
 });
 
+// The real Play: the press that found no file is still on its way when the new one is picked.
+test('Play starts the game once its file is picked again', async () => {
+  const starts = [];
+  const env = {
+    S: { uninstalling: new Set(), running: new Set(), library: {}, os: 'windows' },
+    STARTING: new Map(), STARTING_SHOWS_MS: 1000, paintStarting: () => {},
+    parentId: () => 'emu', subOf: () => true, updateBuildDue: () => false, askNewOpts: async () => false,
+    document: { body: { classList: { contains: () => false } } }, window: {},
+    invoke: async (cmd) => { starts.push(cmd); if (starts.length === 1) throw new Error('NEED_FILE|D:/old/one.iso'); },
+    fileGone: async (id, file, play) => play(),
+  };
+  const code = `${fn('whileStarting')} ${fn('playGame')} ${fn('playGame2')} return playGame;`;
+  const playGame = new Function(...Object.keys(env), code)(...Object.values(env));
+  await playGame('emu--one');
+  assert.deepEqual(starts, ['play', 'play']);
+});
+
 test('the game doesn\'t start when no new file is picked', async () => {
   const c = page({ answer: 'pick', path: null });
   await c.env.fileGone('emu--one', 'D:/old/one.iso', () => { c.played += 1; });

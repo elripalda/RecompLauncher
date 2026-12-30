@@ -10074,7 +10074,7 @@ async function playGame2(id, program, built) {
       }
       // A game the player added, whose file isn't where it was.
       const file = String(err && err.message ? err.message : err).match(/^NEED_FILE\|(.*)$/);
-      if (file) return fileGone(id, file[1], () => playGame(id, program));
+      if (file) return fileGone(id, file[1], () => go2(replace));
       // It couldn't tell which program is the game (every one looks like a tool): the player says.
       if (/^PICK_EXE\|/.test(String(err && err.message ? err.message : err))) return askProgram(id);
       if (!blocked(id, err)) fail(err);
