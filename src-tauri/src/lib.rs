@@ -56,6 +56,7 @@ pub mod macos;
 pub mod media;
 pub mod mods;
 pub mod net;
+mod notice;
 pub mod nup;
 #[cfg(desktop)]
 pub mod pads;
@@ -3311,7 +3312,7 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
         // Saved while it was Coming Soon (its Save button): now it can be installed.
         for id in &out_now {
             if let Some(a) = catalog::app(cat, id) {
-                ingame::notify(app, &format!("{} is out", str_of(a, "name")), "A game you saved can be installed now. It's in your Library.");
+                ingame::notify(app, &notice::fill("{name} is out.", &[("name", str_of(a, "name"))]), &notice::word("A game you saved can be installed now. It's in your Library."));
             }
         }
     }
@@ -3335,8 +3336,11 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
 fn owned_news(fresh: &[&Value]) -> Option<(String, String)> {
     match fresh {
         [] => None,
-        [a] => Some(("New recomp for a game you own".into(), format!("{} is out, and you already have {}.", str_of(a, "name"), str_of(a, "game")))),
-        [a, rest @ ..] => Some((format!("{} new recomps for games you own", fresh.len()), format!("{} and {} more are out.", str_of(a, "name"), rest.len()))),
+        [a] => Some((notice::word("New recomp for a game you own"), notice::fill("{name} is out, and you already have {game}.", &[("name", str_of(a, "name")), ("game", str_of(a, "game"))]))),
+        [a, rest @ ..] => {
+            let more = rest.len().to_string();
+            Some((notice::word("New recomps for games you own"), notice::fill("{name} and {n} more are out.", &[("name", str_of(a, "name")), ("n", &more)])))
+        }
     }
 }
 
@@ -3375,11 +3379,12 @@ fn followed_news(cat: &Value, l: &mut Library, new_ids: &[String], first_time: b
         if first_time || l.installed.contains_key(id) {
             continue;
         }
+        let from = notice::fill("New from {who}", &[("who", &who)]);
         if new_ids.iter().any(|n| n == id) {
-            out.push((format!("New from {who}"), format!("{} is out.", str_of(a, "name")), id.to_string()));
+            out.push((from, notice::fill("{name} is out.", &[("name", str_of(a, "name"))]), id.to_string()));
         } else if let Some(b) = before.filter(|b| !b.is_empty() && *b != version && !version.is_empty()) {
             let _ = b;
-            out.push((format!("New from {who}"), format!("{} {} is out.", str_of(a, "name"), version), id.to_string()));
+            out.push((from, notice::fill("{name} {version} is out.", &[("name", str_of(a, "name")), ("version", &version)]), id.to_string()));
         }
     }
     out.truncate(4);
@@ -3646,7 +3651,9 @@ pub(crate) fn name_and_art_here(st: &App, id: &str) -> (String, start_wait::Art)
     let own = [mine.hero_file.as_ref(), mine.cover_file.as_ref(), mine.logo_file.as_ref()];
     let found = start_wait::art_here(&st.dir.join("cache/img"), own, web);
     let typed = st.lib.lock().unwrap().settings.ui.get("names").and_then(|n| n.get(id)).and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).map(String::from);
-    let games_name = Some(str_of(entry, "game").trim().to_string()).filter(|n| game_only && !n.is_empty());
+    // A pack keeps its own name: `game` names only one of its games (shownName in ui/app.js).
+    let after_game = game_only && !games::is_pack(&games_of(st, id, &g));
+    let games_name = Some(str_of(entry, "game").trim().to_string()).filter(|n| after_game && !n.is_empty());
     let name = typed.or(pick.map(|p| p.game.name)).or(games_name).unwrap_or(g.name);
     (name, found)
 }
@@ -4815,7 +4822,7 @@ fn start_game_with_monitor_context(
                 Ok(r) => Some(r),
                 Err(e) => {
                     let _ = app.emit("toast", &e);
-                    ingame::notify(app, "The shader is off this time", &e);
+                    ingame::notify(app, &notice::word("The shader is off this time"), &e);
                     None
                 }
             }
@@ -5201,7 +5208,7 @@ fn start_game_with_monitor_context(
     };
     st.save();
     if tips <= 3 {
-        ingame::notify(app, "Quick menu", "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.");
+        ingame::notify(app, &notice::word("Quick menu"), &notice::word("Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play."));
     }
     // Discord: what's being played. Said with the status off too, so turning it on during play
     // doesn't put the launcher's line over the game's own.
@@ -11522,7 +11529,7 @@ fn main_window_hidden(app: &AppHandle) -> bool {
 /// the player: in the window, and with a notification while that's hidden.
 pub(crate) async fn look_for_launcher(app: &AppHandle) {
     let Some(v) = newer_launcher(&app.state::<App>(), 0, false).await else { return };
-    let notify = |title: &str| ingame::notify(app, title, "Open RecompLauncher to update.");
+    let notify = |title: &str| ingame::notify(app, title, &notice::word("Open RecompLauncher to update."));
     let to_window = |v: &Value| {
         let _ = app.emit("launcher-update", v);
     };
@@ -11534,7 +11541,7 @@ pub(crate) async fn look_for_launcher(app: &AppHandle) {
 fn tell_launcher(told: &Mutex<String>, v: &Value, hidden: bool, notify: impl Fn(&str), to_window: impl Fn(&Value)) {
     let version = str_of(v, "version");
     if launcher_is_news(told, version) && hidden {
-        notify(&format!("RecompLauncher {version} is out"));
+        notify(&notice::fill("RecompLauncher {version} is out.", &[("version", version)]));
     }
     to_window(v);
 }
@@ -19091,6 +19098,28 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    // The name a slow start shows, with Show Game Names on and a catalog that says the game is Hopper.
+    fn starting_name(name: &str, games: &str) -> String {
+        let (d, st) = one_game(name);
+        st.lib.lock().unwrap().settings.ui = json!({ "game_names": true });
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "g", "repo": "me/g", "game": "Hopper" }] }).to_string()).unwrap();
+        std::fs::write(d.join("g").join("recomplauncher.json"), format!(r#"{{ "format": 1, "games": [{games}] }}"#)).unwrap();
+        let (said, _) = name_and_art_here(&st, "g");
+        let _ = std::fs::remove_dir_all(&d);
+        said
+    }
+
+    #[test]
+    fn the_starting_window_names_a_recomp_after_its_game() {
+        assert_eq!(starting_name("one-game-name", r#"{ "id": "one", "name": "One" }"#), "Hopper");
+    }
+
+    #[test]
+    fn the_starting_window_keeps_a_packs_own_name() {
+        assert_ne!(starting_name("pack-name", TWO_GAMES), "Hopper");
+    }
+
     const TWO_GAMES: &str = r#"{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }"#;
     // One game for two consoles.
     const TWO_EDITIONS: &str = r#"{ "id": "one", "name": "One", "console": "switch" }, { "id": "oneps", "name": "One", "console": "ps4", "edition_of": "one" }"#;
@@ -20630,7 +20659,7 @@ mod tests {
             let v = json!({ "version": "2.0", "sha256": sha });
             tell_launcher(&told, &v, true, |title| said.lock().unwrap().push(title.to_string()), |v| seen.lock().unwrap().push(str_of(v, "sha256").to_string()));
         }
-        assert_eq!(*said.lock().unwrap(), ["RecompLauncher 2.0 is out"]);
+        assert_eq!(*said.lock().unwrap(), ["RecompLauncher 2.0 is out."]);
         assert_eq!(*seen.lock().unwrap(), ["bad", "good"]);
     }
 
@@ -22943,7 +22972,7 @@ mod new_listings_tests {
         let (title, body) = owned_news(&[&a]).unwrap();
         assert_eq!((title.as_str(), body.as_str()), ("New recomp for a game you own", "A Recomp is out, and you already have A."));
         let (title, body) = owned_news(&[&a, &b, &c]).unwrap();
-        assert_eq!((title.as_str(), body.as_str()), ("3 new recomps for games you own", "A Recomp and 2 more are out."));
+        assert_eq!((title.as_str(), body.as_str()), ("New recomps for games you own", "A Recomp and 2 more are out."));
     }
 }
 
