@@ -8183,10 +8183,10 @@ function tabsToTop() {
 
 // The page the player is on went away by itself (its game or its plugin is gone): this one is there
 // instead. Behind Big Picture nothing is drawn, and the page the player is on there stays.
-function leavePage(view) {
-  if (!inTV()) return go(view);
+function leavePage(view, arg) {
+  if (!inTV()) return go(view, arg);
   S.view = view;
-  S.arg = null;
+  S.arg = arg || null;
 }
 
 function back() {
