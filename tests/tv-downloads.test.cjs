@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withKeyboard } = require('./osk-context.cjs');
 
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name) => src.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
@@ -126,6 +127,7 @@ function pressOn(view) {
   c.$ = () => null; c.root = {}; c.focused = () => null; c.performance = { now: () => 0 };
   c.checks = 0; c.checkAll = () => { c.checks += 1; };
   c.saverClose = () => false; // no screensaver up
+  withKeyboard(c);
   c.startTook = () => false; // its start scene is over
   vm.runInContext(fn(tv, 'press'), c);
   return c;

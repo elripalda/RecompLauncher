@@ -390,6 +390,38 @@ pub fn list_backups(backups: &Path) -> Vec<Backup> {
     out
 }
 
+/// A save in the game's folder that putting this backup back would lose: it differs from the
+/// backup's, and `is_kept` finds no copy of it.
+pub fn lost_by_restore(zip_file: &Path, dir: &Path, is_kept: impl Fn(&Path) -> bool) -> Result<Option<PathBuf>, Error> {
+    let mut z = zip::ZipArchive::new(fs::File::open(zip_file)?).map_err(|e| Error::Msg(e.to_string()))?;
+    for i in 0..z.len() {
+        let mut e = z.by_index(i).map_err(|e| Error::Msg(e.to_string()))?;
+        let Some(file) = e.enclosed_name().map(|rel| dir.join(rel)) else { continue };
+        if !file.is_file() || is_kept(&file) {
+            continue;
+        }
+        let same_size = fs::metadata(&file)?.len() == e.size();
+        if !same_size || !same_contents(&mut e, &mut fs::File::open(&file)?)? {
+            return Ok(Some(file));
+        }
+    }
+    Ok(None)
+}
+
+/// Read a piece at a time: a file a game keeps can be far bigger than a save.
+fn same_contents(a: &mut impl io::Read, b: &mut impl io::Read) -> io::Result<bool> {
+    let (mut from_a, mut from_b) = (vec![0u8; 64 * 1024], vec![0u8; 64 * 1024]);
+    loop {
+        let n = a.read(&mut from_a)?;
+        if n == 0 {
+            return Ok(b.read(&mut from_b)? == 0);
+        }
+        if b.read_exact(&mut from_b[..n]).is_err() || from_a[..n] != from_b[..n] {
+            return Ok(false);
+        }
+    }
+}
+
 /// Put a backup's files back into the game's folder, over what's there.
 pub fn restore(zip_file: &Path, dir: &Path) -> Result<usize, Error> {
     let mut z = zip::ZipArchive::new(fs::File::open(zip_file)?).map_err(|e| Error::Msg(e.to_string()))?;
