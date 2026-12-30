@@ -1667,7 +1667,8 @@ function unpackStep(step) {
 function progLabel(j) {
   if (!j) return '';
   if (j.phase === 'prepare') return [t('Getting ready'), ''];
-  if (j.phase === 'queued') return [t('Waiting for the download before it'), ''];
+  // (held: an update that waits for a build, not for a download)
+  if (j.phase === 'queued') return [j.held ? t('Waiting for the build before it') : t('Waiting for the download before it'), ''];
   if (j.phase === 'paused') return [t('Paused'), j.total ? tf('{done} of {total}', { done: fmtB(j.done), total: fmtB(j.total) }) : ''];
   if (j.phase === 'backup') return [t('Backing up your saves'), ''];
   if (j.phase === 'verify') return [t('Checking the download'), ''];
@@ -4851,6 +4852,8 @@ async function setupModal(id) {
   if (SU.el && SU.stage === 'run' && SU.id !== id) return toast(t('Finish the setup that\'s running first.'));
   if (QUIET.has(id)) return quietAsked(id);
   const activeJob = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
+  // Play started it after an update: its own window again, which starts the game at the end.
+  if (activeJob && activeJob.upd) { setupOpened(id); return updWindow(id); }
   if (activeJob) {
     closeSetup(true);
     Object.assign(SU, {
@@ -5062,7 +5065,7 @@ async function suAct(b) {
     case 'fail-copy': return setupFailAct('copy', SU.id, SU.err);
     case 'fail-open': return setupFailAct('open', SU.id, SU.err);
     // Back to the steps, with the copy that didn't work taken out of its box.
-    case 'again': SU.stage = 'steps'; SU.err = ''; SU.named = Object.assign({}, SU.named, { copy: '', busy: false }); return suDraw();
+    case 'again': return suOtherCopy();
     // Back to the steps with everything as picked: what stopped it wasn't the copy.
     case 'retry': SU.stage = 'steps'; SU.err = ''; SU.named = Object.assign({}, SU.named, { busy: false }); return suDraw();
     case 'anyway': return suBegin(SU.path, true);
@@ -5072,6 +5075,13 @@ async function suAct(b) {
     case 'settings': closeSetup(); return openGameTab(id, 'settings');
   }
   void su;
+}
+// Back to the steps, the copy that didn't work taken out of its box.
+function suOtherCopy() {
+  SU.stage = 'steps';
+  SU.err = '';
+  SU.named = stepsOtherCopy(SU.named, SU.path);
+  suDraw();
 }
 // A required option (prepare.options "required") this PC is offered that isn't on: Set Up waits for
 // it (the steps, setup-steps.js). The list only has the options this PC is offered, so one hidden by
@@ -5193,7 +5203,7 @@ function verifyLine(v, idle) {
 // said, and the one it's on as it is now. The copy it reads comes with every event (`copy`).
 function jobSteps(job) {
   const steps = {};
-  for (const [k, text] of Object.entries(job.said || {})) steps[k] = { text, over: true };
+  for (const [k, text] of Object.entries(job.said || {})) steps[k] = { text };
   steps[job.step || 'read'] = Object.assign({}, job);
   return steps;
 }
@@ -5313,11 +5323,13 @@ function updateNext(id) {
 }
 // Built in the background as it is: nothing to ask the player first.
 const buildsQuietly = (id) => updateNext(id) === 'quiet';
+// The copy a build after an update reads: the one it was set up with, or none when it kept what it needs.
+const rebuildCopy = (su) => (su.kept ? '' : su.copy || '');
 // Runs its setup again from the files it was set up with, or from what it kept.
 function buildAgain(id) {
   const su = S.setup[id];
   const named = (su.inputs || []).length > 0;
-  return named ? invoke('setup_inputs_run', { id, copy: null }) : invoke('setup_copy', { id, path: su.kept ? '' : su.copy });
+  return named ? invoke('setup_inputs_run', { id, copy: null }) : invoke('setup_copy', { id, path: rebuildCopy(su) });
 }
 // A build after an update finished: remembered per game with the version it built, so its row
 // in Recent says Built.
@@ -5598,8 +5610,6 @@ function suPump() {
       // Not after an update: that window only starts the game, which would wait for every step.
       const wait = SU.upd ? 0 : 700 - (Date.now() - SU.at);
       if (wait > 0) { SU.timer = setTimeout(suPump, wait); return; }
-      // `over`, not `done`: a read's events carry `done`, the bytes read so far, which isn't "finished".
-      SU.steps[SU.step] = Object.assign({}, SU.steps[SU.step], { over: true });
       SU.step = ev.step; SU.at = Date.now();
     }
     SU.q.shift();
@@ -5611,8 +5621,11 @@ function suPump() {
 }
 T.event.listen('setup', ({ payload }) => {
   const id = idOnPage(payload.id), quiet = QUIET.has(id);
-  const p = Object.assign({}, payload, { id, quiet });
   if (!S.setupJobs) S.setupJobs = {};
+  // (upd: Play after an update started it, see updWindow. Kept from event to event.)
+  const shown = setupOnScreen();
+  const upd = !!(S.setupJobs[id] || {}).upd || !!(shown && shown.id === id && shown.upd);
+  const p = Object.assign({}, payload, { id, quiet, upd });
   if (p.step === 'done') {
     // A build after an update: building in the background, or one that was due (its setup isn't
     // read again yet, so it still says so).
@@ -5669,10 +5682,11 @@ function coverLabelPush(a) {
 }
 function suDraw() {
   if (!SU.el) return;
+  if (SU.stage !== 'run') { suDrive.stop(); suTickStop(); }
+  if (SU.stage === 'run' && !SU.tick) SU.tick = setInterval(suTick, SU_TICK);
   // The update window's own stages: drawn small (update-build.js). Any other is drawn here.
   if (SU.upd && updDraws()) return updDraw();
   if (SU.upd) $('.modal', SU.el).classList.replace('upd', 'su');
-  if (SU.stage !== 'run') { suDrive.stop(); suTickStop(); }
   if (SU.stage === 'steps') return ssDraw();
   const id = SU.id, a = byId(id) || { name: (S.library[id] || {}).name || id }, su = S.setup[id] || {};
   const box = $('.modal', SU.el);
@@ -5682,19 +5696,14 @@ function suDraw() {
   const mdState = SU.stage === 'convert' ? 'is-busy' : SU.stage === 'run' ? (SU.step === 'read' && Date.now() - SU.at < 900 ? 'is-in' : 'is-busy') : SU.stage === 'ready' || SU.stage === 'update' ? 'is-done' : '';
   let right = '';
   if (SU.stage === 'run') {
-    const { order, sub } = suLines();
+    const { order, names, sub, whole } = setupSteps(SU);
     const st = SU.steps;
     // Under the title: the file it's reading now (Disc 3's, while it checks the discs), else the copy.
     const reading = SU.step === 'verify' && st.verify && st.verify.file && !st.verify.text ? st.verify.file : SU.path;
-    const names = { read: t('Reading your copy'), verify: t('Checking your copy'), extras: t('Getting the extras'), setup: t('Setting it up') };
-    const weight = { read: 5, verify: SU.extras ? 70 : 80, extras: 15, setup: 10 };
-    let total = 0, have = 0;
-    for (const k of order) { total += weight[k]; const s = st[k]; const i = order.indexOf(k), cur = order.indexOf(SU.step); have += i < cur || (s && s.over) ? weight[k] : i === cur ? weight[k] * Math.min(1, (s && s.pct) || 0) : 0; }
-    const barW = Math.round((have / total) * 100);
     // Only the numbers move while a step runs; the list itself is redrawn when a step changes.
     if (box.dataset.stage === 'run' && box.dataset.step === SU.step + order.length && $('.steps', box)) {
       $$('.step', box).forEach((el, i) => { const s = $('.k span', el); if (s) s.textContent = sub[order[i]]; });
-      $('.su-bar i', box).style.width = barW + '%';
+      $('.su-bar i', box).style.width = whole + '%';
       const now = $('.su-now', box);
       if (now) now.textContent = reading;
       return;
@@ -5702,7 +5711,7 @@ function suDraw() {
     box.dataset.step = SU.step + order.length;
     right = `<span class="kick">${esc(t('Setting up'))}</span><h2>${esc(a.name)}</h2><p class="su-now" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(reading)}</p>
       <div class="steps">${order.map((k) => { const i = order.indexOf(k), cur = order.indexOf(SU.step); const done = i < cur, now = i === cur || (cur < 0 && i === 0); return `<div class="step${!done && !now ? ' wait' : ''}">${done ? `<span class="ok">${CHECK}</span>` : now ? '<span class="spinr"></span>' : '<span class="todo"></span>'}<div class="k"><b>${esc(names[k])}</b><span>${esc(sub[k])}</span></div></div>`; }).join('')}</div>
-      <div class="su-bar"><i style="width:${barW}%"></i></div>`;
+      <div class="su-bar"><i style="width:${whole}%"></i></div>`;
   } else if (SU.stage === 'ready') {
     const r = SU.result || {};
     right = `<span class="su-ok${r.verified ? '' : ' plain'}">${CHECK}${esc(r.text || t('Checked'))}</span><h2 style="font-size:32px">${esc(t('Ready to play'))}</h2>
@@ -5757,30 +5766,34 @@ function suDraw() {
     if (d && keepDisc && SU.stage === 'run' && SU.step !== 'read' && !d.classList.contains('is-busy')) mediaState(d, 'is-busy');
   }
   if (SU.stage === 'run') suDrive.start($('.drive i', box));
-  if (SU.stage === 'run' && !SU.tick) SU.tick = setInterval(suTick, SU_TICK);
 }
-// The running setup's steps, and the line under each: the running one with its time left.
-function suLines() {
-  const order = (SU.kept ? [] : ['read', 'verify']).concat(SU.extras ? ['extras'] : [], ['setup']);
-  const st = SU.steps;
+// A running setup as each of its windows shows it (w: SU, or TS in Big Picture): its steps, their
+// names, the line under each (the running one with its time left), and how far the whole setup is.
+function setupSteps(w) {
+  const order = (w.kept ? [] : ['read', 'verify']).concat(w.extras ? ['extras'] : [], ['setup']);
+  const st = w.steps;
+  // ("extras" is the game's own setup step, which builds it.)
+  const names = { read: t('Reading your copy'), verify: t('Checking your copy'), extras: t('Building the game'), setup: t('Setting it up') };
   const sub = {
-    read: st.read && st.read.text ? st.read.text : baseName(SU.path),
-    verify: verifyLine(st.verify, t('Reading all of it, to make sure it\'s complete')),
+    read: st.read && st.read.text ? st.read.text : baseName(w.path),
+    verify: verifyLine(st.verify, t('Reading all of it')),
+    // The builder's own line (Compiling, 112 of 611 files changed): what it's doing right now.
     extras: (st.extras && t(st.extras.text)) || t('What the game needs from your copy'),
-    setup: t('Its settings, your controller and where your copy is'),
+    setup: t('Settings, controller and your copy'),
   };
-  const left = stepLeft(st[SU.step]);
-  if (left) sub[SU.step] += ` · ${left}`;
-  if (setupWaits(SU.id)) sub[order[0]] = t('Waiting for the build before it');
-  return { order, sub };
+  const left = stepLeft(st[w.step]);
+  if (left) sub[w.step] += ` · ${left}`;
+  if (setupWaits(w.id)) sub[order[0]] = t('Waiting for the build before it');
+  return { order, names, sub, whole: (st[w.step] || {}).whole || 0 };
 }
 // A step that goes quiet sends no events, so nothing would redraw it: while setup runs, its line is
 // looked at again every SU_TICK, for "Taking longer than expected". Stops with the run or the window.
 const SU_TICK = 10000;
 function suTickStop() { clearInterval(SU.tick); SU.tick = 0; }
 function suTick() {
-  if (!SU.el || SU.stage !== 'run' || SU.upd) return suTickStop();
-  const { order, sub } = suLines();
+  if (!SU.el || SU.stage !== 'run') return suTickStop();
+  if (SU.upd) return updDraw();
+  const { order, sub } = setupSteps(SU);
   const line = $$('.su-r .step .k span', SU.el)[order.indexOf(SU.step)];
   if (line) line.textContent = sub[SU.step];
 }
@@ -6384,9 +6397,10 @@ async function autoModRun(id) {
   }
   return done;
 }
-// What the core answers when a game's mods can't change right now (mods_blocked, MODS_BUSY in lib.rs).
+// What the core answers when a game's mods can't change right now (folder_busy, MODS_BUSY in lib.rs).
 const MOD_REFUSALS = [
   'Close the game first.',
+  'The game is starting or its saves are being checked. Try again in a moment.',
   'Wait until the game finishes installing or setting up, then try again.',
   'It\'s being uninstalled right now.',
   'It\'s busy being moved or updated. Try again once that\'s done.',
@@ -6830,7 +6844,7 @@ function stepLeft(s, now = Date.now()) {
   return tf('{time} left', { time: took(Math.max(1, Math.round((secs * (1 - s.pct)) / moved))) });
 }
 // A setup event merged into its step, desktop and Big Picture alike. `from`: where and when the
-// time left counts from, started again when the pct goes back (Getting the extras can run several
+// time left counts from, started again when the pct goes back (the game's own step can run several
 // phases, each from 0). Not on a new text: a build prints one with every progress line, and the time
 // left would never show. `moved`: when it last showed anything new, pct or text, for STEP_QUIET.
 function stepEvent(prev, ev, now = Date.now()) {
@@ -6901,12 +6915,9 @@ function paintDlLine(id) {
   const el = document.querySelector(`[data-dl-phase="${CSS.escape(id)}"]`);
   if (el) el.innerHTML = dlLine(id);
 }
-// A build right after an update (#429's Build Again After Updates) on Downloads: how far its
-// setup step is, from the builder's own progress (0 while it's still reading the copy).
-function buildPct(id) {
-  const ev = (S.setupJobs || {})[id] || {};
-  return ev.step === 'extras' ? Math.round((ev.pct || 0) * 100) : 0;
-}
+// A build right after an update (#429's Build Again After Updates) on Downloads: how far it is, 0
+// until its first step.
+function buildPct(id) { return ((S.setupJobs || {})[id] || {}).whole || 0; }
 // Every build running now: the one after an update, and any started from a game's page (Easy
 // Setup's Set Up, Play after an update), watched in its window or hidden. Downloads lists
 // them and the sidebar counts them. A game still downloading shows as its download.
@@ -6932,22 +6943,20 @@ function dlTitle(builds, buildsWaiting) {
   return building ? t('Building') : t('Downloading');
 }
 // A running setup on the game's page and Big Picture's button, said as Downloads says it: a build is
-// Building the game, with its % once the build step runs; a setup with no build step of its own is
-// Setting up. Before the build step the bar only moves (pct 0).
+// Building the game, a setup with no build step of its own is Setting up. The % is the whole setup's, from
+// the core (setup_whole in lib.rs), so every place shows the same. At 0 the bar only moves.
 function setupProg(ev) {
   if (ev.step === 'queued') return { label: t('Waiting for the build before it'), pct: 0 };
-  const pct = ev.step === 'extras' ? Math.min(100, Math.max(0, Math.round((ev.pct || 0) * 100))) : 0;
-  return { label: ev.extras ? t('Building the game') : t('Setting up'), pct };
+  return { label: ev.extras ? t('Building the game') : t('Setting up'), pct: ev.whole || 0 };
 }
 // The same in one line: "Building the game · 42%".
 function setupLine(ev) {
   const sp = setupProg(ev);
-  return sp.pct ? tf('Building the game · {pct}%', { pct: sp.pct }) : sp.label;
+  return sp.pct ? `${sp.label} · ${tf('{pct}%', { pct: sp.pct })}` : sp.label;
 }
 function buildLine(id) {
-  if (setupWaits(id)) return t('Waiting for the build before it');
-  const p = buildPct(id);
-  return p ? tf('Building the game · {pct}%', { pct: p }) : t('Building the game');
+  // No event yet: a build after an update that's just starting.
+  return setupLine((S.setupJobs || {})[id] || { extras: true });
 }
 // Its setup waits for the one before it to end: the core sets up one game at a time, in the order
 // they were started (BuildLine in lib.rs), and says "queued" until its turn.
@@ -7186,7 +7195,7 @@ function pageDownloads() {
     return `<div class="dl-row dl-q">${wide(id)}<div class="mid"><b>${esc(a.name)}</b><span class="dl-sub"><span>${sub}</span>${pillOf(id, nextTag(id))}</span></div><span class="dl-state">${esc(t('Queued'))}</span>${xBtn(id, act)}</div>`; };
   // An update held back for the build before it says so; any other waiting download says what
   // it'll be.
-  const waitingRow = (id) => { const sub = S.jobs[id].held ? `${dlTarget(id)} · ${esc(t('Waiting for the build before it'))}` : dlTarget(id);
+  const waitingRow = (id) => { const sub = S.jobs[id].held ? `${dlTarget(id)} · ${esc(progLabel(S.jobs[id])[0])}` : dlTarget(id);
     return quietRow(id, sub, 'cancel'); };
   const waits = (id) => !!S.jobs[id] && S.jobs[id].phase === 'queued';
   // A queued game whose build is already running (started from its page) shows as building.
@@ -8358,6 +8367,16 @@ function paintSetupProgress(id) {
 }
 
 // ---------- talking to the core ----------
+// The setups the core says are running, by their id on the page. Which one Play started after an
+// update (upd) only the window knows, so it's carried over.
+function setupJobsRead(jobs) {
+  const was = S.setupJobs || {};
+  const one = ([core, ev]) => {
+    const id = idOnPage(core);
+    return [id, Object.assign({}, ev, { quiet: QUIET.has(id), upd: !!(was[id] || {}).upd })];
+  };
+  return Object.fromEntries(Object.entries(jobs || {}).map(one));
+}
 async function refreshState() {
   const before = S.settings;
   const st = await invoke('get_state');
@@ -8391,7 +8410,7 @@ async function refreshState() {
   for (const id of Object.keys(S.jobs)) if (!live.has(id) && !S.jobs[id].held && now - (S.jobs[id].at || 0) > 5000) delete S.jobs[id];
   for (const id of live) if (!S.jobs[id] && !(now - (ENDED[id] || 0) < 5000)) S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: now };
   // Setups running in the background come with the state, so this is one call, not two.
-  S.setupJobs = Object.fromEntries(Object.entries(st.setupJobs || {}).map(([id, ev]) => [idOnPage(id), Object.assign({}, ev, { quiet: QUIET.has(idOnPage(id)) })]));
+  S.setupJobs = setupJobsRead(st.setupJobs);
   await renewSupport();
 }
 const ENDED = {};
@@ -9646,6 +9665,22 @@ function devReportItem(x) {
   return [{ act: 'url', url, ...(gone ? { gone } : {}), label: t('Report to the Game\'s Developer'), icon: 'page' }];
 }
 
+// For a question that can be asked again before its answer is there. Each call is a new question and gives
+// a check that says whether it's still the newest one: an answer to an older one is dropped.
+function newestAsked() {
+  let turn = 0;
+  return () => {
+    const mine = ++turn;
+    return () => mine === turn;
+  };
+}
+// A folder in one way of writing it, to compare two, as the core's same_path does: letter case counts
+// on Linux only, and a backslash stands between folders on Windows only.
+function pathKey(p) {
+  const text = String(p || '');
+  const key = (S.os === 'windows' ? text.replace(/\\/g, '/') : text).replace(/\/+$/, '');
+  return S.os === 'linux' ? key : key.toLowerCase();
+}
 // The game's folder is its own, right inside one of the libraries (so the launcher may delete it).
 // A game brought over from elsewhere, or a local build, keeps its folder.
 function ownFolder(g) {
@@ -9653,12 +9688,11 @@ function ownFolder(g) {
   // The folder the launcher unpacked the player's AppImage into is the launcher's own.
   if (g.unpacked) return true;
   if (g.local) return false;
-  const norm = (p) => String(p || '').replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
-  const parent = norm(g.path).replace(/\/[^/]*$/, '');
-  if ([S.settings.library_dir, ...(S.settings.library_dirs || [])].some((l) => l && norm(l) === parent)) return true;
+  const parent = pathKey(g.path).replace(/\/[^/]*$/, '');
+  if ([S.settings.library_dir, ...(S.settings.library_dirs || [])].some((l) => l && pathKey(l) === parent)) return true;
   // A folder the launcher made for it (named after it), in a library folder since removed.
   const made = String(g.id || '').replace(/[^A-Za-z0-9_-]/g, '-').toLowerCase();
-  return !!g.asset && norm(g.path).split('/').pop() === made;
+  return !!g.asset && pathKey(g.path).split('/').pop().toLowerCase() === made;
 }
 // Play time this PC counted for it (a setup that starts the game counts too, issue #487).
 function hasOwnPlaytime(id) {
@@ -10552,8 +10586,8 @@ window.moveGame = moveGame;
 async function moveModal(id) {
   const g = S.library[id];
   await loadLibs();
-  const parent = g.path.replace(/[\\/][^\\/]+$/, '');
-  const others = S.libs.filter((l) => l.path !== parent);
+  const parent = pathKey(g.path).replace(/\/[^/]*$/, '');
+  const others = S.libs.filter((l) => pathKey(l.path) !== parent);
   const draw = () => `<h2>${esc(tf('Move {name}', { name: g.name }))}</h2>
     <p>${esc(tf('Its saves, settings and play time go with it. It\'s at {path}.', { path: g.path }))}</p>
     ${others.length ? libChoices(others, others[0].path) : `<p class="muted">${esc(t('You only have one library. Add a folder on another drive to move it there.'))}</p>`}

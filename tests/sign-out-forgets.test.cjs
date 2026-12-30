@@ -8,6 +8,7 @@ const vm = require('node:vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
 const account = read('account.js'), app = read('app.js');
 const fn = (name) => account.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
+const newestAsked = app.match(/^function newestAsked\([^]*?^}/m)[0];
 const listener = account.match(/^T\.event\.listen\('account'.*$/m)[0];
 const settle = () => new Promise(setImmediate);
 
@@ -31,7 +32,7 @@ function signedIn() {
     },
   });
   c.leave = () => { core = { signedIn: false }; heard({ payload: core }); };
-  vm.runInContext([fn('loadAccount'), fn('signOut'), fn('forgetSaves'), listener].join('\n'), c);
+  vm.runInContext([newestAsked, account.match(/^const reportsAsked = .*$/m)[0], fn('forgetReports'), fn('loadAccount'), fn('signOut'), fn('forgetSaves'), listener].join('\n'), c);
   vm.runInContext(app.match(/^const myReviewOf = .*$/m)[0].replace('const ', 'globalThis.'), c);
   return { c, S: c.S, drawn };
 }
@@ -57,4 +58,18 @@ test('signed out from the website, the reviews and saves are forgotten too', asy
   w.c.leave();
   await settle();
   nothingLeft(w);
+});
+
+test('an answer with the reviews that comes after Sign Out is dropped', async () => {
+  const w = signedIn();
+  let answer;
+  const core = w.c.invoke;
+  w.c.invoke = (cmd) => (cmd === 'my_reports' ? new Promise((done) => { answer = done; }) : core(cmd));
+  vm.runInContext(fn('loadMyReports'), w.c);
+  const asked = w.c.loadMyReports();
+  await w.c.signOut();
+  await settle();
+  answer({ reports: [{ id: 1, app: 'hopper' }] });
+  await asked;
+  assert.equal(w.S.myReports, null);
 });

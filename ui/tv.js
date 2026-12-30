@@ -3560,6 +3560,7 @@
     if (QUIET.has(id)) return quietAsked(id);
     if (TS.id !== id) setupOpened(id);
     const activeJob = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
+    if (activeJob && activeJob.upd) return updWindow(id);
     if (activeJob) {
       if (TV.sheet) closeSheet();
       Object.assign(TS, {
@@ -3643,17 +3644,13 @@
       setTimeout(() => runtimeFetch(id, TS.named, () => { if (TS.id === id && TS.stage === 'steps') tsDraw(); }), 0);
       setTimeout(() => stepsCopySync(id, TS.named, () => { if (TS.id === id && TS.stage === 'steps') tsDraw(); }), 0);
     } else if (TS.stage === 'run') {
-      const { order, sub } = tsLines();
-      const names = { read: N_('Reading your copy'), verify: N_('Checking your copy'), extras: N_('Getting the extras'), setup: N_('Setting it up') };
+      const { order, names, sub, whole } = setupSteps(TS);
       const s = TS.steps, cur = order.indexOf(TS.step);
       if (!TS.tick) TS.tick = setInterval(tsTick, TS_TICK);
       const fill = (k, i) => (i < cur ? 100 : i === cur ? Math.round(((s[k] && s[k].pct) || 0) * 100) : 0);
-      const weight = { read: 5, verify: TS.extras ? 70 : 80, extras: 15, setup: 10 };
-      let tot = 0, have = 0;
-      order.forEach((k, i) => { tot += weight[k]; have += weight[k] * fill(k, i) / 100; });
       const drawn = TS.step + order.length + (TS.asks ? ' asks' : '');
       if (el.dataset.stage === 'run' && el.dataset.step === drawn && $('.track', el)) {
-        $('.pct', el).textContent = tf('{pct}%', { pct: Math.floor((have / tot) * 100) });
+        $('.pct', el).textContent = tf('{pct}%', { pct: whole });
         $$('.tk', el).forEach((tk, i) => { $('u', tk).style.width = fill(order[i], i) + '%'; $('span', tk).textContent = sub[order[i]]; });
         return;
       }
@@ -3661,8 +3658,8 @@
       const two = (key, first, second) => `<div class="two" style="margin-top:20px"><button type="button" class="tv-btn" data-f data-key="${key}:0" data-sheet="0"><span>${esc(first)}</span></button><button type="button" class="tv-btn" data-f data-key="${key}:1" data-sheet="1"><span>${esc(second)}</span></button></div>`;
       // Asked right here: the build goes on meanwhile, and may end before the answer.
       const sure = () => `<div class="tt"><h2>${esc(tf('Cancel setup for {name}?', { name: a.name }))}</h2><p>${esc(t(CANCEL_LOSES))}</p></div>${two('tc', t('No'), t('Yes'))}`;
-      body = `${med(cur <= 0 ? 'is-in' : 'is-busy')}<div class="tt"><div class="pct">${esc(tf('{pct}%', { pct: Math.floor((have / tot) * 100) }))}</div><p>${esc(tf('Setting up {name}', { name: a.name }))}</p></div>
-        <div class="track" style="grid-template-columns:repeat(${order.length},minmax(0,1fr))">${order.map((k, i) => `<div class="tk${i > cur ? ' w' : i === cur ? ' now' : ''}"><i><u style="width:${fill(k, i)}%"></u></i><b>${esc(t(names[k]))}</b><span>${esc(sub[k])}</span></div>`).join('')}</div>
+      body = `${med(cur <= 0 ? 'is-in' : 'is-busy')}<div class="tt"><div class="pct">${esc(tf('{pct}%', { pct: whole }))}</div><p>${esc(TS.upd ? tf('Updating {name}', { name: a.name }) : tf('Setting up {name}', { name: a.name }))}</p></div>
+        <div class="track" style="grid-template-columns:repeat(${order.length},minmax(0,1fr))">${order.map((k, i) => `<div class="tk${i > cur ? ' w' : i === cur ? ' now' : ''}"><i><u style="width:${fill(k, i)}%"></u></i><b>${esc(names[k])}</b><span>${esc(sub[k])}</span></div>`).join('')}</div>
         ${TS.asks ? sure() : two('ts', t('Run in Background'), t('Cancel Setup'))}`;
       const showAsk = (on) => { TS.asks = on; tsDraw(); };
       items = TS.asks ? [
@@ -3797,23 +3794,13 @@
     const f = same || main || retry || $('[data-sheet]', el);
     if (f) focus(f, true);
   }
-  // The running setup's steps and the line under each, the running one with its time left.
-  function tsLines() {
-    const order = (TS.kept ? [] : ['read', 'verify']).concat(TS.extras ? ['extras'] : [], ['setup']);
-    const s = TS.steps;
-    const sub = { read: (s.read && s.read.text) || baseName(TS.path), verify: verifyLine(s.verify, t('Reading all of it')), extras: (s.extras && t(s.extras.text)) || t('What the game needs from your copy'), setup: t('Settings, controller and your copy') };
-    const left = stepLeft(s[TS.step]);
-    if (left) sub[TS.step] += ` · ${left}`;
-    if (setupWaits(TS.id)) sub[order[0]] = t('Waiting for the build before it');
-    return { order, sub };
-  }
   // As on the desktop (suTick): a quiet step sends no events, so its line is looked at again every
   // TS_TICK while setup runs on this screen, and the check stops with the run or the sheet.
   const TS_TICK = 10000;
   function tsTick() {
     const el = TV.on && TS.id && TS.stage === 'run' && $('.tv-setup:not(.out)', stage() || document);
     if (!el) { clearInterval(TS.tick); TS.tick = 0; return; }
-    const { order, sub } = tsLines();
+    const { order, sub } = setupSteps(TS);
     const line = $$('.tk span', el)[order.indexOf(TS.step)];
     if (line) line.textContent = sub[TS.step];
   }
@@ -3864,7 +3851,7 @@
   function tsAgain() {
     TS.stage = 'steps';
     TS.err = '';
-    TS.named = Object.assign({}, TS.named, { copy: '', busy: false });
+    TS.named = stepsOtherCopy(TS.named, TS.path);
     setTimeout(tsDraw, 0);
   }
   // Big Picture is left without closing the screen first (F11, a controller gone): the plain copy
@@ -3926,7 +3913,7 @@
   T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && setupShows(p.id) && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
   window.tvSetup = tvSetup;
   window.tvSetupId = () => (TV.on ? TS.id : null);
-  window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run' } : null);
+  window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run', upd: TS.upd } : null);
 
   // Older Releases: the desktop's Updates tab as a sheet. Releases with no build for this PC are left
   // out before the newest few are taken, so the ones there can all be picked. The list can take a while:
