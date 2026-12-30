@@ -2937,7 +2937,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Pilih gambar: PNG, JPG, WebP, GIF, atau BMP.",
  "Pick the game's folder.": "Pilih folder game.",
  "Play the game once first: it makes its settings file then.": "Mainkan game-nya sekali dulu: saat itulah file pengaturannya dibuat.",
- "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Plugin bisa memasang file .zip, .7z, dan .rar, dan di Linux sebuah AppImage sebagai program tersendiri.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage or a .tar.gz as a program of its own.": "Plugin bisa memasang file .zip, .7z, dan .rar, dan di Linux sebuah AppImage atau .tar.gz sebagai program tersendiri.",
  "Remove shared keys from the shared-key controls.": "Hapus kunci bersama dari kontrol kunci bersama.",
  "Close to tray": "Tutup ke baki sistem",
  "Start with your PC": "Mulai bersama PC",

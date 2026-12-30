@@ -59,7 +59,7 @@ The launcher keeps `plugin.json` exactly as you wrote it. A field this launcher 
 | `library.read` | See the games in your Library | Names, folders, play time. |
 | `library.add` | Add folders to your Library | Asks the player each time. |
 | `network` | Connect to the listed sites | Asks the player the first time for each site. They can allow it once or always. |
-| `install` | Download and install add-ons from the listed sites | Mods, texture packs and other add-ons. Asks the player each time, naming the file, the site and where it goes. Shows in Downloads, where the player can cancel it. `.zip`, `.7z` and `.rar`, and on Linux an AppImage as a program of its own. All are unpacked for the player. |
+| `install` | Download and install add-ons from the listed sites | Mods, texture packs and other add-ons. Asks the player each time, naming the file, the site and where it goes. Shows in Downloads, where the player can cancel it. `.zip`, `.7z` and `.rar`, and on Linux an AppImage or a `.tar.gz` as a program of its own. All are unpacked for the player. |
 | `notify` | Show notifications in the launcher | |
 
 ## Talking to the launcher
@@ -120,7 +120,7 @@ Give `sha256` to `rl.install.zip` whenever you know which file it should be, a p
 
 Give `manifest` when the program you install has no `recomplauncher.json` of its own. It's the path of a file in your plugin's folder, in the same format a recomp uses ([DEVELOPERS.md](DEVELOPERS.md)). The launcher checks it before it downloads anything and puts it in the program's folder as `recomplauncher.json`, in place of one the download may have. It works only for a program of its own: without `game`, or with `update`.
 
-On Linux the address can also be an AppImage, for a program of its own too. The launcher never runs it as it is: it unpacks it into a plain folder, where the program to start is `AppRun`. A program for both systems lists both:
+On Linux the address can also be a `.tar.gz` or an AppImage, for a program of its own too. A `.tar.gz` is unpacked like the others. The launcher never runs an AppImage as it is: it unpacks it into a plain folder, where the program to start is `AppRun`. A program for both systems lists both:
 
 ```json
 { "format": 1, "start": { "program": ["Toolkit.exe", "AppRun"] } }

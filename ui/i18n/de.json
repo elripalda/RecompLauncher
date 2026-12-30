@@ -2937,7 +2937,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Wähle ein Bild: PNG, JPG, WebP, GIF oder BMP.",
  "Pick the game's folder.": "Wähle den Ordner des Spiels.",
  "Play the game once first: it makes its settings file then.": "Spiel es zuerst einmal: Dabei legt es seine Einstellungsdatei an.",
- "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Plugins können .zip-, .7z- und .rar-Dateien installieren, unter Linux auch ein AppImage als eigenes Programm.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage or a .tar.gz as a program of its own.": "Plugins können .zip-, .7z- und .rar-Dateien installieren, unter Linux auch ein AppImage oder eine .tar.gz-Datei als eigenes Programm.",
  "Remove shared keys from the shared-key controls.": "Entferne gemeinsame Schlüssel über die Steuerung für gemeinsame Schlüssel.",
  "Close to tray": "In den Infobereich schließen",
  "Start with your PC": "Mit dem PC starten",

@@ -1172,7 +1172,7 @@ fn sub_folder(into: &str) -> Res<PathBuf> {
     Ok(p)
 }
 
-/// Downloads a zip (or .7z, or on Linux an AppImage) a plugin points at (with "install"): into an
+/// Downloads a zip (or .7z, or on Linux an AppImage or a .tar.gz) a plugin points at (with "install"): into an
 /// installed game's folder (a mod, a texture pack), or as its own entry in the Library, in the
 /// folder the player picked (`dir`, from the launcher's own question, never from the plugin). The
 /// player said yes to this exact download first. It shows in Downloads like any other, and can be
@@ -1308,9 +1308,9 @@ async fn install_zip(
     let low = file_name.to_lowercase();
     let archive = [".zip", ".7z", ".rar"].iter().any(|end| low.ends_with(end));
     // Only as an entry of its own, where it's unpacked into a plain folder like a release's.
-    let appimage = cfg!(target_os = "linux") && into_game.is_none() && low.ends_with(".appimage");
-    if !archive && !appimage {
-        return Err(Error::Msg("Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.".into()));
+    let linux_program = cfg!(target_os = "linux") && into_game.is_none() && (low.ends_with(".appimage") || low.ends_with(".tar.gz"));
+    if !archive && !linux_program {
+        return Err(Error::Msg("Plugins can install .zip, .7z and .rar files, and on Linux an AppImage or a .tar.gz as a program of its own.".into()));
     }
     // Folders of this download's own: another one with the same file name can't put its file, or
     // what it unpacks, in the place of the one checked here.
@@ -2978,11 +2978,55 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_appimage_never_goes_into_another_games_folder() {
+    async fn an_appimage_or_a_tar_gz_never_goes_into_another_games_folder() {
         let (d, app) = launcher("appimage-game");
-        let url = site_with("toolkit", vec![]).join("Tool.AppImage").unwrap();
-        assert!(install(&app, url, Some("hopper"), None).await.is_err());
+        for name in ["Tool.AppImage", "Tool.tar.gz"] {
+            let url = site_with("toolkit", vec![]).join(name).unwrap();
+            let said = install(&app, url, Some("hopper"), None).await.unwrap_err().to_string();
+            assert!(said.starts_with("Plugins can install"), "{name}: {said}");
+        }
         assert_eq!(files_in(&d.join("hopper")), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// A .tar.gz with a program that may run, and a link to `link` beside it.
+    #[cfg(target_os = "linux")]
+    fn tar_gz_with(link: &str) -> Vec<u8> {
+        let mut t = tar::Builder::new(flate2::write::GzEncoder::new(vec![], Default::default()));
+        let mut h = tar::Header::new_gnu();
+        h.set_mode(0o755);
+        h.set_size(9);
+        t.append_data(&mut h, "Tool", &b"#!/bin/sh"[..]).unwrap();
+        let mut h = tar::Header::new_gnu();
+        h.set_entry_type(tar::EntryType::Symlink);
+        h.set_size(0);
+        t.append_link(&mut h, "Latest", link).unwrap();
+        t.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_program_in_a_tar_gz_keeps_its_run_permission() {
+        use std::os::unix::fs::PermissionsExt;
+        let (d, app) = launcher("tar-gz");
+        let url = site_with("toolkit", tar_gz_with("Tool")).join("Tool-linux-x64.tar.gz").unwrap();
+        let g = install_with(&app, url, BROUGHT).await.unwrap();
+        let mode = std::fs::metadata(g.path.join("Tool")).unwrap().permissions().mode();
+        let _ = std::fs::remove_dir_all(d);
+        assert_eq!(mode & 0o777, 0o755);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_tar_gz_with_a_link_out_of_its_folder_is_not_installed() {
+        let (d, app) = launcher("tar-gz-link");
+        std::fs::write(d.join("mine.txt"), "mine").unwrap();
+        let link = d.join("mine.txt");
+        let url = site_with("toolkit", tar_gz_with(link.to_str().unwrap())).join("Tool.tar.gz").unwrap();
+        let said = install(&app, url, None, None).await.unwrap_err().to_string();
+        assert!(said.contains("a link outside its installation folder"), "{said}");
+        assert_eq!(files_in(&d.join("games")) + files_in(&d.join("cache")), 0);
+        assert_eq!(std::fs::read_to_string(link).unwrap(), "mine");
         let _ = std::fs::remove_dir_all(d);
     }
 

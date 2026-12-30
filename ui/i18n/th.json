@@ -2937,7 +2937,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "เลือกรูปภาพ: PNG, JPG, WebP, GIF หรือ BMP",
  "Pick the game's folder.": "เลือกโฟลเดอร์ของเกม",
  "Play the game once first: it makes its settings file then.": "เล่นเกมก่อนสักครั้ง เกมจะสร้างไฟล์การตั้งค่าตอนนั้น",
- "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "ปลั๊กอินติดตั้งไฟล์ .zip, .7z และ .rar ได้ และบน Linux ติดตั้ง AppImage เป็นโปรแกรมแยกได้",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage or a .tar.gz as a program of its own.": "ปลั๊กอินติดตั้งไฟล์ .zip, .7z และ .rar ได้ และบน Linux ติดตั้ง AppImage หรือ .tar.gz เป็นโปรแกรมแยกได้",
  "Remove shared keys from the shared-key controls.": "นำคีย์ที่ใช้ร่วมกันออกจากส่วนควบคุมคีย์ที่ใช้ร่วมกัน",
  "Close to tray": "ปิดไปที่ถาดระบบ",
  "Start with your PC": "เริ่มพร้อมพีซี",
