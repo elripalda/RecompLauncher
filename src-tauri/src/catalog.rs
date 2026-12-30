@@ -1587,14 +1587,17 @@ async fn ask_release(http: &reqwest::Client, url: &str, wait: Duration, player: 
     Ok(Some(v))
 }
 
+/// A release's date. Dates are compared as moments, because a server can write its own time zone.
+pub(crate) fn moment(date: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    chrono::DateTime::parse_from_rfc3339(date).ok()
+}
+
 /// Where a release from `its` date belongs in a list that's newest first (`dates`): the update check
-/// reads what is newer from the order. Read as moments, because a server can write its own time zone.
-/// Last when its date can't be read.
+/// reads what is newer from the order. Last when its date can't be read.
 fn place_by_date<'a>(mut dates: impl ExactSizeIterator<Item = Option<&'a str>>, its: Option<&str>) -> usize {
-    let moment = |d: Option<&str>| chrono::DateTime::parse_from_rfc3339(d?).ok();
     let last = dates.len();
-    let Some(its) = moment(its) else { return last };
-    dates.position(|d| moment(d).is_some_and(|d| d < its)).unwrap_or(last)
+    let Some(its) = its.and_then(moment) else { return last };
+    dates.position(|d| d.and_then(moment).is_some_and(|d| d < its)).unwrap_or(last)
 }
 
 fn published(release: &Value) -> Option<&str> {
@@ -1659,7 +1662,8 @@ pub fn latest_for<'a>(rels: &'a [Release], installed: &str) -> Option<&'a Releas
     // An imported game's tag can lack the release's "v": it's still the release it's on.
     let cur = rels.iter().find(|r| crate::same_tag(&r.tag_name, installed));
     let pick = if cur.map(|r| r.prerelease).unwrap_or(false) { rels.iter().find(|r| !r.draft) } else { latest(rels) }?;
-    if let (Some(c), Some(new), Some(old)) = (cur, pick.published_at.as_deref(), cur.and_then(|r| r.published_at.as_deref())) {
+    let date = |r: &Release| r.published_at.as_deref().and_then(moment);
+    if let (Some(c), Some(new), Some(old)) = (cur, date(pick), cur.and_then(date)) {
         if new < old {
             return Some(c);
         }
@@ -2899,6 +2903,14 @@ mod named_release_tests {
 
     async fn find(api: &str, rels: &mut Vec<Release>, tag: &str) -> Result<bool, Error> {
         find_release_at(&reqwest::Client::new(), Path::new("no-such-folder"), REPO, rels, tag, false, true, api).await
+    }
+
+    // A server that writes its own time zone, over the night its clock goes back an hour.
+    #[test]
+    fn a_newer_release_is_newer_whatever_its_time_zone_writes() {
+        let r = |tag: &str, at: &str| serde_json::from_value::<Release>(json!({ "tag_name": tag, "published_at": at })).unwrap();
+        let rels = [r("v2", "2026-10-25T02:10:00+01:00"), r("v1", "2026-10-25T02:50:00+02:00")];
+        assert_eq!(latest_for(&rels, "v1").unwrap().tag_name, "v2");
     }
 
     #[tokio::test]

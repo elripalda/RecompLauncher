@@ -634,17 +634,17 @@ fn store_pick<'a>(entry: &Value, os: &str, rels: &'a [Release]) -> StorePick<'a>
     StorePick::Release(r)
 }
 
-/// The project's releases for an install, with the one the store let out among them: looked up by
-/// its tag when the list lacks it. Not for a version the player picked (`tag`), unless it's that
-/// one (an update comes by name). An error when that release is gone.
+/// The project's releases for an install, with the one it names among them: the version the player
+/// picked (`tag`), else the one the store let out. Looked up by its tag when the list lacks it (it's
+/// only the newest 30). An error when that release is gone.
 async fn releases_to_install(st: &App, entry: &Value, id: &str, tag: Option<&str>) -> Res<Vec<Release>> {
     let repo = str_of(entry, "repo");
     let f = catalog::releases_within(&st.http, &st.dir, repo, 600).await?;
     let mut rels = serde_json::from_value(f.data)?;
-    let store_tag = catalog_tag_for(entry, os_for(st, entry, id)).filter(|s| tag.map_or(true, |t| same_tag(t, s)));
-    let Some(t) = store_tag else { return Ok(rels) };
+    let named = tag.map(str::to_string).or_else(|| catalog_tag_for(entry, os_for(st, entry, id)));
+    let Some(t) = named else { return Ok(rels) };
     if !catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, f.offline, true).await? {
-        trail::note(format!("Install {id}: {t}, the version the store let out, isn't on its project anymore"));
+        trail::note(format!("Install {id}: {t} isn't on its project anymore"));
         return Err(Error::Msg(NOT_AVAILABLE.into()));
     }
     Ok(rels)
@@ -1684,7 +1684,11 @@ async fn release_builds(st: State<'_, App>, id: String) -> Res<Value> {
     }
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let Some(entry) = catalog::app(&cat, &id) else { return Ok(Value::Null) };
-    let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, str_of(entry, "repo"), false).await?.data)?;
+    let repo = str_of(entry, "repo");
+    let f = catalog::releases(&st.http, &st.dir, repo, false).await?;
+    let mut rels: Vec<Release> = serde_json::from_value(f.data)?;
+    // The version installed can be older than the list, which is the newest 30 only.
+    catalog::find_release(&st.http, &st.dir, repo, &mut rels, &tag, f.offline, false).await?;
     let both = release_on(&rels, &tag).and_then(|rel| linux_and_windows(&st, entry, rel));
     Ok(both.map(|(linux, windows)| json!({ "linux": linux.name, "windows": windows.name })).unwrap_or(Value::Null))
 }
@@ -11516,7 +11520,7 @@ async fn build_check(st: State<'_, App>, ids: Vec<String>) -> Res<HashMap<String
 async fn builds_here(st: &App, ids: Vec<String>) -> Res<HashMap<String, bool>> {
     const NEW_PER_LAUNCH: usize = 5;
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
-    let (os, arch) = (assets::os_now(), assets::arch_now());
+    let os = assets::os_now();
     let mut out = HashMap::new();
     let mut asked = 0;
     for id in ids.into_iter().take(80) {
@@ -11547,17 +11551,20 @@ async fn builds_here(st: &App, ids: Vec<String>) -> Res<HashMap<String, bool>> {
                 continue;
             }
         }
-        let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
-        let has = match store_pick(entry, os, &rels) {
-            StorePick::Release(_) => Some(true),
-            StorePick::NoBuild | StorePick::Missing => Some(false),
-            StorePick::Usual => catalog::latest(&rels).map(|r| assets::pick(&r.assets, os, arch, pattern).is_some()),
-        };
-        if let Some(has) = has {
+        if let Some(has) = installs_here(entry, &rels, os) {
             out.insert(id.clone(), has);
         }
     }
     Ok(out)
+}
+
+/// Whether the release an install takes by itself has a build for `os`. None for a project with no
+/// release yet.
+fn installs_here(entry: &Value, rels: &[Release], os: &str) -> Option<bool> {
+    let newest = catalog::latest(rels)?;
+    let has_build = |r: &Release| can_install(Some(entry), r, os);
+    let taken = release_to_install(None, &store_pick(entry, os, rels), rels, newest, has_build);
+    Some(taken.is_ok_and(|(r, _)| has_build(r)))
 }
 
 /// What's new for the installed games: their releases from the last 60 days, newest first.
@@ -11592,14 +11599,13 @@ async fn news_for(st: &App) -> Res<Vec<News>> {
         let Ok(rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
         for r in rels.iter().filter(|r| !r.draft).take(3) {
             let date = r.published_at.clone().unwrap_or_default();
-            let when = chrono::DateTime::parse_from_rfc3339(&date).map(|d| d.with_timezone(&chrono::Utc)).ok();
-            if when.map(|w| w < cutoff).unwrap_or(true) {
+            if catalog::moment(&date).map_or(true, |w| w < cutoff) {
                 continue;
             }
             out.push(news_item(&g, r));
         }
     }
-    out.sort_by(|a, b| b.date.cmp(&a.date));
+    out.sort_by_key(|n| std::cmp::Reverse(catalog::moment(&n.date)));
     out.truncate(10);
     Ok(out)
 }
