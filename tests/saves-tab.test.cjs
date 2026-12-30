@@ -52,6 +52,7 @@ function tab(S) {
     ${block(account, 'function historyToggle(')}
     ${block(account, 'function cloudOlder(')}
     ${block(account, 'function historyCard(')}
+    ${block(account, 'function spotActs(')}
     ${block(account, 'function whereCard(')}
     ${block(account, 'function spotRow(')}
     ${block(account, 'function namedRow(')}
@@ -206,10 +207,70 @@ test('the desktop and Big Picture go back to the named folder the same way', () 
   assert.match(block(tv, "case 'gs-named':"), /invoke\('saves_set_override', \{ id, path: null \}\)/);
 });
 
-test('Big Picture offers Open and Change on a folder the player may change', () => {
-  assert.match(block(tv, 'function savesSpotItem('), /sv\.override \? 'gs-spot' : 'gs-open'/);
-  assert.match(block(tv, "case 'gs-spot':"), /pickSavesFolder\(id\)/);
+// What A does on the first save folder of Big Picture's page: the choices it lists, or 'open'.
+async function tvSpot(saves, pick) {
+  const calls = [];
+  const run = new Function('TV', 'sheet', 'invoke', 'S', 'pickSavesFolder', 'loadGameSaves', `
+    const t = (x) => x, esc = (x) => String(x), svg = () => '', sfx = () => {}, fail = (e) => { throw e; };
+    const spotFrom = () => '', spotSet = () => false;
+    ${block(account, 'function spotActs(')}
+    ${block(tv, 'function savesSpotItem(')}
+    ${block(tv, 'async function dropSavesFolder(')}
+    async function press(act, id, el) { switch (act) { ${block(tv, "case 'gs-spot':")} } }
+    const html = savesSpotItem('g', TV.saves.g.spots[0], 0, TV.saves.g);
+    const act = html.match(/data-tvact="([^"]*)"/)[1];
+    if (act === 'gs-open') return 'open';
+    return press(act, 'g', { dataset: { spot: html.match(/data-spot="([^"]*)"/)[1] } });`);
+  const sheet = (title, items) => { if (pick) return items.find((x) => x.label === pick).run(); return items.map((x) => x.label); };
+  const said = await run({ saves: { g: saves } }, sheet, async (cmd, args) => { calls.push([cmd, args]); }, { library: {} }, () => calls.push('picks'), () => {});
+  return pick ? calls : said;
+}
+
+test('Big Picture only opens a folder its developer set', async () => {
+  assert.equal(await tvSpot({ spots: [devFolder] }), 'open');
 });
+
+test('Big Picture offers Open and Change on a folder the player picked', async () => {
+  assert.deepEqual(await tvSpot({ spots: [myFolder] }), ['Open', 'Change']);
+  assert.deepEqual(await tvSpot({ spots: [myFolder] }, 'Change'), ['picks']);
+});
+
+test('Big Picture offers Open and Change on any folder with Easy Setup skipped', async () => {
+  assert.deepEqual(await tvSpot({ spots: [devFolder], override: offered }), ['Open', 'Change']);
+});
+
+test('Big Picture takes one of several picked folders off the list, as the desktop does', async () => {
+  const two = { spots: [myFolder, { ...myFolder, path: '/more', template: '/more' }] };
+  assert.deepEqual(await tvSpot(two), ['Open', 'Take Off the List']);
+  assert.deepEqual(await tvSpot(two, 'Take Off the List'), [['saves_remove_place', { id: 'g', template: '/mine' }]]);
+});
+
+// Deleting a cloud save, from the desktop's row and from Big Picture's sheet. `answer`: what the
+// player says to the question.
+async function deleteFrom(where, answer, pick = (items) => items.find((x) => x.label === 'Delete from the cloud').run()) {
+  const calls = [], asked = [];
+  const press = new Function('invoke', 'ask', 'pick', `
+    const N_ = (x) => x, t = (x) => x, esc = (x) => String(x), toast = () => {}, sfx = () => {}, fail = (e) => { throw e; };
+    const loadSaves = () => {}, loadGameSaves = () => {}, sheet = (title, items, cls, head) => pick(items, head);
+    ${line(account, 'const RESTORE_HELP = ')}
+    ${block(account, 'async function deleteCloudSave(')}
+    return async (id, el) => { switch (1) { case 1: ${where === 'desktop' ? line(account, "case 'saves-cloud-delete':").replace(/^[^:]*:/, '') : block(tv, "case 'gs-restore':").replace(/^[^:]*:/, '')} } };`);
+  const ask = async (title) => { asked.push(title); return answer; };
+  await press(async (cmd) => { calls.push(cmd); }, ask, pick)('g', { dataset: { v: 'v1', cv: 'v1' } });
+  return { calls, asked };
+}
+test('Big Picture says that a restore keeps a copy of what is there now', async () => {
+  let said = '';
+  await deleteFrom('Big Picture', null, (items, head) => { said = head; });
+  assert.match(said, /What's there now is kept as a copy first/);
+});
+
+for (const where of ['desktop', 'Big Picture']) {
+  test(`${where}: Delete From the Cloud asks first, and Cancel keeps the save`, async () => {
+    assert.deepEqual(await deleteFrom(where, null), { calls: [], asked: ['Delete this save from the cloud?'] });
+    assert.deepEqual((await deleteFrom(where, 'yes')).calls, ['saves_cloud_delete']);
+  });
+}
 
 test('Big Picture lists the named folder while the player\'s own is used', () => {
   assert.match(tv, /\$\{overrideOn\(sv\) \? savesNamedItem\(id, sv\.override\) : ''\}/);
