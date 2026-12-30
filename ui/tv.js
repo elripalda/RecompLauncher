@@ -669,13 +669,13 @@
   // What can be done with a game now, its main thing first. The buttons on its page, what A does on
   // Home and the first rows of its Options all come from here. `act`: what MAIN_DO runs, '' when
   // it can only be waited for. `words`: what its button says, when that's not its label. `page`: only
-  // a button on the game's page, `home`: what Home says in its place.
+  // a button on the game's page. `home`: what Home says in its place, where A then opens the page.
   function mainActs(a) {
     const st = status(a), id = a.id, rid = parentId(id);
     // A release that carries several games (a pack): each is set up and played from its own page, so
     // the release's main button goes to them (the row below), and says the pack is installed (its
     // games in that row then carry no Installed label). An update stays the release's own. One that
-    // isn't installed yet only installs: its games are in that row.
+    // isn't installed yet only installs: its games are in that row. Home has no row, so there A opens the page.
     const pack = isPackPage(a);
     const pick = { act: 'pickgame', label: S.library[id] ? t('Installed · Choose a Game') : t('Choose a Game'), icon: 'grid', page: true, home: t('Choose a Game') };
     const cancel = { act: 'cancel', id: rid, label: t('Cancel the download'), words: t('Cancel'), icon: 'stop' };
@@ -704,7 +704,8 @@
       }
       case 'nobuild': return [pack ? pick : canProton(a) ? { act: 'use-proton', label: t('Play With Proton'), icon: 'play' } : { act: '', label: noBuildText(a) }];
       default: {
-        const install = turnkey(a) && !pack ? { act: 'install', label: t('Easy Setup'), sub: a.size || '', icon: 'disc', cls: 'easy' } : { act: 'install', label: t('Install'), sub: a.size || '', icon: 'down' };
+        const get = { act: 'install', label: t('Install'), sub: a.size || '', icon: 'down' };
+        const install = pack ? { ...get, home: pick.home } : turnkey(a) ? { ...get, label: t('Easy Setup'), icon: 'disc', cls: 'easy' } : get;
         const add = { act: 'addlib', label: t('Add to Library'), sub: t('Install it whenever you like'), icon: 'plus', wants: true };
         return [isSaved(id) || pack ? install : add, ...(a.custom ? [] : [{ act: 'haveit', label: t('Locate Installed'), icon: 'openfolder', page: true }])];
       }
@@ -1036,7 +1037,7 @@
   const actItem = (a, { act, id = a.id, label, sub, icon, play }) => ({ label, sub, icon, play, run: () => MAIN_DO[act](id) });
   function mainItem(a) {
     const m = mainActs(a)[0];
-    return m.act && !m.page ? actItem(a, m) : null;
+    return m.act && !m.home ? actItem(a, m) : null;
   }
   // The main button's words, for Home's hero (where the button is the A key, not a target).
   function mainWords(a) {

@@ -81,7 +81,6 @@ test('Notify Me is gone from the launcher', () => {
 });
 
 test('Big Picture has the line under Save', () => {
-  assert.match(tv, /unsave: async \(id\) => \{ await removeFromLibrary\(id\)/);
   assert.match(tv, /<p class="tv-soon-note" dir="auto">\$\{esc\(soonNoteText\(a\)\)\}<\/p>/);
 });
 

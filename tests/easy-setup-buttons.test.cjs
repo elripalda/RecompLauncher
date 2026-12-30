@@ -6,12 +6,11 @@ const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const actions = app.match(/^function actions\([^]*?^}/m)[0];
-// What Big Picture's main button is, and how it's drawn.
-const tvActs = tv.match(/^  function mainActs\([^]*?^  }/m)[0], tvButton = tv.match(/^  function mainButton\([^]*?^  }/m)[0];
+// How Big Picture's main button is drawn (what it is: tv-main-button.test.cjs).
+const tvButton = tv.match(/^  function mainButton\([^]*?^  }/m)[0];
 
 test('the installed Easy Setup button is green like the one before install', () => {
   assert.match(actions, /easyNotReady\(a\.id\) \? b\('main easy', 'setup', esc\(t\('Easy Setup'\)\)/);
-  assert.match(tvActs, /act: 'setup', label: t\('Easy Setup'\)[^\n]*cls: 'easy'/);
 });
 
 test('the install buttons leave the size to the game page', () => {

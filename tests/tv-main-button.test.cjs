@@ -24,6 +24,7 @@ function game(S = {}, a = {}, more = {}) {
     isPackPage: () => false, isServer: () => false, easyNotReady: () => false, noBuildText: () => 'No Linux build yet',
     otherInstalled: () => [], canSetUpAgain: () => false, wantTag: () => '', wantCount: () => 0,
     startingAttrs: () => '', playInside: (icon, word) => word, glyph: () => '', svg: () => '', draw() {}, fail(e) { throw e; }, go: (view, id) => did.push(`${view} ${id}`),
+    ...Object.fromEntries(['updateGame', 'startInstall', 'addToLibrary', 'removeFromLibrary'].map((n) => [n, async (id) => { did.push(`${n} ${id}`); }])),
     invoke: async (cmd, args) => { did.push(args ? `${cmd} ${args.id}` : cmd); }, useProton: async (id) => { did.push(`useProton ${id}`); }, playGame: (id) => did.push(`playGame ${id}`),
     MORE: '', PLAY: '', DOWN: '', PLUS: '', XS: '', PAUSE: '', FOLDER_OPEN: '', DISC_S: '', ...more,
   });
@@ -34,7 +35,12 @@ function game(S = {}, a = {}, more = {}) {
   const run = (code) => vm.runInContext(code, c);
   const buttons = () => [...run("mainButton(a, 'g-main', true) + sideButtons(a)").matchAll(/data-tvact="([^"]*)"/g)].map((m) => m[1]);
   const desktop = () => [...run('actions(a)').matchAll(/data-act="([^"]*)"/g)].map((m) => m[1]);
-  return { c, did, run, buttons, desktop };
+  // Presses the page's nth button: what it says it does, for the game it names.
+  const press = (n = 0) => {
+    const [, act, id] = [...run("mainButton(a, 'g-main', true) + sideButtons(a)").matchAll(/data-tvact="([^"]*)" data-id="([^"]*)"/g)][n];
+    return run(`MAIN_DO['${act}']('${id}')`);
+  };
+  return { c, did, run, buttons, desktop, press };
 }
 const job = (phase, id = 'g') => ({ library: { g: {} }, jobs: { [id]: { id, phase, done: 1, total: 4 } } });
 
@@ -96,8 +102,45 @@ test('a pack says on Home what its page says, and A opens the page', () => {
   assert.equal(g.run('mainItem(a)'), null);
 });
 
-test('a pack that isn\'t installed installs from its main button', () => {
-  assert.deepEqual(game({}, {}, { isPackPage: () => true }).buttons(), ['install', 'haveit']);
+test('a pack that isn\'t installed installs from its page, and on Home A only opens the page', () => {
+  const g = game({}, {}, { isPackPage: () => true });
+  assert.deepEqual(g.buttons(), ['install', 'haveit']);
+  assert.equal(g.run('mainWords(a)'), 'Choose a Game');
+  assert.equal(g.run('mainItem(a)'), null);
+});
+
+test('the update button installs the update on offer, and Install a new game', async () => {
+  const old = game({ library: { g: {} }, updates: { g: 'v2' } }), fresh = game({}, {}, { isSaved: () => true });
+  await old.press();
+  await fresh.press();
+  assert.deepEqual([old.did, fresh.did], [['updateGame g'], ['startInstall g']]);
+});
+
+test('Play plays, and Locate Installed asks where the game is', async () => {
+  const have = game({ library: { g: {} } }), not = game();
+  await have.press();
+  await not.press(1);
+  assert.deepEqual([have.did, not.did], [['playGame g'], ['haveIt g']]);
+});
+
+test('Easy Setup is green, before the install and after it', () => {
+  const before = game({}, {}, { isSaved: () => true, turnkey: () => true }), after = game({ library: { g: {} } }, {}, { easyNotReady: () => true });
+  for (const [g, act] of [[before, 'install'], [after, 'setup']]) {
+    assert.match(g.run("mainButton(a, 'g-main')"), new RegExp(`class="tv-btn main easy"[^>]*data-tvact="${act}"[^]*Easy Setup`));
+  }
+  assert.doesNotMatch(game({}, {}, { isSaved: () => true }).run("mainButton(a, 'g-main')"), /easy|Easy Setup/);
+});
+
+test('a saved Coming Soon game is taken off again', async () => {
+  const g = game({}, { soon: true }, { isSaved: () => true });
+  await g.press();
+  assert.deepEqual(g.did, ['removeFromLibrary g']);
+});
+
+test('how many want a game shows on its page, not on Home', () => {
+  const g = game({}, {}, { wantTag: (n) => `[${n} want it]`, wantCount: () => 7 });
+  assert.match(g.run("mainButton(a, 'g-main', true)"), /Add to Library\[7 want it\]/);
+  assert.doesNotMatch(g.run("mainButton(a, 'hero-main')"), /want it/);
 });
 
 test('on Linux a recomp with only a Windows build offers Play With Proton', async () => {
