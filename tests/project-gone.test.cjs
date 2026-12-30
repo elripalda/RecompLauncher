@@ -59,6 +59,13 @@ test('a report link that goes somewhere else stays', () => {
   assert.equal(html.split(LINE).length - 1, 1);
 });
 
+for (const link of ['https://github.com/owner/game/issues', 'https://github.com/Owner/Game?x=1', 'https://github.com/Owner/Game#readme']) {
+  test(`a report link to the gone project is greyed out however it's written (${link})`, () => {
+    const html = rows({ repo: 'Owner/Game', project_gone: true, report_url: link });
+    assert.equal(html.split(LINE).length - 1, 2);
+  });
+}
+
 test('a project whose name only starts the same is another page', () => {
   const ctx = context();
   ctx.entry = { repo: 'owner/game', project_gone: true };
