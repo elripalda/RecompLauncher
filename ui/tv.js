@@ -2059,9 +2059,9 @@
   async function tvRequest() {
     sfx('select');
     const typed = await window.tvType({ title: t('Request a Recomp'), ask: t('Know of a recomp the launcher doesn\'t have? Paste the link to its project page, and it goes to RecompLauncher for a look.'), hint: 'https://...', max: 300, ok: t('Next'), latin: true });
-    if (!typed) return;
-    const url = window.reqUrl(typed);
-    const known = window.listedFor(url);
+    const url = (typed || '').trim();
+    if (!url) return;
+    const known = await window.listedFor(url);
     if (known) { toast(tf('{name} is already in the launcher. Here it is.', { name: known.name })); return go('game', known.id); }
     const note = await window.tvType({ title: t('Note'), ask: t('Anything to add? Which game it is, or why you\'d like it (optional)'), max: 500, about: url });
     if (note == null) return;
