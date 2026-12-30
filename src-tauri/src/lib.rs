@@ -11252,14 +11252,21 @@ fn main_window_hidden(app: &AppHandle) -> bool {
 /// the player: in the window, and with a notification while that's hidden.
 pub(crate) async fn look_for_launcher(app: &AppHandle) {
     let Some(v) = newer_launcher(&app.state::<App>(), 0, false).await else { return };
-    let version = str_of(&v, "version");
-    if !launcher_is_news(&LAUNCHER_TOLD, version) {
-        return;
+    let notify = |title: &str| ingame::notify(app, title, "Open RecompLauncher to update.");
+    let to_window = |v: &Value| {
+        let _ = app.emit("launcher-update", v);
+    };
+    tell_launcher(&LAUNCHER_TOLD, &v, main_window_hidden(app), notify, to_window);
+}
+
+/// The window gets every find, and shows a version's message once itself: a file corrected under the same
+/// version brings back the Update button a bad one took away.
+fn tell_launcher(told: &Mutex<String>, v: &Value, hidden: bool, notify: impl Fn(&str), to_window: impl Fn(&Value)) {
+    let version = str_of(v, "version");
+    if launcher_is_news(told, version) && hidden {
+        notify(&format!("RecompLauncher {version} is out"));
     }
-    if main_window_hidden(app) {
-        ingame::notify(app, &format!("RecompLauncher {version} is out"), "Open RecompLauncher to update.");
-    }
-    let _ = app.emit("launcher-update", v);
+    to_window(v);
 }
 
 /// Programs a game leaves behind that aren't the game: crash reporters and the like.
@@ -19890,6 +19897,18 @@ mod tests {
         assert!(launcher_platform_entry(&feed, "macos", "arm64").is_none());
         assert_eq!(launcher_platform_entry(&feed, "windows", "x64").unwrap()["url"], "https://example.com/windows.exe");
         assert_eq!(launcher_platform_entry(&feed, "linux", "x64").unwrap()["url"], "https://example.com/linux.AppImage");
+    }
+
+    #[test]
+    fn a_file_corrected_under_the_same_version_reaches_the_window_with_no_second_notification() {
+        let told = Mutex::new(String::new());
+        let (said, seen) = (Mutex::new(vec![]), Mutex::new(vec![]));
+        for sha in ["bad", "good"] {
+            let v = json!({ "version": "2.0", "sha256": sha });
+            tell_launcher(&told, &v, true, |title| said.lock().unwrap().push(title.to_string()), |v| seen.lock().unwrap().push(str_of(v, "sha256").to_string()));
+        }
+        assert_eq!(*said.lock().unwrap(), ["RecompLauncher 2.0 is out"]);
+        assert_eq!(*seen.lock().unwrap(), ["bad", "good"]);
     }
 
     #[test]
