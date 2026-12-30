@@ -3410,6 +3410,7 @@
     // Far enough down for the row the focus goes to.
     const at = rows.findIndex((e) => 'tb:e:' + e.path === focusKey);
     if (at >= TB.rows) TB.rows = Math.ceil((at + 1) / TB_ROWS) * TB_ROWS;
+    const cut = L.more && rows.length <= TB.rows ? `<p class="tv-empty">${esc(t('Only the first 2,000 items are shown.'))}</p>` : '';
     const list = L.denied ? `<p class="tv-empty">${esc(t('This folder can\'t be opened.'))}</p>`
       : !rows.length ? `<p class="tv-empty">${esc(o.directory ? t('No folders in here. Use this one, or go up.') : t('Nothing you can pick in here.'))}</p>`
         : rows.slice(0, TB.rows).map((e) => {
@@ -3423,7 +3424,7 @@
           return item('tb:e:' + e.path, `${svg(icon, 24)}<span class="k">${esc(e.name)}${g ? `<small class="tb-game">${esc(g.name)}</small>` : sub ? `<small>${esc(sub)}</small>` : ''}</span>${folder ? svg('chevR', 22) : ''}`, open, g ? 'has' : '');
         }).join('') + (rows.length > TB.rows
           ? item('tb:more', `<span class="k">${esc(t('Show More'))}<small>${esc(tf('{a} of {b}', { a: TB.rows, b: rows.length }))}</small></span>`, () => tbMore(rows))
-          : L.more ? `<p class="tv-empty">${esc(t('Only the first 2,000 items are shown.'))}</p>` : '');
+          : '');
     const refresh = item('tb:refresh', `${svg('refresh', 24)}<span class="k">${esc(t('Refresh'))}</span>`, () => tbAgain('tb:refresh'));
     const useHere = o.directory ? item('tb:use', `<span class="k">${esc(t('Use this folder'))}<small>${esc(TB.path)}</small></span>`, () => tbPick(TB.path), 'main') : '';
     // Options (Y) on what's focused: copy or cut it, paste what was copied into this folder.
@@ -3447,7 +3448,7 @@
     // Redrawn in place (the Options menu, a paste): both lists stay where they were scrolled to.
     const keep = TB.path === TB.drawn ? [$('.tb-side', el), $('.tb-list', el)].map((x) => (x ? x.scrollTop : 0)) : null;
     TB.drawn = TB.path;
-    el.innerHTML = `<div class="tb-in"><aside class="tb-side">${side}</aside><section class="tb-main"><div class="tb-head"><h2>${esc(o.title || t('Choose'))}</h2><p class="${TB.busy ? 'tb-busy' : ''}">${esc(TB.busy || TB.path)}</p></div>${useHere}${refresh}<div class="tb-list">${list}</div></section></div>${menu}
+    el.innerHTML = `<div class="tb-in"><aside class="tb-side">${side}</aside><section class="tb-main"><div class="tb-head"><h2>${esc(o.title || t('Choose'))}</h2><p class="${TB.busy ? 'tb-busy' : ''}">${esc(TB.busy || TB.path)}</p></div>${useHere}${refresh}<div class="tb-list">${list}${cut}</div></section></div>${menu}
       ${hints(M ? [['A', t('Select')], ['B', t('Back')]] : [['A', t('Open')], ['B', L.parent ? t('Up a folder') : t('Back')]].concat(o.directory ? [['X', t('Use this folder')]] : [], [['Y', t('Options')]]))}`;
     TV.sheet = {
       items, keep: true, browse: true, prev: TB.prevKey,
@@ -3489,7 +3490,8 @@
     TB.rows += TB_ROWS;
     tbDraw('tb:e:' + next.path);
   }
-  // Unpacks an archive next to itself and opens what came out, unless the player went on meanwhile.
+  // Unpacks an archive next to itself and opens what came out, unless the player went on meanwhile
+  // (also to a folder that's still opening).
   async function tbExtract(path) {
     if (TB.busy) return;
     const { el, path: dir } = TB, key = 'tb:e:' + path;
@@ -3499,17 +3501,24 @@
     try {
       const to = await invoke('fs_extract', { path });
       toast(t('Extracted.'));
+      if (TB.el !== el) return;
       TB.busy = '';
-      if (TB.el === el && TB.path === dir) return tbGo(to);
+      if (TB.path === dir && !TB.opening) {
+        // The Options menu is about a row of the folder that's left now.
+        TB.menu = null;
+        tbDraw(key);
+        return tbGo(to);
+      }
     } catch (e) {
-      TB.busy = '';
       fail(e);
+      if (TB.el !== el) return;
+      TB.busy = '';
     }
-    if (TB.el) tbDraw((focused() || {}).dataset?.key);
+    tbDraw((focused() || {}).dataset?.key);
   }
   // Paste what was copied or cut into the open folder; a big disc image takes a while.
   async function tbPaste() {
-    const c = TB.clip, dir = TB.path;
+    const c = TB.clip, { el, path: dir } = TB;
     if (!c || !dir) return;
     TB.menu = null;
     TB.busy = c.cut ? tf('Moving {name}…', { name: c.name }) : tf('Copying {name}…', { name: c.name });
@@ -3517,13 +3526,15 @@
     try {
       const to = await invoke('fs_paste', { from: c.path, toDir: dir, cut: c.cut });
       if (c.cut) TB.clip = null;
-      TB.busy = '';
       toast(c.cut ? tf('Moved {name} here.', { name: c.name }) : tf('Copied {name} here.', { name: c.name }));
-      if (TB.el) tbGo(TB.path, 'tb:e:' + to);
-    } catch (e) {
+      if (TB.el !== el) return;
       TB.busy = '';
+      tbAgain('tb:e:' + to);
+    } catch (e) {
       fail(e);
-      if (TB.el) tbDraw();
+      if (TB.el !== el) return;
+      TB.busy = '';
+      tbDraw();
     }
   }
 
