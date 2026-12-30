@@ -124,7 +124,9 @@ test('a review with too few words stays open', async () => {
 
 const GAMES = [{ id: 'moon', name: 'Moon Temple' }, { id: 'ember', name: 'Ember Knight' }];
 function search(found = (q) => GAMES.filter((a) => a.name.toLowerCase().includes(q))) {
-  const p = place(`const FOUND_MAX = 24;\n${inTv('tvSearch')}`, {
+  const soonBadge = tv.match(/^  const soonBadge = .*$/m)[0];
+  const p = place(`const FOUND_MAX = 24;\n${soonBadge}\n${inTv('tvSearch')}`, {
+    status: (a) => (a.soon ? 'soon' : 'get'), savedSoon: () => false,
     TV: { on: true, view: 'discover', dq: '' }, media: String, thumbOf: String, shownName: (a) => a.name, recompCount: (l) => l.length, tn: (n, one) => one,
     discoverFound: (q) => ({ list: found(q), count: found(q).length }),
   });
@@ -136,6 +138,14 @@ test('Search leaves Catalog showing what was typed', async () => {
   p.type('moon');
   await p.press('rt');
   assert.equal(p.TV.dq, 'moon');
+});
+
+test('Search marks a game that isn\'t out yet, and only that one', async () => {
+  const p = search(() => [{ id: 'moon', name: 'Moon Temple' }, { id: 'dusk', name: 'Dusk Road', soon: true }]);
+  await p.run('tvSearch()');
+  const [moon, dusk] = p.kb.boxes['.osk-hits'].innerHTML.match(/<button[^]*?<\/button>/g);
+  assert.doesNotMatch(moon, /Soon/);
+  assert.match(dusk, /<span class="tv-badge soon">Soon<\/span>/);
 });
 
 test('Search closed with B shows what was found too', async () => {
