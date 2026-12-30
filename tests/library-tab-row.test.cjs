@@ -15,9 +15,9 @@ const HOPPER = { id: 'hopper' }, TUNDRA = { id: 'tundra' };
 const EMU = { id: 'own-emu', added_by: BY }, EMBER = { id: 'own-emu--ember', added_by: BY };
 const ALL = [HOPPER, TUNDRA, EMU, EMBER];
 
-function launcher(games = ALL, { tab = 'all', filter = 'all', updates = [], favs = [], saved = [] } = {}) {
+function launcher(games = ALL, { tab = 'all', filter = 'all', updates = [], favs = [], saved = [], paused = {} } = {}) {
   const S = { view: 'library', lq: '', lib: { tab, filter, sort: 'az', origin: '' }, library: Object.fromEntries(games.map((g) => [g.id, g])),
-    gameSets: { 'own-emu': { takes: ['iso'] } }, updates: Object.fromEntries(updates.map((id) => [id, 'v2'])), settings: { ui: {} }, jobs: {} };
+    gameSets: { 'own-emu': { takes: ['iso'] } }, updates: Object.fromEntries(updates.map((id) => [id, 'v2'])), settings: { ui: {} }, jobs: {}, paused, running: new Set(), uninstalling: new Set() };
   const c = vm.createContext({ S, TV: { view: 'library' }, N_: (s) => s, t: (s) => s, esc: String, fmtNum: String, STAR: '',
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
     parentId: (id) => id.split('--')[0], libRecs: () => Object.values(S.library), libApp: (g) => ({ id: g.id, name: g.id }),
@@ -77,6 +77,12 @@ test('a filter counts what is in the open tab and goes when that is nothing', ()
 
 test('Update All means every update, whatever tab is open', () => {
   assert.match(launcher(ALL, { tab: 'emus', updates: ['hopper', 'tundra'] }).libChips(), /Update All \(2\)/);
+});
+
+test('a paused update is not ready in its tab either', () => {
+  const c = launcher(ALL, { tab: 'emus', filter: 'update', updates: ['own-emu'], paused: { 'own-emu': {} } });
+  assert.deepEqual(filters(c), []);
+  assert.equal(c.S.lib.filter, 'all');
 });
 
 test('From Plugins comes last, also after Not Installed', () => {

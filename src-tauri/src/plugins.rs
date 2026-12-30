@@ -1113,9 +1113,11 @@ pub fn plugin_library(st: State<'_, App>, id: String) -> Res<Value> {
 
 /// A folder the player confirmed, added to the Library for a plugin (with "library.add").
 #[tauri::command(async)]
-pub fn plugin_add_folder(st: State<'_, App>, id: String, folder: String, name: Option<String>) -> Res<Installed> {
+pub fn plugin_add_folder(app: AppHandle, st: State<'_, App>, id: String, folder: String, name: Option<String>, igdb: Option<u32>) -> Res<Installed> {
     let m = allowed(&st.dir, &id, "library.add")?;
-    crate::plugin_games::add(&st, &m, Path::new(&folder), &name.unwrap_or_default(), false)
+    let g = crate::plugin_games::add(&st, &m, Path::new(&folder), &name.unwrap_or_default(), false, igdb)?;
+    crate::plugin_info::ask_about(&app, &g.id);
+    Ok(g)
 }
 
 /// What's in an installed game's folder (or a folder inside it), one level: names, sizes, folders.
@@ -1159,10 +1161,11 @@ fn sub_folder(into: &str) -> Res<PathBuf> {
 /// installed game's folder (a mod, a texture pack), or as its own entry in the Library, in the
 /// folder the player picked (`dir`, from the launcher's own question, never from the plugin). The
 /// player said yes to this exact download first. It shows in Downloads like any other, and can be
-/// cancelled there.
+/// cancelled there. `update`: the download is a new version of `game`, a program this plugin
+/// installed, and takes its place.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, url: String, name: String, headers: Option<BTreeMap<String, String>>, game: Option<String>, into: Option<String>, dir: Option<String>, sha256: Option<String>, manifest: Option<String>) -> Res<Installed> {
+pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, url: String, name: String, headers: Option<BTreeMap<String, String>>, game: Option<String>, into: Option<String>, dir: Option<String>, sha256: Option<String>, manifest: Option<String>, igdb: Option<u32>, update: Option<bool>) -> Res<Installed> {
     let m = allowed(&st.dir, &id, "install")?;
     let u = check_url(&st.dir, &m, &url)?;
     let want = sha256.as_deref().map(checksum).transpose()?;
@@ -1188,10 +1191,13 @@ pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, 
         }
     };
     tell("prepare", 0, 0, 0, None);
-    let r = install_zip(&st, &m, u, &name, headers, game, into, dir, want, manifest, &job, cancel, &tell).await;
+    let r = install_zip(&st, &m, u, &name, headers, game, into, dir, want, manifest, igdb, update.unwrap_or(false), &job, cancel, &tell).await;
     st.jobs.lock().unwrap().remove(&job);
     match &r {
-        Ok(_) => tell("done", 0, 0, 0, None),
+        Ok(g) => {
+            crate::plugin_info::ask_about(&app, &g.id);
+            tell("done", 0, 0, 0, None)
+        }
         Err(Error::Cancelled) => tell("cancelled", 0, 0, 0, None),
         Err(e) => tell("error", 0, 0, 0, Some(e.to_string())),
     }
@@ -1218,14 +1224,19 @@ fn brought_manifest(dir: &Path, m: &Manifest, file: &str) -> Res<Vec<u8>> {
 }
 
 /// Puts a plugin's recomplauncher.json in the folder just unpacked, in place of the one the
-/// download may have. That one goes first: in an AppImage it can be a link, and writing through it
-/// would change a file somewhere else on the PC.
-fn put_manifest(folder: &Path, bytes: &[u8]) -> std::io::Result<()> {
+/// download may have, and on the list of its files. The download's goes first: in an AppImage it can
+/// be a link, and writing through it would change a file somewhere else on the PC.
+pub(crate) fn put_manifest(folder: &Path, bytes: &[u8], files: &mut Vec<PathBuf>) -> std::io::Result<()> {
     let file = folder.join(crate::appimage::MANIFEST);
     if file.symlink_metadata().is_ok() {
         std::fs::remove_file(&file)?;
     }
-    std::fs::write(file, bytes)
+    std::fs::write(file, bytes)?;
+    let name = PathBuf::from(crate::appimage::MANIFEST);
+    if !files.contains(&name) {
+        files.push(name);
+    }
+    Ok(())
 }
 
 /// The folders a finished download was put and unpacked in: they go however the install ends, also
@@ -1241,7 +1252,7 @@ impl Drop for Cleared {
 }
 
 /// `want`: the file's SHA-256, when the plugin gave it. Another file isn't unpacked. `manifest`: the
-/// recomplauncher.json the plugin brings for it.
+/// recomplauncher.json the plugin brings for it. `update`: it takes the place of `game`'s program.
 #[allow(clippy::too_many_arguments)]
 async fn install_zip(
     st: &App,
@@ -1254,12 +1265,21 @@ async fn install_zip(
     dir: Option<String>,
     want: Option<String>,
     manifest: Option<Vec<u8>>,
+    igdb: Option<u32>,
+    update: bool,
     job: &str,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     tell: &(dyn Fn(&str, u64, u64, u64, Option<String>) + Send + Sync),
 ) -> Res<Installed> {
+    // Said before anything downloads, and asked again before the files go in.
+    let updated = if update { game.clone() } else { None };
+    if update {
+        let id = updated.as_deref().ok_or_else(|| Error::Msg("That game isn't installed.".into()))?;
+        crate::plugin_games::to_update(st, m, id)?;
+        crate::plugin_games::update_blocked(st, id)?;
+    }
     // Into a game: its folder (or a folder inside it), checked before anything downloads.
-    let into_game = match game.as_deref() {
+    let into_game = match game.as_deref().filter(|_| !update) {
         Some(gid) => {
             let g = st.lib.lock().unwrap().installed.get(gid).cloned().ok_or_else(|| Error::Msg("That game isn't installed.".into()))?;
             if !g.path.is_dir() {
@@ -1298,6 +1318,9 @@ async fn install_zip(
     }
     tell("unpack", 0, 0, 0, None);
     let file = got.file.clone();
+    if let Some(id) = updated {
+        return crate::plugin_games::update(st, m, &id, file, staging, got.sha256, manifest).await.map_err(plain_unpack_error);
+    }
     if let Some((g, target)) = into_game {
         tokio::task::spawn_blocking(move || {
             std::fs::create_dir_all(&target)?;
@@ -1314,22 +1337,37 @@ async fn install_zip(
     std::fs::create_dir_all(&lib_dir)?;
     let mut target = lib_dir.join(crate::library::folder_name(name));
     let mut n = 2;
-    while target.exists() {
+    // Made in the same step that finds it free, so two downloads of one name never share a folder.
+    while let Err(e) = std::fs::create_dir(&target) {
+        if e.kind() != std::io::ErrorKind::AlreadyExists {
+            return Err(e.into());
+        }
         target = lib_dir.join(format!("{}-{n}", crate::library::folder_name(name)));
         n += 1;
     }
     let t2 = target.clone();
-    let unpacked = tokio::task::spawn_blocking(move || crate::install::unpack(&file, &t2, &staging)).await.map_err(|e| Error::Msg(e.to_string()))?;
-    unpacked.map_err(|e| match e.to_string().strip_prefix(crate::install::APPIMAGE_UNPACK) {
+    let unpacked = tokio::task::spawn_blocking(move || {
+        let put = |mut files: Vec<PathBuf>| match &manifest {
+            Some(bytes) => put_manifest(&t2, bytes, &mut files).map(|()| files).map_err(Error::from),
+            None => Ok(files),
+        };
+        let done = crate::install::unpack(&file, &t2, &staging).and_then(put);
+        if done.is_err() {
+            // Without all of it the program can't be played, so the folder made for it goes again.
+            let _ = std::fs::remove_dir_all(&t2);
+        }
+        done
+    });
+    let files = unpacked.await.map_err(|e| Error::Msg(e.to_string()))?.map_err(plain_unpack_error)?;
+    crate::plugin_games::add_download(st, m, &target, name, igdb, files, got.sha256)
+}
+
+/// An AppImage that won't unpack, said without the mark other code tells it by.
+fn plain_unpack_error(e: Error) -> Error {
+    match e.to_string().strip_prefix(crate::install::APPIMAGE_UNPACK) {
         Some(why) => Error::Msg(format!("Couldn't unpack it: {why}")),
         None => e,
-    })?;
-    if let Some(Err(e)) = manifest.map(|bytes| put_manifest(&target, &bytes)) {
-        // Without it the program can't be set up or played, so the folder made for it goes again.
-        let _ = std::fs::remove_dir_all(&target);
-        return Err(e.into());
     }
-    crate::plugin_games::add(st, m, &target, name, true)
 }
 
 // ---------- serving a plugin's files ----------
@@ -1365,10 +1403,10 @@ pub const SDK: &str = r#"(() => {
   });
   const call = (method, args) => new Promise((ok, no) => { const k = ++n; wait.set(k, [ok, no]); parent.postMessage({ rl: 1, n: k, call: method, args: args || {} }, '*'); });
   window.rl = Object.freeze({
-    library: Object.freeze({ list: () => call('library.list'), addFolder: (folder, name) => call('library.addFolder', { folder, name }), files: (game, sub) => call('library.files', { game, sub: sub || '' }) }),
+    library: Object.freeze({ list: () => call('library.list'), addFolder: (folder, name, o) => call('library.addFolder', { folder, name, igdb: (o && o.igdb) || null }), files: (game, sub) => call('library.files', { game, sub: sub || '' }) }),
     net: Object.freeze({ fetch: (url, o) => call('net.fetch', Object.assign({ url }, o || {})) }),
     install: Object.freeze({
-      zip: (url, name, o) => call('install.zip', { url, name, headers: (o && o.headers) || null, game: (o && o.game) || null, into: (o && o.into) || null, sha256: o && 'sha256' in o ? String(o.sha256) : null, manifest: (o && o.manifest) || null }),
+      zip: (url, name, o) => call('install.zip', { url, name, headers: (o && o.headers) || null, game: (o && o.game) || null, into: (o && o.into) || null, sha256: o && 'sha256' in o ? String(o.sha256) : null, manifest: (o && o.manifest) || null, igdb: (o && o.igdb) || null, update: !!(o && o.update) }),
       prefs: () => call('install.prefs'),
       chooseFolder: () => call('install.chooseFolder'),
       setAsk: (ask) => call('install.setAsk', { ask: !!ask }),
@@ -2525,10 +2563,16 @@ mod tests {
     }
 
     fn zip_with(file: &str, says: &str) -> Vec<u8> {
+        zip_of(&[(file, says)])
+    }
+
+    fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
         use std::io::Write as _;
         let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
-        z.start_file(file, zip::write::SimpleFileOptions::default()).unwrap();
-        z.write_all(says.as_bytes()).unwrap();
+        for (file, says) in files {
+            z.start_file(*file, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(says.as_bytes()).unwrap();
+        }
         z.finish().unwrap().into_inner()
     }
 
@@ -2562,7 +2606,7 @@ mod tests {
         let job = format!("plugin-example-tools-{name}");
         let want = sha256.map(checksum).transpose()?;
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        install_zip(app, &m(), url, name, None, game.map(String::from), None, None, want, None, &job, cancel, &|_, _, _, _, _| {}).await
+        install_zip(app, &m(), url, name, None, game.map(String::from), None, None, want, None, None, false, &job, cancel, &|_, _, _, _, _| {}).await
     }
 
     #[tokio::test]
@@ -2624,6 +2668,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_file_that_cant_be_unpacked_leaves_no_folder_behind() {
+        let (d, app) = launcher("broken-folder");
+        assert!(install(&app, site_with("toolkit", b"not a zip".to_vec()), None, None).await.is_err());
+        assert_eq!(std::fs::read_dir(d.join("games")).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn two_downloads_of_one_name_get_a_folder_each() {
+        let (d, app) = launcher("same-name");
+        let get = |says: &str, job: &'static str| {
+            let (app, url) = (&app, site_with("toolkit", zip_with("tool.txt", says)));
+            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            async move { install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, None, None, false, job, cancel, &|_, _, _, _, _| {}).await.unwrap() }
+        };
+        let (one, two) = tokio::join!(get("one", "plugin-a-toolkit"), get("two", "plugin-b-toolkit"));
+        assert_ne!(one.path, two.path);
+        assert_eq!(std::fs::read_to_string(one.path.join("tool.txt")).unwrap(), "one");
+        assert_eq!(std::fs::read_to_string(two.path.join("tool.txt")).unwrap(), "two");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
     async fn a_file_that_cant_be_unpacked_into_a_game_leaves_no_download_behind() {
         let (d, app) = launcher("broken-game");
         let url = site_with("toolkit", b"not a zip".to_vec());
@@ -2648,7 +2715,7 @@ mod tests {
     /// rl.install.zip for a program of its own, with the recomplauncher.json its plugin brings.
     async fn install_with(app: &App, url: reqwest::Url, manifest: &str) -> Res<Installed> {
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, Some(manifest.into()), "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
+        install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, Some(manifest.into()), None, false, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
     }
 
     const BROUGHT: &str = r#"{"format":1,"start":{"program":["tool"]}}"#;
@@ -2668,6 +2735,9 @@ mod tests {
         let folder = root(&d).join("example-tools");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("good.json"), BROUGHT).unwrap();
+        // A key written twice: the launcher reads such a file, so a plugin may bring one.
+        std::fs::write(folder.join("twice.json"), r#"{"format":1,"format":1}"#).unwrap();
+        assert!(brought_manifest(&d, &m(), "twice.json").is_ok());
         std::fs::write(folder.join("later.json"), r#"{"format":2}"#).unwrap();
         std::fs::write(root(&d).join("outside.json"), BROUGHT).unwrap();
         assert_eq!(brought_manifest(&d, &m(), "good.json").unwrap(), BROUGHT.as_bytes());
@@ -2684,9 +2754,174 @@ mod tests {
         let theirs = d.join("the-players-file");
         std::fs::write(&theirs, "theirs").unwrap();
         std::os::unix::fs::symlink(&theirs, d.join("hopper/recomplauncher.json")).unwrap();
-        put_manifest(&d.join("hopper"), BROUGHT.as_bytes()).unwrap();
+        put_manifest(&d.join("hopper"), BROUGHT.as_bytes(), &mut vec![]).unwrap();
         assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "theirs");
         assert_eq!(std::fs::read_to_string(d.join("hopper/recomplauncher.json")).unwrap(), BROUGHT);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    const VERSION_1: &[(&str, &str)] = &[("tool", "one"), ("lib/old.so", "one")];
+    const VERSION_2: &[(&str, &str)] = &[("tool", "two"), ("lib/new.so", "two")];
+
+    /// A launcher with version 1 of the plugin's Toolkit, which has a save in its {data} folder.
+    async fn with_toolkit(name: &str) -> (PathBuf, App, Installed) {
+        let (d, app) = launcher(name);
+        let g = install_with(&app, site_with("toolkit", zip_of(VERSION_1)), BROUGHT).await.unwrap();
+        std::fs::create_dir_all(g.path.join("recompdata")).unwrap();
+        std::fs::write(g.path.join("recompdata/save.sav"), "the save").unwrap();
+        (d, app, g)
+    }
+
+    /// rl.install.zip with `update`, for the program `id`.
+    async fn update_with(app: &App, by: &Manifest, id: &str, zip: Vec<u8>, manifest: Option<&str>) -> Res<Installed> {
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let url = site_with("toolkit", zip);
+        install_zip(app, by, url, "Toolkit", None, Some(id.into()), None, None, None, manifest.map(Into::into), None, true, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
+    }
+
+    fn says(g: &Installed, file: &str) -> Option<String> {
+        std::fs::read_to_string(g.path.join(file)).ok()
+    }
+
+    #[tokio::test]
+    async fn an_update_puts_the_new_version_in_the_old_ones_place() {
+        let (d, app, old) = with_toolkit("update").await;
+        let new = update_with(&app, &m(), &old.id, zip_of(VERSION_2), None).await.unwrap();
+        assert_eq!((&new.id, &new.path), (&old.id, &old.path));
+        assert_eq!((says(&new, "tool").as_deref(), says(&new, "lib/new.so").as_deref()), (Some("two"), Some("two")));
+        assert_eq!(says(&new, "lib/old.so"), None, "a file only the old version had goes with it");
+        assert!(!new.path.join(crate::swap::FOLDER).exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_update_leaves_the_data_folder_and_the_players_own_files() {
+        let (d, app, old) = with_toolkit("update-data").await;
+        std::fs::write(old.path.join("notes.txt"), "mine").unwrap();
+        let shipped = [VERSION_2, &[("recompdata/save.sav", "an empty one"), ("recompdata/more.ini", "")]].concat();
+        let new = update_with(&app, &m(), &old.id, zip_of(&shipped), None).await.unwrap();
+        assert_eq!(says(&new, "recompdata/save.sav").as_deref(), Some("the save"));
+        assert_eq!(says(&new, "notes.txt").as_deref(), Some("mine"));
+        assert_eq!(says(&new, "recompdata/more.ini"), None, "nothing of a new version goes in there");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_update_leaves_a_game_the_player_added_from_the_programs_folder() {
+        let (d, app) = launcher("update-added-game");
+        let takes = r#"{"format":1,"start":{"program":["tool"]},"player_games":{"types":["iso"],"args":["{game}"]}}"#;
+        let first = [VERSION_1, &[("games/readme.txt", "one")]].concat();
+        let old = install_with(&app, site_with("toolkit", zip_of(&first)), takes).await.unwrap();
+        let file = old.path.join("games/hopper.iso");
+        std::fs::write(&file, "the game").unwrap();
+        crate::add_player_games(&app, &old.id, &[crate::PickedGame { file: file.clone(), name: String::new() }]).unwrap();
+        let new = update_with(&app, &m(), &old.id, zip_of(VERSION_2), Some(takes)).await.unwrap();
+        assert_eq!(says(&new, "games/readme.txt"), None, "the old version's file beside it goes");
+        assert_eq!(says(&new, "games/hopper.iso").as_deref(), Some("the game"));
+        assert_eq!(new.player_games[0].file, file);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_file_the_first_version_brought_in_the_data_folder_stays_too() {
+        let (d, app) = launcher("update-data-shipped");
+        let first = [VERSION_1, &[("recompdata/config.ini", "shipped")]].concat();
+        let old = install_with(&app, site_with("toolkit", zip_of(&first)), BROUGHT).await.unwrap();
+        let new = update_with(&app, &m(), &old.id, zip_of(VERSION_2), None).await.unwrap();
+        assert_eq!(says(&new, "recompdata/config.ini").as_deref(), Some("shipped"));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_update_keeps_what_the_library_knows_about_the_program() {
+        let (d, app, old) = with_toolkit("update-record").await;
+        app.lib.lock().unwrap().installed.get_mut(&old.id).unwrap().played_secs = 90;
+        let zip = zip_of(VERSION_2);
+        update_with(&app, &m(), &old.id, zip.clone(), Some(BROUGHT)).await.unwrap();
+        let saved = crate::library::Library::load(&d).installed[&old.id].clone();
+        assert_eq!((saved.name.as_str(), saved.played_secs, saved.added_by), ("Toolkit", 90, old.added_by));
+        // A launcher closed in the middle of an update tells by these two whether it went in.
+        assert_eq!(saved.sha256, sha256_of(&zip));
+        assert!(["tool", "lib/new.so", "recomplauncher.json"].iter().all(|f| saved.files.contains(&f.into())) && saved.files.len() == 3);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_update_starts_the_program_the_new_recomplauncher_json_names() {
+        let (d, app, old) = with_toolkit("update-manifest").await;
+        assert_eq!(old.exe, Some("tool".into()));
+        let brought = r#"{"format":1,"start":{"program":["tool2"]}}"#;
+        let new = update_with(&app, &m(), &old.id, zip_with("tool2", "two"), Some(brought)).await.unwrap();
+        assert_eq!(says(&new, "recomplauncher.json").as_deref(), Some(brought));
+        assert_eq!(new.exe, Some("tool2".into()));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_update_keeps_the_program_the_player_picked() {
+        let (d, app, old) = with_toolkit("update-picked").await;
+        {
+            let mut l = app.lib.lock().unwrap();
+            let g = l.installed.get_mut(&old.id).unwrap();
+            (g.exe, g.exe_rules) = (Some("lib/old.so".into()), u8::MAX);
+        }
+        let new = update_with(&app, &m(), &old.id, zip_of(VERSION_2), Some(BROUGHT)).await.unwrap();
+        assert_eq!((new.exe.clone(), says(&new, "lib/old.so").as_deref()), (Some("lib/old.so".into()), Some("one")));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_setup_step_runs_again_after_an_update() {
+        let (d, app, old) = with_toolkit("update-setup").await;
+        app.lib.lock().unwrap().installed.get_mut(&old.id).unwrap().set_up = old.tag.clone();
+        let new = update_with(&app, &m(), &old.id, zip_of(VERSION_2), None).await.unwrap();
+        assert!(!new.set_up.is_empty() && new.set_up != new.tag, "{}", new.set_up);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_update_that_cant_be_unpacked_changes_nothing() {
+        let (d, app, old) = with_toolkit("update-broken").await;
+        assert!(update_with(&app, &m(), &old.id, b"not a zip".to_vec(), None).await.is_err());
+        assert_eq!((says(&old, "tool").as_deref(), says(&old, "lib/old.so").as_deref()), (Some("one"), Some("one")));
+        assert_eq!(app.lib.lock().unwrap().installed[&old.id].sha256, old.sha256);
+        assert!(app.moving.lock().unwrap().is_empty(), "it can be played again");
+        assert_eq!(files_in(&d.join("cache")), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_update_waits_until_the_program_is_closed() {
+        let (d, app, old) = with_toolkit("update-open").await;
+        app.running.lock().unwrap().insert(old.id.clone(), tokio::sync::oneshot::channel().0);
+        let said = update_with(&app, &m(), &old.id, zip_of(VERSION_2), None).await.unwrap_err().to_string();
+        assert_eq!(said, "Close the game first.");
+        // Opened while the new version came down: asked again before the files go in.
+        let again = crate::plugin_games::update(&app, &m(), &old.id, d.join("x.zip"), d.join("x"), String::new(), None).await;
+        assert_eq!(again.unwrap_err().to_string(), "Close the game first.");
+        assert_eq!(says(&old, "tool").as_deref(), Some("one"));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_plugin_updates_only_what_it_installed_itself() {
+        let (d, app, old) = with_toolkit("update-whose").await;
+        let other = Manifest { id: "other-tools".into(), ..m() };
+        let refused = "A plugin can only update a program it installed itself.";
+        for (by, id) in [(&other, old.id.as_str()), (&m(), "hopper")] {
+            let said = update_with(&app, by, id, zip_of(VERSION_2), None).await.unwrap_err().to_string();
+            assert_eq!(said, refused, "{id}");
+        }
+        assert_eq!(files_in(&d.join("hopper")), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_was_on_the_pc_already_isnt_updated() {
+        let (d, app) = launcher("update-own-folder");
+        let g = crate::plugin_games::add(&app, &m(), &d.join("hopper"), "Theirs", false, None).unwrap();
+        assert!(update_with(&app, &m(), &g.id, zip_of(VERSION_2), None).await.is_err());
+        assert_eq!(files_in(&d.join("hopper")), 0);
         let _ = std::fs::remove_dir_all(d);
     }
 

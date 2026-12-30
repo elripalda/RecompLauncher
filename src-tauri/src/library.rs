@@ -142,7 +142,8 @@ pub struct Installed {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub setup_inputs: BTreeMap<String, PathBuf>,
     /// The disc image a picked file was unpacked from (`extract`), by input id: the game reads the
-    /// unpacked folder (in `setup_inputs`), so Free Up Space can offer the image.
+    /// unpacked folder (in `setup_inputs`), so Free Up Space can offer the image. Kept once the image
+    /// is gone: it says the folder is the launcher's work, which goes with the game.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unpacked_from: BTreeMap<String, PathBuf>,
     /// The inputs whose picked files Free Up Space moved to the trash (their picks are forgotten):
@@ -943,9 +944,10 @@ impl Library {
     /// A game out of the Library: keep its pictures and play history.
     pub fn forget(&mut self, id: &str) -> Option<Installed> {
         let g = self.installed.remove(id)?;
-        // Installed again, its mods and its builds go by Settings again.
-        drop_from_list(&mut self.settings.ui, "mods_auto_skip", id);
-        drop_from_list(&mut self.settings.ui, "rebuild_after_update_skip", id);
+        // Installed again, it goes by Settings again.
+        for list in OFF_FOR_ONE_GAME {
+            drop_from_list(&mut self.settings.ui, list, id);
+        }
         drop_switches(&mut self.settings.ui, id);
         let a = ArtSet::of(&g);
         if !a.is_empty() {
@@ -976,6 +978,10 @@ fn drop_switches(ui: &mut Value, id: &str) {
     let Some(all) = ui.get_mut("switch_completely").and_then(Value::as_object_mut) else { return };
     all.retain(|new, old| new != id && old.as_str() != Some(id));
 }
+
+/// The window's lists of games the player turned one thing off for while Settings has it on for
+/// every game: updates by themselves, mod updates by themselves, and builds after an update.
+const OFF_FOR_ONE_GAME: [&str; 3] = ["auto_update_skip", "mods_auto_skip", "rebuild_after_update_skip"];
 
 /// Take `id` off the window's list `ui[list]`, when it's there.
 fn drop_from_list(ui: &mut Value, list: &str, id: &str) {
@@ -1584,6 +1590,15 @@ mod tests {
         l.put("x", Installed { id: "x".into(), ..Default::default() });
         assert_eq!(l.installed["x"].grid_file, Some(PathBuf::from("/c/x-grid.jpg")));
         assert!(l.arts.is_empty());
+    }
+
+    #[test]
+    fn an_uninstalled_game_leaves_the_list_of_games_whose_updates_wait() {
+        let mut l = Library::default();
+        l.settings.ui = serde_json::json!({ "auto_update_skip": ["x", "y"] });
+        l.installed.insert("x".into(), Installed { id: "x".into(), ..Default::default() });
+        l.forget("x");
+        assert_eq!(l.settings.ui["auto_update_skip"], serde_json::json!(["y"]));
     }
 
     #[test]
