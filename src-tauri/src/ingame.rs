@@ -278,7 +278,8 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) {
 pub fn overlay_payload(app: &AppHandle) -> Option<serde_json::Value> {
     let (id, name, _, started) = current(app)?;
     let st = app.state::<App>();
-    let played = st.lib.lock().unwrap().installed.get(&id).map(|g| g.played_secs).unwrap_or(0);
+    let here = st.lib.lock().unwrap().installed.get(&id).map(|g| g.played_secs).unwrap_or(0);
+    let played = crate::cloud::played_everywhere(&st.dir, &id, here);
     Some(serde_json::json!({
         "id": id, "name": name, "session": crate::library::now().saturating_sub(started), "played": played,
         "shots": list_shots(&name).len()

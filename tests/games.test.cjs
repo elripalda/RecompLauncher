@@ -189,6 +189,16 @@ test('signed in, a recomp shows its own total over all PCs', () => {
   assert.equal(vm.runInContext('recompPlaytime("hookshot").played_secs', c), 900);
 });
 
+test('one game of a pack played on another PC is in Jump back in', () => {
+  const c = ctx();
+  install(c);
+  c.ids = new Map([['cogbox', COG]]);
+  vm.runInContext('addGameApps(ids); expandLib()', c);
+  c.S.library['cogbox--gow2'].last_played = 0;
+  c.S.cloudPlay = { games: { 'cogbox--gow3': { secs: 60, last: 300 } }, titles: {} };
+  assert.equal(vm.runInContext("jumpRecs().filter((g) => g.parent === 'cogbox').map((g) => g.id).join()", c), 'cogbox--gow3');
+});
+
 test('a session the account has not heard about yet still counts', () => {
   const c = ocarina();
   c.S.cloudPlay = { games: { hookshot: { secs: 300, last: 50 } }, titles: { ocarina: { secs: 300, last: 50 } } };

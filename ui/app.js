@@ -1178,7 +1178,7 @@ const haveAny = (a) => !!(a && (S.library[a.id] || (verGroup(a) && verGroup(a).l
 // The version to show for a game: the one you play (installed, played last), else the
 // recommended one, else the first.
 function leadOf(g, among = g.list) {
-  const inst = among.filter((x) => S.library[x.id]).sort((x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0) || (S.library[y.id].installed_at || 0) - (S.library[x.id].installed_at || 0));
+  const inst = among.filter((x) => S.library[x.id]).sort((x, y) => byPlayed(S.library[x.id], S.library[y.id]));
   return inst[0] || among.find((x) => x.id === g.pick) || among[0];
 }
 // Each game once in a list, where its first version comes. keep: show that first one itself
@@ -2483,7 +2483,7 @@ function pageHome() {
   // The banner and the weekly chart stay per recomp (picked and ranked as one); the rows list its games.
   const games = withGames(pool);
   const ready = oneEach(games.filter(easyTag).sort(byNew), true);
-  const played = jumpRecs().sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map((g) => libApp(g));
+  const played = jumpRecs().sort(byPlayed).map((g) => libApp(g));
   const found = foundInFolders();
   const easy = oneEach(games.filter((a) => S.easy.has(a.parent || a.id) && easyTag(a) && !haveAny(a)));
   const fav = favs().map((id) => libApp(S.library[id]));
@@ -2492,7 +2492,7 @@ function pageHome() {
   return `<div class="page home">${offlineNote()}
     ${showBanner ? slider(feats) : ''}
     ${homeLayout({
-      played: () => (played.length ? shelf('played', t('Jump back in'), played, { mine: true, quick: true, see: true, sub: (a) => esc(S.library[a.id] && S.library[a.id].last_played ? tf('Played {when}', { when: ago(S.library[a.id].last_played) }) : t('Not played yet')) }) : ''),
+      played: () => (played.length ? shelf('played', t('Jump back in'), played, { mine: true, quick: true, see: true, sub: (a) => esc(lastPlayed(a.id) ? tf('Played {when}', { when: ago(lastPlayed(a.id)) }) : t('Not played yet')) }) : ''),
       favs: () => (fav.length ? shelf('favs', t('Favorites'), fav, { mine: true, quick: true, see: true }) : ''),
       ready: () => (ready.length >= 4 ? shelf('ready', t('Ready to Play'), ready, { see: true, note: t('The launcher sets these up for you. No extra steps.') }) : ''),
       updated: () => shelf('updated', t('Recently updated'), recentlyUpdated(games), { see: true, sub: (a) => esc(tf('Updated {when}', { when: ago(Date.parse(a.released) / 1000) })) }),
@@ -3236,7 +3236,7 @@ function sortLib(list, by = S.lib.sort, all = list) {
     const seconds = new Map(list.map(({ a }) => [a.id, gamePlaytime(a)?.played_secs || 0]));
     return list.sort((x, y) => seconds.get(y.a.id) - seconds.get(x.a.id));
   }
-  return list.sort((x, y) => (y.g.last_played || 0) - (x.g.last_played || 0) || (y.g.updated_at || y.g.installed_at || 0) - (x.g.updated_at || x.g.installed_at || 0));
+  return list.sort((x, y) => lastPlayed(y.a.id) - lastPlayed(x.a.id) || (y.g.updated_at || y.g.installed_at || 0) - (x.g.updated_at || x.g.installed_at || 0));
 }
 function libList() {
   libFilterOk();
@@ -3260,7 +3260,7 @@ function libList() {
     const k = x.a.title && T.has(x.a.title) ? x.a.title : null;
     if (!k) { out.push(x); continue; }
     if (seen.has(k)) { seen.get(k).n++; continue; }
-    const lead = list.filter((y) => y.a.title === k).sort((p, q) => (q.g.last_played || 0) - (p.g.last_played || 0))[0];
+    const lead = list.filter((y) => y.a.title === k).sort((p, q) => lastPlayed(q.a.id) - lastPlayed(p.a.id))[0];
     const item = Object.assign({}, lead, { n: 1 });
     seen.set(k, item); out.push(item);
   }

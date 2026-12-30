@@ -29,7 +29,7 @@ function bigPicture(picked, now = picked || 'played') {
     byId: (id) => GAMES[id], libApp: (g) => GAMES[g.id], libRecs: () => Object.values(library), consolesOf: (a) => [a.origin], originName: (o) => ({ n64: 'Nintendo 64', switch: 'Nintendo Switch' })[o] || '',
     gamePlaytime: (a) => library[a.id], backdrop: () => '', bar: () => '', hints: () => '', region: String, t: (s) => s, esc: String, libView: (list) => list.map((a) => a.id).join(' '),
   });
-  vm.runInContext([line(app, 'saved'), ...['savedItems', 'sortByConsole', 'sortLib'].map((n) => fn(app, n)), line(tv, 'installed'), fn(tv, 'pageLibrary')].join('\n'), c);
+  vm.runInContext([require('./play-order.cjs'), line(app, 'saved'), ...['savedItems', 'sortByConsole', 'sortLib'].map((n) => fn(app, n)), line(tv, 'installed'), fn(tv, 'pageLibrary')].join('\n'), c);
   return c.pageLibrary().trim().split(' ');
 }
 const installed = (...sorts) => bigPicture(...sorts).slice(0, 3);
@@ -93,7 +93,7 @@ function sizedPage({ sizes = {}, known = null, view = 'library', many = 0 } = {}
   c.window = c;
   const appCode = [line(app, 'saved'), line(app, 'MEASURE'), app.match(/^async function measureGames\([^]*?^}/m)[0], ...['savedItems', 'sortBySize', 'sortLib'].map((n) => fn(app, n))];
   const tvCode = [line(tv, 'installed'), fn(tv, 'pageLibrary'), fn(tv, 'draw'), fn(tv, 'focus'), 'let lazyN = 0;', fn(tv, 'grid'), (tv.match(/^  window\.tvMeasured = [^]*?^  };$/m) || [''])[0], 'VIEWS.library = pageLibrary;'];
-  vm.runInContext([...appCode, ...tvCode].join('\n'), c);
+  vm.runInContext([require('./play-order.cjs'), ...appCode, ...tvCode].join('\n'), c);
   c.draw();
   const settled = () => new Promise(setImmediate);
   return {

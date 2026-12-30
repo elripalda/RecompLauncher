@@ -545,9 +545,9 @@
   // Pinned games (Settings: Home Shows Pinned Games).
   const pins = () => ((S.settings.ui || {}).tv_pins || []).filter((id) => byId(id) || S.library[id]);
   const homePinned = () => (S.settings.ui || {}).tv_home === 'pinned';
-  const installed = () => libRecs().sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map((g) => ({ g, a: libApp(g) }));
+  const installed = () => libRecs().sort(byPlayed).map((g) => ({ g, a: libApp(g) }));
   // The dock and Continue playing: a recomp of several games brings only its played ones (jumpRecs).
-  const recent = () => jumpRecs().sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map((g) => ({ g, a: libApp(g) }));
+  const recent = () => jumpRecs().sort(byPlayed).map((g) => ({ g, a: libApp(g) }));
   const pool = () => visible().filter((a) => forOS(a) && !a.soon);
   const timeLine = (g) => {
     if (!g) return '';
@@ -1025,7 +1025,7 @@
     return k.label ? [k.label, k.fact].filter(Boolean).join(' · ') : '';
   }
   // The line over a game's title: what's going on with it for you.
-  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || t('Most played'));
+  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (gamePlaytime(a)?.last_played ? tf('Played {when}', { when: ago(gamePlaytime(a).last_played) }) : t('In your library')) : bannerWords(a) || t('Most played'));
   function heroText(a, g, home) {
     const kick = heroKick(a, g);
     const play = gamePlaytime(a);

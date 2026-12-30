@@ -463,11 +463,11 @@ const packPick = (rid) => (((S.settings || {}).ui || {}).pack_from || {})[rid] |
 // one is played).
 function jumpRecs() {
   const recs = libRecs();
-  const played = new Set(recs.filter((g) => g._sub && g.last_played).map((g) => g.parent));
+  const played = new Set(recs.filter((g) => g._sub && lastPlayed(g.id)).map((g) => g.parent));
   const first = {};
   for (const g of recs) if (g._sub && !(g.parent in first)) first[g.parent] = g.id;
   return recs.filter((g) => {
-    if (!g._sub || g.last_played) return true;
+    if (!g._sub || lastPlayed(g.id)) return true;
     const pick = packPick(g.parent);
     if (pick) return g.id === pick;
     return !played.has(g.parent) && g.id === first[g.parent];
@@ -496,6 +496,11 @@ function withAccount(play, cloud) {
 function recompPlaytime(id) {
   return withAccount(localPlaytime(id), S.cloudPlay?.games?.[id]);
 }
+// When a recomp was last played, on any PC of the account (0: never). What every list that starts
+// with the game played last goes by.
+const lastPlayed = (id) => recompPlaytime(id)?.last_played || 0;
+// The order of those lists: the game played last first, then the newest.
+const byPlayed = (x, y) => lastPlayed(y.id) - lastPlayed(x.id) || (y.installed_at || 0) - (x.installed_at || 0);
 
 // One session as [start, secs], both whole seconds above zero; anything else from the website is
 // left out rather than drawn.

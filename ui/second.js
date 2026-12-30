@@ -46,7 +46,7 @@
   // The player's games: the latest played first (then the newest), as the phone layout's Library.
   function mine() {
     const list = Object.values(S.library || {}).map((g) => ({ g, a: libApp(g) })).filter((x) => x.a);
-    return list.sort((x, y) => (y.g.last_played || 0) - (x.g.last_played || 0) || (y.g.installed_at || 0) - (x.g.installed_at || 0));
+    return list.sort((x, y) => byPlayed(x.g, y.g));
   }
   // Their card: the website's, else their name, else a reminder to sign in.
   function meHTML() {
@@ -69,7 +69,8 @@
   // A game in Continue Playing: its wide art, how long it was played, and Play when it's ready to.
   function wideHTML({ g, a }) {
     const art = webPic(a.hero, 260) || webPic(a.cover, 160);
-    const played = g.played_secs ? fmtTime(g.played_secs) : '';
+    const secs = recompPlaytime(g.id).played_secs;
+    const played = secs ? fmtTime(secs) : '';
     const ready = !(S.jobs || {})[a.id];
     const play = ready ? `<span class="ss-play" data-play="${esc(a.id)}" role="button" aria-label="${esc(t('Play'))}">${ICON.play}</span>` : '';
     return `<button type="button" class="ss-wide" data-open="${esc(a.id)}">${pic(art)}<span class="ft"><span class="nm"><b>${esc(a.name)}</b>${played ? `<small>${esc(played)}</small>` : ''}</span>${play}</span></button>`;

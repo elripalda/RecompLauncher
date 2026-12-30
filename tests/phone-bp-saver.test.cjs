@@ -14,7 +14,7 @@ function saver(ui, library, catalog) {
   const start = phone.indexOf('  const PS = {');
   const end = phone.indexOf('  const psRunning = ');
   const ctx = { ui: () => ui, S: { library }, appOf: (id) => catalog.find((a) => a.id === id) || null, libApp: () => null, pool: () => catalog, Date, Math };
-  vm.runInNewContext(phone.slice(start, end) + ';this.psList = psList; this.psMins = psMins; this.psPic = psPic;', ctx);
+  vm.runInNewContext(require('./play-order.cjs') + phone.slice(start, end) + ';this.psList = psList; this.psMins = psMins; this.psPic = psPic;', ctx);
   return ctx;
 }
 

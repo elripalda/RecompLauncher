@@ -1101,8 +1101,7 @@ async function askKeepBoth(id, why, words) {
 // (the one A Better Version Is Out was on); otherwise the one played last. tag: a chosen release.
 async function askSwitch(id, prefer, tag) {
   const a = byId(id);
-  const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
-  const others = a ? otherInstalled(a).sort(lastPlayed) : [];
+  const others = a ? otherInstalled(a).sort((x, y) => lastPlayed(y.id) - lastPlayed(x.id)) : [];
   const old = others.find((v) => v.id === prefer) || others[0];
   if (!old) return true;
   // Two versions of one game: with Show Game Names on, their shown names would read the same.

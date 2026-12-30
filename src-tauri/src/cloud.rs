@@ -400,6 +400,24 @@ pub async fn library_push(app: AppHandle, games: Vec<String>, on: bool) -> Res<V
 // yet) just leaves this PC's own numbers showing. It never signs the player out, because a site
 // that doesn't know the call answers 401 before it looks at the token.
 
+/// What the website said last (playtime_pull), for the quick menu: it opens over a game and can't
+/// wait for the website.
+static ACCOUNT_PLAY: Mutex<Value> = Mutex::new(Value::Null);
+
+/// A game's play time in seconds with the account's other PCs in it, from this PC's own time (`here`).
+pub fn played_everywhere(dir: &std::path::Path, id: &str, here: u64) -> u64 {
+    if load(dir).is_none() {
+        return here;
+    }
+    larger_total(&ACCOUNT_PLAY.lock().unwrap(), id, here)
+}
+
+/// The account's total already counts this PC, but may not have its newest session yet: the larger
+/// one wins (as ui/games.js withAccount).
+fn larger_total(account: &Value, id: &str, here: u64) -> u64 {
+    account["games"][id]["secs"].as_u64().unwrap_or(0).max(here)
+}
+
 async fn play_call(req: reqwest::RequestBuilder, url: &str) -> Option<Value> {
     let r = crate::net::send(req.timeout(crate::net::QUICK), url, false).await.ok()?;
     if !r.status().is_success() {
@@ -447,7 +465,9 @@ pub async fn playtime_pull(app: AppHandle) -> Res<Value> {
     let Some(a) = load(&st.dir) else { return Ok(Value::Null) };
     let url = format!("{}?a=play", api());
     let req = st.http.get(&url).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
-    Ok(play_call(req, &url).await.unwrap_or(Value::Null))
+    let totals = play_call(req, &url).await.unwrap_or(Value::Null);
+    *ACCOUNT_PLAY.lock().unwrap() = totals.clone();
+    Ok(totals)
 }
 
 /// Resets a game's play time on this PC (`Library::reset_play`), then on the account: the
@@ -3668,13 +3688,23 @@ mod child_retry_tests {
 
 #[cfg(test)]
 mod play_id_tests {
-    use super::play_id;
+    use super::{larger_total, play_id};
+    use serde_json::json;
 
     fn data_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("rl-play-id-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_quick_menus_total_has_the_accounts_other_pcs_in_it() {
+        let account = json!({ "games": { "zelda": { "secs": 7200, "last": 5 } } });
+        assert_eq!(larger_total(&account, "zelda", 3600), 7200);
+        assert_eq!(larger_total(&account, "zelda", 9000), 9000, "this PC's newest session isn't on the website yet");
+        assert_eq!(larger_total(&account, "other", 60), 60);
+        assert_eq!(larger_total(&serde_json::Value::Null, "zelda", 3600), 3600);
     }
 
     #[test]
