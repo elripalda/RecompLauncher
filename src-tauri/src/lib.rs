@@ -1645,6 +1645,9 @@ async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<Str
                 } else if gone {
                     trail::note(format!("Install {id}: {io}"));
                     Error::Msg("A folder the install was using isn't there anymore (a drive was unplugged or renamed, or a network folder dropped). Check the library folder in Settings → Games and Folders and try again.".into())
+                } else if code.is_none() {
+                    // Not the system's error but the archive's own (a wrong checksum in it).
+                    install::couldnt_unpack(Error::Io(io))
                 } else {
                     Error::Io(io)
                 }
@@ -2855,10 +2858,10 @@ async fn fs_extract(path: String) -> Res<String> {
         }
     }
     let d2 = dest.clone();
-    let r = tauri::async_runtime::spawn_blocking(move || gamebanana::extract(&file, &d2)).await.map_err(|e| Error::Msg(e.to_string()))?;
+    let r = tauri::async_runtime::spawn_blocking(move || install::extract(&file, &d2, &mut install::Room::endless())).await.map_err(|e| Error::Msg(e.to_string()))?;
     if let Err(e) = r {
         let _ = std::fs::remove_dir_all(&dest);
-        return Err(e);
+        return Err(install::couldnt_unpack(e));
     }
     // A single folder inside: open that one.
     let items: Vec<_> = std::fs::read_dir(&dest).map(|r| r.flatten().collect()).unwrap_or_default();
@@ -9028,7 +9031,7 @@ fn unpack_copy(st: &App, need: &profile::GameCopy, i: &inputs::Input, file: &Pat
         return Ok(found);
     }
     let staging = st.dir.join("cache").join("unpack-copy");
-    install::unpack(file, &target, &staging).map_err(|e| format!("Couldn't unpack it: {e}"))?;
+    install::unpack(file, &target, &staging).map_err(|e| e.to_string())?;
     copy_in(need, i, &target).ok_or_else(|| format!("It's unpacked in {}, but the game isn't in it. Pick the game's file or folder from there.", target.display()))
 }
 
