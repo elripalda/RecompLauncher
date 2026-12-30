@@ -9483,6 +9483,15 @@ function devReportItem(x) {
   return [{ act: 'url', url, ...(gone ? { gone } : {}), label: t('Report to the Game\'s Developer'), icon: 'page' }];
 }
 
+// For a question that can be asked again before its answer is there. Each call is a new question and gives
+// a check that says whether it's still the newest one: an answer to an older one is dropped.
+function newestAsked() {
+  let turn = 0;
+  return () => {
+    const mine = ++turn;
+    return () => mine === turn;
+  };
+}
 // A folder in one way of writing it, to compare two: letter case counts on Linux only (the core's same_path).
 function pathKey(p) {
   const key = String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');

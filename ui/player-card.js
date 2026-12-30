@@ -105,17 +105,17 @@
 
   // Asks for the signed-in player's card, and has the account's spots drawn again when it changed.
   // Signed out, or an account with no name yet: there is no card.
-  let asking = 0;
+  const cardAsked = newestAsked();
   async function loadMyCard() {
     const u = S.account && S.account.signedIn && S.account.user;
     const name = u && u.username ? String(u.username) : '';
-    const turn = ++asking;
+    const newest = cardAsked();
     let card = null;
     if (name) {
       try { card = ((await invoke('prof_card', { name })) || {}).card || null; } catch (e) { return; }
     }
     // An answer for an account that has since changed, or an older question's answer, is dropped.
-    if (turn !== asking) return;
+    if (!newest()) return;
     const of = name.toLowerCase();
     if (P.of === of && JSON.stringify(P.me) === JSON.stringify(card)) return;
     P.me = card; P.of = of;
