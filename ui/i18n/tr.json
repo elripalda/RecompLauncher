@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} eklentisinin recomplauncher.json dosyası kullanılamıyor, bu yüzden hiçbir şey indirilmedi: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} bulunamadı. Bulunduğu sürücüyü bağla veya dosyayı yeniden seç.",
  "{name} can't open this kind of file: {file}": "{name} bu tür dosyaları açamıyor: {file}",
- "That file is another game in your Library.": "Bu dosya zaten kütüphanendeki başka bir oyun."
+ "That file is another game in your Library.": "Bu dosya zaten kütüphanendeki başka bir oyun.",
+ "Add Games": "Oyun ekle",
+ "Add games to {name}": "{name} için oyun ekle",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "Bir oyunun dosyasını veya birkaç oyunun olduğu bir klasör seç. Dosyaların oldukları yerde kalır.",
+ "Pick a File": "Dosya seç",
+ "{name} can't open any of the files in that folder.": "{name} bu klasördeki dosyaların hiçbirini açamıyor.",
+ "Every game in that folder is in your Library already.": "Bu klasördeki tüm oyunlar zaten kütüphanende.",
+ "Select All": "Tümünü seç",
+ "Pick Its File Again": "Dosyasını yeniden seç",
+ "{name} is out of your Library. Its file and saves stay.": "{name} artık kütüphanende değil. Dosyası ve kayıtları duruyor.",
+ "Its file and saves stay where they are.": "Dosyası ve kayıtları oldukları yerde kalır.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "Eklediğin oyun da kütüphanenden çıkar. Dosyası olduğu yerde kalır.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "Eklediğin {n} oyun da kütüphanenden çıkar. Dosyaları oldukları yerde kalır."
 }

@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file}을(를) 찾을 수 없습니다. 파일이 있는 드라이브를 연결하거나 파일을 다시 선택하세요.",
  "{name} can't open this kind of file: {file}": "{name}에서 열 수 없는 파일 형식입니다: {file}",
- "That file is another game in your Library.": "이 파일은 이미 라이브러리의 다른 게임입니다."
+ "That file is another game in your Library.": "이 파일은 이미 라이브러리의 다른 게임입니다.",
+ "Add Games": "게임 추가",
+ "Add games to {name}": "{name}에 게임 추가",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "게임 하나의 파일이나 여러 게임이 든 폴더를 선택하세요. 파일은 원래 위치에 그대로 있습니다.",
+ "Pick a File": "파일 선택",
+ "{name} can't open any of the files in that folder.": "{name}에서 이 폴더의 파일을 하나도 열 수 없습니다.",
+ "Every game in that folder is in your Library already.": "이 폴더의 게임은 모두 이미 라이브러리에 있습니다.",
+ "Select All": "모두 선택",
+ "Pick Its File Again": "파일 다시 선택",
+ "{name} is out of your Library. Its file and saves stay.": "{name}을(를) 라이브러리에서 뺐습니다. 파일과 저장 데이터는 그대로 있습니다.",
+ "Its file and saves stay where they are.": "파일과 저장 데이터는 원래 위치에 그대로 있습니다.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "추가한 게임도 함께 라이브러리에서 빠집니다. 파일은 원래 위치에 그대로 있습니다.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "추가한 게임 {n}개도 함께 라이브러리에서 빠집니다. 파일은 원래 위치에 그대로 있습니다."
 }

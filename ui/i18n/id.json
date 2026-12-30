@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "recomplauncher.json dari {plugin} tidak bisa dipakai, jadi tidak ada yang diunduh: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} tidak ditemukan. Sambungkan drive tempatnya berada, atau pilih filenya lagi.",
  "{name} can't open this kind of file: {file}": "{name} tidak bisa membuka jenis file ini: {file}",
- "That file is another game in your Library.": "File itu sudah menjadi game lain di Pustaka kamu."
+ "That file is another game in your Library.": "File itu sudah menjadi game lain di Pustaka kamu.",
+ "Add Games": "Tambah Game",
+ "Add games to {name}": "Tambah game ke {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "Pilih file satu game, atau folder berisi beberapa game. File kamu tetap di tempatnya.",
+ "Pick a File": "Pilih File",
+ "{name} can't open any of the files in that folder.": "{name} tidak bisa membuka satu pun file di folder itu.",
+ "Every game in that folder is in your Library already.": "Semua game di folder itu sudah ada di Pustaka kamu.",
+ "Select All": "Pilih Semua",
+ "Pick Its File Again": "Pilih Lagi Filenya",
+ "{name} is out of your Library. Its file and saves stay.": "{name} sudah keluar dari Pustaka kamu. File dan save-nya tetap ada.",
+ "Its file and saves stay where they are.": "File dan save-nya tetap di tempatnya.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "Game yang kamu tambahkan ikut keluar dari Pustaka kamu. Filenya tetap di tempatnya.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} game yang kamu tambahkan ikut keluar dari Pustaka kamu. Filenya tetap di tempatnya."
 }

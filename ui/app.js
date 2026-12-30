@@ -1540,7 +1540,8 @@ function includesBox(a) {
   const list = gamesOf(a.id, a).map((g) => byId(a.id + '--' + g.id)).filter(Boolean);
   if (!list.length) return '';
   const rows = Math.ceil(list.length / 6), cols = Math.ceil(list.length / rows);
-  const note = list.length >= 2 && !a.custom ? `<p class="inc-note">${esc(t('Pick a game to set it up and play. They share one download.'))}</p>` : '';
+  const added = typeof takesGames === 'function' && takesGames(a.id);
+  const note = list.length >= 2 && !a.custom && !added ? `<p class="inc-note">${esc(t('Pick a game to set it up and play. They share one download.'))}</p>` : '';
   return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true, inPack: true })).join('')}</div></section>`;
 }
 // A recomp tile's own line: the game it's based on. A pack's tile with the console line on names
@@ -1799,6 +1800,8 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const tip = fresh ? `${t('More')} · ${tn(fresh, '1 new option', '{n} new options')}` : t('More');
   const more = extra(`<button type="button" class="${sq}${fresh ? ' has-new' : ''}" data-act="menu" data-id="${id}" aria-label="${esc(tip)}" title="${esc(tip)}">${MORE}</button>`);
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
+  // A program that plays files of the player's: its page is where they're added.
+  const add = size === 'big' && typeof takesGames === 'function' && takesGames(a.id) ? extra(b('', 'add-games', esc(t('Add Games')), PLUS)) : '';
   const play = (cls, word) => `<button type="button" class="btn ${size} ${cls} starts" data-act="play" data-id="${id}"${startingAttrs(a.id)}>${playInside(PLAY, word)}</button>`;
   // A release that carries several games (a pack): each game sets up and plays from its own page, so
   // on the release's page the main button picks one of them, and says the pack is installed (its
@@ -1831,8 +1834,8 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
     }
     case 'busy': return progress(a.id) + extra((canPause(a.id) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${id}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + `<button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`);
     case 'paused': return progress(a.id) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${id}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
-    case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(play('', t('Play'))) + more;
-    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, play('main', t('Play')))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, play('main', t('Play'))) + more;
+    case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(play('', t('Play'))) + add + more;
+    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, play('main', t('Play')))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + add + more : withBuildLine(a, size, play('main', t('Play'))) + add + more;
     case 'soon': return (a.custom ? `<button type="button" class="btn ${size}" disabled>${esc(t('Coming soon'))}</button>` : isSaved(a.id) ? b('save-on', 'unsave', esc(t('Saved')), SAVE_ICON(18, true), wants()) : b('main', 'addlib', esc(t('Save')), SAVE_ICON(18), wants())) + more;
     case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
     // Easy Setup games say so: one press installs it and asks for the player's copy. The size is
@@ -4119,7 +4122,8 @@ function manageTab(a) {
   const card = (title, rows) => `<div class="card"><div class="card-h"><h3>${esc(title)}</h3></div>${rows.join('')}</div>`;
   const shotsCard = `<div class="card"><div class="card-h" style="margin-bottom:14px"><h3>${esc(t('Screenshots'))}</h3><button type="button" class="btn sm" data-act="shots-folder" data-id="${esc(id)}">${esc(t('Open folder'))}</button></div>
       ${shots && shots.length ? `<div class="shots">${shots.slice(0, 8).map((f, i) => `<button type="button" class="shot" data-act="shot-g" data-id="${esc(id)}" data-i="${i}" data-path="${esc(f)}"><img src="${esc(fileSrc(f))}" alt="${esc(t('Screenshot'))}" loading="lazy"${LOADED.has(fileSrc(f)) ? ' class="ld"' : ''}></button>`).join('')}</div>` : `<p class="muted" style="margin:0">${esc(S.os === 'macos' ? t('In-game screenshot capture is not available on Mac yet.') : t('None yet. While you play, press F12, or View + RB on a controller.'))}</p>`}</div>`;
-  const leave = inst.local && !madeForPlugin(inst) ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Your folder stays exactly as it is.'))}</span></div><button type="button" class="btn danger" data-act="dev-remove" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
+  const leave = inst.added ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Its file and saves stay where they are.'))}</span></div><button type="button" class="btn danger" data-act="game-out" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
+    : inst.local && !madeForPlugin(inst) ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Your folder stays exactly as it is.'))}</span></div><button type="button" class="btn danger" data-act="dev-remove" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
     : `<div class="set-row"><div class="k"><b>${esc(t('Uninstall'))}</b><span>${esc(staysInLibrary(id) ? t('It stays in your Library under Not Installed. You choose whether its folder goes too.') : t('Takes it out of your Library. You choose whether its folder goes too.'))}</span></div>${S.uninstalling.has(id) ? `<button type="button" class="btn danger" disabled>${esc(t('Uninstalling…'))}</button>` : `<button type="button" class="btn danger" data-act="uninstall" data-id="${esc(id)}">${esc(t('Uninstall'))}</button>`}</div>`;
   return `<div class="stack">${inst.added_by ? '' : card(t('Updates'), manageUpdateRows(id, inst))}${card(t('Starting the Game'), manageStartRows(id, inst))}${card(t('Files and Saves'), manageFileRows(id, inst))}${shotsCard}<div class="card">${leave}</div></div>`;
 }
@@ -9340,13 +9344,15 @@ function gameMenu(id) {
     ...(S.view !== 'game' || S.arg !== id ? [{ act: 'open', id, label: t('Game page'), icon: 'page' }] : []),
     { act: 'pin', id, label: pinned ? t('Unpin from the sidebar') : t('Pin to the sidebar'), icon: 'pin' },
     ...(!g && isSaved(id) ? [{ act: 'unsave', id, label: t('Remove from Library'), icon: 'bin' }] : []),
-    ...(x && !x.custom ? [isHidden(id) ? { act: 'unhide', id, label: t('Show in Catalog'), icon: 'hide' } : { act: 'hide', id, label: t('Hide from Catalog'), icon: 'hide' }] : []),
+    ...(x && !x.custom && !(g && g.added) ? [isHidden(id) ? { act: 'unhide', id, label: t('Show in Catalog'), icon: 'hide' } : { act: 'hide', id, label: t('Hide from Catalog'), icon: 'hide' }] : []),
     // Its own pictures and words before it's installed too (they stay when it is).
     ...(!g && x ? [{ act: 'customize', id, label: t('Edit Name and Artwork…'), icon: 'shot' }] : []),
     ...(g ? ['-',
       { act: 'customize', id, label: t('Edit Name and Artwork…'), icon: 'shot' },
       ...(x && x.custom ? [{ act: 'edit-info', id, label: t('Edit Game Info…'), icon: 'page' }] : []),
       ...(canSetUpAgain(id) ? [{ act: 'setup', id, label: t('Setup Options…'), icon: 'disc', dot: newOpts }] : []),
+      ...(takesGames(id) ? [{ act: 'add-games', id, label: t('Add Games'), icon: 'plus' }] : []),
+      ...(g.added ? [{ act: 'game-file', id, label: t('Pick Its File Again'), icon: 'page' }] : []),
       ...(changeEditionOk(id) ? [{ act: 'edition', id, label: t('Change Edition…'), icon: 'swap' }] : []),
       { label: t('Add To'), icon: 'plus', sub: [
         // Not on a Mac: the shortcut the launcher makes is Linux's .desktop file, which a Mac ignores.
@@ -9368,7 +9374,9 @@ function gameMenu(id) {
       ] },
       ...(hasOwnPlaytime(id) ? [{ act: 'play-reset', id, label: t('Reset Play Time…'), icon: 'history' }] : []),
     ] : links.length ? ['-', ...links] : []),
-    ...(g && st !== 'uninstalling' ? ['-', { act: 'uninstall', id, label: t('Uninstall…'), cls: 'danger', icon: 'bin' }] : []),
+    // Uninstall is the program's. A game the player added only leaves the Library.
+    ...(g && g.added ? ['-', { act: 'game-out', id, label: t('Remove from Library'), cls: 'danger', icon: 'bin' }] : []),
+    ...(g && !g.added && st !== 'uninstalling' ? ['-', { act: 'uninstall', id, label: t('Uninstall…'), cls: 'danger', icon: 'bin' }] : []),
   ];
 }
 // Its project page, one row with the site's logo: its README is on Overview, its releases on
@@ -9462,11 +9470,13 @@ function confirmUninstall(id, picks = null) {
   // A recomp with several games: they all go with it.
   const many = hasGames(id) ? gamesOf(id, null) : null;
   const stays = staysInLibrary(id);
+  const leave = typeof addedLeave === 'function' ? addedLeave(id) : '';
   const s = document.createElement('div');
   s.className = 'scrim';
   s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="u-h"><h2 id="u-h">${esc(tf('Uninstall {name}?', { name: g.name }))}</h2>
     <p>${esc(g.added_by ? t('It comes out of your Library.') : stays ? t('It stays in your Library under Not Installed, so you can install it again any time.') : t('It comes out of your Library. You can install it again from the Catalog any time.'))}</p>
     ${many ? `<p>${esc(tf('Its {n} games are uninstalled with it: {games}.', { n: many.length, games: many.map((x) => x.name).join(', ') }))}</p>` : ''}
+    ${leave ? `<p>${esc(leave)}</p>` : ''}
     ${picks || ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del"${picks ? '' : ' checked'}></label>${picks && picks.length ? `<p class="muted">${esc(picksGoToo(picks))}</p>` : ''}<div id="u-saves"><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label></div>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep it'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Uninstall'))}</button></div></div>`;
   document.body.append(s);
@@ -9998,6 +10008,9 @@ async function playGame2(id, program) {
         if (v === 'get') invoke('open_url', { url: 'https://www.python.org/downloads/' }).catch(fail);
         return;
       }
+      // A game the player added, whose file isn't where it was.
+      const file = String(err && err.message ? err.message : err).match(/^NEED_FILE\|(.*)$/);
+      if (file) return fileGone(id, file[1], () => playGame(id, program));
       // It couldn't tell which program is the game (every one looks like a tool): the player says.
       if (/^PICK_EXE\|/.test(String(err && err.message ? err.message : err))) return askProgram(id);
       if (!blocked(id, err)) fail(err);
@@ -10132,6 +10145,7 @@ const COPY_LACKS = N_('The copy you picked doesn\'t have {files}. Pick the folde
 const BUILD_GONE = N_('The game built from your copy isn\'t in {folder} anymore. Pick your copy and it\'s built again.');
 const SETUP_CHANGED = N_('This game\'s setup changed since you built it. Pick your copy and it\'s built again.');
 const NO_PYTHON = N_('{name} starts with a Python program, and Python 3 isn\'t on this PC. Install it from python.org, then press Play again.');
+const FILE_GONE = N_('Couldn\'t find {file}. Connect the drive it\'s on, or pick the file again.');
 function startSaid(e) {
   const msg = String(e && e.message ? e.message : e);
   const lacks = msg.match(/^NEED_COPY\|[^|]*\|(.+)$/);
@@ -10144,6 +10158,8 @@ function startSaid(e) {
   if (/^NEED_REBUILD\|/.test(msg)) return t(SETUP_CHANGED);
   const python = msg.match(/^NEED_PYTHON\|(.*)$/);
   if (python) return tf(NO_PYTHON, { name: python[1] });
+  const file = msg.match(/^NEED_FILE\|(.*)$/);
+  if (file) return tf(FILE_GONE, { file: file[1] });
   if (/^BLOCKED\|/.test(msg)) return cleanMsg(msg);
   return '';
 }
@@ -12595,6 +12611,9 @@ async function act(el, e) {
       return;
     }
     case 'menu': return openGameMenu(el, id);
+    case 'add-games': return addPlayerGames(id);
+    case 'game-file': return movePlayerGame(id);
+    case 'game-out': return removePlayerGame(id);
     case 'edition': { const ed = editionsFor(id); if (ed) editionPage(id, ed, true); return; }
     case 'folder': try { await invoke('open_folder', { id: id || null, path: el.dataset.path || null }); } catch (err) { fail(err); } return;
     case 'app-menu': try { await invoke('desktop_shortcut', { id, menu: true }); toast(tf(S.os === 'windows' ? '{name} is in your Start menu.' : '{name} is in your app menu.', { name: S.library[id].name })); } catch (err) { fail(err); } return;

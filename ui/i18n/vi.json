@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Không dùng được recomplauncher.json từ {plugin}, nên không có gì được tải xuống: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Không tìm thấy {file}. Hãy kết nối ổ đĩa chứa tệp hoặc chọn lại tệp.",
  "{name} can't open this kind of file: {file}": "{name} không mở được loại tệp này: {file}",
- "That file is another game in your Library.": "Tệp đó đã là một trò chơi khác trong thư viện của bạn."
+ "That file is another game in your Library.": "Tệp đó đã là một trò chơi khác trong thư viện của bạn.",
+ "Add Games": "Thêm trò chơi",
+ "Add games to {name}": "Thêm trò chơi vào {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "Chọn tệp của một trò chơi, hoặc một thư mục có nhiều trò chơi. Tệp của bạn vẫn ở nguyên chỗ cũ.",
+ "Pick a File": "Chọn tệp",
+ "{name} can't open any of the files in that folder.": "{name} không mở được tệp nào trong thư mục đó.",
+ "Every game in that folder is in your Library already.": "Mọi trò chơi trong thư mục đó đều đã có trong Thư viện của bạn.",
+ "Select All": "Chọn tất cả",
+ "Pick Its File Again": "Chọn lại tệp của trò chơi",
+ "{name} is out of your Library. Its file and saves stay.": "{name} không còn trong Thư viện của bạn. Tệp và bản lưu vẫn được giữ.",
+ "Its file and saves stay where they are.": "Tệp và bản lưu vẫn ở nguyên chỗ cũ.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "Trò chơi bạn đã thêm cũng rời khỏi Thư viện. Tệp của nó vẫn ở nguyên chỗ cũ.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} trò chơi bạn đã thêm cũng rời khỏi Thư viện. Tệp của chúng vẫn ở nguyên chỗ cũ."
 }

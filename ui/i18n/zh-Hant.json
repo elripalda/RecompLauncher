@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "無法使用 {plugin} 提供的 recomplauncher.json，因此沒有下載任何內容：{why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "找不到 {file}。請連接它所在的磁碟機，或重新選擇檔案。",
  "{name} can't open this kind of file: {file}": "{name} 無法開啟這類檔案：{file}",
- "That file is another game in your Library.": "該檔案已經是你遊戲庫中的另一款遊戲。"
+ "That file is another game in your Library.": "該檔案已經是你遊戲庫中的另一款遊戲。",
+ "Add Games": "新增遊戲",
+ "Add games to {name}": "將遊戲新增到 {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "選擇一款遊戲的檔案，或包含多款遊戲的資料夾。你的檔案會留在原處。",
+ "Pick a File": "選擇檔案",
+ "{name} can't open any of the files in that folder.": "{name} 無法開啟該資料夾中的任何檔案。",
+ "Every game in that folder is in your Library already.": "該資料夾中的所有遊戲都已在你的遊戲庫中。",
+ "Select All": "全選",
+ "Pick Its File Again": "重新選擇檔案",
+ "{name} is out of your Library. Its file and saves stay.": "{name} 已從你的遊戲庫中移除。它的檔案和存檔仍會保留。",
+ "Its file and saves stay where they are.": "它的檔案和存檔會留在原處。",
+ "The game you added leaves your Library with it. Its file stays where it is.": "你新增的遊戲也會一起從遊戲庫中移除。它的檔案會留在原處。",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "你新增的 {n} 款遊戲也會一起從遊戲庫中移除。它們的檔案會留在原處。"
 }

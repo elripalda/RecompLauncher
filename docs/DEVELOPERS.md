@@ -1110,8 +1110,8 @@ than 0.95 Beta 2 show each edition as a game of its own.
 
 ### `player_games`: files the player adds
 
-For a program that plays files of the player's own, like an emulator. The player adds their files,
-and each one becomes a game with its own tile, play time and saves. Your program keeps its own tile
+For a program that plays files of the player's own, like an emulator. The player adds their files with
+Add Games on its page, and each one becomes a game with its own tile, play time and saves. Your program keeps its own tile
 beside them. The launcher never moves, copies or deletes the player's files.
 
 ```json

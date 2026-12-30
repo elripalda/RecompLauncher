@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "De recomplauncher.json van {plugin} is niet bruikbaar, dus er is niets gedownload: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} is niet gevonden. Sluit de schijf aan waar het op staat, of kies het bestand opnieuw.",
  "{name} can't open this kind of file: {file}": "{name} kan dit soort bestand niet openen: {file}",
- "That file is another game in your Library.": "Dat bestand is al een ander spel in je bibliotheek."
+ "That file is another game in your Library.": "Dat bestand is al een ander spel in je bibliotheek.",
+ "Add Games": "Spellen toevoegen",
+ "Add games to {name}": "Spellen toevoegen aan {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "Kies het bestand van één spel, of een map met meerdere. Je bestanden blijven waar ze zijn.",
+ "Pick a File": "Een bestand kiezen",
+ "{name} can't open any of the files in that folder.": "{name} kan geen van de bestanden in die map openen.",
+ "Every game in that folder is in your Library already.": "Alle spellen in die map staan al in je bibliotheek.",
+ "Select All": "Alles selecteren",
+ "Pick Its File Again": "Bestand opnieuw kiezen",
+ "{name} is out of your Library. Its file and saves stay.": "{name} staat niet meer in je bibliotheek. Het bestand en de saves blijven.",
+ "Its file and saves stay where they are.": "Het bestand en de saves blijven waar ze zijn.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "Het spel dat je hebt toegevoegd gaat ook uit je bibliotheek. Het bestand blijft waar het is.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "De {n} spellen die je hebt toegevoegd gaan ook uit je bibliotheek. De bestanden blijven waar ze zijn."
 }

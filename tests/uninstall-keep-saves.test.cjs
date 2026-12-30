@@ -201,7 +201,7 @@ test('pressing uninstall again while it runs does nothing', async () => {
 });
 
 test('the desktop hides its Uninstall buttons while it runs', () => {
-  assert.match(fn(app, 'gameMenu'), /\.\.\.\(g && st !== 'uninstalling' \? \['-', \{ act: 'uninstall'/);
+  assert.match(fn(app, 'gameMenu'), /\.\.\.\(g && !g\.added && st !== 'uninstalling' \? \['-', \{ act: 'uninstall'/);
   assert.match(fn(app, 'manageTab'), /S\.uninstalling\.has\(id\) \? `<button type="button" class="btn danger" disabled>/);
 });
 

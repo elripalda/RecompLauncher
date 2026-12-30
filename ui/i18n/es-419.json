@@ -4369,5 +4369,17 @@
  "Nothing to paste.": "No hay nada para pegar.",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "No se encontró {file}. Conecta la unidad donde está o vuelve a elegir el archivo.",
  "{name} can't open this kind of file: {file}": "{name} no puede abrir este tipo de archivo: {file}",
- "That file is another game in your Library.": "Ese archivo ya es otro juego de tu biblioteca."
+ "That file is another game in your Library.": "Ese archivo ya es otro juego de tu biblioteca.",
+ "Add Games": "Agregar juegos",
+ "Add games to {name}": "Agregar juegos a {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "Elige el archivo de un juego o una carpeta con varios. Tus archivos se quedan donde están.",
+ "Pick a File": "Elegir un archivo",
+ "{name} can't open any of the files in that folder.": "{name} no puede abrir ninguno de los archivos de esa carpeta.",
+ "Every game in that folder is in your Library already.": "Todos los juegos de esa carpeta ya están en tu biblioteca.",
+ "Select All": "Seleccionar todo",
+ "Pick Its File Again": "Volver a elegir su archivo",
+ "{name} is out of your Library. Its file and saves stay.": "{name} ya no está en tu biblioteca. Su archivo y sus partidas guardadas se conservan.",
+ "Its file and saves stay where they are.": "Su archivo y sus partidas guardadas se quedan donde están.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "El juego que agregaste también sale de tu biblioteca. Su archivo se queda donde está.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "Los {n} juegos que agregaste también salen de tu biblioteca. Sus archivos se quedan donde están."
 }

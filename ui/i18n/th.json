@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "ไม่พบ {file} เชื่อมต่อไดรฟ์ที่ไฟล์นั้นอยู่ หรือเลือกไฟล์อีกครั้ง",
  "{name} can't open this kind of file: {file}": "{name} เปิดไฟล์ชนิดนี้ไม่ได้: {file}",
- "That file is another game in your Library.": "ไฟล์นั้นเป็นเกมอื่นในคลังของคุณอยู่แล้ว"
+ "That file is another game in your Library.": "ไฟล์นั้นเป็นเกมอื่นในคลังของคุณอยู่แล้ว",
+ "Add Games": "เพิ่มเกม",
+ "Add games to {name}": "เพิ่มเกมใน {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "เลือกไฟล์ของเกมเดียว หรือโฟลเดอร์ที่มีหลายเกม ไฟล์ของคุณจะอยู่ที่เดิม",
+ "Pick a File": "เลือกไฟล์",
+ "{name} can't open any of the files in that folder.": "{name} เปิดไฟล์ในโฟลเดอร์นั้นไม่ได้เลย",
+ "Every game in that folder is in your Library already.": "ทุกเกมในโฟลเดอร์นั้นอยู่ในคลังของคุณแล้ว",
+ "Select All": "เลือกทั้งหมด",
+ "Pick Its File Again": "เลือกไฟล์ของเกมอีกครั้ง",
+ "{name} is out of your Library. Its file and saves stay.": "{name} ไม่อยู่ในคลังของคุณแล้ว ไฟล์และเซฟยังอยู่",
+ "Its file and saves stay where they are.": "ไฟล์และเซฟจะอยู่ที่เดิม",
+ "The game you added leaves your Library with it. Its file stays where it is.": "เกมที่คุณเพิ่มจะออกจากคลังไปด้วย ไฟล์ของเกมจะอยู่ที่เดิม",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "เกม {n} เกมที่คุณเพิ่มจะออกจากคลังไปด้วย ไฟล์ของเกมจะอยู่ที่เดิม"
 }

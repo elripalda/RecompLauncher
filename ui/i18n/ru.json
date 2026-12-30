@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json от {plugin} нельзя использовать, поэтому ничего не загружено: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Не удалось найти {file}. Подключите диск, на котором он находится, или выберите файл снова.",
  "{name} can't open this kind of file: {file}": "{name} не может открыть файл такого типа: {file}",
- "That file is another game in your Library.": "Этот файл уже относится к другой игре в вашей библиотеке."
+ "That file is another game in your Library.": "Этот файл уже относится к другой игре в вашей библиотеке.",
+ "Add Games": "Добавить игры",
+ "Add games to {name}": "Добавить игры в {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "Выберите файл одной игры или папку с несколькими. Ваши файлы останутся на своих местах.",
+ "Pick a File": "Выбрать файл",
+ "{name} can't open any of the files in that folder.": "{name} не может открыть ни один файл из этой папки.",
+ "Every game in that folder is in your Library already.": "Все игры из этой папки уже есть в вашей библиотеке.",
+ "Select All": "Выбрать все",
+ "Pick Its File Again": "Выбрать файл заново",
+ "{name} is out of your Library. Its file and saves stay.": "{name} больше нет в вашей библиотеке. Файл и сохранения остались.",
+ "Its file and saves stay where they are.": "Файл и сохранения останутся на своих местах.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "Добавленная вами игра тоже исчезнет из библиотеки. Её файл останется на своём месте.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} добавленная вами игра тоже исчезнет из библиотеки. Её файл останется на своём месте.|{n} добавленные вами игры тоже исчезнут из библиотеки. Их файлы останутся на своих местах.|{n} добавленных вами игр тоже исчезнут из библиотеки. Их файлы останутся на своих местах."
 }

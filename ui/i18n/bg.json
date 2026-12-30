@@ -4216,5 +4216,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файлът recomplauncher.json от {plugin} не може да се използва, затова нищо не беше изтеглено: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} не е намерен. Свържи диска, на който се намира, или избери файла отново.",
  "{name} can't open this kind of file: {file}": "{name} не може да отвори този вид файл: {file}",
- "That file is another game in your Library.": "Този файл вече е друга игра в библиотеката ти."
+ "That file is another game in your Library.": "Този файл вече е друга игра в библиотеката ти.",
+ "Add Games": "Добавяне на игри",
+ "Add games to {name}": "Добавяне на игри към {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "Избери файла на една игра или папка с няколко. Файловете ти остават там, където са.",
+ "Pick a File": "Избери файл",
+ "{name} can't open any of the files in that folder.": "{name} не може да отвори нито един от файловете в тази папка.",
+ "Every game in that folder is in your Library already.": "Всички игри в тази папка вече са в библиотеката ти.",
+ "Select All": "Избери всички",
+ "Pick Its File Again": "Избери файла отново",
+ "{name} is out of your Library. Its file and saves stay.": "{name} вече не е в библиотеката ти. Файлът и записаните игри остават.",
+ "Its file and saves stay where they are.": "Файлът и записаните игри остават там, където са.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "Играта, която добави, също излиза от библиотеката ти. Файлът ѝ остава там, където е.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "Добавените от теб игри ({n}) също излизат от библиотеката ти. Файловете им остават там, където са."
 }

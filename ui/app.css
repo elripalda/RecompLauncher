@@ -1744,6 +1744,7 @@ body.light .acc-lv i::before{background:#D9A21B}
 .adopt-list{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;margin:14px 0 6px;padding-right:4px}
 .adopt-row{display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:14px;background:var(--fill);border:1px solid var(--line)}
 .adopt-l{display:grid;grid-template-columns:auto 44px minmax(0,1fr);align-items:center;gap:14px;flex:1;min-width:0;cursor:pointer}
+.found-list .adopt-l{grid-template-columns:auto minmax(0,1fr)}
 .adopt-row:hover{border-color:var(--line2)}
 .adopt-row.have{opacity:.6}.adopt-row.have .adopt-l{cursor:default}
 .adopt-row img,.adopt-row .ph{width:44px;height:58px;border-radius:8px;object-fit:cover;background:var(--fill3)}

@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} の recomplauncher.json は使用できないため、何もダウンロードされませんでした: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} が見つかりません。ファイルのあるドライブを接続するか、ファイルを選び直してください。",
  "{name} can't open this kind of file: {file}": "{name} はこの種類のファイルを開けません: {file}",
- "That file is another game in your Library.": "そのファイルは、すでにライブラリの別のゲームになっています。"
+ "That file is another game in your Library.": "そのファイルは、すでにライブラリの別のゲームになっています。",
+ "Add Games": "ゲームを追加",
+ "Add games to {name}": "{name} にゲームを追加",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "ゲーム1本のファイルか、複数のゲームが入ったフォルダーを選んでください。ファイルは今の場所に残ります。",
+ "Pick a File": "ファイルを選ぶ",
+ "{name} can't open any of the files in that folder.": "{name} はそのフォルダーのファイルをどれも開けません。",
+ "Every game in that folder is in your Library already.": "そのフォルダーのゲームはすべてライブラリにあります。",
+ "Select All": "すべて選択",
+ "Pick Its File Again": "ファイルを選び直す",
+ "{name} is out of your Library. Its file and saves stay.": "{name} をライブラリから外しました。ファイルとセーブは残っています。",
+ "Its file and saves stay where they are.": "ファイルとセーブは今の場所に残ります。",
+ "The game you added leaves your Library with it. Its file stays where it is.": "追加したゲームも一緒にライブラリから外れます。ファイルは今の場所に残ります。",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "追加した {n} 本のゲームも一緒にライブラリから外れます。ファイルは今の場所に残ります。"
 }

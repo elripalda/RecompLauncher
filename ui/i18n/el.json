@@ -4226,5 +4226,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Το recomplauncher.json από το {plugin} δεν μπορεί να χρησιμοποιηθεί, οπότε δεν έγινε λήψη: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Δεν βρέθηκε το {file}. Σύνδεσε τον δίσκο όπου βρίσκεται ή διάλεξε ξανά το αρχείο.",
  "{name} can't open this kind of file: {file}": "Το {name} δεν μπορεί να ανοίξει αυτό το είδος αρχείου: {file}",
- "That file is another game in your Library.": "Αυτό το αρχείο είναι ήδη άλλο παιχνίδι στη βιβλιοθήκη σου."
+ "That file is another game in your Library.": "Αυτό το αρχείο είναι ήδη άλλο παιχνίδι στη βιβλιοθήκη σου.",
+ "Add Games": "Προσθήκη παιχνιδιών",
+ "Add games to {name}": "Προσθήκη παιχνιδιών στο {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "Διάλεξε το αρχείο ενός παιχνιδιού ή έναν φάκελο με πολλά. Τα αρχεία σου μένουν εκεί που είναι.",
+ "Pick a File": "Διάλεξε αρχείο",
+ "{name} can't open any of the files in that folder.": "Το {name} δεν μπορεί να ανοίξει κανένα από τα αρχεία σε αυτόν τον φάκελο.",
+ "Every game in that folder is in your Library already.": "Όλα τα παιχνίδια σε αυτόν τον φάκελο είναι ήδη στη Βιβλιοθήκη σου.",
+ "Select All": "Επιλογή όλων",
+ "Pick Its File Again": "Διάλεξε ξανά το αρχείο του",
+ "{name} is out of your Library. Its file and saves stay.": "Το {name} δεν είναι πια στη Βιβλιοθήκη σου. Το αρχείο και τα save του μένουν.",
+ "Its file and saves stay where they are.": "Το αρχείο και τα save του μένουν εκεί που είναι.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "Το παιχνίδι που πρόσθεσες φεύγει κι αυτό από τη Βιβλιοθήκη σου. Το αρχείο του μένει εκεί που είναι.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "Τα {n} παιχνίδια που πρόσθεσες φεύγουν κι αυτά από τη Βιβλιοθήκη σου. Τα αρχεία τους μένουν εκεί που είναι."
 }

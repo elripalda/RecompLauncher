@@ -4715,7 +4715,7 @@ fn start_game_with_monitor_context(
     // The game picked in a recomp that carries several: its options come after the recomp's own.
     if let Some(pk) = pick.as_ref().filter(|_| !picked_once) {
         if let Some(gone) = pk.game.file.as_ref().filter(|f| !f.exists()) {
-            return Err(file_gone(gone));
+            return Err(Error::Msg(format!("NEED_FILE|{}", gone.display())));
         }
         args.extend(picked_game_args(&pk.game, &g, prof.as_ref(), &exe, own_road));
     }
@@ -7849,6 +7849,41 @@ fn add_player_games(st: &App, id: &str, picked: &[PickedGame]) -> Res<usize> {
     let new = picked.iter().filter(|p| player_games::add(&mut list, &own, &p.file, &p.name)).count();
     keep_player_games(st, id, list)?;
     Ok(new)
+}
+
+/// A file the player may add, as the window lists it.
+#[derive(serde::Serialize)]
+struct FoundGame {
+    file: PathBuf,
+    name: String,
+    console: String,
+    /// It's in the Library already.
+    have: bool,
+}
+
+/// What a file or a folder the player picked holds for a program that plays files of theirs, by
+/// name. Adds nothing.
+#[tauri::command(async)]
+fn player_games_look(st: State<'_, App>, id: String, path: PathBuf) -> Res<Vec<FoundGame>> {
+    look_for_games(&st, &id, path)
+}
+fn look_for_games(st: &App, id: &str, path: PathBuf) -> Res<Vec<FoundGame>> {
+    let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let files = if path.is_dir() {
+        let takes = games_and_takes(&g, &cached_entry(&st.dir, id)).1.unwrap_or_default();
+        player_games::files_in(&path, &takes)
+    } else {
+        usable_file(st, &g, &path)?;
+        vec![path]
+    };
+    let found = |file: PathBuf| {
+        let have = g.player_games.iter().find(|x| library::same_path(&x.file, &file));
+        let (name, console) = have.map_or_else(|| player_games::known_as(&file), |x| (x.name.clone(), x.console.clone()));
+        FoundGame { name, console, have: have.is_some(), file }
+    };
+    let mut out: Vec<FoundGame> = files.into_iter().map(found).collect();
+    out.sort_by_cached_key(|x| (x.name.to_lowercase(), x.file.clone()));
+    Ok(out)
 }
 
 /// Whether a program takes this file of the player's, or why not.
@@ -14936,7 +14971,7 @@ pub fn run() {
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, clipboard_text, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
-            recomp_games, player_games_add, player_game_file, player_game_remove, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
+            recomp_games, player_games_look, player_games_add, player_game_file, player_game_remove, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
             convert_plan,

@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json від {plugin} не можна використати, тому нічого не завантажено: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Не вдалося знайти {file}. Під’єднайте диск, на якому він розташований, або виберіть файл знову.",
  "{name} can't open this kind of file: {file}": "{name} не може відкрити файл такого типу: {file}",
- "That file is another game in your Library.": "Цей файл уже належить іншій грі у вашій бібліотеці."
+ "That file is another game in your Library.": "Цей файл уже належить іншій грі у вашій бібліотеці.",
+ "Add Games": "Додати ігри",
+ "Add games to {name}": "Додати ігри до {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "Вибери файл однієї гри або папку з кількома. Твої файли залишаться на своїх місцях.",
+ "Pick a File": "Вибрати файл",
+ "{name} can't open any of the files in that folder.": "{name} не може відкрити жоден файл із цієї папки.",
+ "Every game in that folder is in your Library already.": "Усі ігри з цієї папки вже є у твоїй бібліотеці.",
+ "Select All": "Вибрати все",
+ "Pick Its File Again": "Вибрати файл знову",
+ "{name} is out of your Library. Its file and saves stay.": "{name} більше немає у твоїй бібліотеці. Файл і збереження залишилися.",
+ "Its file and saves stay where they are.": "Файл і збереження залишаться на своїх місцях.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "Додана тобою гра теж зникне з бібліотеки. Її файл залишиться на своєму місці.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} додана тобою гра теж зникне з бібліотеки. Її файл залишиться на своєму місці.|{n} додані тобою гри теж зникнуть з бібліотеки. Їхні файли залишаться на своїх місцях.|{n} доданих тобою ігор теж зникнуть з бібліотеки. Їхні файли залишаться на своїх місцях."
 }

@@ -217,3 +217,30 @@ fn a_wrong_info_report_names_the_program_not_the_added_game() {
     let message = &form.iter().find(|(k, _)| k == "message").unwrap().1;
     assert!(message.contains("Game: Emu ("), "{message}");
 }
+
+#[test]
+fn a_folder_gives_the_files_the_program_opens_by_name() {
+    let (st, d) = launcher("look");
+    std::fs::create_dir_all(d.join("more")).unwrap();
+    std::fs::write(d.join("more/five.iso"), "five").unwrap();
+    let found = look_for_games(&st, "emu", d.clone()).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(found.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["five", "one", "two"]);
+}
+
+#[test]
+fn a_game_thats_in_the_library_is_marked_in_the_folders_list() {
+    let (st, d) = launcher("look-have");
+    add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap();
+    let found = look_for_games(&st, "emu", d.clone()).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(found.iter().map(|x| x.have).collect::<Vec<_>>(), [true, false]);
+}
+
+#[test]
+fn looking_at_one_file_the_program_cant_open_says_so() {
+    let (st, d) = launcher("look-type");
+    let said = why(look_for_games(&st, "emu", d.join("notes.txt")));
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(said, "Emu can't open this kind of file: notes.txt");
+}

@@ -102,17 +102,46 @@ pub fn add(list: &mut Vec<PlayerGame>, own: &[Game], file: &Path, name: &str) ->
     // files of one name by where they are.
     let by_place = hash_id(&file.to_string_lossy());
     let Some(id) = known.into_iter().chain([by_place]).find(|id| !taken(id)) else { return false };
+    let (title, console) = known_as(file);
+    let typed = Some(name.trim().to_string()).filter(|n| !n.is_empty());
+    let name = typed.unwrap_or(title);
+    list.push(PlayerGame { id, name, file: file.to_path_buf(), console });
+    true
+}
+
+/// A file's game and console, as far as the file says. The game is its file's name otherwise.
+pub fn known_as(file: &Path) -> (String, String) {
     // The scan passes over small disc images, which are rarely games. The player picked this one.
     let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0).max(PAST_SCAN_MINIMUM);
     let found = crate::roms::identify(file, size);
     let title = found.as_ref().map(|f| f.title.clone()).filter(|t| !t.trim().is_empty());
     let stem = file.file_stem().unwrap_or_default().to_string_lossy().to_string();
-    let typed = Some(name.trim().to_string()).filter(|n| !n.is_empty());
-    let name = typed.or(title).unwrap_or(stem);
     // "playstation" is either of two consoles: then none is named.
     let console = found.map(|f| f.system).filter(|s| s != "playstation").unwrap_or_default();
-    list.push(PlayerGame { id, name, file: file.to_path_buf(), console });
-    true
+    (title.unwrap_or(stem), console)
+}
+
+/// The files of a folder, and of those in it, that the program opens. Hidden folders are left out.
+pub fn files_in(folder: &Path, takes: &Takes) -> Vec<PathBuf> {
+    let mut out = vec![];
+    let mut been = std::collections::HashSet::new();
+    let mut pending = vec![folder.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        // A link back up would go round forever.
+        if !been.insert(std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone())) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for path in entries.flatten().map(|e| e.path()) {
+            let hidden = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+            if path.is_dir() && !hidden {
+                pending.push(path);
+            } else if path.is_file() && !hidden && takes.opens(&path) {
+                out.push(path);
+            }
+        }
+    }
+    out
 }
 
 /// The ID on the disc or cartridge as a game's id. The same on every PC and after adding the game

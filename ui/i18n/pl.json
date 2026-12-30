@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Nie można użyć pliku recomplauncher.json z {plugin}, więc nic nie pobrano: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Nie znaleziono {file}. Podłącz dysk, na którym się znajduje, albo wybierz plik ponownie.",
  "{name} can't open this kind of file: {file}": "{name} nie otwiera plików tego typu: {file}",
- "That file is another game in your Library.": "Ten plik to już inna gra w twojej bibliotece."
+ "That file is another game in your Library.": "Ten plik to już inna gra w twojej bibliotece.",
+ "Add Games": "Dodaj gry",
+ "Add games to {name}": "Dodaj gry do {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "Wybierz plik jednej gry albo folder z kilkoma. Twoje pliki zostają tam, gdzie są.",
+ "Pick a File": "Wybierz plik",
+ "{name} can't open any of the files in that folder.": "{name} nie otwiera żadnego z plików w tym folderze.",
+ "Every game in that folder is in your Library already.": "Wszystkie gry z tego folderu są już w twojej Bibliotece.",
+ "Select All": "Zaznacz wszystko",
+ "Pick Its File Again": "Wybierz plik ponownie",
+ "{name} is out of your Library. Its file and saves stay.": "{name} nie jest już w twojej Bibliotece. Plik i zapisy gry zostają.",
+ "Its file and saves stay where they are.": "Plik i zapisy gry zostają tam, gdzie są.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "Dodana przez ciebie gra też zniknie z twojej Biblioteki. Jej plik zostaje tam, gdzie jest.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} dodana przez ciebie gra też zniknie z twojej Biblioteki. Jej plik zostaje tam, gdzie jest.|{n} dodane przez ciebie gry też znikną z twojej Biblioteki. Ich pliki zostają tam, gdzie są.|{n} dodanych przez ciebie gier też zniknie z twojej Biblioteki. Ich pliki zostają tam, gdzie są."
 }

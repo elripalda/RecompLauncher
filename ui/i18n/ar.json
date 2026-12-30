@@ -4473,5 +4473,17 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "لا يمكن استخدام ملف recomplauncher.json من {plugin}، لذلك لم يُنزَّل أي شيء: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "تعذّر العثور على {file}. وصّل القرص الموجود عليه، أو اختر الملف من جديد.",
  "{name} can't open this kind of file: {file}": "لا يمكن لـ {name} فتح هذا النوع من الملفات: {file}",
- "That file is another game in your Library.": "هذا الملف هو لعبة أخرى في مكتبتك."
+ "That file is another game in your Library.": "هذا الملف هو لعبة أخرى في مكتبتك.",
+ "Add Games": "إضافة ألعاب",
+ "Add games to {name}": "إضافة ألعاب إلى {name}",
+ "Pick one game's file, or a folder with several. Your files stay where they are.": "اختر ملف لعبة واحدة، أو مجلدًا فيه عدة ألعاب. تبقى ملفاتك في مكانها.",
+ "Pick a File": "اختيار ملف",
+ "{name} can't open any of the files in that folder.": "لا يمكن لـ {name} فتح أي من الملفات في ذلك المجلد.",
+ "Every game in that folder is in your Library already.": "كل الألعاب في ذلك المجلد موجودة في مكتبتك بالفعل.",
+ "Select All": "تحديد الكل",
+ "Pick Its File Again": "اختيار ملفها من جديد",
+ "{name} is out of your Library. Its file and saves stay.": "لم تعد {name} في مكتبتك. يبقى ملفها وحفظاتها.",
+ "Its file and saves stay where they are.": "يبقى ملفها وحفظاتها في مكانها.",
+ "The game you added leaves your Library with it. Its file stays where it is.": "تخرج اللعبة التي أضفتها من مكتبتك معه. يبقى ملفها في مكانه.",
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "تخرج اللعبتان اللتان أضفتهما من مكتبتك معه. يبقى ملفاهما في مكانهما.|تخرج {n} ألعاب أضفتها من مكتبتك معه. تبقى ملفاتها في مكانها.|تخرج {n} لعبة أضفتها من مكتبتك معه. تبقى ملفاتها في مكانها.|تخرج {n} لعبة أضفتها من مكتبتك معه. تبقى ملفاتها في مكانها."
 }
