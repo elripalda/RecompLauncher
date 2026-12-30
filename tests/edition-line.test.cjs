@@ -46,7 +46,7 @@ function ctx(ui = {}) {
     poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', shownName: (a) => a.name,
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '', CHEV_L: '',
     wantCounts: () => {}, loadMods: () => {}, loadSetup: () => {}, packWall: () => [], pageWall: () => '', packFour: () => '', pic: () => '', tileThumb: () => 0, wallTiles: () => '',
-    gameTitle: () => '', actions: () => '', soonNote: () => '', replacedNote: () => '', betterNote: () => '', badNote: () => '', stateNote: () => '',
+    gameTitle: () => '', actions: () => '', soonNote: () => '', replacedNote: () => '', versionNote: () => '', heldNote: () => '', stateNote: () => '',
     includesBox: () => '', gameTabs: () => [], gameBody: () => '',
   });
   c.byId = (id) => c.apps[id];
