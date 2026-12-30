@@ -359,8 +359,8 @@ const QUIET: Duration = Duration::from_secs(40);
 
 /// The next piece of a file that's downloaded in one go, kept to the player's limit. `None` at its end.
 pub async fn next_piece(r: &mut reqwest::Response) -> Result<Option<impl std::ops::Deref<Target = [u8]>>, Error> {
-    let stopped = |_| Error::Msg("The download stopped. Try again.".into());
-    let piece = tokio::time::timeout(QUIET, r.chunk()).await.map_err(stopped)??;
+    let site = r.url().host_str().map(str::to_string);
+    let piece = tokio::time::timeout(QUIET, r.chunk()).await.map_err(|_| Error::too_long(site.as_deref()))??;
     if let Some(b) = &piece {
         keep_to_limit(b.len() as u64, || false).await;
     }
