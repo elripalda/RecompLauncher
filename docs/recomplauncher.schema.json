@@ -536,7 +536,21 @@
             "description": "Set when the file is created. In an INI file a list writes the key once for each entry (RecompLauncher 0.95 Beta 4 and later)."
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "format": {
+              "const": "ini"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "new": {
+              "$ref": "#/definitions/values"
+            }
+          }
+        }
       }
     },
     "folders": {
