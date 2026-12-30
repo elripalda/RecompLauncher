@@ -276,7 +276,8 @@ pub fn copy_id(p: &Path) -> Option<String> {
     // An extracted game: an Xbox 360 disc's default.xex says the title, a Switch game's main.npdm,
     // a PlayStation game's param.sfo (param.json on PS5).
     if p.is_dir() {
-        let xex = fs::File::open(p.join("default.xex")).ok().and_then(|mut f| xex_title(&mut f, 0));
+        let xex = folder_file(p, "default.xex").and_then(|path| fs::File::open(path).ok())
+            .and_then(|mut f| xex_title(&mut f, 0));
         return xex.or_else(|| switch_folder_id(p)).or_else(|| playstation_folder_id(p));
     }
     if !p.is_file() {
@@ -438,7 +439,7 @@ pub fn disc_number(p: &Path) -> Option<u32> {
 /// for one game's discs reads no more of the others than their ID.
 pub fn set_disc(p: &Path, wanted: impl Fn(&str) -> bool) -> Option<(String, u32)> {
     let folder = p.is_dir();
-    let mut f = fs::File::open(if folder { p.join("default.xex") } else { p.to_path_buf() }).ok()?;
+    let mut f = fs::File::open(if folder { folder_file(p, "default.xex")? } else { p.to_path_buf() }).ok()?;
     if !folder {
         if let Some((disc, "gc")) = nintendo_disc(&mut f) {
             let id = game_code(&disc[..6]).unwrap_or_default();
@@ -1517,6 +1518,22 @@ fn valid_playstation_id(id: &str) -> bool {
         && id.bytes().skip(4).all(|b| b.is_ascii_digit())
 }
 
+/// Use the same file at selection and identification. For a single filename,
+/// accept a unique spelling on a case-sensitive filesystem. Keep exact
+/// relative paths for manifests naming a nested file.
+pub(crate) fn folder_file(folder: &Path, name: &str) -> Option<PathBuf> {
+    let relative = Path::new(name);
+    if !relative.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir)) {
+        return None;
+    }
+    let file = if relative.file_name() == Some(relative.as_os_str()) {
+        game_path(folder, name)?
+    } else {
+        folder.join(relative)
+    };
+    file.is_file().then_some(file)
+}
+
 /// Resolve each component exactly when possible. A folded name must be unique.
 fn game_path(folder: &Path, relative: &str) -> Option<PathBuf> {
     let mut path = folder.to_path_buf();
@@ -1525,13 +1542,15 @@ fn game_path(folder: &Path, relative: &str) -> Option<PathBuf> {
         match fs::symlink_metadata(&exact) {
             Ok(_) => path = exact,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                let mut matches = fs::read_dir(&path).ok()?.flatten().filter(|entry| {
-                    entry.file_name().to_str().is_some_and(|candidate| candidate.eq_ignore_ascii_case(name))
-                });
-                path = matches.next()?.path();
-                if matches.next().is_some() {
-                    return None;
+                let mut found = None;
+                for entry in fs::read_dir(&path).ok()? {
+                    let entry = entry.ok()?;
+                    if entry.file_name().to_str().is_some_and(|candidate| candidate.eq_ignore_ascii_case(name)) {
+                        if found.is_some() { return None; }
+                        found = Some(entry.path());
+                    }
                 }
+                path = found?;
             }
             Err(_) => return None,
         }
@@ -2148,6 +2167,48 @@ pub(crate) mod tests {
         assert_eq!(p("Game - Expansion DLC.nsp").kind, "dlc");
         assert_eq!(p("Discovery.iso"), Part { kind: "game", disc: None, of: None });
         assert_eq!(p("Uncharted.iso").disc, None);
+    }
+
+    #[test]
+    fn named_folder_files_keep_relative_paths_and_check_the_file_type() {
+        let d = std::env::temp_dir().join(format!("rl-folder-file-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let sub = d.join("Content");
+        fs::create_dir(&sub).unwrap();
+        let file = sub.join("header.bin");
+        fs::write(&file, []).unwrap();
+        assert_eq!(folder_file(&d, "Content/header.bin"), Some(file.clone()));
+        assert!(folder_file(&sub, "../Content/header.bin").is_none());
+        assert!(folder_file(&d, file.to_str().unwrap()).is_none());
+        assert!(folder_file(&d, "content").is_none());
+        fs::remove_file(file).unwrap();
+        fs::remove_dir(sub).unwrap();
+        fs::remove_dir(d).unwrap();
+    }
+
+    #[test]
+    fn a_disc_folder_uses_the_same_program_for_its_title_and_number() {
+        let d = std::env::temp_dir().join(format!("rl-xex-case-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let file = d.join("Default.XeX");
+        fs::write(&file, xex_disc_of(0x5454_07EE, 2, 3)).unwrap();
+        assert_eq!(copy_id(&d).as_deref(), Some("545407EE"));
+        assert_eq!(disc_number(&d), Some(2));
+        let upper = d.join("DEFAULT.XEX");
+        if fs::OpenOptions::new().write(true).create_new(true).open(&upper).is_ok() {
+            fs::write(&upper, xex_disc_of(0x4541_07EC, 1, 2)).unwrap();
+            assert!(folder_file(&d, "default.xex").is_none());
+            assert_eq!(copy_id(&d), None);
+            assert_eq!(disc_number(&d), None);
+            let exact = d.join("default.xex");
+            fs::write(&exact, xex_disc_of(0x4541_07EC, 1, 2)).unwrap();
+            assert_eq!(copy_id(&d).as_deref(), Some("454107EC"));
+            assert_eq!(disc_number(&d), Some(1));
+            fs::remove_file(exact).unwrap();
+            fs::remove_file(upper).unwrap();
+        }
+        fs::remove_file(file).unwrap();
+        fs::remove_dir(d).unwrap();
     }
 
     #[test]

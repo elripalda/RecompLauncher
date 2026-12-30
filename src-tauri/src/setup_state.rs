@@ -2,8 +2,8 @@
 //!
 //! One rule for every file a game asks for: named inputs (a manifest's `game` is read as the input
 //! `game`). It's worked out from what the player picked, what's on disk and the release the last
-//! setup that worked finished on, and it never changes the library. Files are checked when they're
-//! picked, never here: a launcher update that checks more never turns away a game that played.
+//! setup that worked finished on, and it never changes the library. The rows say which picks
+//! are still there, including the file a game folder names. No dump checks run here.
 
 use crate::inputs::Row;
 use crate::library::Installed;

@@ -104,6 +104,16 @@ impl Input {
         self.formats.iter().any(|f| matches(f, path))
     }
 
+    // A saved folder can remain after a player moves or replaces the copy.
+    // Leave the pick in the library so it works again when the file returns.
+    fn matches_saved_folder(&self, path: &Path) -> bool {
+        if self.check.file.is_empty() || !self.is_game_copy() || !path.is_dir() {
+            return true;
+        }
+        crate::profile::folder_has_file(path, &self.check.file)
+            && crate::profile::wrong_copy_id(&self.check, path).is_none()
+    }
+
     /// `fits` for a path already known to be a file, told by its name alone: the scan offers a
     /// found file to every game, and asking the disk again for each one is slow on a network drive.
     pub fn takes_file_named(&self, path: &Path) -> bool {
@@ -439,8 +449,8 @@ fn file_named(f: &Format, path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     f.kind == "file" && (f.extensions.is_empty() || f.extensions.iter().any(|x| x.eq_ignore_ascii_case(ext)))
 }
-fn selected<'a>(i: &Input, g: &'a Installed) -> Option<&'a PathBuf> {
-    g.setup_inputs.get(&i.id).filter(|p| i.fits(p))
+pub(crate) fn selected<'a>(i: &Input, g: &'a Installed) -> Option<&'a PathBuf> {
+    g.setup_inputs.get(&i.id).filter(|p| i.fits(p) && i.matches_saved_folder(p))
 }
 /// What the player's copy holds besides the base game, when the game input takes a .nup (by its
 /// extension, or by `check.nup_build_id`) and the copy is one: a project that takes a .nup reads
@@ -504,22 +514,22 @@ fn goes_round(p: &Profile) -> bool {
     })
 }
 
+// Resolve a named folder only once while building the rows, including their dependencies.
+fn picks<'p, 'g>(p: &'p Profile, g: &'g Installed) -> BTreeMap<&'p str, &'g PathBuf> {
+    p.inputs.iter().filter_map(|i| Some((i.id.as_str(), selected(i, g)?))).collect()
+}
+
+fn picked_formats<'a>(i: &'a Input, picks: &BTreeMap<&str, &PathBuf>) -> Vec<&'a Format> {
+    let Some(path) = picks.get(i.id.as_str()) else { return vec![] };
+    i.formats.iter().filter(|f| matches(f, path)).collect()
+}
+
 /// The inputs that count now (Row::active). One no format names always counts. One a format names
 /// counts while a file of that format is picked in an input that counts itself, any input, not
 /// only the game's: an optional firmware folder can ask for the keys. Worked out from the ones
 /// that always count, outward, so a file left picked in an input nothing asks for any more asks
 /// for nothing either. validate refuses cycles, so this ends.
-fn counted<'a>(p: &'a Profile, g: &Installed) -> BTreeSet<&'a str> {
-    counted_with(p, &|i| picked_formats(i, g))
-}
-
-/// The formats of an input its picked file is.
-fn picked_formats<'a>(i: &'a Input, g: &Installed) -> Vec<&'a Format> {
-    let Some(path) = selected(i, g) else { return vec![] };
-    i.formats.iter().filter(|f| matches(f, path)).collect()
-}
-
-/// counted, with what each input's file is given by `formats`.
+/// The caller supplies each input's `formats`.
 fn counted_with<'a>(p: &'a Profile, formats: &dyn Fn(&'a Input) -> Vec<&'a Format>) -> BTreeSet<&'a str> {
     let referenced: BTreeSet<&str> = p.inputs.iter().flat_map(|i| &i.formats).flat_map(|f| f.requires.iter().map(String::as_str)).collect();
     let mut counted: BTreeSet<&str> = p.inputs.iter().map(|i| i.id.as_str()).filter(|id| !referenced.contains(id)).collect();
@@ -539,7 +549,8 @@ fn counted_without_copy<'a>(p: &'a Profile, g: &Installed, main: &'a Input) -> B
     let name = g.setup_inputs.get(&main.id);
     let named: Vec<&Format> = main.formats.iter().filter(|f| !f.extensions.is_empty() && name.is_some_and(|n| file_named(f, n))).collect();
     let possible = if named.is_empty() { main.formats.iter().collect() } else { named };
-    let with = |copy: &'a Format| counted_with(p, &|i| if i.id == main.id { vec![copy] } else { picked_formats(i, g) });
+    let picks = picks(p, g);
+    let with = |copy: &'a Format| counted_with(p, &|i| if i.id == main.id { vec![copy] } else { picked_formats(i, &picks) });
     possible.into_iter().map(with).reduce(|a, b| &a & &b).unwrap_or_default()
 }
 
@@ -560,7 +571,8 @@ pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> 
     validate(p)?;
     let held = held(p, g);
     let dlc_rows = p.inputs.iter().filter(|i| i.role == "dlc" && i.picked()).count();
-    let counted = counted(p, g);
+    let picks = picks(p, g);
+    let counted = counted_with(p, &|i| picked_formats(i, &picks));
     Ok(p.inputs.iter().map(|i| {
         let active = counted.contains(i.id.as_str());
         let runtime = i.role == "runtime";
@@ -568,7 +580,7 @@ pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> 
         // The game's release has its own file there (not the launcher's copy): it's used as it is.
         let ships = runtime && !i.destination.is_empty() && g.input_staged.get(&i.id) != Some(&i.destination) && g.path.join(&i.destination).is_file();
         let path = if runtime { (!off && !ships).then(|| crate::dlss::current(dir)).flatten() }
-            else if i.shared.is_empty() { selected(i, g).cloned().or_else(|| i.in_place(&g.path)) } else if active { key_path(dir, &i.shared).filter(|p| p.is_file()) } else { None };
+            else if i.shared.is_empty() { picks.get(i.id.as_str()).copied().cloned().or_else(|| i.in_place(&g.path)) } else if active { key_path(dir, &i.shared).filter(|p| p.is_file()) } else { None };
         // A file picked for it wins over the one in the .nup.
         let in_nup = if path.is_none() { held.as_ref().is_some_and(|h| from_nup(i, h, dlc_rows)) } else { false };
         Row { id: i.id.clone(), label: i.label.clone(), help: i.help.clone(), role: i.role.clone(), optional: i.optional, shared: i.shared.clone(), active, path,
@@ -593,7 +605,7 @@ pub fn picked(g: &Installed, id: &str) -> Option<PathBuf> {
 /// game reads it. What `{game}` fills in with.
 pub fn main_path(p: &Profile, g: &Installed) -> Option<PathBuf> {
     let main = p.main_input()?;
-    picked(g, &main.id).or_else(|| main.in_place(&g.path))
+    selected(main, g).cloned().or_else(|| main.in_place(&g.path))
 }
 /// The files `{input:<id>}` fills in with. The main one is the file the game is given for the
 /// player's copy, as `{game}` is: a .cue's first data track unless its label names .cue.
@@ -742,6 +754,67 @@ pub fn stage_cancellable(p: &Profile, g: &mut Installed, dir: &Path, stopped: &d
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_folder_needs_its_named_file_on_each_play() {
+        let p: Profile = serde_json::from_value(serde_json::json!({
+            "inputs": [{"id": "game", "label": "Your game", "formats": [{"type": "folder"}],
+                        "check": {"file": "default.xex", "ids": ["545407EE"]}}],
+            "start": {"program": ["game.exe"], "args": ["{input:game}"]}
+        })).unwrap();
+        let d = std::env::temp_dir().join(format!("rl-inputs-folder-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let file = d.join("Default.XEX");
+        let mut g = Installed::default();
+        g.setup_inputs.insert("game".into(), d.clone());
+        let needs = p.main_copy().unwrap();
+        let check = |ready: bool| {
+            assert_eq!(crate::profile::check_copy(&needs, &d).is_ok(), ready);
+            assert_eq!(resolve(&p, &g, &d).is_ok(), ready);
+            assert_eq!(main_path(&p, &g).is_some(), ready);
+            assert_eq!(available(&p, &g, &d).contains_key("game"), ready);
+        };
+        let header = |title| crate::roms::tests::xex_disc_of(title, 1, 1);
+        fs::write(&file, header(0x5454_07EE)).unwrap();
+        check(true);
+        fs::write(&file, header(0x4541_07EC)).unwrap();
+        check(false);
+        fs::remove_file(&file).unwrap();
+        check(false);
+        fs::create_dir(&file).unwrap();
+        check(false);
+        fs::remove_dir(&file).unwrap();
+        // Unknown IDs still go to the project for verification.
+        fs::write(&file, b"restored").unwrap();
+        check(true);
+        fs::remove_file(&file).unwrap();
+        fs::remove_dir(&d).unwrap();
+        fs::write(&d, b"regular file").unwrap();
+        check(false);
+        fs::remove_file(&d).unwrap();
+    }
+
+    #[test]
+    fn a_missing_game_folder_file_does_not_keep_asking_for_its_other_inputs() {
+        let p: Profile = serde_json::from_value(serde_json::json!({
+            "inputs": [
+                {"id":"game", "label":"Your game", "formats":[{"type":"folder", "requires":["extra"]}],
+                 "check":{"file":"data.bin"}},
+                {"id":"extra", "label":"Extra data", "role":"other", "formats":[{"type":"file"}]}
+            ],
+            "start":{"program":["game.exe"], "args":["{game}"]}
+        })).unwrap();
+        let d = std::env::temp_dir().join(format!("rl-picks-folder-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let file = d.join("data.bin");
+        let mut g = Installed::default();
+        g.setup_inputs.insert("game".into(), d.clone());
+        assert!(!rows(&p, &g, &d).unwrap()[1].active);
+        fs::write(&file, []).unwrap();
+        assert!(rows(&p, &g, &d).unwrap()[1].active);
+        fs::remove_file(&file).unwrap();
+        fs::remove_dir(&d).unwrap();
+    }
 
     fn dlss_profile(optional: bool, extra: serde_json::Value) -> Profile {
         let mut v = serde_json::json!({ "start": { "program": ["game.exe"], "args": ["--fullscreen", "--dlss={input:dlss}"] }, "inputs": [

@@ -3142,14 +3142,21 @@ const COMMON_FILES: [&str; 9] = ["default.xex", "default.xbe", "eboot.bin", "par
 
 /// The copy's own ID when the game lists IDs and it isn't one of them. None when none are listed
 /// or the copy's ID can't be read.
-pub(crate) fn wrong_copy_id(g: &GameCopy, p: &Path) -> Option<String> {
-    let ids: Vec<String> = g.check.ids.iter().map(|i| crate::roms::id_key(i)).filter(|i| i.len() >= 3).collect();
+pub(crate) fn wrong_copy_id(check: &Check, p: &Path) -> Option<String> {
+    let ids: Vec<String> = check.ids.iter().map(|i| crate::roms::id_key(i)).filter(|i| i.len() >= 3).collect();
     if ids.is_empty() {
         return None;
     }
     let id = crate::roms::copy_id(p)?;
     let listed = ids.iter().any(|w| id.starts_with(w.as_str()));
     (!listed).then_some(id)
+}
+
+/// The file a folder must still contain. An extracted disc may spell it
+/// Default.xex on a case-sensitive filesystem. A directory by that name
+/// cannot stand in for the file.
+pub(crate) fn folder_has_file(folder: &Path, name: &str) -> bool {
+    name.is_empty() || crate::roms::folder_file(folder, name).is_some()
 }
 
 pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
@@ -3175,7 +3182,7 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         }
     }
     if folder {
-        if !g.check.file.is_empty() && !p.join(&g.check.file).is_file() && !std::fs::read_dir(p).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(&g.check.file)) {
+        if !folder_has_file(p, &g.check.file) {
             return Err(format!("That folder doesn't have {}.", g.check.file));
         }
         if !g.check.nup_build_id.is_empty() {
@@ -3183,7 +3190,7 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         }
         // An extracted game whose ID can be read (a PlayStation game's param.sfo, an Xbox 360 game's
         // default.xex) and isn't one of this game's. One whose ID can't be read isn't refused.
-        if let Some(id) = wrong_copy_id(g, p) {
+        if let Some(id) = wrong_copy_id(&g.check, p) {
             return Err(format!("That folder is a different game (its ID is {id})."));
         }
         // With nothing more to check by: a folder with nothing in it, or only pictures and videos
@@ -3233,7 +3240,7 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         return Err("That disc image isn't the release this recomp reads.".into());
     }
     // A disc ID that isn't one of this game's (a copy whose ID can't be read isn't refused).
-    if let Some(id) = wrong_copy_id(g, p) {
+    if let Some(id) = wrong_copy_id(&g.check, p) {
         return Err(format!("That's a different game's disc image (its ID is {id})."));
     }
     if !g.check.xdvdfs.is_empty() && !xdvdfs_has(p, &g.check.xdvdfs) {

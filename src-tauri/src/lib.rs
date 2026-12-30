@@ -3028,7 +3028,7 @@ impl<'a> CopyTypes<'a> {
         }
         // Another game's by its ID, or the base game for one made from an update's files. A full copy
         // can carry only its update's ID, so an update's says nothing here.
-        let other_id = need.and_then(|n| profile::wrong_copy_id(n, &r.path)).filter(|id| !roms::is_switch_extra(id));
+        let other_id = need.and_then(|n| profile::wrong_copy_id(&n.check, &r.path)).filter(|id| !roms::is_switch_extra(id));
         if other_id.is_some() {
             return false;
         }
@@ -3553,7 +3553,7 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
         _ if own_road => {
             // A copy chosen in Easy Setup before it was skipped still goes in a variable at Play
             // (files.how "env"): only the launcher can pass it.
-            let by_env = prof.as_ref().is_some_and(|p| p.start.as_ref().is_some_and(|s| s.env.values().any(|v| v.contains("{game}"))) && p.main_input().is_some_and(|m| inputs::picked(g, &m.id).is_some()));
+            let by_env = prof.as_ref().is_some_and(|p| p.start.as_ref().is_some_and(|s| s.env.values().any(|v| v.contains("{game}"))) && p.main_input().is_some_and(|m| inputs::selected(m, g).is_some()));
             if by_env {
                 return None;
             }
@@ -4699,7 +4699,7 @@ fn start_game_with_monitor_context(
             // would start with nothing and say its data was not found.
             let p = profile_of(&st, id, &g);
             let by_env = p.as_ref().and_then(|p| p.start.as_ref()).is_some_and(|s| s.env.values().any(|v| v.contains("{game}")));
-            let copy = p.as_ref().and_then(|p| inputs::picked(&g, p.main_input()?.id.as_str()));
+            let copy = p.as_ref().and_then(|p| inputs::selected(p.main_input()?, &g)).cloned();
             if let (Some(c), Some(p)) = (copy, p.filter(|_| by_env)) {
                 game_env = p.env_vars(&g.path, Some(&c));
                 trail::note(format!("Play {id}: Easy Setup skipped, its copy still goes in {}", game_env.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", ")));
@@ -5705,12 +5705,13 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
     }
     // No main file now: built again from what its setup step kept, without it (the arguments
     // naming it are left out, which is why it has to be one argument: --game={game}).
-    let main_gone = main.as_ref().is_some_and(|m| inputs::picked(&g, &m.id).is_none() && m.in_place(&g.path).is_none());
+    let copy = inputs::main_path(&p, &g);
+    let main_gone = main.is_some() && copy.is_none();
     // As Play reads its mark: an edition its own only, a game of several its own else the release's.
     let edition = pick.as_ref().is_some_and(|pk| games::is_edition(&pk.all, &pk.game.id));
     let (set_up, was_cut) = marks_of(&g, sub.as_deref(), edition);
     let from_kept = main_gone && setup_state::builds_from_kept(&p, &g, set_up);
-    let copy = inputs::main_path(&p, &g).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+    let copy = copy.map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let run_p = setup_run_profile(&p, &g, &st.dir, from_kept)?;
     if let Some(pr) = &p.prepare {
         required_ticked(&st.dir, pr, &g)?;
@@ -6106,9 +6107,7 @@ fn unpack_disc(i: &inputs::Input, image: &Path, install: &Path, emit: &dyn Fn(Se
         return Err(if stopped() { "Stopped.".into() } else if extract::image_fault(&e) { SetupFail::copy(why) } else { why.into() });
     }
     let want = i.check.file.trim();
-    // Any case: discs name it default.xex or Default.xex, and Linux tells them apart.
-    let has = want.is_empty() || dest.join(want).is_file() || std::fs::read_dir(&dest).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(want));
-    if !has {
+    if !profile::folder_has_file(&dest, want) {
         return Err(SetupFail::copy(format!("The disc unpacked, but it doesn't have {want}. It may be a different game.")));
     }
     Ok(dest)
@@ -6123,9 +6122,9 @@ fn place_others(p: &profile::Profile, g: &Installed) -> Res<BTreeMap<String, Vec
     let main = p.main_input().map(|i| i.id.as_str());
     let others = p.inputs.iter().filter(|i| i.picked() && Some(i.id.as_str()) != main && !i.into.trim().is_empty() && i.extract.is_empty());
     for i in others {
-        let Some(path) = inputs::picked(g, &i.id) else { continue };
+        let Some(path) = inputs::selected(i, g) else { continue };
         let what = if i.role == "update" { "the update".to_string() } else { i.label.clone() };
-        let put = i.as_extra().place(&g.path, &path).map_err(|e| Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")))?;
+        let put = i.as_extra().place(&g.path, path).map_err(|e| Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")))?;
         placed.insert(i.id.clone(), put);
     }
     Ok(placed)

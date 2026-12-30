@@ -639,7 +639,9 @@ A disc image, then an extracted PS4 game with every region, then an Xbox 360 dis
 ```
 
 The same check is how the launcher finds copies in the player's folders, so a disc image named
-`backup-07.iso` is still found. A copy is checked when the player picks it, never again on Play.
+`backup-07.iso` is still found. A copy is checked when the player picks it. For a folder with
+`check.file`, Play also checks that the file is still there and any readable game ID still
+matches the listed IDs, if given. This catches a folder reused for a different game.
 Which files and IDs the launcher reads for each console is in [GAME-SCANNER.md](GAME-SCANNER.md).
 
 **One file per input, one argument per file.** Each disc image, DLC package or update is an input

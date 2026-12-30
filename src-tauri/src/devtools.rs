@@ -472,7 +472,7 @@ fn copy_items(i: &crate::inputs::Input, g: &Installed) -> Vec<Item> {
     for d in i.dumps.iter().filter(|d| d.crc32.trim().is_empty()) {
         out.push(warn(format!("The \"{}\" dump needs a \"crc32\"", d.name), "Take it from Redump."));
     }
-    out.push(match crate::inputs::picked(g, &i.id).or_else(|| i.in_place(&g.path)) {
+    out.push(match crate::inputs::selected(i, g).cloned().or_else(|| i.in_place(&g.path)) {
         Some(c) => ok(format!("Your copy: {}", c.display())),
         None => warn(format!("No copy set up yet for \"{}\"", i.id), "Use Set up from the game's page to try the setup screen with your own disc."),
     });

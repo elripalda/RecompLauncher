@@ -434,7 +434,10 @@ recomp asks for it once; the player provides nothing:
 The files the player picked live in the installed entry's `setup_inputs`, by input id. What
 Easy Setup keeps once a setup has worked is those picks and the release it finished on. Picks made
 on the setup screen wait there until a setup with them works: closing it without one leaves the
-game as it was. Files are checked when they're picked, never again on Play.
+game as it was. Files are checked when picked. A folder can stay behind after the player
+moves a game. If its input names a file with `check.file`, that file must still be there, and
+a readable game ID must still match any listed IDs. The pick stays in the library so putting
+the game back works. Play doesn't repeat dump checks.
 
 A game with a setup step (or a disc the launcher unpacks) is set up while the release it finished
 on is the one installed. A new release (or going back to an older one) runs the setup again before
