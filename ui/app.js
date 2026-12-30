@@ -9483,6 +9483,11 @@ function devReportItem(x) {
   return [{ act: 'url', url, ...(gone ? { gone } : {}), label: t('Report to the Game\'s Developer'), icon: 'page' }];
 }
 
+// A folder in one way of writing it, to compare two: letter case counts on Linux only (the core's same_path).
+function pathKey(p) {
+  const key = String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
+  return S.os === 'linux' ? key : key.toLowerCase();
+}
 // The game's folder is its own, right inside one of the libraries (so the launcher may delete it).
 // A game brought over from elsewhere, or a local build, keeps its folder.
 function ownFolder(g) {
@@ -9490,12 +9495,11 @@ function ownFolder(g) {
   // The folder the launcher unpacked the player's AppImage into is the launcher's own.
   if (g.unpacked) return true;
   if (g.local) return false;
-  const norm = (p) => String(p || '').replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
-  const parent = norm(g.path).replace(/\/[^/]*$/, '');
-  if ([S.settings.library_dir, ...(S.settings.library_dirs || [])].some((l) => l && norm(l) === parent)) return true;
+  const parent = pathKey(g.path).replace(/\/[^/]*$/, '');
+  if ([S.settings.library_dir, ...(S.settings.library_dirs || [])].some((l) => l && pathKey(l) === parent)) return true;
   // A folder the launcher made for it (named after it), in a library folder since removed.
   const made = String(g.id || '').replace(/[^A-Za-z0-9_-]/g, '-').toLowerCase();
-  return !!g.asset && norm(g.path).split('/').pop() === made;
+  return !!g.asset && pathKey(g.path).split('/').pop().toLowerCase() === made;
 }
 // Play time this PC counted for it (a setup that starts the game counts too, issue #487).
 function hasOwnPlaytime(id) {
@@ -10396,8 +10400,8 @@ window.moveGame = moveGame;
 async function moveModal(id) {
   const g = S.library[id];
   await loadLibs();
-  const parent = g.path.replace(/[\\/][^\\/]+$/, '');
-  const others = S.libs.filter((l) => l.path !== parent);
+  const parent = pathKey(g.path.replace(/[\\/][^\\/]+$/, ''));
+  const others = S.libs.filter((l) => pathKey(l.path) !== parent);
   const draw = () => `<h2>${esc(tf('Move {name}', { name: g.name }))}</h2>
     <p>${esc(tf('Its saves, settings and play time go with it. It\'s at {path}.', { path: g.path }))}</p>
     ${others.length ? libChoices(others, others[0].path) : `<p class="muted">${esc(t('You only have one library. Add a folder on another drive to move it there.'))}</p>`}

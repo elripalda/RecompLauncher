@@ -1985,15 +1985,15 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
     // Marked first, so a second call (test control, another window) can't start on the same folder.
     let Some(_uninstalling) = start_uninstalling(st, &id) else { return Err(Error::Msg(UNINSTALLING.into())) };
     // Asked once it's marked: a mod that takes its turn from now on sees the uninstall
-    // (mods_blocked), and one that took it already, an automatic update say, finishes first.
+    // (folder_busy), and one that took it already, an automatic update say, finishes first.
     if mods_busy_under(&id) {
         return Err(Error::Msg(MODS_BUSY.into()));
     }
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
-    }
-    if st.moving.lock().unwrap().contains(&id) || st.jobs.lock().unwrap().contains_key(&id) {
+    if st.moving.lock().unwrap().contains(&id) {
         return Err(Error::Msg(MOVING.into()));
+    }
+    if let Some(why) = game_busy(st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let libs = st.lib.lock().unwrap().settings.all_libraries();
     let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return Ok(json!({})) };
@@ -2302,8 +2302,8 @@ fn libraries(st: State<'_, App>) -> Vec<LibInfo> {
         .into_iter()
         .map(|p| LibInfo {
             free: manage::free_space(&p),
-            games: l.installed.values().filter(|g| g.path.parent() == Some(p.as_path())).count(),
-            default: p == l.settings.library_dir,
+            games: l.installed.values().filter(|g| g.path.parent().is_some_and(|dir| library::same_path(dir, &p))).count(),
+            default: library::same_path(&p, &l.settings.library_dir),
             path: p,
         })
         .collect()
@@ -2349,33 +2349,17 @@ async fn game_size(st: State<'_, App>, id: String) -> Res<Option<u64>> {
 
 #[tauri::command]
 async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, use_there: Option<bool>) -> Res<Installed> {
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
-    }
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     if g.local {
         return Err(Error::Msg("A local build stays in its own folder.".into()));
     }
-    if let Some(why) = files_busy(&st, &id) {
-        return Err(Error::Msg(why.into()));
-    }
-    if st.jobs.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg(MOVING.into()));
-    }
-    // Marked as moving before its mods are looked at: a mod that takes its turn from now on sees the
-    // move (mods_blocked), and one that took it already is seen here, so a mod never lands in the
-    // folder as it moves. Held until the library has the new folder.
-    let Some(_moving) = start_moving(&st, &id) else {
-        return Err(Error::Msg(MOVING.into()));
-    };
-    if mods_busy_under(&id) {
-        return Err(Error::Msg(MODS_BUSY.into()));
-    }
+    // Held until the library has the new folder.
+    let _moving = free_to_move(&st, &id)?;
     if library::shared_folder(&g.path, &st.lib.lock().unwrap().settings.all_libraries()) {
         return Err(Error::Msg("Its folder holds more than the game, so it stays where it is. Install it into a library to be able to move it.".into()));
     }
     let dest = PathBuf::from(&to).join(g.path.file_name().unwrap_or_default());
-    if dest == g.path {
+    if same_file(&dest) == same_file(&g.path) {
         return Ok(g);
     }
     // The player copied it there already: the launcher can use that copy, and the old folder stays
@@ -2431,6 +2415,23 @@ impl Drop for Moving<'_> {
     }
 }
 
+/// Marks a game as moving, or says why its folder can't move now. Marked before the rest is looked
+/// at: a mod that takes its turn from now on sees the move (folder_busy), and one that took it
+/// already is seen here, so a mod never lands in the folder as it moves.
+fn free_to_move<'a>(st: &'a App, id: &str) -> Res<Moving<'a>> {
+    if let Some(why) = files_busy(st, id) {
+        return Err(Error::Msg(why.into()));
+    }
+    let Some(moving) = start_moving(st, id) else { return Err(Error::Msg(MOVING.into())) };
+    if mods_busy_under(id) {
+        return Err(Error::Msg(MODS_BUSY.into()));
+    }
+    match game_busy(st, id) {
+        Some(why) => Err(Error::Msg(why.into())),
+        None => Ok(moving),
+    }
+}
+
 /// Marks a game as moving, or None when it already is (a second Move while the first one still
 /// copies): that one's mark stays, so the game stays refused until the first move is done.
 fn start_moving<'a>(st: &'a App, id: &str) -> Option<Moving<'a>> {
@@ -2454,7 +2455,7 @@ fn move_backups(app_dir: &Path, was: &Installed, now: &Installed) {
 /// A folder that already holds this game's files: its program at the same place inside, or, when
 /// the launcher doesn't know its program, everything the game's folder has at its top.
 fn holds_same_game(g: &Installed, dest: &Path) -> bool {
-    if !dest.is_dir() || !g.path.is_dir() || dest == g.path {
+    if !dest.is_dir() || !g.path.is_dir() || same_file(dest) == same_file(&g.path) {
         return false;
     }
     if let Some(exe) = g.exe.as_ref().filter(|e| !e.as_os_str().is_empty() && e.is_relative()) {
@@ -2488,8 +2489,8 @@ async fn backup_now(st: State<'_, App>, id: String) -> Res<Option<manage::Backup
 #[tauri::command]
 async fn restore_backup(app: AppHandle, id: String, name: String) -> Res<usize> {
     let st = app.state::<App>();
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if let Some(why) = folder_busy(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     if name.contains('/') || name.contains('\\') || !name.ends_with(".zip") {
@@ -4206,7 +4207,7 @@ impl Drop for Starting {
 }
 /// Marks the game as on its way, or None when it's starting or running already. Refused while a
 /// mod goes in or comes out (an automatic update, say): that changes the files the game reads as it
-/// starts. Asked once the mark is on: a mod that takes its turn from now on sees it (mods_blocked),
+/// starts. Asked once the mark is on: a mod that takes its turn from now on sees it (folder_busy),
 /// and one that took it already is seen here.
 fn mark_starting(st: &App, id: &str) -> Res<Option<Starting>> {
     let starting = {
@@ -8577,8 +8578,8 @@ fn install_room(st: State<'_, App>, id: String) -> Option<Room> {
 /// does. Gives back what it freed, in bytes.
 #[tauri::command]
 async fn free_up_space(st: State<'_, App>, id: String) -> Res<u64> {
-    if st.running.lock().unwrap().contains_key(&id) || st.jobs.lock().unwrap().contains_key(&id) || setup_busy(&id) || files_busy(&st, &id).is_some() {
-        return Err(Error::Msg("Close the game or stop setup first.".into()));
+    if let Some(why) = folder_busy(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let p = profile_of(&st, &id, &g).ok_or_else(|| Error::Msg("This game has no setup profile.".into()))?;
@@ -8969,8 +8970,8 @@ fn game_action(app: AppHandle, st: State<'_, App>, id: String, action: String) -
         Some(if sub.is_empty() { base } else { base.join(sub) })
     };
     if !a.clear.is_empty() {
-        if st.running.lock().unwrap().contains_key(&id) {
-            return Err(Error::Msg("Close the game first.".into()));
+        if is_running(&st, &id) {
+            return Err(Error::Msg(CLOSE_FIRST.into()));
         }
         let dir = resolve(&a.clear).ok_or_else(|| Error::Msg("That folder couldn't be found.".into()))?;
         // Only a subfolder of one of the game's folders, never a drive, home or a system folder.
@@ -11824,13 +11825,13 @@ struct GbMod {
 /// described the mod and the file; the file's address is checked against that plugin's sites.
 #[tauri::command]
 async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: String, gb: GbMod, file: gamebanana::File, variant: Option<String>) -> Res<mods::ModRec> {
-    if let Some(why) = mods_blocked(&st, &id) {
+    if let Some(why) = folder_busy(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
     let _using = plugins::Downloading::for_plugin(&plugin);
     let _turn = mod_turn(&id).await;
     // Asked again: while this waited its turn, the game may have started, or begun moving.
-    if let Some(why) = mods_blocked(&st, &id) {
+    if let Some(why) = folder_busy(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
     let GameMods { src, install, exe_dir, dir } = game_mods(&st, &id)?;
@@ -11930,23 +11931,37 @@ async fn mod_turn(id: &str) -> tokio::sync::OwnedMutexGuard<()> {
     m.lock_owned().await
 }
 
-/// Why a game's mods can't change right now, or None: while the game runs, installs, updates,
-/// sets up, moves or is uninstalled, its folder is in use or about to change.
-fn mods_blocked(st: &App, id: &str) -> Option<&'static str> {
+pub(crate) const CLOSE_FIRST: &str = "Close the game first.";
+
+/// The game runs. A recomp with several games runs under its own id, whichever of them was started.
+pub(crate) fn is_running(st: &App, id: &str) -> bool {
+    let recomp = recomp_of(st, id);
+    st.running.lock().unwrap().contains_key(&recomp)
+}
+
+/// Why nothing may be changed in a game's folder right now (its mods, its saves, what the player
+/// picked), or None: the game is busy, or the folder moves or is being uninstalled.
+fn folder_busy(st: &App, id: &str) -> Option<&'static str> {
+    game_busy(st, id).or_else(|| files_busy(st, id))
+}
+
+/// Why a game needs its folder as it is right now, or None: it starts, runs, installs, updates or
+/// is being set up. Uninstall and Move ask this once they marked the game themselves.
+fn game_busy(st: &App, id: &str) -> Option<&'static str> {
     // A game in a recomp with several installs with the recomp, under the recomp's id.
     let recomp = recomp_of(st, id);
     // Play was pressed and the game is on its way (STARTING holds the recomp's id). Asked before
     // running: a start goes in `running` before it leaves STARTING, so one of the two always sees
     // it, and a Play pressed after this mod took its turn waits for it (mark_starting).
     let starting = STARTING.lock().unwrap().iter().any(|k| k == id || *k == recomp);
-    if starting || st.running.lock().unwrap().contains_key(id) {
-        return Some("Close the game first.");
+    if starting || is_running(st, id) {
+        return Some(CLOSE_FIRST);
     }
     let installing = st.jobs.lock().unwrap().keys().any(|k| k == id || *k == recomp);
     if installing || mods_setup_busy(id, &recomp) {
         return Some("Wait until the game finishes installing or setting up, then try again.");
     }
-    files_busy(st, id)
+    None
 }
 
 /// Setup runs for the game, or for its whole `recomp`: a recomp with several games sets up under
@@ -11985,13 +12000,13 @@ fn mod_rec(st: &App, id: &str, full: &str) -> (Option<mods::ModRec>, Vec<String>
 /// plugin's sites.
 #[tauri::command]
 async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: String, pkgs: Vec<mods::Pkg>, update: Option<bool>) -> Res<Vec<mods::ModRec>> {
-    if let Some(why) = mods_blocked(&st, &id) {
+    if let Some(why) = folder_busy(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
     let _using = plugins::Downloading::for_plugin(&plugin);
     let _turn = mod_turn(&id).await;
     // Asked again: while this waited its turn, the game may have started, or begun moving.
-    if let Some(why) = mods_blocked(&st, &id) {
+    if let Some(why) = folder_busy(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
     let GameMods { src, install, dir, .. } = game_mods(&st, &id)?;
@@ -12052,12 +12067,12 @@ async fn mod_download(dir: PathBuf, plugin: String, p: mods::Pkg) -> Res<Vec<u8>
 /// Takes a mod out. Answers with the names of the mods that came out with it, so the window can say so.
 #[tauri::command]
 async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<Vec<String>> {
-    if let Some(why) = mods_blocked(&st, &id) {
+    if let Some(why) = folder_busy(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
     // Asked again: while this waited its turn, the game may have started, or begun moving.
-    if let Some(why) = mods_blocked(&st, &id) {
+    if let Some(why) = folder_busy(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
     let list = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
@@ -19192,9 +19207,9 @@ mod tests {
     fn a_game_marked_as_moving_keeps_its_mods_still_until_the_move_lets_go() {
         let (d, st) = one_game("moving-mods");
         let moving = start_moving(&st, "g").unwrap();
-        assert_eq!(mods_blocked(&st, "g"), Some(MOVING));
+        assert_eq!(folder_busy(&st, "g"), Some(MOVING));
         drop(moving);
-        assert_eq!(mods_blocked(&st, "g"), None);
+        assert_eq!(folder_busy(&st, "g"), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -19224,9 +19239,45 @@ mod tests {
     fn a_games_mods_wait_while_it_starts() {
         let (d, st) = one_game_named("mods-wait-start");
         let starting = mark_starting(&st, "mods-wait-start").unwrap().unwrap();
-        assert_eq!(mods_blocked(&st, "mods-wait-start"), Some("Close the game first."));
+        assert_eq!(folder_busy(&st, "mods-wait-start"), Some("Close the game first."));
         drop(starting);
-        assert_eq!(mods_blocked(&st, "mods-wait-start"), None);
+        assert_eq!(folder_busy(&st, "mods-wait-start"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn setup_going<T>(id: &str, during: impl FnOnce() -> T) -> T {
+        SETUP_RUN.lock().unwrap().get_or_insert_with(HashMap::new).insert(id.into(), 1);
+        let out = during();
+        SETUP_RUN.lock().unwrap().as_mut().unwrap().remove(id);
+        out
+    }
+
+    const WAIT: &str = "Wait until the game finishes installing or setting up, then try again.";
+
+    #[test]
+    fn uninstall_waits_for_a_setup_of_the_game() {
+        let (d, st) = one_game_named("uninstall-in-setup");
+        let said = setup_going("uninstall-in-setup", || uninstall_game(&st, "uninstall-in-setup".into(), true, None));
+        assert_eq!(refusal(said), WAIT);
+        assert!(st.lib.lock().unwrap().installed.contains_key("uninstall-in-setup"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstall_waits_for_a_setup_of_one_game_of_several() {
+        let (d, st) = one_game_named("uninstall-pack");
+        let said = setup_going("uninstall-pack--first", || uninstall_game(&st, "uninstall-pack".into(), true, None));
+        assert_eq!(refusal(said), WAIT);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_move_waits_for_a_setup_and_leaves_no_mark() {
+        let (d, st) = one_game_named("move-in-setup");
+        let said = setup_going("move-in-setup", || free_to_move(&st, "move-in-setup").err().map(|e| e.to_string()));
+        assert_eq!(said.as_deref(), Some(WAIT));
+        assert!(st.moving.lock().unwrap().is_empty());
+        assert!(free_to_move(&st, "move-in-setup").is_ok());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -22167,6 +22218,29 @@ mod beta54_tests {
         extract::tests::assert_untouched(&mine);
         assert!(!install.exists());
         assert_eq!(g.setup_inputs.get("game"), Some(&mine));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn its_own_folder_through_a_link_isnt_another_place() {
+        let d = tmp("same-link");
+        let from = d.join("a/hopper");
+        std::fs::create_dir_all(from.join("bin")).unwrap();
+        std::os::unix::fs::symlink(d.join("a"), d.join("b")).unwrap();
+        let g = Installed { id: "hopper".into(), path: from, ..Default::default() };
+        assert!(!holds_same_game(&g, &d.join("b/hopper")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn its_own_folder_in_other_letter_case_isnt_another_place() {
+        let d = tmp("same-case");
+        let from = d.join("Recomps/hopper");
+        std::fs::create_dir_all(from.join("bin")).unwrap();
+        let g = Installed { id: "hopper".into(), path: from, ..Default::default() };
+        assert!(!holds_same_game(&g, &d.join("recomps/hopper")));
         let _ = std::fs::remove_dir_all(&d);
     }
 

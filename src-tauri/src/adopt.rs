@@ -531,7 +531,7 @@ fn split(exe: &Path, start: Option<&Path>) -> (PathBuf, Option<PathBuf>) {
 
 fn mark(found: &mut [Found], have: &[Installed]) {
     for f in found.iter_mut() {
-        f.have = have.iter().any(|g| g.path == f.path || (!f.id.is_empty() && g.id == f.id && !g.local) || from_this_image(g, f));
+        f.have = have.iter().any(|g| crate::library::same_path(&g.path, &f.path) || (!f.id.is_empty() && g.id == f.id && !g.local) || from_this_image(g, f));
     }
 }
 
