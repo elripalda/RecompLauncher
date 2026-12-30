@@ -4485,5 +4485,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} staat niet meer in je bibliotheek. Het bestand en de saves blijven.",
  "Its file and saves stay where they are.": "Het bestand en de saves blijven waar ze zijn.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Het spel dat je hebt toegevoegd gaat ook uit je bibliotheek. Het bestand blijft waar het is.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "De {n} spellen die je hebt toegevoegd gaan ook uit je bibliotheek. De bestanden blijven waar ze zijn."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "De {n} spellen die je hebt toegevoegd gaan ook uit je bibliotheek. De bestanden blijven waar ze zijn.",
+ "Emulators": "Emulators",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 emulator. Klik met rechts om hem vast te zetten, een snelkoppeling te maken en meer.",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} emulators. Klik met rechts op een emulator om hem vast te zetten, een snelkoppeling te maken en meer."
 }

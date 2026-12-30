@@ -4485,5 +4485,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} không còn trong Thư viện của bạn. Tệp và bản lưu vẫn được giữ.",
  "Its file and saves stay where they are.": "Tệp và bản lưu vẫn ở nguyên chỗ cũ.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Trò chơi bạn đã thêm cũng rời khỏi Thư viện. Tệp của nó vẫn ở nguyên chỗ cũ.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} trò chơi bạn đã thêm cũng rời khỏi Thư viện. Tệp của chúng vẫn ở nguyên chỗ cũ."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} trò chơi bạn đã thêm cũng rời khỏi Thư viện. Tệp của chúng vẫn ở nguyên chỗ cũ.",
+ "Emulators": "Trình giả lập",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 trình giả lập. Nhấp chuột phải để ghim, thêm lối tắt và hơn thế nữa.",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} trình giả lập. Nhấp chuột phải vào một trình giả lập để ghim, thêm lối tắt và hơn thế nữa."
 }

@@ -26,10 +26,11 @@ function bigPicture(picked, now = picked || 'played') {
   const library = Object.fromEntries(Object.entries(PLAYED).map(([id, g]) => [id, { id, ...g }]));
   const c = vm.createContext({
     S: { library, lib: { sort: now }, settings: { ui: { saved: { zed: 1, bay: 2 }, lib_sort: picked } } },
+    TV: {}, N_: (s) => s, gameCount: (l) => l.length,
     byId: (id) => GAMES[id], libApp: (g) => GAMES[g.id], libRecs: () => Object.values(library), consolesOf: (a) => [a.origin], originName: (o) => ({ n64: 'Nintendo 64', switch: 'Nintendo Switch' })[o] || '',
     gamePlaytime: (a) => library[a.id], backdrop: () => '', bar: () => '', hints: () => '', region: String, t: (s) => s, esc: String, libView: (list) => list.map((a) => a.id).join(' '),
   });
-  vm.runInContext([line(app, 'saved'), ...['savedItems', 'sortByConsole', 'sortLib'].map((n) => fn(app, n)), line(tv, 'installed'), fn(tv, 'pageLibrary')].join('\n'), c);
+  vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), line(app, 'saved'), ...['savedItems', 'sortByConsole', 'sortLib'].map((n) => fn(app, n)), line(tv, 'installed'), fn(tv, 'libTabRow'), fn(tv, 'pageLibrary')].join('\n'), c);
   return c.pageLibrary().trim().split(' ');
 }
 const installed = (...sorts) => bigPicture(...sorts).slice(0, 3);
@@ -75,6 +76,7 @@ function sizedPage({ sizes = {}, known = null, view = 'library', many = 0 } = {}
   const has = (key) => page.html.includes(`[${key}]`);
   const c = vm.createContext({
     S: { view: 'home', library, disk: known, lib: { sort: 'size' }, settings: { ui: { saved: { zed: 1, bay: 2 }, lib_sort: 'size' } } },
+    N_: (s) => s, gameCount: (l) => l.length,
     TV: { on: true, booting: false, flying: false, view, scrollY: 0, sheet: null, w: 1900 },
     byId: (id) => GAMES[id], libApp: (g) => game(g.id), libRecs: () => Object.values(library), parentId: (id) => id,
     invoke: (cmd) => { asked.push(cmd); return new Promise((ok, no) => answers.push({ ok, no })); },
@@ -91,8 +93,8 @@ function sizedPage({ sizes = {}, known = null, view = 'library', many = 0 } = {}
     ...Object.fromEntries(['expandLib', 'ambient', 'fit', 'fitAll', 'movePill', 'moveTabPill', 'setTone', 'growGrid', 'edBar', 'keepInView', 'conTipSide'].map((n) => [n, () => {}])),
   });
   c.window = c;
-  const appCode = [line(app, 'saved'), line(app, 'MEASURE'), app.match(/^async function measureGames\([^]*?^}/m)[0], ...['savedItems', 'sortBySize', 'sortLib'].map((n) => fn(app, n))];
-  const tvCode = [line(tv, 'installed'), fn(tv, 'pageLibrary'), fn(tv, 'draw'), fn(tv, 'focus'), 'let lazyN = 0;', fn(tv, 'grid'), (tv.match(/^  window\.tvMeasured = [^]*?^  };$/m) || [''])[0], 'VIEWS.library = pageLibrary;'];
+  const appCode = [require('./added-games.cjs'), require('./library-tabs.cjs'), line(app, 'saved'), line(app, 'MEASURE'), app.match(/^async function measureGames\([^]*?^}/m)[0], ...['savedItems', 'sortBySize', 'sortLib'].map((n) => fn(app, n))];
+  const tvCode = [line(tv, 'installed'), fn(tv, 'libTabRow'), fn(tv, 'pageLibrary'), fn(tv, 'draw'), fn(tv, 'focus'), 'let lazyN = 0;', fn(tv, 'grid'), (tv.match(/^  window\.tvMeasured = [^]*?^  };$/m) || [''])[0], 'VIEWS.library = pageLibrary;'];
   vm.runInContext([...appCode, ...tvCode].join('\n'), c);
   c.draw();
   const settled = () => new Promise(setImmediate);

@@ -14,7 +14,7 @@ const fn = (name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm')
 function coverFlow(ui) {
   const c = vm.createContext({
     S: { settings: { ui: { tv_view: 'flow', ...ui } }, running: new Set(), updates: {} },
-    TV: { flowId: 'a' }, FLOW: {},
+    plugIcon: () => '', TV: { flowId: 'a' }, FLOW: {},
     flowGeom: () => ({ css: 'transform:none' }),
     packWall: () => [], packFour: () => '', esc: (s) => String(s), media: (u) => u, thumbOf: (u) => u, t: (s) => s,
     lighter: () => false, grid: () => 'grid', flowLayKey: () => '',

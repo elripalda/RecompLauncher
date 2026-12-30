@@ -4485,5 +4485,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name}을(를) 라이브러리에서 뺐습니다. 파일과 저장 데이터는 그대로 있습니다.",
  "Its file and saves stay where they are.": "파일과 저장 데이터는 원래 위치에 그대로 있습니다.",
  "The game you added leaves your Library with it. Its file stays where it is.": "추가한 게임도 함께 라이브러리에서 빠집니다. 파일은 원래 위치에 그대로 있습니다.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "추가한 게임 {n}개도 함께 라이브러리에서 빠집니다. 파일은 원래 위치에 그대로 있습니다."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "추가한 게임 {n}개도 함께 라이브러리에서 빠집니다. 파일은 원래 위치에 그대로 있습니다.",
+ "Emulators": "에뮬레이터",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "에뮬레이터 1개. 마우스 오른쪽 버튼으로 클릭하면 고정, 바로 가기 추가 등을 할 수 있습니다.",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "에뮬레이터 {n}개. 마우스 오른쪽 버튼으로 클릭하면 고정, 바로 가기 추가 등을 할 수 있습니다."
 }

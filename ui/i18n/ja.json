@@ -4485,5 +4485,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} をライブラリから外しました。ファイルとセーブは残っています。",
  "Its file and saves stay where they are.": "ファイルとセーブは今の場所に残ります。",
  "The game you added leaves your Library with it. Its file stays where it is.": "追加したゲームも一緒にライブラリから外れます。ファイルは今の場所に残ります。",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "追加した {n} 本のゲームも一緒にライブラリから外れます。ファイルは今の場所に残ります。"
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "追加した {n} 本のゲームも一緒にライブラリから外れます。ファイルは今の場所に残ります。",
+ "Emulators": "エミュレーター",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 エミュレーター。右クリックでピン留め、ショートカットの追加などができます。",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} エミュレーター。右クリックでピン留め、ショートカットの追加などができます。"
 }

@@ -4485,5 +4485,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} artık kütüphanende değil. Dosyası ve kayıtları duruyor.",
  "Its file and saves stay where they are.": "Dosyası ve kayıtları oldukları yerde kalır.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Eklediğin oyun da kütüphanenden çıkar. Dosyası olduğu yerde kalır.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "Eklediğin {n} oyun da kütüphanenden çıkar. Dosyaları oldukları yerde kalır."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "Eklediğin {n} oyun da kütüphanenden çıkar. Dosyaları oldukları yerde kalır.",
+ "Emulators": "Emülatörler",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 emülatör. Sabitlemek, kısayol eklemek ve fazlası için sağ tıklayın.",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} emülatör. Sabitlemek, kısayol eklemek ve fazlası için birine sağ tıklayın."
 }

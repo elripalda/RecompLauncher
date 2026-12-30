@@ -4485,5 +4485,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} nie jest już w twojej Bibliotece. Plik i zapisy gry zostają.",
  "Its file and saves stay where they are.": "Plik i zapisy gry zostają tam, gdzie są.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Dodana przez ciebie gra też zniknie z twojej Biblioteki. Jej plik zostaje tam, gdzie jest.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} dodana przez ciebie gra też zniknie z twojej Biblioteki. Jej plik zostaje tam, gdzie jest.|{n} dodane przez ciebie gry też znikną z twojej Biblioteki. Ich pliki zostają tam, gdzie są.|{n} dodanych przez ciebie gier też zniknie z twojej Biblioteki. Ich pliki zostają tam, gdzie są."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} dodana przez ciebie gra też zniknie z twojej Biblioteki. Jej plik zostaje tam, gdzie jest.|{n} dodane przez ciebie gry też znikną z twojej Biblioteki. Ich pliki zostają tam, gdzie są.|{n} dodanych przez ciebie gier też zniknie z twojej Biblioteki. Ich pliki zostają tam, gdzie są.",
+ "Emulators": "Emulatory",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 emulator. Kliknij go prawym przyciskiem, aby go przypiąć, dodać skrót i nie tylko.",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} emulator. Kliknij go prawym przyciskiem, aby go przypiąć, dodać skrót i nie tylko.|{n} emulatory. Kliknij jeden prawym przyciskiem, aby go przypiąć, dodać skrót i nie tylko.|{n} emulatorów. Kliknij jeden prawym przyciskiem, aby go przypiąć, dodać skrót i nie tylko."
 }

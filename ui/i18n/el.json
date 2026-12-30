@@ -4238,5 +4238,8 @@
  "{name} is out of your Library. Its file and saves stay.": "Το {name} δεν είναι πια στη Βιβλιοθήκη σου. Το αρχείο και τα save του μένουν.",
  "Its file and saves stay where they are.": "Το αρχείο και τα save του μένουν εκεί που είναι.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Το παιχνίδι που πρόσθεσες φεύγει κι αυτό από τη Βιβλιοθήκη σου. Το αρχείο του μένει εκεί που είναι.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "Τα {n} παιχνίδια που πρόσθεσες φεύγουν κι αυτά από τη Βιβλιοθήκη σου. Τα αρχεία τους μένουν εκεί που είναι."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "Τα {n} παιχνίδια που πρόσθεσες φεύγουν κι αυτά από τη Βιβλιοθήκη σου. Τα αρχεία τους μένουν εκεί που είναι.",
+ "Emulators": "Emulators",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 emulator. Κάνε δεξί κλικ σε έναν για να τον καρφιτσώσεις, να προσθέσεις συντόμευση και άλλα.",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} emulators. Κάνε δεξί κλικ σε έναν για να τον καρφιτσώσεις, να προσθέσεις συντόμευση και άλλα."
 }

@@ -4485,5 +4485,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} 已从你的游戏库中移除。它的文件和存档仍会保留。",
  "Its file and saves stay where they are.": "它的文件和存档会留在原处。",
  "The game you added leaves your Library with it. Its file stays where it is.": "你添加的游戏也会一起从游戏库中移除。它的文件会留在原处。",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "你添加的 {n} 款游戏也会一起从游戏库中移除。它们的文件会留在原处。"
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "你添加的 {n} 款游戏也会一起从游戏库中移除。它们的文件会留在原处。",
+ "Emulators": "模拟器",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 个模拟器。右键单击可固定、添加快捷方式等。",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} 个模拟器。右键单击可固定、添加快捷方式等。"
 }

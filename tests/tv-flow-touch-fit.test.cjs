@@ -13,9 +13,9 @@ test('Cover Flow: a sideways drag moves the row and lets go on the nearest case'
 });
 
 test('Cover Flow: drawn down on a short stage so the case and its caption fit between the bars', () => {
-  assert.match(js, /st\.style\.setProperty\('--fk', Math\.min\(1, Math\.max\(0\.5, \(H - 256\) \/ 800\)\)\.toFixed\(3\)\);/);
+  assert.match(js, /st\.style\.setProperty\('--fk', Math\.min\(1, Math\.max\(0\.5, \(H - 256 - tabs \* 1\.3\) \/ 800\)\)\.toFixed\(3\)\);/);
   assert.match(css, /\.tv-flow-row\{transform-origin:50% 0;scale:var\(--fk,1\) var\(--fk,1\) var\(--fk,1\);/);
-  assert.match(css, /\.tv-flow-cap\{top:calc\(\(var\(--H,1080px\) - 216px - 738px \* var\(--fk,1\)\) \/ 2 \+ 662px \* var\(--fk,1\)\)\}/);
-  // At full height (1080) nothing changes.
+  assert.match(css, /\.tv-flow-cap\{top:calc\(\(var\(--H,1080px\) - 216px \+ var\(--tabs,0px\) - 738px \* var\(--fk,1\)\) \/ 2 \+ 662px \* var\(--fk,1\)\)\}/);
+  // At full height (1080) with no tabs over it nothing changes.
   assert.equal(Math.min(1, (1080 - 256) / 800), 1);
 });

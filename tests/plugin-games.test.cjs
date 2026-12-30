@@ -50,8 +50,8 @@ function library(games, filter = 'all') {
   });
   c.libraryGrid = () => c.libList().map((x) => `<i data-game="${x.a.id}"></i>`).join('');
   const consts = ['playsAlready', 'setupStatus', 'easyNotReady'].map(line);
-  const fns = ['gameCount', 'needsCopySetup', 'readyToPlay', 'readyGames', 'libFilterOk', 'sortLib', 'libList', 'pageLibrary'].map((n) => fn(n));
-  vm.runInContext([...consts, ...fns].join('\n'), c);
+  const fns = ['gameCount', 'needsCopySetup', 'readyToPlay', 'readyGames', 'libFilterOk', 'sortLib', 'libList', 'libCountLine', 'libChips', 'pageLibrary'].map((n) => fn(n));
+  vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), ...consts, ...fns].join('\n'), c);
   const html = c.pageLibrary();
   const chip = html.match(/data-f="plug">([^<]*) <b>(\d+)<\/b>/);
   return { S, chip: chip && [chip[1], Number(chip[2])], games: [...html.matchAll(/data-game="([^"]+)"/g)].map((m) => m[1]) };

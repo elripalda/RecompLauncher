@@ -4485,5 +4485,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} ไม่อยู่ในคลังของคุณแล้ว ไฟล์และเซฟยังอยู่",
  "Its file and saves stay where they are.": "ไฟล์และเซฟจะอยู่ที่เดิม",
  "The game you added leaves your Library with it. Its file stays where it is.": "เกมที่คุณเพิ่มจะออกจากคลังไปด้วย ไฟล์ของเกมจะอยู่ที่เดิม",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "เกม {n} เกมที่คุณเพิ่มจะออกจากคลังไปด้วย ไฟล์ของเกมจะอยู่ที่เดิม"
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "เกม {n} เกมที่คุณเพิ่มจะออกจากคลังไปด้วย ไฟล์ของเกมจะอยู่ที่เดิม",
+ "Emulators": "อีมูเลเตอร์",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 อีมูเลเตอร์ คลิกขวาเพื่อปักหมุด เพิ่มทางลัด และอื่นๆ",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} อีมูเลเตอร์ คลิกขวาเพื่อปักหมุด เพิ่มทางลัด และอื่นๆ"
 }

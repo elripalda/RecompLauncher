@@ -409,7 +409,7 @@ test('Big Picture lists each game on its own and shows the recomp\'s games on it
   assert.match(tv, /Includes \{n\} Games/);
   assert.match(tv, /data-go-game="\$\{esc\(a\.parent\)\}"/);
   assert.match(app, /const played = jumpRecs\(\)/);
-  assert.match(app, /let list = libRecs\(\)\.map/);
+  assert.match(app, /const tabRecs = \(\) => libRecs\(\)/);
 });
 
 test('Home\'s rows list a recomp\'s games; the banner and the weekly chart keep the recomp', () => {

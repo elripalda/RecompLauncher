@@ -17,17 +17,17 @@ function library(updates = {}) {
   const game = { id: 'game', name: 'Game' };
   const S = { view: 'library', lq: '', lib: { filter: 'all', sort: 'played', origin: '' },
     library: { game }, updates, settings: { ui: {} } };
-  const c = vm.createContext({ S,
+  const c = vm.createContext({ S, N_: (s) => s, parentId: (id) => id,
     libFilterOk() {}, savedItems: () => [], libRecs: () => [game], libApp: (g) => g,
     gameCount: (list) => list.length, needsCopySetup: () => false, readyGames: () => [], favs: () => [],
     byId: () => null, libConsoles: () => [], originName: (o) => o, devOn: () => false, libraryGrid: () => '',
     libWide: () => false, libTile: () => 168, fmtNum: String, SEARCH: '', BRANCH_S: '', STAR: '',
     esc: String, t: (s) => s, tn: (n, one, many) => (n === 1 ? one : many), tf: (s, v) => s.replace('{n}', v.n) });
-  vm.runInContext(fn('pageLibrary'), c);
+  vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), fn('libCountLine'), fn('libChips'), fn('pageLibrary')].join('\n'), c);
   return vm.runInContext('pageLibrary()', c);
 }
 
-const chips = (html) => html.match(/<div class="chips">.*?<\/div>/s)?.[0];
+const chips = (html) => html.match(/<div class="chips" id="lchips">.*?<\/div>/s)?.[0];
 
 test('a Library with no filters still has its chip row, with only All in it', () => {
   const row = chips(library());

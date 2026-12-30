@@ -4228,5 +4228,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} вече не е в библиотеката ти. Файлът и записаните игри остават.",
  "Its file and saves stay where they are.": "Файлът и записаните игри остават там, където са.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Играта, която добави, също излиза от библиотеката ти. Файлът ѝ остава там, където е.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "Добавените от теб игри ({n}) също излизат от библиотеката ти. Файловете им остават там, където са."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "Добавените от теб игри ({n}) също излизат от библиотеката ти. Файловете им остават там, където са.",
+ "Emulators": "Емулатори",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 емулатор. Щракни с десния бутон върху него, за да го закачиш, да добавиш пряк път и др.",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} емулатора. Щракни с десния бутон върху емулатор, за да го закачиш, да добавиш пряк път и др."
 }

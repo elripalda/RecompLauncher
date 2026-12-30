@@ -18,6 +18,7 @@ function screenOf(w, h, { dpr = 1, size, droid = false } = {}) {
   const props = {}, classes = new Set(), style = { setProperty: (k, v) => { props[k] = v; } };
   const st = { style, classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } };
   const c = vm.createContext({
+    $: () => null,
     S: { settings: { tv_size: size } },
     TV: {}, CUT: { side: 0 },
     screen: { width: w / dpr, height: h / dpr }, devicePixelRatio: dpr,

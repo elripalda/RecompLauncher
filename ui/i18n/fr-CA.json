@@ -1857,5 +1857,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} n'est plus dans ta bibliothèque. Son fichier et ses sauvegardes restent.",
  "Its file and saves stay where they are.": "Son fichier et ses sauvegardes restent où ils sont.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Le jeu que tu as ajouté quitte aussi ta bibliothèque. Son fichier reste où il est.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "Les {n} jeux que tu as ajoutés quittent aussi ta bibliothèque. Leurs fichiers restent où ils sont."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "Les {n} jeux que tu as ajoutés quittent aussi ta bibliothèque. Leurs fichiers restent où ils sont.",
+ "Emulators": "Émulateurs",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 émulateur. Faites un clic droit dessus pour l'épingler, créer un raccourci et plus.",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} émulateurs. Faites un clic droit sur l'un d'eux pour l'épingler, créer un raccourci et plus."
 }

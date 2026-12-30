@@ -4485,5 +4485,8 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} sudah keluar dari Pustaka kamu. File dan save-nya tetap ada.",
  "Its file and saves stay where they are.": "File dan save-nya tetap di tempatnya.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Game yang kamu tambahkan ikut keluar dari Pustaka kamu. Filenya tetap di tempatnya.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} game yang kamu tambahkan ikut keluar dari Pustaka kamu. Filenya tetap di tempatnya."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} game yang kamu tambahkan ikut keluar dari Pustaka kamu. Filenya tetap di tempatnya.",
+ "Emulators": "Emulator",
+ "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 emulator. Klik kanan untuk menyematkan, menambah pintasan, dan lainnya.",
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} emulator. Klik kanan salah satunya untuk menyematkan, menambah pintasan, dan lainnya."
 }

@@ -147,6 +147,11 @@ body.isl-on main::after{content:'';display:block;height:84px}
 .chip:active{transform:scale(.96)}
 .chip.on{color:var(--bg);background:var(--ink);border-color:var(--ink)}
 .chip b{font-weight:700;opacity:.6}
+/* The Library's tabs, in one row with its filters. */
+.chips .tabs{margin:0 6px 0 0;padding:0;max-width:100%}
+.chips .tabs button,.chips .tab-pill{height:32px}
+.chips .tabs button{padding:0 15px}
+.chips:has(>.tabs){align-items:center}
 .sel{height:40px;border-radius:13px;border:1px solid var(--line2);padding:0 34px 0 14px;font-size:13.5px;font-weight:600;color:var(--ink);-webkit-appearance:none;appearance:none;cursor:pointer;
   background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5' fill='none' stroke='%23a9b2bf' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center;transition:border-color .15s}
 .sel:hover{border-color:var(--line3)}
@@ -3378,7 +3383,7 @@ body.light .badge.rank{background:#fff;color:#0C1420}body.light .badge.rank.top{
 .poster.cvl-push>img:not(.cvl),.tv-poster.cvl-push>img:not(.cvl){top:calc(var(--cvl-h) * 100%);height:calc(100% - var(--cvl-h) * 100%)}
 .cvl-push>.pack-four{top:calc(var(--cvl-h) * 100%);height:calc(100% - var(--cvl-h) * 100%)}
 .poster.cvl-on .badge.tl,.poster.cvl-on .badge.tr{top:calc(var(--cvl-top) * 100% + 9px)}.poster.cvl-on .badge.rank{top:calc(var(--cvl-top) * 100% + 10px)}
-.tv-poster.cvl-on .tv-badge,.tv-poster.cvl-on .tv-rank{top:calc(var(--cvl-top) * 100% + 12px)}
+.tv-poster.cvl-on .tv-badge,.tv-poster.cvl-on .tv-plug,.tv-poster.cvl-on .tv-rank{top:calc(var(--cvl-top) * 100% + 12px)}
 /* The cloud save status above Play (account.js): a coloured line, not a button. Its colour says
    the state: green in the cloud, cyan working, amber waiting or a choice, red stuck, grey no
    cloud. The tooltip says more. */

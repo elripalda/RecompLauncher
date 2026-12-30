@@ -22,14 +22,14 @@ function library(games, sort = 'size') {
   const c = vm.createContext({
     S, devicePixelRatio: 1, libWide: () => false, libTile: () => 168, showVer: () => false, esc: String, ago: () => 'today',
     t: (s) => s, N_: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), fmtNum: String, replacedBy: () => null, gameTileLine: () => 'Part of a recomp',
-    byId: (id) => ids.get(id), libApp: (g) => ids.get(g.id), libRecs: () => Object.values(S.library), libConsoles: () => [], parentId: (id) => id.split('--')[0],
+    byId: (id) => ids.get(id), libApp: (g) => ids.get(g.id), libRecs: () => Object.values(S.library), libConsoles: () => [], gameCount: (l) => l.length, parentId: (id) => id.split('--')[0],
     index: () => ({ titles: new Map(games.filter((g) => g.title).map((g) => [g.title, {}])) }),
     savedItems: () => games.filter((g) => g.saved).map((g) => ({ g: { id: g.id }, a: ids.get(g.id), saved: true })),
     tile: (a, o) => { drawn.at(-1).push(`${a.name}: ${o.sub}`); return ''; },
     invoke: async (cmd) => { asked.push(cmd); return { sizes }; }, window: {},
   });
   c.updateLibrary = () => { drawn.push([]); c.libraryGrid(); };
-  vm.runInContext([line('SIZE_UNITS'), line('fmtB'), line('MEASURE'), fn('measureGames'), fn('sortBySize'), fn('sizeLine'), fn('libFilterOk'), fn('sortLib'), fn('libList'), fn('libraryGrid')].join('\n'), c);
+  vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), line('SIZE_UNITS'), line('fmtB'), line('MEASURE'), fn('measureGames'), fn('sortBySize'), fn('sizeLine'), fn('libFilterOk'), fn('sortLib'), fn('libList'), fn('libraryGrid')].join('\n'), c);
   c.updateLibrary();
   return { c, S, asked, drawn, done: () => new Promise(setImmediate) };
 }

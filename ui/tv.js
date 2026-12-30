@@ -217,7 +217,11 @@
     st.classList.toggle('shorter', H < 880);
     // Cover Flow and its caption take about 800 of the stage's height under the bar; on a shorter
     // stage (a phone held sideways, or Larger) the whole row is drawn down to fit, never cut.
-    st.style.setProperty('--fk', Math.min(1, Math.max(0.5, (H - 256) / 800)).toFixed(3));
+    // With the Library's tabs over it, it has that much less, and some more: the words under the case
+    // don't get smaller with it.
+    const tabs = $('.flowreg .tv-chips', st) ? 92 : 0;
+    st.style.setProperty('--tabs', tabs + 'px');
+    st.style.setProperty('--fk', Math.min(1, Math.max(0.5, (H - 256 - tabs * 1.3) / 800)).toFixed(3));
     TV.h = H;
     if (zoomed()) {
       // Laid out and painted at the screen's own pixels (sharp words, and no big picture of the
@@ -568,6 +572,8 @@
       <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : a.game || '')}</span></span></button>`;
   }
 
+  // The plugin a Library game came with, on its cover: its icon alone, the name is on the game's page.
+  const plugIcon = (a) => (S.library[a.id] && S.library[a.id].added_by ? plugMark(S.library[a.id], 'tv-plug') : '');
   // A cover, with its name under it. `wide`: the game's Grid picture instead (its background when
   // it has none), for the Library's Wide view.
   function poster(a, key, sub, rank, move, wide) {
@@ -590,8 +596,9 @@
     const name = shownName(a);
     const conId = newConId();
     const con = consoleLine(a, 'tv-con', conId, { tv: true });
+    const plug = TV.view === 'library' ? plugIcon(a) : '';
     return `<div class="tv-cell">${pic && !android() ? `<span class="aura${wide ? ' wide' : ''}" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>
-      <span class="ph">${esc(name)}</span>${art}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
+      <span class="ph">${esc(name)}</span>${art}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${plug}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
       <span class="tv-name">${esc(name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${con}${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
   }
 
@@ -1162,7 +1169,7 @@
         const badge = S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : '';
         const sl = '<span class="wl l"></span><span class="wl r"></span><span class="wl t"></span><span class="wl b"></span>';
         // A div, not a button: a button's own inner box flattens everything in it, and the block needs real depth.
-        return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${art}<span class="shade"></span>${badge}</span></span>${art && !lighter() ? `<span class="refl">${art}</span>` : ''}</span></div>`;
+        return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${art}<span class="shade"></span>${badge}${plugIcon(a)}</span></span>${art && !lighter() ? `<span class="refl">${art}</span>` : ''}</span></div>`;
       };
       return `<div class="tv-flow${(S.settings.ui || {}).tv_case === 'blue' ? ' blue' : ''}${flowLayKey() ? ' lay-' + flowLayKey() : ''}"><div class="tv-flow-floor" aria-hidden="true"></div><div class="tv-flow-row tv-row" data-row="flow">${list.map(box).join('')}</div>
         <div class="tv-flow-cap" id="tv-flowcap"></div></div>`;
@@ -1632,14 +1639,22 @@
     for (const x of fixers(st)) x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D * 0.6, delay: D * 0.2, fill: 'backwards' });
     setTimeout(done, Math.round(D * 1.2) + 40);
   }
+  // The desktop Library's tabs (app.js libTabs), over the covers. The filters stay on the desktop.
+  function libTabRow(tabs) {
+    if (!tabs.length) return '';
+    const tab = ([k, name]) => `<button type="button" class="tv-chip${k === TV.libTab ? ' on' : ''}" data-f data-key="lt:${k}" data-libtab="${k}">${esc(t(name))}</button>`;
+    return `<div class="tv-rowview chips"><div class="tv-row tv-chips" data-row="libtabs"><span class="tv-chip-pill" aria-hidden="true"></span>${tabs.map(tab).join('')}</div></div>`;
+  }
   function pageLibrary() {
+    const tabs = libTabs();
+    if (!tabs.some(([k]) => k === TV.libTab)) TV.libTab = 'all';
     // The order the player saved: S.lib.sort can be another one for a single visit (Home's See all).
     const by = (S.settings.ui || {}).lib_sort || 'played';
     // Installed games first, then the ones added to the Library but not installed yet.
-    const list = [...sortLib(installed(), by), ...sortLib(savedItems(), by)].map((x) => x.a);
+    const list = [...sortLib(installed(), by), ...sortLib(savedItems(), by)].map((x) => x.a).filter((a) => inLibTab(a.id, TV.libTab));
     const flow = (S.settings.ui || {}).tv_view === 'flow';
     return `${backdrop(null, flow ? 'flowbg' : '')}${bar()}
-      ${region(list.length ? libView(list) : `<p class="tv-empty">${esc(t('Install a recomp from the Catalog and it shows up here'))}</p>`, flow ? 'flowreg' : 'libreg')}
+      ${region(list.length ? libTabRow(tabs) + libView(list) : `<p class="tv-empty">${esc(t('Install a recomp from the Catalog and it shows up here'))}</p>`, flow ? 'flowreg' : 'libreg')}
       ${hints([['A', t('Open')], ['X', t('Options')], ['B', t('Back')], ['LB+RB', t('Sections')]])}`;
   }
 
@@ -4125,10 +4140,10 @@
     // Where focus goes: back where it was, else the page's main button, its first item, or the
     // section's tab. If the page was still loading when it got the tab, its first item once it's there.
     // (The team's notes on top of Home are never where it starts, nor Update All on Downloads, where a
-    // press too many would start every update.)
+    // press too many would start every update. In the Library it's the first game, not the tabs over it.)
     // Looked for on the new page only: the one going away is still under it for a moment (a phone or
     // tablet fades the new one in over it), and focus put there was gone with it, nothing lit.
-    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"]):not([data-key="u:@all"])', fresh);
+    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"]):not([data-key="u:@all"]):not([data-libtab])', fresh);
     // The game you were last on in the Library's Cover Flow or List.
     const lastOn = (S.settings.ui || {}).tv_view === 'list' ? TV.listId : TV.flowId;
     const dlTo = dlNext.find(pick);
@@ -4723,6 +4738,12 @@
     if (TV.sheet && !el.closest('.tv-sheet')) return;
     if (el.dataset.sheet !== undefined) { const it = TV.sheet && TV.sheet.items[Number(el.dataset.sheet)]; if (!(TV.sheet && TV.sheet.keep)) closeSheet(); TV.calm = performance.now() + 300; if (it && it.run) { sfx('select'); await it.run(); } return; }
     if (el.dataset.tab) return switchTo(el.dataset.tab, 'in');
+    if (el.dataset.libtab) {
+      if (TV.libTab === el.dataset.libtab) return;
+      sfx('select');
+      TV.libTab = el.dataset.libtab; TV.focusKey = el.dataset.key;
+      return draw(true);
+    }
     if (el.dataset.genre !== undefined) {
       if (TV.genre === el.dataset.genre) return;
       sfx('select');
