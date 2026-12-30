@@ -901,22 +901,28 @@ pub fn dev_starter(st: State<'_, App>, id: String) -> Res<String> {
     if file.exists() || profile::release_profile(&g.path).map(|p| p.embedded).unwrap_or(false) {
         return Err(Error::Msg("It already has a recomplauncher.json.".into()));
     }
+    let text = serde_json::to_string_pretty(&starter(&g))? + "\n";
+    std::fs::write(&file, text)?;
+    Ok(file.display().to_string())
+}
+
+/// The starter file for a build, in today's format: `converted` has nothing left to change in it, so
+/// the check never warns about a file the launcher wrote itself.
+fn starter(g: &Installed) -> Value {
     let exe = g.exe.as_ref().map(|e| e.to_string_lossy().replace('\\', "/")).unwrap_or_else(|| "game.exe".into());
-    let v = serde_json::json!({
+    serde_json::json!({
         "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
         "format": 1,
         "name": g.name,
         "repo": if g.repo.is_empty() { "you/your-recomp".to_string() } else { g.repo.clone() },
-        "game": {
-            "kind": "iso",
+        "inputs": [{
+            "id": "game",
             "label": "Your disc image (.iso) of the game.",
+            "formats": [{ "type": "file" }],
             "check": { "file": "default.xex" }
-        },
+        }],
         "start": { "program": [exe], "args": [] }
-    });
-    let text = serde_json::to_string_pretty(&v)? + "\n";
-    std::fs::write(&file, text)?;
-    Ok(file.display().to_string())
+    })
 }
 
 /// Whether a game is a local build (never updated, moved or deleted by the launcher).
@@ -1335,6 +1341,26 @@ mod tests {
     }
 
     use super::*;
+
+    fn starter_of_a_new_build() -> Value {
+        starter(&Installed { name: "Hopper".into(), exe: Some("bin/hopper.exe".into()), ..Default::default() })
+    }
+
+    #[test]
+    fn the_starter_file_is_in_todays_format() {
+        let v = starter_of_a_new_build();
+        assert_eq!(converted(&v), None, "the launcher's own check asks to change it");
+    }
+
+    #[test]
+    fn the_starter_file_asks_for_a_disc_image_with_a_file_in_it() {
+        let p = read_profile(&starter_of_a_new_build(), Path::new("")).unwrap();
+        assert_eq!(crate::inputs::validate(&p), Ok(()));
+        let copy = p.main_copy().unwrap();
+        assert_eq!(copy.kind, "iso");
+        assert_eq!(copy.label, "Your disc image (.iso) of the game.");
+        assert_eq!(copy.check.file, "default.xex");
+    }
 
     fn schema() -> Value {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs");
