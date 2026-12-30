@@ -363,6 +363,8 @@ const foundOnly = (id) => (((S.settings && S.settings.ui) || {}).found_saved || 
 // player put it there (Add to Library, Save, their account or its setup). One a scan found leaves
 // with its files (keepOut). What Uninstall says it does comes from here, so it can't drift.
 const staysInLibrary = (id) => isSaved(id) && !!byId(id) && !foundOnly(id);
+// An app the player added from their own phone: it only leaves the Library, and Android asks nothing.
+const ownApp = (id) => String(id).startsWith('android:');
 const PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 async function addToLibrary(id) {
   // Added by the player: it stays, whatever a scan finds later.
@@ -4866,6 +4868,17 @@ async function ssAct(b) {
   suDraw();
   try { await invoke('setup_inputs_run', { id }); } catch (e) { if (SU.el && SU.id === id) { setupFailed(SU, e); suDraw(); } }
 }
+const CANCEL_LOSES = N_('Everything done so far is lost.');
+// Every way to stop a setup asks this first. `text` when the window has more to say about it.
+async function sureToCancelSetup(id, text = t(CANCEL_LOSES)) {
+  const a = byId(id) || { name: (S.library[id] || {}).name || id };
+  const buttons = [{ label: t('No'), v: 'no', focus: true }, { label: t('Yes'), v: 'yes', bad: true }];
+  return (await ask(tf('Cancel setup for {name}?', { name: a.name }), `<p>${esc(text)}</p>`, buttons)) === 'yes';
+}
+// It ended, also while the window still shows the step before for a moment (suPump, tsPump).
+function setupOver(w) {
+  return w.step === 'done' || w.q.some((ev) => ev.step === 'done' || ev.step === 'error');
+}
 async function closeSetup(quiet) {
   if (!SU.el) { suDrive.stop(); suTickStop(); return; }
   // The X while it runs (Easy Setup's or the update window's): only a question, cancel it or not.
@@ -4873,16 +4886,9 @@ async function closeSetup(quiet) {
   if (SU.stage === 'run' && SU.id && !quiet) {
     const id = SU.id;
     const a = byId(id) || { name: (S.library[id] || {}).name || id };
-    const pick = await ask(
-      tf('Cancel setup for {name}?', { name: a.name }),
-      `<p>${esc(t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'))}</p>`,
-      [
-        { label: t('No'), v: 'no', focus: true },
-        { label: t('Yes'), v: 'yes', bad: true }
-      ]
-    );
+    const sure = await sureToCancelSetup(id, t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'));
     // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
-    if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
+    if (!sure || !SU.el || SU.id !== id || SU.stage !== 'run' || setupOver(SU)) return;
     suDrive.stop(); suTickStop();
     setupClosed(id);
     SU.el.remove(); SU.el = null; SU.upd = false;
@@ -9589,6 +9595,11 @@ async function keepsSaves(id) {
 const madeForPlugin = (g) => !!(g && g.added_by && g.added_by.folder);
 const folderPicks = (g) => (madeForPlugin(g) ? invoke('plugin_game_folder', { id: g.id }).catch(() => null) : null);
 const picksGoToo = (picks) => (picks && picks.length ? tf('If you delete its folder, these files of yours go too: {files}', { files: picks.join(', ') }) : '');
+// A recomp with several games: they all go with it.
+function gamesGoToo(id) {
+  const games = hasGames(id) ? gamesOf(id, null) : [];
+  return games.length ? tf('Its {n} games are uninstalled with it: {games}.', { n: games.length, games: games.map((x) => x.name).join(', ') }) : '';
+}
 async function askUninstall(id) {
   const picks = await folderPicks(S.library[id]);
   return confirmUninstall(id, picks);
@@ -9599,14 +9610,13 @@ function confirmUninstall(id, picks = null) {
   const g = S.library[id];
   // Already on its way out: a second press would only fail once the first one is done.
   if (!g || S.uninstalling.has(id)) return;
-  // A recomp with several games: they all go with it.
-  const many = hasGames(id) ? gamesOf(id, null) : null;
+  const pack = gamesGoToo(id);
   const stays = staysInLibrary(id);
   const s = document.createElement('div');
   s.className = 'scrim';
   s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="u-h"><h2 id="u-h">${esc(tf('Uninstall {name}?', { name: g.name }))}</h2>
     <p>${esc(g.added_by ? t('It comes out of your Library.') : stays ? t('It stays in your Library under Not Installed, so you can install it again any time.') : t('It comes out of your Library. You can install it again from the Catalog any time.'))}</p>
-    ${many ? `<p>${esc(tf('Its {n} games are uninstalled with it: {games}.', { n: many.length, games: many.map((x) => x.name).join(', ') }))}</p>` : ''}
+    ${pack ? `<p>${esc(pack)}</p>` : ''}
     ${picks || ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del"${picks ? '' : ' checked'}></label>${picks && picks.length ? `<p class="muted">${esc(picksGoToo(picks))}</p>` : ''}<div id="u-saves"><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label></div>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep it'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Uninstall'))}</button></div></div>`;
   document.body.append(s);
@@ -9657,7 +9667,7 @@ function sayUninstalled(g, r, del) {
   if (r.kept_copy) toast(tf('Your copy of the game was inside its folder, so it\'s kept in {path}.', { path: r.kept_copy }));
   if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
 }
-// Uninstalls a game and says how it went: the desktop's Uninstall, and switching completely to
+// Uninstalls a game and says how it went: Uninstall on the desktop and in Big Picture, and switching completely to
 // another version (finishSwitch). del: its folder goes; keep: a copy of its saves is made first.
 // -> the core's answer, or null when nothing was uninstalled (the error is said already).
 async function uninstallNow(id, del, keep) {
@@ -10481,7 +10491,9 @@ async function addToSteam(id, restart) {
       return;
     }
     S.steamSyncState = undefined;
-    toast(tf('{name} is in your Steam library.', { name: S.library[id].name }));
+    // An open Steam added it itself: it only looks for pictures when it starts.
+    if (r === 'added_open') toast(tf('{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.', { name: S.library[id].name }));
+    else toast(tf('{name} is in your Steam library.', { name: S.library[id].name }));
   } catch (e) { fail(e); }
 }
 
@@ -12611,6 +12623,8 @@ async function act(el, e) {
     }
     case 'reopen-setup': return setupModal(id);
     case 'setup-cancel': {
+      // It may have ended while the question was up.
+      if (!(await sureToCancelSetup(id)) || !(S.setupJobs || {})[id]) return;
       if (SU.el && SU.id === id) { SU.el.remove(); SU.el = null; }
       cancelSetup(id);
       const a = byId(id) || { name: (S.library[id] || {}).name || id };
@@ -12733,8 +12747,11 @@ async function act(el, e) {
     // A build on Downloads: stopped (after an update, or started from its page), or taken out of
     // the queue.
     case 'build-cancel': {
+      const builds = () => S.building === id || !!(S.setupJobs || {})[id];
+      const waits = !builds();
+      if (!waits && (!(await sureToCancelSetup(id)) || !builds())) return;
       S.buildQ = S.buildQ.filter((x) => x !== id);
-      if (S.building === id || (S.setupJobs || {})[id]) cancelSetup(id);
+      if (!waits) cancelSetup(id);
       renderSide();
       return render(true);
     }

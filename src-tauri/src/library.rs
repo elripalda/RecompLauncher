@@ -2218,6 +2218,13 @@ mod tests {
         assert!(!inside(Path::new("/g/tst2/a.iso"), Path::new("/g/tst")));
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn inside_a_folder_typed_with_forward_slashes() {
+        assert!(inside(Path::new("C:\\Games\\Hopper\\hopper.exe"), Path::new("C:/games")));
+        assert!(!inside(Path::new("C:\\Games2\\hopper.exe"), Path::new("C:/Games")));
+    }
+
     #[test]
     fn folder_names() {
         assert_eq!(folder_name("zelda64recomp"), "zelda64recomp");
