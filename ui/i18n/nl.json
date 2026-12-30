@@ -4468,6 +4468,7 @@
  "Move Right": "Naar rechts",
  "Nothing to paste.": "Niets om te plakken.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "De recomplauncher.json van {plugin} is niet bruikbaar, dus er is niets gedownload: {why}",
+ "Only the first 2,000 items are shown.": "Alleen de eerste 2000 items worden getoond.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Windows-beveiliging heeft {file} geblokkeerd: het denkt dat het bestand schadelijk is.",
  "RecompLauncher keeps going in the tray": "RecompLauncher draait verder in het systeemvak",
  "{name} is still setting up.": "{name} wordt nog ingesteld.",

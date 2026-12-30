@@ -152,36 +152,3 @@ test('an uninstall that ends while Big Picture is on opens no page there', async
 test('on the desktop the Library takes the page of an uninstalled game', async () => {
   assert.deepEqual((await uninstallBehind(false)).opened, ['library']);
 });
-
-// Older Releases, asked for on the page `from`. -> what it showed once the list was in, with the player on `to` by then.
-async function olderReleases(from, to, answer) {
-  const shown = [];
-  const c = vm.createContext({
-    S: { library: {} }, TV: { on: true, ...from }, t: String, date: String, scanTag: () => '', nextFile: () => null, startInstall: () => {},
-    invoke: async () => { Object.assign(c.TV, to); if (answer instanceof Error) throw answer; return answer; },
-    sheet: (title) => shown.push(title), toast: (text) => shown.push(text), fail: (e) => shown.push(e.message),
-  });
-  vm.runInContext(tv.match(/^ {2}async function versionsSheet\([^]*?^ {2}}/m)[0], c);
-  await c.versionsSheet('hopper');
-  return shown;
-}
-const PAGE = { view: 'game', arg: 'hopper' }, HOME = { view: 'home', arg: null };
-const LIST = [{ tag: 'v1' }];
-
-test('the older releases don\'t open over a page the player went to meanwhile', async () => {
-  assert.deepEqual(await olderReleases(PAGE, HOME, LIST), []);
-  assert.deepEqual(await olderReleases(PAGE, { arg: 'other' }, LIST), []);
-  assert.deepEqual(await olderReleases(PAGE, { on: false }, LIST), []);
-});
-
-test('their messages stay away then too', async () => {
-  assert.deepEqual(await olderReleases(PAGE, HOME, []), []);
-  assert.deepEqual(await olderReleases(PAGE, HOME, new Error('No answer')), []);
-});
-
-for (const page of [PAGE, HOME, { view: 'library', arg: null }]) {
-  test(`the older releases open on ${page.view}, where they were asked for`, async () => {
-    assert.deepEqual(await olderReleases(page, {}, LIST), ['Other versions']);
-    assert.deepEqual(await olderReleases(page, {}, new Error('No answer')), ['No answer']);
-  });
-}

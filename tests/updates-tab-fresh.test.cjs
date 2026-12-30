@@ -27,7 +27,7 @@ function updatesTab() {
     cat: { apps: [listing('v0.1.11')] }, library: { [id]: { id, repo, tag: 'v0.1.11' } }, updates: {},
   };
   const c = vm.createContext({
-    S, t: (x) => x, md: (x) => x, date: (x) => x || '',
+    S, parentId: (x) => x, t: (x) => x, md: (x) => x, date: (x) => x || '',
     refreshGame: () => {}, showTab: () => {}, window: {}, CSS: { escape: String },
     document: { body: { classList: { contains: () => false } }, querySelectorAll: () => [] },
     invoke: async (cmd) => {
@@ -36,9 +36,9 @@ function updatesTab() {
       return { data: disk.list };
     },
   });
-  vm.runInContext(['esc', 'relKey', 'viaPx', 'CHEV_D'].map(constLine).join('\n'), c);
+  vm.runInContext(['esc', 'relKey', 'viaPx', 'CHEV_D', 'relBusy'].map(constLine).join('\n'), c);
   vm.runInContext(scanCode, c);
-  const names = ['updatesTab', 'relsFor', 'relsKey', 'loadRels', 'askUpdInfo', 'relState', 'latestRel', 'storeTag', 'relPickOn', 'stableOnly', 'relChipsNeeded', 'relChips', 'shownRels', 'relDrawer', 'pinnedCard', 'newestForBuild'];
+  const names = ['updatesTab', 'relsFor', 'relsKey', 'loadRels', 'askUpdInfo', 'relOffer', 'relState', 'latestRel', 'storeTag', 'relPickOn', 'stableOnly', 'relChipsNeeded', 'relChips', 'shownRels', 'relDrawer', 'pinnedCard', 'newestForBuild'];
   for (const name of names) vm.runInContext(fn(name), c);
   const tab = async () => {
     c.updatesTab(S.cat.apps[0], S.library[id]);
