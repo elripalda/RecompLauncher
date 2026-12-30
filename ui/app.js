@@ -12148,6 +12148,7 @@ const TS_TEXT = [
   N_('It hasn\'t been built from your copy yet'),
   N_('Press Play and pick your copy. The launcher builds the game from it before it starts.'),
   N_('The game built from your copy isn\'t there anymore'),
+  N_('It\'s built again from your copy.'),
   N_('It starts the way you set it up, not the launcher\'s way.'),
   N_('Your game files aren\'t where you pointed it anymore.'),
   N_('It needs files that aren\'t on this PC'),

@@ -4220,5 +4220,6 @@
  "RecompLauncher keeps going in the tray": "Το RecompLauncher συνεχίζει στην περιοχή ειδοποιήσεων",
  "{name} is still setting up.": "Το {name} ρυθμίζεται ακόμα.",
  "{name} is still setting up ({pct}%).": "Το {name} ρυθμίζεται ακόμα ({pct}%).",
- "{name} is waiting to be set up.": "Το {name} περιμένει να ρυθμιστεί."
+ "{name} is waiting to be set up.": "Το {name} περιμένει να ρυθμιστεί.",
+ "It's built again from your copy.": "Φτιάχνεται ξανά από το αντίγραφό σου."
 }

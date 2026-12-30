@@ -4467,5 +4467,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher draait verder in het systeemvak",
  "{name} is still setting up.": "{name} wordt nog ingesteld.",
  "{name} is still setting up ({pct}%).": "{name} wordt nog ingesteld ({pct}%).",
- "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden."
+ "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden.",
+ "It's built again from your copy.": "Hij wordt opnieuw gebouwd uit je exemplaar."
 }

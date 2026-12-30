@@ -4467,5 +4467,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher продолжает работать в трее",
  "{name} is still setting up.": "{name}: настройка ещё идёт.",
  "{name} is still setting up ({pct}%).": "{name}: настройка ещё идёт ({pct}%).",
- "{name} is waiting to be set up.": "{name} ждёт настройки."
+ "{name} is waiting to be set up.": "{name} ждёт настройки.",
+ "It's built again from your copy.": "Игра соберётся заново из вашей копии."
 }

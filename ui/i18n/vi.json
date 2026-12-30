@@ -4467,5 +4467,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher tiếp tục chạy trong khay hệ thống",
  "{name} is still setting up.": "{name} vẫn đang được thiết lập.",
  "{name} is still setting up ({pct}%).": "{name} vẫn đang được thiết lập ({pct}%).",
- "{name} is waiting to be set up.": "{name} đang chờ được thiết lập."
+ "{name} is waiting to be set up.": "{name} đang chờ được thiết lập.",
+ "It's built again from your copy.": "Game được dựng lại từ bản sao của bạn."
 }

@@ -4467,5 +4467,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher가 트레이에서 계속 실행됩니다",
  "{name} is still setting up.": "{name}: 아직 설정 중입니다.",
  "{name} is still setting up ({pct}%).": "{name}: 아직 설정 중입니다({pct}%).",
- "{name} is waiting to be set up.": "{name}: 설정을 기다리는 중입니다."
+ "{name} is waiting to be set up.": "{name}: 설정을 기다리는 중입니다.",
+ "It's built again from your copy.": "내 사본으로 다시 빌드됩니다."
 }

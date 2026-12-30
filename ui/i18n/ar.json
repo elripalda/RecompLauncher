@@ -4467,5 +4467,6 @@
  "RecompLauncher keeps going in the tray": "يواصل RecompLauncher العمل في علبة النظام",
  "{name} is still setting up.": "لا يزال إعداد {name} جاريًا.",
  "{name} is still setting up ({pct}%).": "لا يزال إعداد {name} جاريًا ({pct}%).",
- "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد."
+ "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد.",
+ "It's built again from your copy.": "يُبنى من جديد من نسختك."
 }

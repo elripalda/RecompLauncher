@@ -4467,5 +4467,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher はトレイで実行を続けます",
  "{name} is still setting up.": "{name} はまだセットアップ中です。",
  "{name} is still setting up ({pct}%).": "{name} はまだセットアップ中です（{pct}%）。",
- "{name} is waiting to be set up.": "{name} はセットアップ待ちです。"
+ "{name} is waiting to be set up.": "{name} はセットアップ待ちです。",
+ "It's built again from your copy.": "ゲームデータからもう一度ビルドされます。"
 }

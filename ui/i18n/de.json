@@ -4467,5 +4467,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher läuft im Infobereich weiter",
  "{name} is still setting up.": "{name} wird noch eingerichtet.",
  "{name} is still setting up ({pct}%).": "{name} wird noch eingerichtet ({pct} %).",
- "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung."
+ "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung.",
+ "It's built again from your copy.": "Es wird neu aus deiner Kopie gebaut."
 }

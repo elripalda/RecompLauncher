@@ -4467,5 +4467,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher tetap berjalan di baki sistem",
  "{name} is still setting up.": "{name} masih disiapkan.",
  "{name} is still setting up ({pct}%).": "{name} masih disiapkan ({pct}%).",
- "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan."
+ "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan.",
+ "It's built again from your copy.": "Game dibuat lagi dari salinanmu."
 }

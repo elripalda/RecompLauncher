@@ -4210,5 +4210,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher продължава да работи в системната област",
  "{name} is still setting up.": "{name} още се настройва.",
  "{name} is still setting up ({pct}%).": "{name} още се настройва ({pct}%).",
- "{name} is waiting to be set up.": "{name} чака да бъде настроена."
+ "{name} is waiting to be set up.": "{name} чака да бъде настроена.",
+ "It's built again from your copy.": "Компилирана е отново от твоето копие."
 }

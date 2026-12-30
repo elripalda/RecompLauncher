@@ -4467,5 +4467,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher działa dalej w zasobniku",
  "{name} is still setting up.": "{name}: konfiguracja jeszcze trwa.",
  "{name} is still setting up ({pct}%).": "{name}: konfiguracja jeszcze trwa ({pct}%).",
- "{name} is waiting to be set up.": "{name} czeka na konfigurację."
+ "{name} is waiting to be set up.": "{name} czeka na konfigurację.",
+ "It's built again from your copy.": "Gra zostanie zbudowana ponownie z twojej kopii."
 }

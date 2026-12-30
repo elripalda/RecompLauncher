@@ -4467,5 +4467,6 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher continue de tourner dans la zone de notification",
  "{name} is still setting up.": "{name} est encore en cours de configuration.",
  "{name} is still setting up ({pct}%).": "{name} est encore en cours de configuration ({pct} %).",
- "{name} is waiting to be set up.": "{name} attend sa configuration."
+ "{name} is waiting to be set up.": "{name} attend sa configuration.",
+ "It's built again from your copy.": "Il est recompilé à partir de votre copie."
 }
