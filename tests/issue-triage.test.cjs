@@ -58,6 +58,15 @@ async function run(github, apps = [AKIBOT], issue = CRASH) {
   return warnings;
 }
 
+// A crash report as the window writes it, of a game that ran `secs` and logged `lines`.
+const ranFor = (secs, lines) => ({ ...CRASH, body: `**What happened:** \n\n- Game: AkiBot v0.3.6 (akibot)\n- Closed with code 1 after ${secs} s\n\nLast lines of akibot.log:\n\`\`\`text\n${lines}\n\`\`\`` });
+
+test('a setup line of a game that ran for minutes doesn\'t keep its report here', async () => {
+  const { github, done } = fakeGitHub({ full_name: 'Razoc/Akibot', archived: false, has_issues: true });
+  await run(github, [AKIBOT], ranFor(300, 'Put your disc image in the games folder\nframe 9000'));
+  assert.equal(done.closed, true);
+});
+
 test('a game whose GitHub is there gets the ready-made report link', async () => {
   const { github, done } = fakeGitHub({ full_name: 'Razoc/Akibot', archived: false, has_issues: true });
   await run(github);
@@ -99,6 +108,24 @@ test('when GitHub can not be reached the link is posted as before', async () => 
   const { github, done } = fakeGitHub(new Error('getaddrinfo ENOTFOUND api.github.com'));
   await run(github);
   assert.match(done.comments[0], /Report it to them here\]/);
+});
+
+// What the crash window offers its setup for is the launcher's to look at, not the developer's.
+for (const line of ['No ROM was given.', 'Place your US disc ISO beside Akibot.exe.', 'AkiBot isn\'t set up yet: it names no game files.', 'Entrypoint XEX not found.']) {
+  test(`a crash whose log says "${line}" stays open`, async () => {
+    const { github, done } = fakeGitHub({ archived: false, has_issues: true });
+    await run(github, [AKIBOT], ranFor(3, line));
+    assert.deepEqual(done, LOOK);
+  });
+}
+
+test('the comment says the details are filled in only when the link has them', async () => {
+  const there = fakeGitHub({ archived: false, has_issues: true });
+  await run(there.github);
+  assert.match(there.done.comments[0], /\*\* \(the details are filled in\)\./);
+  const elsewhere = fakeGitHub({});
+  await run(elsewhere.github, [{ ...AKIBOT, repo: 'gitlab:razoc/akibot' }]);
+  assert.match(elsewhere.done.comments[0], /issues\/new\)\*\*\.\n/);
 });
 
 test('games reported somewhere other than GitHub are not checked', async () => {

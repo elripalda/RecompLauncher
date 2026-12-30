@@ -40,9 +40,20 @@ test("a message is text, whatever is in it", () => {
   assert.match(box('get', [{ id: 'game', phase: 'error', msg: '<b>x' }]), /&lt;b>x/);
 });
 
+test('the game page of the phone\'s Big Picture has it, with the note about the version', () => {
+  const none = () => '';
+  const c = vm.createContext({
+    S: { library: {} }, GENRES: {}, t: (s) => s, tf: (s) => s, esc: String, conMark: none, basedGame: none, stateOf: none, logoOf: none, devName: none, playedFor: none, sizeOf: none, scoreNow: none, playBox: none, ctaHTML: none,
+    failBox: () => 'WHY IT FAILED', noticeBox: () => 'VERSION NOTE',
+  });
+  vm.runInContext(phone.match(/^  function bpInfo\([^]*?^  }/m)[0], c);
+  const a = { id: 'game', name: 'Game' };
+  assert.match(c.bpInfo(a, true), /WHY IT FAILED[^]*VERSION NOTE/);
+  assert.doesNotMatch(c.bpInfo(a), /WHY IT FAILED|VERSION NOTE/);
+});
+
 test('both phone pages have it, and it follows the install', () => {
   assert.match(phone, /data-failed="\$\{id\}">\$\{failBox\(a\)\}/);
-  assert.match(phone, /\$\{full \? failBox\(a\) \+ noticeBox\(a\) : ''\}/);
   // The page's own refresh, on a page that has the game's box.
   const line = phone.match(/^ {4}for \(const box of root\.querySelectorAll\('\[data-failed\]'\)\).*$/m)[0];
   const b = { dataset: { failed: 'game' }, html: '' };

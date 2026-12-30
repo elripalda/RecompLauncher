@@ -433,7 +433,7 @@
   function continueRow() {
     const mine = Object.values(S.library).sort(byPlayed).map(libApp).filter(Boolean).slice(0, 14);
     if (!mine.length) return '';
-    const one = (a) => `<button type="button" class="ph-wide ph-press" data-open="${esc(a.id)}" data-soft="1" data-key="w:${esc(a.id)}">${fourBox(a, cardW(), 'hero') || img(heroUrl(a, cardW()), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(playedFor(recompPlaytime(a.id)))}</span></span><span class="ph-playdot">${ic('play', 's')}</span></span></button>`;
+    const one = (a) => `<button type="button" class="ph-wide ph-press" data-open="${esc(a.id)}" data-soft="1" data-key="w:${esc(a.id)}">${fourBox(a, cardW(), 'hero') || img(heroUrl(a, cardW()), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(playedFor(gamePlaytime(a)))}</span></span><span class="ph-playdot">${ic('play', 's')}</span></span></button>`;
     return `<section class="ph-sec" data-key="continue">${secHead(t('Continue Playing'), `<button type="button" data-tab="library">${esc(t('Library'))}</button>`)}<div class="ph-hs">${mine.map(one).join('')}</div></section>`;
   }
   function row(key, title, list, sub, more) {
@@ -579,7 +579,7 @@
     const st = stateOf(a);
     if (st === 'update') return `<i class="ph-dot" style="--c:#34F2E8"></i> ${esc(t('Update Ready'))}`;
     if (st === 'busy' || st === 'paused') return esc(comingWord(a, st));
-    return esc(playedFor(recompPlaytime(a.id)));
+    return esc(playedFor(gamePlaytime(a)));
   }
   function libOver(a) {
     if (isBusy(a)) return `<span class="ph-ringp">${ring(a.id, 46)}</span>`;
@@ -626,7 +626,7 @@
     const savedList = savedHere();
     if (!mine.length && !savedList.length) return gate() + empty('library', esc(t('Your games show up here once you install one.')));
     const last = mine.find((a) => S.library[a.id] && lastPlayed(a.id) && a.hero && !isBusy(a));
-    const jump = last ? `<button type="button" class="ph-jump ph-press" data-open="${esc(last.id)}" data-soft="1" data-key="jump">${fourBox(last, cardW(), 'hero') || img(heroUrl(last), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="eye">${esc(t('Jump Back In'))}</span><span class="ph-disp">${esc(last.name)}</span><small>${esc(playedFor(recompPlaytime(last.id)))}</small></span><span class="ph-btn pri sm">${ic('play', 's')}${esc(t('Play'))}</span></span></button>` : '';
+    const jump = last ? `<button type="button" class="ph-jump ph-press" data-open="${esc(last.id)}" data-soft="1" data-key="jump">${fourBox(last, cardW(), 'hero') || img(heroUrl(last), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="eye">${esc(t('Jump Back In'))}</span><span class="ph-disp">${esc(last.name)}</span><small>${esc(playedFor(gamePlaytime(last)))}</small></span><span class="ph-btn pri sm">${ic('play', 's')}${esc(t('Play'))}</span></span></button>` : '';
     const view = pref.libview(), grid = view !== 'list', wide = view === 'wide';
     const tile = (a) => `<button type="button" class="ph-gcard ph-press${wide ? ' wide' : ''}" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}"><span style="position:relative;display:block">${wide ? wideBox(a, isBusy(a) ? 'dim' : '', 320) : coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${libOver(a)}</span><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${libLine(a)}</span></button>`;
     const line = (a) => lrow(a, { sub: libLine(a) });
@@ -1049,7 +1049,7 @@
     const n = versionNotice(a);
     if (!n) return '';
     const bad = n.kind === 'bad-ver';
-    const btns = n.acts.map(([what, to, label]) => `<button type="button" class="ph-btn sec sm ph-press" data-act="notice" data-id="${esc(a.id)}" data-what="${what}" data-to="${esc(to)}">${esc(label)}</button>`).join('');
+    const btns = n.acts.map(([what, to, label]) => `<button type="button" class="ph-btn sec sm ph-press" data-act="notice" data-key="notice:${what}:${esc(a.id)}" data-id="${esc(a.id)}" data-what="${what}" data-to="${esc(to)}">${esc(label)}</button>`).join('');
     return `<div class="ph-panel ph-note ph-copy${bad ? ' bad' : ''}" data-key="notice:${esc(a.id)}" role="note"><span class="ib">${ic(bad ? 'warn' : 'spark', 's')}</span><span class="ph-col ph-grow"><b>${esc(n.title)}</b><small dir="auto">${esc(n.text)}</small>${btns ? `<span class="ph-row">${btns}</span>` : ''}</span></div>`;
   }
   function statsHTML(a) {
@@ -2262,16 +2262,16 @@
   // Your play time, on every device of your account, as the desktop's card has it (without its chart): all of it, this
   // week, this month, how many sessions and the longest. Only once it's been played.
   function playBox(a) {
-    const g = S.library[a.id], play = recompPlaytime(a.id);
+    const g = S.library[a.id], play = gamePlaytime(a);
     if (!g || !play.last_played) return '';
     const { recent, count, longest } = playStats(a.id, g.sessions);
     const now = Date.now() / 1000, sum = (from) => recent.filter((x) => x[0] >= from).reduce((n, x) => n + x[1], 0);
-    const played = [PT_IC.all, t('Played'), play.played_secs >= 60 ? fmtTimeShort(play.played_secs) : t('Under a minute')];
+    const played = playtimeRows(a, play).map(([k, v]) => [PT_IC.all, k, v]);
     // No session it could count yet (a launch too short to keep, or one from before sessions were
     // kept): just the time played, not "Sessions 0" and "Not yet" beside it. The desktop's card
     // stays hidden then too.
-    const nums = !count ? [played] : [
-      played,
+    const nums = !count ? played : [
+      ...played,
       [PT_IC.week, t('This Week'), fmtTimeShort(sum(now - 7 * 86400))],
       [PT_IC.month, t('This Month'), fmtTimeShort(sum(now - 30 * 86400))],
       [PT_IC.ses, t('Sessions'), fmtNum(count)],
@@ -3274,8 +3274,9 @@
     const title = logoOf(a) ? img(media(logoOf(a)), 'logo', 'data-logo') + `<h1 class="ph-disp" dir="auto" hidden>${esc(a.name)}</h1>` : `<h1 class="ph-disp" dir="auto">${esc(a.name)}</h1>`;
     const by = devName(a) ? tf('by {who}', { who: devName(a) }) : '';
     // On its page: what it's based on and who made it, with the play time in its own boxes below.
-    const line = full ? [logoOf(a) ? a.name : '', a.game ? tf('Based on {game}', { game: a.game }) : '', by].filter(Boolean).join(' · ')
-      : [logoOf(a) ? a.name : '', lib ? playedFor(recompPlaytime(a.id)) : by, lib ? '' : sizeOf(a)].filter(Boolean).join(' · ');
+    const game = basedGame(a, true);
+    const line = full ? [logoOf(a) ? a.name : '', game ? tf('Based on {game}', { game }) : '', by].filter(Boolean).join(' · ')
+      : [logoOf(a) ? a.name : '', lib ? playedFor(gamePlaytime(a)) : by, lib ? '' : sizeOf(a)].filter(Boolean).join(' · ');
     // The player score on Home and on its page, as the desktop shows it (scoreNow).
     const s = scoreNow(a.id);
     const score = s ? `<span class="ph-bpscore ${scoreTone(s.score)}" title="${esc(scoreTip(s))}">${esc([`${s.score}/100`, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
@@ -3293,9 +3294,9 @@
   function bpRows() {
     const all = pool();
     const played = mineList().filter((a) => S.library[a.id] && lastPlayed(a.id));
-    const saved = savedItems().map((x) => x.a).filter((a) => a && forOS(a));
+    const saved = savedHere();
     const rows = [
-      ['cont', t('Continue Playing'), played, (a) => esc(playedFor(recompPlaytime(a.id)))],
+      ['cont', t('Continue Playing'), played, (a) => esc(playedFor(gamePlaytime(a)))],
       ['trend', t('Trending This Week'), ranked(), null],
       ['saved', t('Saved for Later'), saved, null],
       ['upd', t('Recently Updated'), updatedRow(), (a) => esc(a.version ? verText(a.version) : '')],
@@ -3342,13 +3343,13 @@
   // it's based on, its version, time played and size. Moving down the rows changes it.
   function bpListAt(list) { const i = list.findIndex((a) => a.id === bp.lv); return i < 0 ? 0 : i; }
   function bpListPanel(a) {
-    const lib = S.library[a.id] || {};
+    const lib = S.library[a.id] || {}, play = gamePlaytime(a) || {};
     const four = fourBox(a, 560, 'hero');
     const art = four || (a.hero ? img(heroUrl(a, 560), 'bg') : a.cover ? img(coverUrl(a, 200), 'bg blur') : '');
     const title = logoOf(a) ? img(media(logoOf(a)), 'logo', 'data-logo') + `<b class="nm" dir="auto" hidden>${esc(a.name)}</b>` : `<b class="nm" dir="auto">${esc(a.name)}</b>`;
-    const play = recompPlaytime(a.id) || {};
     const when = play.last_played ? tf('Played {when}', { when: ago(play.last_played) }) : '';
-    const based = [a.game && a.game !== a.name ? esc(tf('Based on {game}', { game: a.game })) : '', consoleHTML(a)].filter(Boolean).join(' · ');
+    const game = basedGame(a, true);
+    const based = [game && game !== a.name ? esc(tf('Based on {game}', { game })) : '', consoleHTML(a)].filter(Boolean).join(' · ');
     const facts = [[t('Version'), versionOf(a)], [t('Played'), play.played_secs ? playedFor(play) : ''], [t('Size'), sizeOf(a)]].filter(([, v]) => v);
     return `<div class="art">${art}<span class="ph-shade"></span><div class="tt">${title}</div></div>
       <div class="in">${when ? `<span class="eye">${esc(when)}</span>` : ''}${based ? `<p dir="auto">${based}</p>` : ''}
@@ -3446,7 +3447,7 @@
   function flowFacts(a) {
     const g = S.library[a.id];
     if (!g || isBusy(a)) return [];
-    const play = recompPlaytime(a.id);
+    const play = gamePlaytime(a);
     const out = [['last', play.last_played ? agoCap(play.last_played) : t('Not played yet')]];
     if (play.last_played) out.push(['time', playedFor(play)]);
     const ach = window.achTV && window.achTV.count && window.achTV.count(a.id);

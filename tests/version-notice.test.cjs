@@ -64,3 +64,21 @@ test('Not Now is kept for that recommendation', async () => {
   await c.noticeGo('kart', 'better-off', 'kart2');
   assert.deepEqual(c.asked, [['save', '{"better_off":{"kart":"kart2"}}']]);
 });
+
+// The phone's buttons as the page has them: what each one's dataset holds.
+const phoneButtons = (c) => [...c.noticeBox(KART).matchAll(/<button([^>]*)>/g)].map((m) => ({ dataset: Object.fromEntries([...m[1].matchAll(/data-(\w+)="([^"]*)"/g)].map(([, k, v]) => [k, v])) }));
+
+test('a press on each of the phone\'s buttons does what it says', async () => {
+  const c = withBetter();
+  Object.assign(c, { buzz() {}, refresh() {} });
+  vm.runInContext(fn(phone, 'act', '  '), c);
+  for (const button of phoneButtons(c)) await c.act(button);
+  assert.deepEqual(c.asked, [['better', 'kart', 'kart2'], ['save', '{"better_off":{"kart":"kart2"}}']]);
+});
+
+test('a controller can tell the phone\'s two buttons apart, so Not Now can be reached', () => {
+  const c = withBetter();
+  vm.runInContext(line(phone, 'const bpKey ='), c);
+  const [go, off] = phoneButtons(c).map((b) => vm.runInContext('bpKey', c)(b));
+  assert.notEqual(go, off);
+});

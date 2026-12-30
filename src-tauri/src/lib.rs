@@ -4972,8 +4972,11 @@ fn start_game_with_monitor_context(
     // The one folder a game writes everything to ({data}), for a game whose developer wrote it a
     // recomplauncher.json. Easy Setup skipped too: where its saves go mustn't change with how it
     // was set up.
-    if let Some(data) = profile_of(&st, id, &g).map(|_| profile::data_dir(&g.path)) {
+    if let Some(p) = profile_of(&st, id, &g) {
+        let data = profile::data_dir(&g.path);
         let _ = std::fs::create_dir_all(&data);
+        let this_games = pick.iter().flat_map(|pk| &pk.game.saves);
+        saves::make_folders(p.saves.iter().chain(this_games), &g);
         let shown = data.to_string_lossy().to_string();
         cmd.env("RECOMPLAUNCHER_DATA", if proton::needed_for(&exe) { profile::wine_path(&shown) } else { shown });
     }
@@ -7628,19 +7631,19 @@ pub(crate) fn cached_entry(dir: &Path, id: &str) -> Value {
 /// Said for a link that isn't a project the launcher can read, or one with no release to install.
 const CANT_READ: &str = "We couldn't read that project. Check the link, or make sure it has a release with your builds.";
 
-/// The project a pasted link is: GitHub, GitLab or SourceForge by its address; any other server
-/// only when it answers as a Forgejo or Gitea server does (their addresses are their own).
+/// The project a pasted link is, for Add a Recomp.
 pub(crate) async fn repo_of_link(st: &App, link: &str) -> Res<String> {
-    if let Some(r) = catalog::repo_from_link(link) {
-        return Ok(r);
+    let repo = catalog::project_there(&st.http, link).await.ok_or_else(|| Error::Msg(CANT_READ.into()))?;
+    if let Some((host, ..)) = catalog::forgejo_parts(&repo) {
+        trail::note(format!("Add a Recomp: {host} is a Forgejo server, so {repo}"));
     }
-    let Some((host, owner, name)) = catalog::forgejo_from_link(link) else { return Err(Error::Msg(CANT_READ.into())) };
-    if !catalog::forgejo_server(&st.http, &host).await {
-        return Err(Error::Msg(CANT_READ.into()));
-    }
-    let repo = format!("forgejo:{host}/{owner}/{name}");
-    trail::note(format!("Add a Recomp: {host} is a Forgejo server, so {repo}"));
     Ok(repo)
+}
+
+/// The project a pasted link points to, for the window to see whether it's listed already.
+#[tauri::command]
+fn link_project(link: String) -> Option<String> {
+    catalog::project_of(&link)
 }
 
 /// What a GitHub repo is, read before it's added: the catalog's entry when it has one; else the
@@ -15072,7 +15075,7 @@ pub fn run() {
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, clipboard_text, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, no_name::hide_name, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
-            recomp_games, player_games_add, player_game_file, player_game_remove, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
+            recomp_games, link_project, player_games_add, player_game_file, player_game_remove, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
             convert_plan,
@@ -17192,7 +17195,7 @@ mod tests {
             std::fs::create_dir_all(&d).unwrap();
             let prog = d.join("game-bin");
             std::fs::copy("/bin/sleep", &prog).unwrap();
-            let mut c = std::process::Command::new(&prog).arg("5").spawn().unwrap();
+            let mut c = spawn_just_written(std::process::Command::new(&prog).arg("5")).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(300));
             assert!(still_running_in(&d));
             c.kill().unwrap();

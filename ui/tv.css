@@ -1289,7 +1289,7 @@ body.linux .tv-boot .aurora i{filter:none;mix-blend-mode:normal}
 :is(.tv-stnote.better,.tv-stnote.moved){background:rgba(52,242,232,.08);border-color:rgba(52,242,232,.35)}:is(.tv-stnote.better,.tv-stnote.moved) b{color:var(--cyan)}
 .tv-stnote.held{background:rgba(var(--tvinkrgb,244,248,252),.06);border-color:rgba(var(--tvinkrgb,244,248,252),.2)}
 .tv-stnote .tv-acts{margin:10px 0 2px}
-body.light .tv-stnote:is(.bad-ver,.paused) b{color:#8a5a00}
+body.light .tv-stnote.bad-ver b,body.light .tv-stnote.paused b{color:#8a5a00}
 .tv-stnote.paused{background:rgba(245,184,61,.1);border-color:rgba(245,184,61,.4)}.tv-stnote.paused b{color:#ffcf70}
 /* Great on Deck, Notify Me and the team's notes. */
 .tv-deckb{position:absolute;right:12px;bottom:12px;z-index:2;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:15px;font-weight:700;color:#fff;background:#1a9fff}
@@ -1396,7 +1396,7 @@ body.light :is(.tv-badge.soon,.tv-badge.miss){color:#1a1400}
 /* The cloud save status above a game's buttons (account.js decides the state): a coloured line,
    not a button, as on the desktop. */
 .tv-sbadge{--c:#8B97AA;margin:0;display:inline-flex;align-items:center;gap:10px;font-size:22px;font-weight:700;color:var(--c)}
-:is(.tv-sbadge,.tv-svs).sb-ok{--c:var(--sb-ok)}:is(.tv-sbadge,.tv-svs).sb-cy{--c:var(--cyan)}:is(.tv-sbadge,.tv-svs).sb-warn{--c:var(--sb-warn)}:is(.tv-sbadge,.tv-svs).sb-bad{--c:var(--sb-bad)}
+.tv-sbadge.sb-ok,.tv-svs.sb-ok{--c:var(--sb-ok)}.tv-sbadge.sb-cy,.tv-svs.sb-cy{--c:var(--cyan)}.tv-sbadge.sb-warn,.tv-svs.sb-warn{--c:var(--sb-warn)}.tv-sbadge.sb-bad,.tv-svs.sb-bad{--c:var(--sb-bad)}
 .tv-sbadge svg{flex:none}
 .tv-sbadge small{font-size:20px;font-weight:600;color:var(--tvsoft,#c9d3e0);font-variant-numeric:tabular-nums}
 .tv-sbadge small::before{content:"· "}
@@ -1422,8 +1422,8 @@ body.light .tv-newer{color:var(--ok)}
 .tv-svp-set{display:inline-flex;align-items:center;gap:7px;font-weight:700;color:#3ee08f}
 .tv-svp-set svg{flex:none;width:20px;height:20px}
 .tv-svp-set.ours{color:#34F2E8}
-body.light :is(.tv-svh-cur,.tv-svp-set){color:var(--ok)}
-body.light :is(.tv-svm-cloud,.tv-svh-next,.tv-svp-set.ours){color:var(--cyan)}
+body.light .tv-svh-cur,body.light .tv-svp-set{color:var(--ok)}
+body.light .tv-svm-cloud,body.light .tv-svh-next,body.light .tv-svp-set.ours{color:var(--cyan)}
 body.light .tv-svm-other{color:var(--ai)}
 /* The named folder while the player's own is used instead: greyed, as on the desktop. */
 .tv-item.tv-svp-unused .k{opacity:.6}

@@ -127,7 +127,8 @@ drive never fills with 30 folders. The core checks this again when it makes them
 ## How a found file is matched to a recomp
 
 1. **Console.** A title match has to fit the recomp's `origin` (from the table above). A file the
-   scanner couldn't place fits any console that uses discs, never a cartridge one.
+   scanner couldn't place fits any console that uses discs, never a cartridge one. A PS3 or PS5
+   game fits only a recomp that names that console, not one without a console.
 2. **Name.** Every word of the catalog's game name has to be in the file's title or file name,
    and at least half the file's words have to be the game's. Bracketed tags (`(USA)`, `[v0]`),
    apostrophes and small words (the, of, a, and, usa, us, europe, rev, v1) are ignored. A sequel

@@ -401,7 +401,7 @@ mod group {
 }
 
 #[cfg(target_os = "linux")]
-mod linux {
+pub mod linux {
     /// A program, as /proc says. `ended`: it only waits for its parent to read how it ended.
     pub struct Proc {
         pub pid: i32,
@@ -435,8 +435,9 @@ mod linux {
     pub fn read(pid: i32) -> Read {
         /// The program ended while its file was open.
         const ENDED: i32 = 3;
-        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-            Ok(stat) => proc_of(pid, &stat).map_or(Read::Unreadable, Read::Program),
+        // As bytes: the system cuts a program's name after 15 of them, also in the middle of a letter.
+        match std::fs::read(format!("/proc/{pid}/stat")) {
+            Ok(stat) => proc_of(pid, &String::from_utf8_lossy(&stat)).map_or(Read::Unreadable, Read::Program),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(ENDED) => Read::Gone,
             Err(_) => Read::Unreadable,
         }
@@ -853,6 +854,23 @@ mod tests {
         let link = base.join("link");
         std::os::unix::fs::symlink(base.join("game"), &link).unwrap();
         (base, link, programs)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_game_with_a_japanese_file_name_counts_as_running() {
+        use std::os::unix::process::CommandExt;
+        let dir = std::env::temp_dir().join(format!("rl-japanese-name-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // The 15th byte is inside the fifth Japanese letter.
+        let program = dir.join("aゼルダの伝説");
+        assert!(std::process::Command::new("cp").arg("/bin/sleep").arg(&program).status().unwrap().success());
+        let mut game = crate::spawn_just_written(std::process::Command::new(&program).arg("600").process_group(0)).unwrap();
+        let runs = group::any_left(game.id() as i32);
+        let _ = game.kill();
+        let _ = game.wait();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(runs);
     }
 
     #[cfg(target_os = "linux")]
