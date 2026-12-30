@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
@@ -74,6 +75,21 @@ test('on Home\'s banner a pack that isn\'t installed keeps Choose a Game, which 
 test('Big Picture: a pack\'s games stay in the row below, and Install asks first', () => {
   assert.match(tv, /const inc = a\.parent \? \[\] : gamesOf\(a\.id, a\)/, 'the Includes row doesn\'t ask whether it\'s installed');
   assert.match(app.match(/^async function startInstall\([^]*?^}/m)[0], /if \(!\(await confirmPack\(id, pack\)\)\) return;/, 'it asks first, naming the pack');
+});
+
+test('Big Picture: a pack\'s main button installs it, or updates it when it has an update', async () => {
+  const did = [];
+  const c = vm.createContext({
+    S: { library: {}, updates: {} }, TV: {}, parentId: (id) => id, updateOf: (id) => c.S.updates[id], sfx: () => {}, draw: () => {},
+    updateGame: async (id) => did.push('update ' + id), startInstall: async (id) => did.push('install ' + id),
+  });
+  vm.runInContext(tv.match(/^ {2}const MAIN_DO = \{[^]*?^ {2}};/m)[0] + tv.match(/^ {2}async function activate\([^]*?^ {2}}/m)[0], c);
+  const press = (id) => c.activate({ dataset: { tvact: 'install', id } });
+  await press('p');
+  c.S.library.p = {};
+  c.S.updates.p = 'v2';
+  await press('p');
+  assert.deepEqual(did, ['install p', 'update p']);
 });
 
 test('a pack\'s games on its page carry no Installed label; their other labels, and every other row\'s, stay', () => {
