@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
@@ -23,7 +24,7 @@ function actionsFor(state, { pack = true, installed = false, ...more } = {}) {
     MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
     ...more,
   };
-  const run = new Function(...Object.keys(env), `${fn('actions')} return actions;`);
+  const run = new Function(...Object.keys(env), `${ADDED} ${fn('actions')} return actions;`);
   return run(...Object.values(env));
 }
 const main = (html) => (html.match(/<button type="button" class="btn big main"[^>]*data-act="([^"]+)"[^>]*>([^<]*)<\/button>/) || []).slice(1);

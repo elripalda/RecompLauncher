@@ -1540,7 +1540,7 @@ function includesBox(a) {
   const list = gamesOf(a.id, a).map((g) => byId(a.id + '--' + g.id)).filter(Boolean);
   if (!list.length) return '';
   const rows = Math.ceil(list.length / 6), cols = Math.ceil(list.length / rows);
-  const added = typeof takesGames === 'function' && takesGames(a.id);
+  const added = takesGames(a.id);
   const note = list.length >= 2 && !a.custom && !added ? `<p class="inc-note">${esc(t('Pick a game to set it up and play. They share one download.'))}</p>` : '';
   return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true, inPack: true })).join('')}</div></section>`;
 }
@@ -1801,7 +1801,7 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const more = extra(`<button type="button" class="${sq}${fresh ? ' has-new' : ''}" data-act="menu" data-id="${id}" aria-label="${esc(tip)}" title="${esc(tip)}">${MORE}</button>`);
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
   // A program that plays files of the player's: its page is where they're added.
-  const add = size === 'big' && typeof takesGames === 'function' && takesGames(a.id) ? extra(b('', 'add-games', esc(t('Add Games')), PLUS)) : '';
+  const add = size === 'big' && takesGames(a.id) ? extra(b('', 'add-games', esc(t('Add Games')), PLUS)) : '';
   const play = (cls, word) => `<button type="button" class="btn ${size} ${cls} starts" data-act="play" data-id="${id}"${startingAttrs(a.id)}>${playInside(PLAY, word)}</button>`;
   // A release that carries several games (a pack): each game sets up and plays from its own page, so
   // on the release's page the main button picks one of them, and says the pack is installed (its
@@ -1971,7 +1971,8 @@ function supportProblemCard(a, problem) {
     <div class="sup-ask sup-problem"><p>${esc(t('This game\'s recomplauncher.json has a problem, so the launcher can\'t use it and sets nothing up from it. It still installs and plays; set it up the way its project explains.'))}</p><p class="sup-err">${esc(problem)}</p>${tell}</div></div>`;
 }
 function supportCard(a) {
-  if (!a || a.soon) return '';
+  // A game the player added is a file of theirs: there's nothing about it to support or not.
+  if (!a || a.soon || a.added) return '';
   const id = a.id;
   const core = supOf(a);
   if (core && core.problem) return supportProblemCard(a, String(core.problem));
@@ -3571,7 +3572,7 @@ function gameTabs(a) {
   const id = a.id, inst = S.library[id];
   const su = S.setup[id];
   const local = inst && inst.local && inst.tag !== 'own';
-  const tabs = (local ? [['dev', t('Developer')], ['overview', t('Overview')]] : inst && inst.local ? [['overview', t('Overview')]] : [['overview', t('Overview')]].concat(a.repo ? [['updates', t('Updates')]] : [])).concat(hasSettings(id) || (su === 'loading' && inst && S.easy.has(id)) ? [['settings', t('Game settings'), su && su.beta && su.settings && su.settings.length ? BETA_MARK() : '']] : [], inst && looksHere() ? [['looks', t('Shaders')]] : [], S.mods[id] && S.mods[id] !== 'loading' ? [['mods', t('Mods')]] : [], inst ? [['saves', t('Saves')]] : [], inst ? [['installed', t('Manage')]] : [], window.achTabs ? window.achTabs(id) : [], window.pluginTabs ? window.pluginTabs(id) : []);
+  const tabs = (local ? [['dev', t('Developer')], ['overview', t('Overview')]] : inst && inst.local ? [['overview', t('Overview')]] : [['overview', t('Overview')]].concat(a.repo && !a.added ? [['updates', t('Updates')]] : [])).concat(hasSettings(id) || (su === 'loading' && inst && S.easy.has(id)) ? [['settings', t('Game settings'), su && su.beta && su.settings && su.settings.length ? BETA_MARK() : '']] : [], inst && looksHere() ? [['looks', t('Shaders')]] : [], S.mods[id] && S.mods[id] !== 'loading' ? [['mods', t('Mods')]] : [], inst ? [['saves', t('Saves')]] : [], inst ? [['installed', t('Manage')]] : [], window.achTabs ? window.achTabs(id) : [], window.pluginTabs ? window.pluginTabs(id) : []);
   if (!tabs.some(([k]) => k === S.tab)) S.tab = local ? 'dev' : 'overview';
   return tabs;
 }
@@ -4125,7 +4126,7 @@ function manageTab(a) {
   const leave = inst.added ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Its file and saves stay where they are.'))}</span></div><button type="button" class="btn danger" data-act="game-out" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
     : inst.local && !madeForPlugin(inst) ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Your folder stays exactly as it is.'))}</span></div><button type="button" class="btn danger" data-act="dev-remove" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
     : `<div class="set-row"><div class="k"><b>${esc(t('Uninstall'))}</b><span>${esc(staysInLibrary(id) ? t('It stays in your Library under Not Installed. You choose whether its folder goes too.') : t('Takes it out of your Library. You choose whether its folder goes too.'))}</span></div>${S.uninstalling.has(id) ? `<button type="button" class="btn danger" disabled>${esc(t('Uninstalling…'))}</button>` : `<button type="button" class="btn danger" data-act="uninstall" data-id="${esc(id)}">${esc(t('Uninstall'))}</button>`}</div>`;
-  return `<div class="stack">${inst.added_by ? '' : card(t('Updates'), manageUpdateRows(id, inst))}${card(t('Starting the Game'), manageStartRows(id, inst))}${card(t('Files and Saves'), manageFileRows(id, inst))}${shotsCard}<div class="card">${leave}</div></div>`;
+  return `<div class="stack">${inst.added_by || inst.added ? '' : card(t('Updates'), manageUpdateRows(id, inst))}${card(t('Starting the Game'), manageStartRows(id, inst))}${card(t('Files and Saves'), manageFileRows(id, inst))}${shotsCard}<div class="card">${leave}</div></div>`;
 }
 // Which version it has, and how it gets the next one.
 function manageUpdateRows(id, inst) {
@@ -9470,7 +9471,7 @@ function confirmUninstall(id, picks = null) {
   // A recomp with several games: they all go with it.
   const many = hasGames(id) ? gamesOf(id, null) : null;
   const stays = staysInLibrary(id);
-  const leave = typeof addedLeave === 'function' ? addedLeave(id) : '';
+  const leave = addedLeave(id);
   const s = document.createElement('div');
   s.className = 'scrim';
   s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="u-h"><h2 id="u-h">${esc(tf('Uninstall {name}?', { name: g.name }))}</h2>

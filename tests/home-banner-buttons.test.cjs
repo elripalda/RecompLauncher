@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
@@ -21,7 +22,7 @@ function banner(state, more = {}) {
     MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '',
     ...more,
   };
-  const run = new Function(...Object.keys(env), `${fn('actions')} ${fn('slideActs')} return { actions, slideActs };`);
+  const run = new Function(...Object.keys(env), `${ADDED} ${fn('actions')} ${fn('slideActs')} return { actions, slideActs };`);
   return run(...Object.values(env));
 }
 const acts = (html) => [...html.matchAll(/data-act="([^"]+)"/g)].map((m) => m[1]);

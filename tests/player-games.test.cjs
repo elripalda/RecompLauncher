@@ -132,3 +132,25 @@ test('Big Picture has the same three things as the desktop\'s menu', () => {
   for (const what of ['addPlayerGames', 'movePlayerGame', 'removePlayerGame']) assert.match(tv, new RegExp(`window\\.${what}\\(id\\)`));
   for (const act of ['add-games', 'game-file', 'game-out']) assert.match(fn('gameMenu'), new RegExp(`act: '${act}'`));
 });
+
+test('an added game has no Launcher Support box', () => {
+  const card = new Function(`${fn('supportCard')} return supportCard;`)();
+  assert.equal(card({ id: 'emu--one', parent: 'emu', added: 'D:/g/one.iso' }), '');
+});
+
+test('an added game\'s page has no Updates tab, though its program has releases', () => {
+  const env = { S: { library: {}, setup: {}, easy: new Set(), mods: {}, tab: 'overview' }, t: (s) => s, hasSettings: () => false, looksHere: () => false, BETA_MARK: () => '', window: {} };
+  const tabs = new Function(...Object.keys(env), `${fn('gameTabs')} return gameTabs;`)(...Object.values(env));
+  const keys = (a) => tabs(a).map(([k]) => k);
+  assert.ok(keys({ id: 'emu', repo: 'o/emu' }).includes('updates'));
+  assert.ok(!keys({ id: 'emu--one', repo: 'o/emu', added: 'D:/g/one.iso' }).includes('updates'));
+});
+
+test('Manage and Big Picture\'s Options leave the releases to the program', () => {
+  assert.match(fn('manageTab'), /inst\.added_by \|\| inst\.added \? '' : card\(t\('Updates'\)/);
+  assert.match(tv, /g\.added \? \[\] : \[\{ label: t\('Older releases'\)/);
+});
+
+test('a game that is in the Library has no tick in Big Picture\'s list, as on the desktop', () => {
+  assert.match(tv, /icon: mark\(f\.on\), off: f\.have/);
+});

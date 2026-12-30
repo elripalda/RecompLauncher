@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 const vm = require('node:vm');
 const { setupReads } = require('./steps-context.cjs');
 
@@ -35,7 +36,7 @@ function actionsWhile(ev) {
   const fnStatus = appSrc.match(/function status\(a\) \{[^]*?\n\}/)[0];
   const fnActions = appSrc.match(/function actions\(a, size = 'big'[^)]*\) \{[^]*?\n\}/)[0];
   const fnProg = appSrc.match(/^function setupProg\([^]*?^}/m)[0];
-  vm.runInContext(fnStatus + fnActions + fnProg, c);
+  vm.runInContext(ADDED + fnStatus + fnActions + fnProg, c);
   return c.actions({ id: 'test-game' });
 }
 

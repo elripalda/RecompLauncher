@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const app = read('ui/app.js');
 const tv = read('ui/tv.js');
@@ -21,7 +22,7 @@ function soon({ saved = {}, signedIn = false } = {}) {
 // The game's main button, with the real actions() and stand-ins for the rest.
 function mainButton(a, saved) {
   const run = new Function('S', 'status', 'isSaved', 'esc', 't', 'tf', 'tn', 'canSetUpAgain', 'newPrepOpts', 'wantTag', 'wantCount', 'SAVE_ICON', 'MORE',
-    `${fn(app, 'actions')}; return actions;`);
+    `${ADDED} ${fn(app, 'actions')}; return actions;`);
   const icon = (n, on) => (on ? '[full heart]' : '[heart]');
   const actions = run({ library: {}, setup: {} }, () => 'soon', (id) => !!saved[id], same, same, same, same, () => false, () => [], (n) => (n ? `[${n}]` : ''), () => 4704, icon, '');
   return actions(a, 'big', { want: true });

@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 const vm = require('node:vm');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
@@ -101,7 +102,7 @@ async function desktop(core) {
     S: { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, uninstalling: new Set() }, parentId: (x) => x, hasGames: () => false, staysInLibrary: () => false, ownFolder: () => false,
     t: (s) => s, tf: say, esc, $: (q) => parts[q] || (q.startsWith('#u-') ? null : box()), document: { createElement: () => win, body: { append() {} } }, invoke: async (cmd) => (cmd === 'plugin_game_folder' ? core : true),
   });
-  vm.runInContext([TEXTS, fn('confirmUninstall'), fn('askUninstall')].join('\n'), c);
+  vm.runInContext([ADDED, TEXTS, fn('confirmUninstall'), fn('askUninstall')].join('\n'), c);
   await c.askUninstall('own-hopper');
   return { html, del: parts['#u-del'], keep: parts['#u-keep'] };
 }
@@ -128,7 +129,7 @@ async function bigPicture(core) {
     TV: { on: true, sheet: null }, S: { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, uninstalling: new Set(), running: new Set() }, ownFolder: () => false, staysInLibrary: () => false,
     t: (s) => s, tf: say, esc, invoke: async (cmd) => (cmd === 'plugin_game_folder' ? core : true), sheet: (_, items, cls, head) => { shown = { labels: Array.from(items, (x) => x.label), head }; },
   });
-  vm.runInContext([TEXTS, fn('tvUninstall', tv)].join('\n'), c);
+  vm.runInContext([ADDED, TEXTS, fn('tvUninstall', tv)].join('\n'), c);
   await c.tvUninstall('own-hopper');
   return shown;
 }
@@ -152,7 +153,7 @@ async function bigPictureSays(pick, answer) {
     TV: { on: true, sheet: null }, S, window: {}, ownFolder: () => false, staysInLibrary: () => false, t: (s) => s, tf: say, esc,
     invoke: async (cmd) => core[cmd], sheet: (_, shown) => { items = shown; }, toast: (s) => toasts.push(s), draw() {}, render() {}, refreshState: async () => {},
   });
-  vm.runInContext([TEXTS, fn('sayUninstalled'), fn('tvUninstall', tv)].join('\n'), c);
+  vm.runInContext([ADDED, TEXTS, fn('sayUninstalled'), fn('tvUninstall', tv)].join('\n'), c);
   await c.tvUninstall('own-hopper');
   await items.find((x) => x.label === pick).run();
   return toasts;
