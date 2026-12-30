@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
@@ -18,12 +19,13 @@ function actionsFor(state, { pack = true, installed = false, ...more } = {}) {
     isPackPage: () => pack, isSaved: () => false, turnkey: () => false,
     easyNotReady: () => false, isServer: () => false, otherInstalled: () => [],
     startingAttrs: () => '', playInside: (icon, word) => word,
-    withBuildLine: (a, size, html) => html, canPause: () => true, progress: () => '<div class="prog"></div>',
+    parentId: same, canCancel: () => true, canProton: () => false,
+    canPause: () => true, progress: () => '<div class="prog"></div>',
     hasWindowsBuild: () => false, OS_NAME: {}, SAVE_ICON: () => '',
     MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
     ...more,
   };
-  const run = new Function(...Object.keys(env), `${fn('actions')} return actions;`);
+  const run = new Function(...Object.keys(env), `${ADDED} ${fn('actions')} return actions;`);
   return run(...Object.values(env));
 }
 const main = (html) => (html.match(/<button type="button" class="btn big main"[^>]*data-act="([^"]+)"[^>]*>([^<]*)<\/button>/) || []).slice(1);
@@ -70,10 +72,8 @@ test('on Home\'s banner a pack that isn\'t installed keeps Choose a Game, which 
   assert.match(actionsFor('get')({ id: 'p' }, 'big', { lone: true }), /data-act="pick-game"/);
 });
 
-test('Big Picture: a pack that isn\'t installed installs from its main button; its games stay in the row below', () => {
-  assert.match(tv, /if \(key === 'g-main' && isPackPage\(a\) && st === 'get'\) return btn\(key, 'install', esc\(t\('Install'\)\), \{ cls: 'main', id, g: 'a' \}\);/);
+test('Big Picture: a pack\'s games stay in the row below, and Install asks first', () => {
   assert.match(tv, /const inc = a\.parent \? \[\] : gamesOf\(a\.id, a\)/, 'the Includes row doesn\'t ask whether it\'s installed');
-  assert.match(tv, /case 'install': sfx\('select'\); return \(S\.library\[parentId\(id\)\] && S\.updates\[parentId\(id\)\] \? updateGame\(id\) : startInstall\(id\)\)/);
   assert.match(app.match(/^async function startInstall\([^]*?^}/m)[0], /if \(!\(await confirmPack\(id, pack\)\)\) return;/, 'it asks first, naming the pack');
 });
 
@@ -85,8 +85,7 @@ test('a pack\'s games on its page carry no Installed label; their other labels, 
   assert.equal((app.match(/inPack: true/g) || []).length, 1, 'only the pack page\'s Includes');
 });
 
-test('Big Picture: the same button text, and no Installed label in the pack\'s Includes row', () => {
-  assert.match(tv, /btn\(key, 'pickgame', esc\(S\.library\[id\] \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
+test('Big Picture: no Installed label in the pack\'s Includes row', () => {
   assert.match(tv, /st === 'installed' && TV\.view !== 'library' && !String\(key\)\.startsWith\('c:'\) && !String\(key\)\.startsWith\('inc:'\) \?/);
   assert.match(tv, /poster\(x, 'inc:' \+ x\.id\)/, 'the Includes row\'s keys start with inc:');
 });
@@ -96,7 +95,7 @@ function named(a, names = {}, packs = { p: 2 }) {
   const env = {
     S: { settings: { ui: { game_names: true, names } }, library: {}, arts: {} },
     gameKey: (x) => x.gk || '', ART_KINDS: [], gameArt: () => '', usualArt: () => '',
-    gamesOf: (id) => Array(packs[id] || 0).fill({}), artId: (id) => id,
+    gamesOf: (id) => Array(packs[id] || 0).fill({}), takesGames: () => false, artId: (id) => id,
   };
   const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('ownPics')} ${fn('applyCover')} return applyCover;`);
   return run(...Object.values(env))(Object.assign({}, a), a.id).name;

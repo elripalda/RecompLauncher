@@ -116,18 +116,59 @@ const date = (s) => {
 };
 const catIcon = (k) => (GENRES[k] ? `<i class="cat-ico" style="--m:url(img/cat/${k}.png)" aria-hidden="true"></i>` : '');
 const osIcon = (k) => `<i class="os-ico" style="--m:url(img/${k}.svg)" title="${OS_NAME[k] || k}" aria-hidden="true"></i>`;
-const originName = (id) => ((S.cat && S.cat.origins) || []).find((o) => o.id === id)?.name || id || '';
+// Every console by the catalog's id: its name, and its colour (the website's) for its dot in lists.
+// The core keeps the rest (consoles.rs), and a test there holds the two to the same consoles.
+const CONSOLES = {
+  n64: ['Nintendo 64', '#e2453c'],
+  x360: ['Xbox 360', '#5dc21e'],
+  xbox: ['Xbox', '#2fa84f'],
+  xseries: ['Xbox Series X|S', '#107c10'],
+  xone: ['Xbox One', '#0b8f52'],
+  ps1: ['PlayStation', '#9aa4b2'],
+  ps2: ['PlayStation 2', '#3d7dd8'],
+  ps3: ['PlayStation 3', '#7b8794'],
+  ps4: ['PlayStation 4', '#2f6fe0'],
+  ps5: ['PlayStation 5', '#e8edf3'],
+  psp: ['PSP', '#5b6b8c'],
+  vita: ['PS Vita', '#5c8de6'],
+  gc: ['GameCube', '#8a6cf0'],
+  wii: ['Wii', '#4fc3f7'],
+  wiiu: ['Wii U', '#00a2c7'],
+  switch: ['Nintendo Switch', '#e60012'],
+  switch2: ['Nintendo Switch 2', '#ff3b47'],
+  '3ds': ['Nintendo 3DS', '#d6262d'],
+  ds: ['Nintendo DS', '#aab4c2'],
+  vb: ['Virtual Boy', '#c4121b'],
+  gba: ['Game Boy Advance', '#6c63ff'],
+  gbc: ['Game Boy Color', '#f2c12e'],
+  gb: ['Game Boy', '#9bbc0f'],
+  snes: ['Super Nintendo', '#b38cf2'],
+  nes: ['NES', '#c8102e'],
+  genesis: ['Genesis', '#1f6fd1'],
+  s32x: ['32X', '#d4a017'],
+  gg: ['Game Gear', '#3b82c4'],
+  sms: ['Master System'],
+  saturn: ['Saturn', '#4f7cff'],
+  dc: ['Dreamcast', '#ff8a3d'],
+  pce: ['TurboGrafx-16', '#c25bd6'],
+  atari2600: ['Atari 2600', '#d36b2c'],
+  amiga: ['Amiga', '#e5762b'],
+  cdi: ['CD-i', '#2bb3a3'],
+  arcade: ['Arcade', '#ff5fa2'],
+  mobile: ['Mobile', '#7dd3a8'],
+  pc: ['PC'],
+  other: ['Other', '#a7b3c4'],
+};
+const consoleColor = (id) => (CONSOLES[id] || [])[1] || CONSOLES.other[1];
+// A console's name: the catalog's, else (offline, or before it comes) the launcher's own.
+const originName = (id) => ((S.cat && S.cat.origins) || []).find((o) => o.id === id)?.name || (CONSOLES[id] || [])[0] || id || '';
 // The catalog's consoles A to Z for the pickers: the catalog keeps its own order, which reads as random.
 const originsAZ = () => [...((S.cat && S.cat.origins) || [])].sort((x, y) => x.name.localeCompare(y.name));
-// Each console's own colour (the website's), for its dot in lists.
-const CONSOLE_COLORS = { n64: '#e2453c', x360: '#5dc21e', xbox: '#2fa84f', xseries: '#107c10', xone: '#0b8f52', vita: '#5c8de6', pce: '#c25bd6', mobile: '#7dd3a8', ps1: '#9aa4b2', ps2: '#3d7dd8', ps3: '#7b8794', ps4: '#2f6fe0', gc: '#8a6cf0',
-  wii: '#4fc3f7', wiiu: '#00a2c7', snes: '#b38cf2', gba: '#6c63ff', gb: '#9bbc0f', ds: '#aab4c2', dc: '#ff8a3d', saturn: '#4f7cff', psp: '#5b6b8c', switch: '#e60012', switch2: '#ff3b47',
-  nes: '#c8102e', gbc: '#f2c12e', '3ds': '#d6262d', vb: '#c4121b', atari2600: '#d36b2c', ps5: '#e8edf3', genesis: '#1f6fd1', s32x: '#d4a017', gg: '#3b82c4', arcade: '#ff5fa2', cdi: '#2bb3a3', amiga: '#e5762b', other: '#a7b3c4' };
 // An icon for a list's choice (drops.js asks for it by the option's data-ico): "c:ps2" a console's
 // dot, "os:linux" a system's icon.
 window.dropIcon = (k) => {
   const [kind, v] = String(k || '').split(':');
-  if (kind === 'c') return `<span class="c-dot" style="--c:${CONSOLE_COLORS[v] || CONSOLE_COLORS.other}"></span>`;
+  if (kind === 'c') return `<span class="c-dot" style="--c:${consoleColor(v)}"></span>`;
   if (kind === 'os' && ['windows', 'linux', 'macos', 'android'].includes(v)) return osIcon(v);
   return '';
 };
@@ -278,8 +319,9 @@ const hasSettings = (id) => { const su = S.setup[id]; return !!su && su !== 'loa
 // An Easy Setup game that isn't set up: its main button is Set up instead of Play.
 // One game of several is set up as its recomp is (feedsCopy), with its own status.
 const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(parentId(id)) && !!st && !st.ready && !st.changed; };
-// Its update changed how it's built (prepare.version): it's set up, and needs a new build to finish
-// the update. Play stays Play, with a line under it, and opens the update window (update-build.js).
+// A new release came in since it was set up: its setup step runs again before it plays, and only that
+// step knows if there's anything to build. Play stays Play, and runs the step on the way (finishUpdate,
+// update-build.js).
 // The core's status alone says it: a game the player sets up their own way is never `changed`.
 const updateBuildDue = (id) => { const st = setupStatus(id); return !!st && !st.ready && !!st.changed; };
 // Built from the player's copy, which isn't where it was anymore: the core says the game plays
@@ -594,11 +636,10 @@ async function makeConsoleFolders() {
 // what this shows is what it follows.
 async function consoleFolderNames() {
   const list = (await invoke('console_folder_names').catch(fail)) || [];
-  const byConsole = new Map(), names = {};
-  for (const f of list) { byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]); names[f.console] = f.label; }
-  // "playstation" is the one name that fits two consoles. The catalog's names first, as everywhere
-  // else; the core's when it isn't loaded (offline, or before it comes).
-  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c) !== c ? originName(c) : names[c] || c);
+  const byConsole = new Map();
+  for (const f of list) byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]);
+  // "playstation" is the one name that fits two consoles.
+  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c));
   const rows = [...byConsole].map(([c, names]) => `<li><b>${esc(label(c))}</b> <span class="muted">${esc(names.join(', '))}</span></li>`).join('');
   const how = t('The launcher reads what a file is from the file itself. A folder\'s name only decides for a disc it can\'t read inside (like a .chd), for a disc two consoles share (Xbox and Xbox 360, PlayStation and PlayStation 2), for arcade sets, and for an Atari 2600 .bin or .rom and a Genesis / Mega Drive .bin. Any part of a folder\'s name can say it, in any case; a Switch folder has to be named exactly.');
   const carts = t('Other cartridge games are known by their file type, so their folders can have any name.');
@@ -1103,8 +1144,10 @@ function applyCover(a, id) {
   return a;
 }
 const byId = (id) => applyCover(index().ids.get(id), id);
+// What the website said about a plugin's game (plugin_info.rs), where the catalog's games have theirs.
+const plugInfo = (g) => (g.added_by && g.added_by.info ? { about: g.added_by.info, origin: g.added_by.info.origin || '' } : {});
 // A game in the Library the catalog doesn't have (added by the player, a local build).
-const libApp = (g) => byId(g.id) || { id: g.id, name: ((S.settings.ui || {}).names || {})[g.id] || ((S.settings.ui || {}).game_names && g.game) || g.name, _name: g.name, game: g.game || '', repo: g.repo, systems: [S.os], cover: g.cover_file ? 'local:' + g.cover_file : '', hero: g.hero_file ? 'local:' + g.hero_file : '', logo: g.logo_file ? 'local:' + g.logo_file : '', icon: g.icon_file ? 'local:' + g.icon_file : '', grid: g.grid_file ? 'local:' + g.grid_file : '' };
+const libApp = (g) => byId(g.id) || { id: g.id, name: ((S.settings.ui || {}).names || {})[g.id] || ((S.settings.ui || {}).game_names && g.game) || g.name, _name: g.name, game: g.game || '', repo: g.repo, systems: [S.os], cover: g.cover_file ? 'local:' + g.cover_file : '', hero: g.hero_file ? 'local:' + g.hero_file : '', logo: g.logo_file ? 'local:' + g.logo_file : '', icon: g.icon_file ? 'local:' + g.icon_file : '', grid: g.grid_file ? 'local:' + g.grid_file : '', ...plugInfo(g) };
 // The developer behind a recomp, when they have an account: { slug, name, verified, avatar }.
 const devOf = (a) => (a && a.dev ? index().devs.get(a.dev) || null : null);
 // The signed-in account's developer page, when it's a verified developer. The website can say so
@@ -1320,7 +1363,8 @@ function status(a) {
   const id = a.id, rid = parentId(id), job = S.jobs[rid], inst = S.library[id];
   if (S.running.has(id)) return 'running';
   if (S.uninstalling.has(rid)) return 'uninstalling';
-  if (S.setupJobs && (S.setupJobs[id] || S.setupJobs[rid])) return 'settingup';
+  const setup = S.setupJobs && (S.setupJobs[id] || S.setupJobs[rid]);
+  if (setup && !setup.quiet) return 'settingup';
   if (job) return 'busy';
   if ((S.paused || {})[rid]) return 'paused';
   if (inst && S.updates[rid]) return 'update';
@@ -1507,7 +1551,9 @@ function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name, inLib
 // One game of a recomp is picked in the recomp's own menu: it has no options of its own, or the
 // player sets the recomp up (Easy Setup skipped, or a program they picked), and Play then sends
 // none. The core says which, by the same rule Play goes by (its games' `own`).
+// A game the player added is always started by its file.
 function picksInMenu(a) {
+  if (a.added) return false;
   if (a.menuPick) return true;
   const set = a.parent && (S.gameSets || {})[a.parent];
   return !!(set && set.own);
@@ -1538,7 +1584,8 @@ function includesBox(a) {
   const list = gamesOf(a.id, a).map((g) => byId(a.id + '--' + g.id)).filter(Boolean);
   if (!list.length) return '';
   const rows = Math.ceil(list.length / 6), cols = Math.ceil(list.length / rows);
-  const note = list.length >= 2 && !a.custom ? `<p class="inc-note">${esc(t('Pick a game to set it up and play. They share one download.'))}</p>` : '';
+  const added = takesGames(a.id);
+  const note = list.length >= 2 && !a.custom && !added ? `<p class="inc-note">${esc(t('Pick a game to set it up and play. They share one download.'))}</p>` : '';
   return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true, inPack: true })).join('')}</div></section>`;
 }
 // A recomp tile's own line: the game it's based on. A pack's tile with the console line on names
@@ -1640,12 +1687,12 @@ function progLabel(j) {
   if (j.phase === 'clone') return [t('Getting its project files'), ''];
   return [tf('{done} of {total}', { done: fmtB(j.done), total: fmtB(j.total) }), j.speed ? tf('{speed}/s', { speed: fmtB(j.speed) }) : ''];
 }
-function progress(id) {
+// `bare`: with no Skip in it, for Big Picture, where the whole bar is one button.
+function progress(id, bare = false) {
   const j = S.jobs[id] || (S.paused || {})[id];
   const [l, r] = progLabel(j);
   const busy = !j || (j.phase !== 'download' && j.phase !== 'paused') || !j.total;
-  // A backup that takes too long can be skipped: the update goes on without it.
-  const right = j && j.phase === 'backup' ? `<button type="button" class="link-btn" data-act="skip-backup">${esc(t('Skip'))}</button>` : esc(r);
+  const right = canSkip(id) && !bare ? `<button type="button" class="link-btn" data-act="skip-backup">${esc(t('Skip'))}</button>` : esc(r);
   return `<div class="prog" data-prog="${esc(id)}"><div class="track${busy ? ' busy' : ''}"><i style="width:${pct(j)}%"></i></div><div class="lbl"><span>${esc(l)}</span><span>${right}</span></div></div>`;
 }
 
@@ -1706,14 +1753,16 @@ const PAUSE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColo
 const XS = '<svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m1.5 1.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.6"/></svg>';
 // Only a game's own download can pause (and carry on later): not unpacking, setting up or a plugin.
 const canPause = (id) => { const j = S.jobs[id]; return !!j && !j.plug && !j.held && (j.phase === 'download' || j.phase === 'queued'); };
-
-// Play on the game's page, with the line of an update still to build hung under it: it takes no
-// room, so the buttons stay where they are (updateBuildDue).
-const withBuildLine = (a, size, html) => (size === 'big' && updateBuildDue(a.id)
-  ? `<span class="play-wrap">${html}<span class="play-line">${esc(t('Needs a new build after the update'))}</span></span>` : html);
+// Cancel only stops a download up to the end of its check: what comes after goes on to its end
+// (cancel_stops in unfinished.rs).
+const canCancel = (id) => ['prepare', 'queued', 'download', 'verify'].includes((S.jobs[id] || {}).phase);
+// A backup that takes too long can be skipped: the update goes on without it.
+const canSkip = (id) => (S.jobs[id] || {}).phase === 'backup';
+// No Linux build, but a Windows one that Proton can play.
+const canProton = (a) => S.os === 'linux' && hasWindowsBuild(a);
 
 // A release's own page when it carries several games: its games stand in for it (see actions()).
-function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2; }
+function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && !takesGames(a.id) && gamesOf(a.id, a).length >= 2; }
 // Whether the picture a pack shows for a kind is its own: one the player set, or its project's art.
 // The catalog's plain one doesn't count, as it's the art of one of the pack's games. Read from what
 // shows (applyCover).
@@ -1785,7 +1834,8 @@ const PICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" s
 // Installed, the "…" menu, the other-version arrow on Play, Close Game, Pause and Cancel) stays on
 // the game's page.
 function actions(a, size = 'big', { want = false, lone = false } = {}) {
-  const st = status(a), id = esc(a.id), sq = size === 'big' ? 'btn sq glass' : 'btn sq sm';
+  // A game of a pack downloads as its recomp.
+  const st = status(a), id = esc(a.id), rid = parentId(a.id), sq = size === 'big' ? 'btn sq glass' : 'btn sq sm';
   const extra = (html) => (lone ? '' : html);
   // Asked for only when one of those buttons shows, and never for a game added by its link (the
   // website doesn't list it).
@@ -1797,6 +1847,8 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const tip = fresh ? `${t('More')} · ${tn(fresh, '1 new option', '{n} new options')}` : t('More');
   const more = extra(`<button type="button" class="${sq}${fresh ? ' has-new' : ''}" data-act="menu" data-id="${id}" aria-label="${esc(tip)}" title="${esc(tip)}">${MORE}</button>`);
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
+  // A program that plays files of the player's: its page is where they're added.
+  const add = size === 'big' && takesGames(a.id) ? extra(b('', 'add-games', esc(t('Add Games')), PLUS)) : '';
   const play = (cls, word) => `<button type="button" class="btn ${size} ${cls} starts" data-act="play" data-id="${id}"${startingAttrs(a.id)}>${playInside(PLAY, word)}</button>`;
   // A release that carries several games (a pack): each game sets up and plays from its own page, so
   // on the release's page the main button picks one of them, and says the pack is installed (its
@@ -1827,12 +1879,12 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
       }
       return `<button type="button" class="btn ${size}" disabled>${esc(t('Its setup is open'))}</button>` + more;
     }
-    case 'busy': return progress(a.id) + extra((canPause(a.id) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${id}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + `<button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`);
-    case 'paused': return progress(a.id) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${id}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
-    case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(play('', t('Play'))) + more;
-    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, play('main', t('Play')))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, play('main', t('Play'))) + more;
+    case 'busy': return progress(rid) + extra((canPause(rid) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${esc(rid)}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + (canCancel(rid) ? `<button type="button" class="${sq}" data-act="cancel" data-id="${esc(rid)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>` : ''));
+    case 'paused': return progress(rid) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${esc(rid)}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${esc(rid)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
+    case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(play('', t('Play'))) + add + more;
+    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${play('main', t('Play'))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + add + more : play('main', t('Play')) + add + more;
     case 'soon': return (a.custom ? `<button type="button" class="btn ${size}" disabled>${esc(t('Coming soon'))}</button>` : isSaved(a.id) ? b('save-on', 'unsave', esc(t('Saved')), SAVE_ICON(18, true), wants()) : b('main', 'addlib', esc(t('Save')), SAVE_ICON(18), wants())) + more;
-    case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
+    case 'nobuild': return canProton(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
     // Easy Setup games say so: one press installs it and asks for the player's copy. The size is
     // on the game page (Size), not on the button. Locate Installed is a square button like "…",
     // its name in the tooltip.
@@ -1966,7 +2018,8 @@ function supportProblemCard(a, problem) {
     <div class="sup-ask sup-problem"><p>${esc(t('This game\'s recomplauncher.json has a problem, so the launcher can\'t use it and sets nothing up from it. It still installs and plays; set it up the way its project explains.'))}</p><p class="sup-err">${esc(problem)}</p>${tell}</div></div>`;
 }
 function supportCard(a) {
-  if (!a || a.soon) return '';
+  // A game the player added is a file of theirs: there's nothing about it to support or not.
+  if (!a || a.soon || a.added) return '';
   const id = a.id;
   const core = supOf(a);
   if (core && core.problem) return supportProblemCard(a, String(core.problem));
@@ -3172,7 +3225,7 @@ function readyGames() {
 // the last favorite removed): back to All, since its chip isn't there to switch back with.
 function libFilterOk() {
   const f = S.lib.filter;
-  const any = f === 'update' ? Object.keys(S.updates).some((id) => S.library[id])
+  const any = f === 'update' ? readyUpdates().length > 0
     : f === 'setup' ? libRecs().some(needsCopySetup)
       : f === 'ready' ? readyGames().length > 0
       : f === 'plug' ? libRecs().some((g) => g.added_by)
@@ -3244,7 +3297,10 @@ function libList() {
   let list = libRecs().map((g) => ({ g, a: libApp(g) })).concat(savedItems());
   if (S.lib.filter === 'saved') list = list.filter((x) => x.saved);
   if (S.lib.filter === 'inst') list = list.filter((x) => !x.saved);
-  if (S.lib.filter === 'update') list = list.filter((x) => S.updates[parentId(x.g.id)]);
+  if (S.lib.filter === 'update') {
+    const ready = readyUpdates();
+    list = list.filter((x) => ready.includes(parentId(x.g.id)));
+  }
   // Installed games still waiting for the player's copy (as its count says); saved ones are under Not Installed.
   if (S.lib.filter === 'setup') list = list.filter((x) => !x.saved && needsCopySetup(x.g));
   if (S.lib.filter === 'ready') list = list.filter((x) => !x.saved && readyToPlay(x.g));
@@ -3278,7 +3334,7 @@ function pageLibrary() {
       <div class="empty"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>
       <h2>${esc(t('Nothing installed yet'))}</h2><p>${esc(t('Pick a recomp in the Catalog and install it. It shows up here, ready to play.'))}</p><div class="acts"><button type="button" class="btn" data-act="adopt">${esc(t('Bring Your Recomps'))}</button><button type="button" class="btn main" data-go="discover">${esc(t('Browse the Catalog'))}</button>${devOn() ? `<button type="button" class="btn" data-act="dev-add">${esc(t('Add a local build'))}</button>` : ''}</div></div></div>`;
   }
-  const n = Object.keys(S.updates).filter((id) => S.library[id]).length;
+  const n = readyUpdates().length, all = updatesForAll().length;
   const setup = libRecs().filter(needsCopySetup).length;
   // One for each tile the filter shows: the versions of one game share a tile.
   const ready = gameCount(readyGames().map(libApp));
@@ -3294,7 +3350,7 @@ function pageLibrary() {
       <button type="button" class="btn" data-act="gh-add">${BRANCH_S}${esc(t('Add a Recomp'))}</button>
       ${devOn() ? `<button type="button" class="btn" data-act="dev-add">${esc(t('Add a local build'))}</button>` : ''}
       ${consoleSel}<label class="pill-sel">${esc(t('Sort'))}<select class="sel" data-act="libsort"><option value="played"${S.lib.sort === 'played' ? ' selected' : ''}>${esc(t('Recently played'))}</option><option value="time"${S.lib.sort === 'time' ? ' selected' : ''}>${esc(t('Most played'))}</option><option value="az"${S.lib.sort === 'az' ? ' selected' : ''}>${esc(t('A to Z'))}</option><option value="game"${S.lib.sort === 'game' ? ' selected' : ''}>${esc(t('Game A to Z'))}</option><option value="console"${S.lib.sort === 'console' ? ' selected' : ''}>${esc(t('Console'))}</option><option value="size"${S.lib.sort === 'size' ? ' selected' : ''}>${esc(t('Size'))}</option></select></label></div></div>
-    <div class="chips"><button type="button" class="chip${S.lib.filter === 'all' ? ' on' : ''}" data-act="libf" data-f="all">${esc(t('All'))} <b>${fmtNum(total)}</b></button>${nsaved ? `<button type="button" class="chip${S.lib.filter === 'inst' ? ' on' : ''}" data-act="libf" data-f="inst">${esc(t('Installed'))} <b>${fmtNum(libRecs().length)}</b></button>` : ''}${n ? `<button type="button" class="chip${S.lib.filter === 'update' ? ' on' : ''}" data-act="libf" data-f="update">${esc(t('Update ready'))} <b>${fmtNum(n)}</b></button>` : ''}${ready ? `<button type="button" class="chip${S.lib.filter === 'ready' ? ' on' : ''}" data-act="libf" data-f="ready">${esc(t('Ready to play'))} <b>${fmtNum(ready)}</b></button>` : ''}${setup ? `<button type="button" class="chip${S.lib.filter === 'setup' ? ' on' : ''}" data-act="libf" data-f="setup">${esc(t('Needs your copy'))} <b>${fmtNum(setup)}</b></button>` : ''}${plug ? `<button type="button" class="chip${S.lib.filter === 'plug' ? ' on' : ''}" data-act="libf" data-f="plug">${esc(t('From Plugins'))} <b>${fmtNum(plug)}</b></button>` : ''}${nf ? `<button type="button" class="chip${S.lib.filter === 'fav' ? ' on' : ''}" data-act="libf" data-f="fav">${STAR}${esc(t('Favorites'))} <b>${fmtNum(nf)}</b></button>` : ''}${nsaved ? `<button type="button" class="chip${S.lib.filter === 'saved' ? ' on' : ''}" data-act="libf" data-f="saved">${esc(t('Not Installed'))} <b>${fmtNum(nsaved)}</b></button>` : ''}${n > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n }))}</button>` : ''}</div>
+    <div class="chips"><button type="button" class="chip${S.lib.filter === 'all' ? ' on' : ''}" data-act="libf" data-f="all">${esc(t('All'))} <b>${fmtNum(total)}</b></button>${nsaved ? `<button type="button" class="chip${S.lib.filter === 'inst' ? ' on' : ''}" data-act="libf" data-f="inst">${esc(t('Installed'))} <b>${fmtNum(libRecs().length)}</b></button>` : ''}${n ? `<button type="button" class="chip${S.lib.filter === 'update' ? ' on' : ''}" data-act="libf" data-f="update">${esc(t('Update ready'))} <b>${fmtNum(n)}</b></button>` : ''}${ready ? `<button type="button" class="chip${S.lib.filter === 'ready' ? ' on' : ''}" data-act="libf" data-f="ready">${esc(t('Ready to play'))} <b>${fmtNum(ready)}</b></button>` : ''}${setup ? `<button type="button" class="chip${S.lib.filter === 'setup' ? ' on' : ''}" data-act="libf" data-f="setup">${esc(t('Needs your copy'))} <b>${fmtNum(setup)}</b></button>` : ''}${plug ? `<button type="button" class="chip${S.lib.filter === 'plug' ? ' on' : ''}" data-act="libf" data-f="plug">${esc(t('From Plugins'))} <b>${fmtNum(plug)}</b></button>` : ''}${nf ? `<button type="button" class="chip${S.lib.filter === 'fav' ? ' on' : ''}" data-act="libf" data-f="fav">${STAR}${esc(t('Favorites'))} <b>${fmtNum(nf)}</b></button>` : ''}${nsaved ? `<button type="button" class="chip${S.lib.filter === 'saved' ? ' on' : ''}" data-act="libf" data-f="saved">${esc(t('Not Installed'))} <b>${fmtNum(nsaved)}</b></button>` : ''}${all > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n: all }))}</button>` : ''}</div>
     <div id="llist" class="${libWide() ? 'wide' : ''}" style="--tile:${libTile()}">${libraryGrid()}</div>
   </div>`;
 }
@@ -3566,7 +3622,7 @@ function gameTabs(a) {
   const id = a.id, inst = S.library[id];
   const su = S.setup[id];
   const local = inst && inst.local && inst.tag !== 'own';
-  const tabs = (local ? [['dev', t('Developer')], ['overview', t('Overview')]] : inst && inst.local ? [['overview', t('Overview')]] : [['overview', t('Overview')]].concat(a.repo ? [['updates', t('Updates')]] : [])).concat(hasSettings(id) || (su === 'loading' && inst && S.easy.has(id)) ? [['settings', t('Game settings'), su && su.beta && su.settings && su.settings.length ? BETA_MARK() : '']] : [], inst && looksHere() ? [['looks', t('Shaders')]] : [], S.mods[id] && S.mods[id] !== 'loading' ? [['mods', t('Mods')]] : [], inst ? [['saves', t('Saves')]] : [], inst ? [['installed', t('Manage')]] : [], window.achTabs ? window.achTabs(id) : [], window.pluginTabs ? window.pluginTabs(id) : []);
+  const tabs = (local ? [['dev', t('Developer')], ['overview', t('Overview')]] : inst && inst.local ? [['overview', t('Overview')]] : [['overview', t('Overview')]].concat(a.repo && !a.added ? [['updates', t('Updates')]] : [])).concat(hasSettings(id) || (su === 'loading' && inst && S.easy.has(id)) ? [['settings', t('Game settings'), su && su.beta && su.settings && su.settings.length ? BETA_MARK() : '']] : [], inst && looksHere() ? [['looks', t('Shaders')]] : [], S.mods[id] && S.mods[id] !== 'loading' ? [['mods', t('Mods')]] : [], inst ? [['saves', t('Saves')]] : [], inst ? [['installed', t('Manage')]] : [], window.achTabs ? window.achTabs(id) : [], window.pluginTabs ? window.pluginTabs(id) : []);
   if (!tabs.some(([k]) => k === S.tab)) S.tab = local ? 'dev' : 'overview';
   return tabs;
 }
@@ -4117,9 +4173,10 @@ function manageTab(a) {
   const card = (title, rows) => `<div class="card"><div class="card-h"><h3>${esc(title)}</h3></div>${rows.join('')}</div>`;
   const shotsCard = `<div class="card"><div class="card-h" style="margin-bottom:14px"><h3>${esc(t('Screenshots'))}</h3><button type="button" class="btn sm" data-act="shots-folder" data-id="${esc(id)}">${esc(t('Open folder'))}</button></div>
       ${shots && shots.length ? `<div class="shots">${shots.slice(0, 8).map((f, i) => `<button type="button" class="shot" data-act="shot-g" data-id="${esc(id)}" data-i="${i}" data-path="${esc(f)}"><img src="${esc(fileSrc(f))}" alt="${esc(t('Screenshot'))}" loading="lazy"${LOADED.has(fileSrc(f)) ? ' class="ld"' : ''}></button>`).join('')}</div>` : `<p class="muted" style="margin:0">${esc(S.os === 'macos' ? t('In-game screenshot capture is not available on Mac yet.') : t('None yet. While you play, press F12, or View + RB on a controller.'))}</p>`}</div>`;
-  const leave = inst.local && !madeForPlugin(inst) ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Your folder stays exactly as it is.'))}</span></div><button type="button" class="btn danger" data-act="dev-remove" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
+  const leave = inst.added ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Its file and saves stay where they are.'))}</span></div><button type="button" class="btn danger" data-act="game-out" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
+    : inst.local && !madeForPlugin(inst) ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Your folder stays exactly as it is.'))}</span></div><button type="button" class="btn danger" data-act="dev-remove" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
     : `<div class="set-row"><div class="k"><b>${esc(t('Uninstall'))}</b><span>${esc(staysInLibrary(id) ? t('It stays in your Library under Not Installed. You choose whether its folder goes too.') : t('Takes it out of your Library. You choose whether its folder goes too.'))}</span></div>${S.uninstalling.has(id) ? `<button type="button" class="btn danger" disabled>${esc(t('Uninstalling…'))}</button>` : `<button type="button" class="btn danger" data-act="uninstall" data-id="${esc(id)}">${esc(t('Uninstall'))}</button>`}</div>`;
-  return `<div class="stack">${inst.added_by ? '' : card(t('Updates'), manageUpdateRows(id, inst))}${card(t('Starting the Game'), manageStartRows(id, inst))}${card(t('Files and Saves'), manageFileRows(id, inst))}${shotsCard}<div class="card">${leave}</div></div>`;
+  return `<div class="stack">${inst.added_by || inst.added ? '' : card(t('Updates'), manageUpdateRows(id, inst))}${card(t('Starting the Game'), manageStartRows(id, inst))}${card(t('Files and Saves'), manageFileRows(id, inst))}${shotsCard}<div class="card">${leave}</div></div>`;
 }
 // Which version it has, and how it gets the next one.
 function manageUpdateRows(id, inst) {
@@ -4397,14 +4454,24 @@ function rereadSetup(id) {
   SETUP_READS[id] = readSetup(id, true);
   return SETUP_READS[id];
 }
-// A setup open on the desktop or in Big Picture, which nothing opened by itself should replace.
-const setupOpen = () => !!(SU.el || (window.tvSetupBusy && window.tvSetupBusy()));
+// The game whose setup is open, on the desktop or in Big Picture.
+const setupShownId = () => (SU.el ? SU.id : window.tvSetupId ? window.tvSetupId() : null);
+// Whether that setup is the one an event of the core's is about (`id`: as the core names it).
+const setupShows = (id) => setupShownId() === idOnPage(id);
+// Nothing opened by itself should replace an open setup.
+const setupOpen = () => !!setupShownId();
 // Its status is out of date (its copy changed, or the player changed it): a read still under way
 // doesn't count anymore, and the next look reads it again.
 function forgetSetup(id) {
   delete S.setup[id];
   delete SETUP_READS[id];
   SETUP_READ_NO[id] = (SETUP_READ_NO[id] || 0) + 1;
+}
+// Its setup was closed at `stage`. Past the steps something ran, so what the game has now is read again.
+function readSetupAfter(id, stage) {
+  if (stage === 'steps') return;
+  forgetSetup(id);
+  loadSetup(id);
 }
 async function readSetup(id, quiet) {
   const n = (SETUP_READ_NO[id] || 0) + 1;
@@ -4587,6 +4654,8 @@ function needsCopySetup(g) {
 }
 // ---------- setting a game up with the player's copy ----------
 const SU = { id: null, el: null, stage: 'steps', step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '' };
+// The setups Play runs with no window yet, by game (quietBuild in update-build.js).
+const QUIET = new Map();
 const suDrive = createSetupDriveLight();
 // Easy Setup's window opened or closed: while it's open the core keeps how the game was set up, and
 // puts that back when it closes without a setup that worked (picks made in it, a run that failed).
@@ -4677,13 +4746,14 @@ async function pickEdition(id, ed, gid) {
 }
 async function setupModal(id) {
   id = setupRunOf(id);
-  if (document.body.classList.contains('tv-on') && window.tvSetup) { S.setupNote = null; return window.tvSetup(id); }
+  if (document.body.classList.contains('tv-on') && window.tvSetup) return window.tvSetup(id);
   if (SU.el && SU.id === id) {
     const f = $('.pick, .found .btn, .su-x', SU.el);
     if (f) f.focus();
     return;
   }
   if (SU.el && SU.stage === 'run' && SU.id !== id) return toast(t('Finish the setup that\'s running first.'));
+  if (QUIET.has(id)) return quietAsked(id);
   const activeJob = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
   if (activeJob) {
     closeSetup(true);
@@ -4716,11 +4786,14 @@ async function setupModal(id) {
   if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
   closeSetup(true);
   // Every game's files, whatever its profile asks for, are chosen in the same steps (setup-steps.js).
-  // A note (a build that went missing) shows as the window's error line.
-  const note = S.setupNote && S.setupNote.id === id ? S.setupNote.text : '';
-  Object.assign(SU, { id, stage: 'steps', named: { at: 0, error: note }, step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', note: '', upd: false });
-  S.setupNote = null;
+  Object.assign(SU, { id, stage: 'steps', named: { at: 0, error: takeSetupNote(id) }, step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', note: '', upd: false });
   setupWindow(id);
+}
+// Why Play opened Easy Setup (a build that went missing): shown once, as the setup's error line.
+function takeSetupNote(id) {
+  const note = S.setupNote;
+  S.setupNote = null;
+  return note && note.id === id ? note.text : '';
 }
 // Easy Setup's window, on the steps or on a setup that's running already: that one can end back on
 // the steps, so both take the same buttons.
@@ -4811,13 +4884,9 @@ async function closeSetup(quiet) {
     // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
     if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
     suDrive.stop(); suTickStop();
-    cancelSetup(id);
     setupClosed(id);
     SU.el.remove(); SU.el = null; SU.upd = false;
-    forgetSetup(id);
-    loadSetup(id);
-    render(true);
-    if (S.view === 'game') refreshGame();
+    cancelSetup(id);
     toast(tf('Setup for {name} was cancelled.', { name: a.name }));
     return;
   }
@@ -4833,9 +4902,9 @@ async function closeSetup(quiet) {
   const upd = SU.upd;
   SU.upd = false;
   // The update window closed while another file was chosen: that pick is dropped (setup_end), so the
-  // setup is read again after it, and the next Play has the window as it was.
+  // setup is read again after it, and the next Play starts from how it was.
   if (!quiet && upd && closingStage === 'steps') setupClosing.then(() => { forgetSetup(closingId); loadSetup(closingId); });
-  if (!quiet && closingStage !== 'steps' && closingId) { forgetSetup(closingId); loadSetup(closingId); }
+  if (!quiet && closingId) readSetupAfter(closingId, closingStage);
 }
 // A click beside the window or Escape: while it runs it's minimized (the setup goes on), else closed.
 function suDismiss() {
@@ -4942,6 +5011,35 @@ function canSetUpAgain(id) {
   const su = S.setup[id];
   return S.easy.has(id) && !!su && su !== 'loading' && !!su.needs && !!(su.copy || su.inputs_ready);
 }
+// Asks about each of these options, on the desktop and in Big Picture, and keeps the answers: { id: on },
+// or null when the player closed the question. building: its setup step runs right after, whatever
+// the answers are, so turning one on costs no extra setup.
+async function askOpts(id, list, building) {
+  const name = (byId(id) || S.library[id] || {}).name || id;
+  const again = building ? '' : `<p class="muted">${esc(t('Turning it on sets the game up again from your copy.'))}</p>`;
+  const answers = {};
+  for (const o of list) {
+    const link = o.license && o.license.url ? `<a href="#" data-url="${esc(o.license.url)}">${esc(o.license.name || o.license.url)}</a>` : '';
+    const accepts = link ? `<p>${htmlFill(t('Turning it on accepts the {license}.'), { license: link })}</p>` : '';
+    const text = `${o.note ? `<p>${esc(o.note)}</p>` : ''}${accepts}${o.required ? `<p>${esc(prepReq())}</p>` : ''}${again}`;
+    const licensed = o.license && o.license.name ? tf('Accepts the {license}', { license: o.license.name }) : '';
+    const off = { label: t('Not now'), sub: building ? '' : t('Play as it is'), icon: 'play', v: 'off', focus: !o.on };
+    const on = { label: t('Turn on'), sub: licensed || (building ? '' : t('Sets the game up again from your copy')), icon: 'check', v: 'on', main: true, focus: !!o.on };
+    // The option's name is in the title: Big Picture shows the title and the buttons only.
+    const v = await ask(tf('New in {name}: {option}', { name, option: o.label }), text, [off, on]);
+    if (v === null) return null;
+    answers[o.id] = v === 'on';
+  }
+  try { await invoke('set_prepare_opts', { id, opts: answers }); } catch (e) { fail(e); return null; }
+  for (const o of (S.setup[id] || {}).prepare_options || []) {
+    if (!(o.id in answers)) continue;
+    o.on = answers[o.id];
+    o.new = false;
+  }
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+  return answers;
+}
 // Before it plays: each new option is asked about once. Turn on keeps the tick and opens Set Up
 // Again; Not now keeps it off and the game starts as it is. True when it shouldn't start now.
 async function askNewOpts(id) {
@@ -4952,29 +5050,12 @@ async function askNewOpts(id) {
     su = S.setup[id];
     if (SETUP_ERRORS[id]) return false;
   }
-  // A new build is due anyway: the update window asks about them with it.
+  // Its setup step runs again anyway: finishUpdate asks about them before it does.
   if (updateBuildDue(id)) return false;
   const list = newPrepOpts(su);
   if (!list.length) return false;
-  const name = (S.library[id] || {}).name || id;
-  const answers = {};
-  for (const o of list) {
-    const link = o.license && o.license.url ? `<a href="#" data-url="${esc(o.license.url)}">${esc(o.license.name || o.license.url)}</a>` : '';
-    const text = `${o.note ? `<p>${esc(o.note)}</p>` : ''}${link ? `<p>${htmlFill(t('Turning it on accepts the {license}.'), { license: link })}</p>` : ''}<p class="muted">${esc(t('Turning it on sets the game up again from your copy.'))}</p>`;
-    const sub = o.license && o.license.name ? tf('Accepts the {license}', { license: o.license.name }) : t('Sets the game up again from your copy');
-    // The option's name is in the title: Big Picture shows the title and the buttons only.
-    const v = await ask(tf('New in {name}: {option}', { name, option: o.label }), text, [{ label: t('Not now'), sub: t('Play as it is'), icon: 'play', v: 'off', focus: true }, { label: t('Turn on'), sub, icon: 'check', v: 'on', main: true }]);
-    if (v === null) return true;
-    answers[o.id] = v === 'on';
-  }
-  try { await invoke('set_prepare_opts', { id, opts: answers }); } catch (e) { fail(e); return true; }
-  for (const o of su.prepare_options) {
-    if (!(o.id in answers)) continue;
-    o.on = answers[o.id];
-    o.new = false;
-  }
-  render(true);
-  if (window.tvRefresh) window.tvRefresh();
+  const answers = await askOpts(id, list);
+  if (!answers) return true;
   if (!Object.values(answers).some(Boolean)) return false;
   setupModal(id);
   return true;
@@ -5044,8 +5125,8 @@ async function suBegin(path, anyway) {
 // Builds after an update: a game whose new release builds again. Each one waits in a queue and
 // builds in the background, one at a time (two builds at once would fight over the drive and the
 // processor), when nothing has to be asked: its files are still there (or it builds from what it
-// kept), and the update added no option to answer. Any other game builds on the next Play, in its
-// Finish the Update window.
+// kept), and the update added no option to answer. Any other game builds on the next Play
+// (finishUpdate).
 S.buildQ = [];
 S.building = null;
 // Their downloads take turns the same way: the next such update starts downloading only once the
@@ -5120,12 +5201,23 @@ function cancelDownload(id) {
   if ((S.paused || {})[id]) { delete S.paused[id]; render(true); }
   return invoke('cancel', { id });
 }
-// Built in the background as it is: nothing to ask the player first.
-function buildsQuietly(id) {
+// What comes next for a game that was updated, for Play (finishUpdate, on the desktop and in Big
+// Picture) and for the builds in the background: '' (nothing is due), 'ask' (options only the
+// player can answer), 'easy' (Easy Setup: a file is missing) or 'quiet' (its setup step runs as it is).
+function updateNext(id) {
   const su = S.setup[id];
-  if (!su || su === 'loading' || !updateBuildDue(id) || prepBlocked(su) || newPrepOpts(su).length) return false;
+  if (!su || su === 'loading' || !updateBuildDue(id)) return '';
+  if (prepBlocked(su) || newPrepOpts(su).length) return 'ask';
   const missing = (su.inputs || []).some((r) => r.active && !r.optional && !r.runtime && !r.path && !r.included);
-  return !missing && !!(su.kept || su.copy);
+  return !missing && (su.kept || su.copy) ? 'quiet' : 'easy';
+}
+// Built in the background as it is: nothing to ask the player first.
+const buildsQuietly = (id) => updateNext(id) === 'quiet';
+// Runs its setup again from the files it was set up with, or from what it kept.
+function buildAgain(id) {
+  const su = S.setup[id];
+  const named = (su.inputs || []).length > 0;
+  return named ? invoke('setup_inputs_run', { id, copy: null }) : invoke('setup_copy', { id, path: su.kept ? '' : su.copy });
 }
 // A build after an update finished: remembered per game with the version it built, so its row
 // in Recent says Built.
@@ -5150,7 +5242,7 @@ function buildLeft(id) {
 const buildWaits = (id) => S.building === id || S.buildQ.includes(id);
 function queueBuild(id) {
   if (buildWaits(id)) return;
-  // Its build already started another way (Finish the Update, Build Now on its page): that one is
+  // Its build already started another way (Play, Easy Setup): that one is
   // the build after the update, shown building on Downloads, not queued behind itself.
   if ((S.setupJobs || {})[id]) {
     if (!S.building) S.building = id;
@@ -5179,10 +5271,7 @@ async function startNextBuild() {
     if (S.running.has(id) || !buildsQuietly(id)) continue;
     S.building = id;
     if (S.view === 'downloads') render(true);
-    const su = S.setup[id];
-    const named = (su.inputs || []).length > 0;
-    const run = named ? invoke('setup_inputs_run', { id, copy: null }) : invoke('setup_copy', { id, path: su.kept ? '' : su.copy });
-    try { await run; } catch (e) {
+    try { await buildAgain(id); } catch (e) {
       S.building = null;
       toast(tf('{name}: {msg}', { name: (byId(id) || { name: id }).name, msg: cleanMsg(String(e && e.message ? e.message : e)) }), true);
       continue;
@@ -5215,16 +5304,21 @@ function nextInLine() {
 // The player cancelled a setup. The core sends nothing about it any more, so its last progress goes
 // here, and what waited for it goes on.
 async function cancelSetup(id) {
-  if (S.setupJobs) delete S.setupJobs[id];
-  if (S.building === id) S.building = null;
-  await invoke('setup_cancel', { id }).catch(() => {});
-  // A line on its way when it was pressed put the setup back, and no other would take it away.
-  if (S.setupJobs && S.setupJobs[id]) {
-    delete S.setupJobs[id];
-    buildsChanged();
+  const showGone = () => {
+    if (S.setupJobs) delete S.setupJobs[id];
+    buildLeft(id);
     render(true);
     if (S.view === 'game') refreshGame();
-  }
+  };
+  showGone();
+  const stopped = invoke('setup_cancel', { id }).catch(() => {});
+  quietCancelled(id);
+  await stopped;
+  // A line on its way when it was pressed put the setup back, and no other would take it away.
+  if (S.setupJobs && S.setupJobs[id]) showGone();
+  // The steps that ran may have left something behind, or taken it away.
+  forgetSetup(id);
+  loadSetup(id);
   nextInLine();
 }
 // The way toggleAutoUpdate works for updates.
@@ -5401,7 +5495,8 @@ function suPump() {
     }
     const cur = SU_ORDER.indexOf(SU.step), next = SU_ORDER.indexOf(ev.step);
     if (next > cur) {
-      const wait = 700 - (Date.now() - SU.at);
+      // Not after an update: that window only starts the game, which would wait for every step.
+      const wait = SU.upd ? 0 : 700 - (Date.now() - SU.at);
       if (wait > 0) { SU.timer = setTimeout(suPump, wait); return; }
       // `over`, not `done`: a read's events carry `done`, the bytes read so far, which isn't "finished".
       SU.steps[SU.step] = Object.assign({}, SU.steps[SU.step], { over: true });
@@ -5415,7 +5510,8 @@ function suPump() {
   suDraw();
 }
 T.event.listen('setup', ({ payload }) => {
-  const p = Object.assign({}, payload, { id: idOnPage(payload.id) });
+  const id = idOnPage(payload.id), quiet = QUIET.has(id);
+  const p = Object.assign({}, payload, { id, quiet });
   if (!S.setupJobs) S.setupJobs = {};
   if (p.step === 'done') {
     // A build after an update: building in the background, or one that was due (its setup isn't
@@ -5425,13 +5521,17 @@ T.event.listen('setup', ({ payload }) => {
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
-    onSetupFinished(p.id, !!(SU.el && SU.id === p.id) || !!document.querySelector('.tv-setup:not(.out)'));
+    onSetupFinished(p.id, quiet || setupShows(p.id));
+    if (quiet) quietDone(p.id);
   } else if (p.step === 'error') {
+    // Its window opens with the error, which says enough: no message beside it.
+    if (quiet) quietShow(p.id, p);
     delete S.setupJobs[p.id];
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
-    if (!SU.el || SU.id !== p.id) {
+    // An open setup shows the failure itself.
+    if (!quiet && !setupShows(p.id)) {
       toast(p.text ? setupFailShort(p.text) : t("Setup didn't finish."), true);
       render(true);
       if (S.view === 'game') refreshGame();
@@ -5442,9 +5542,10 @@ T.event.listen('setup', ({ payload }) => {
     paintSetupProgress(p.id);
     paintBuildRow(p.id);
     // A new build: a row on Downloads and one more in the sidebar's count.
-    if (started) buildsChanged();
+    if (started && !quiet) buildsChanged();
+    if (quiet) quietHeard(p);
   }
-  if (SU.el && p.id === SU.id && SU.stage === 'run') {
+  if (SU.el && setupShows(p.id) && SU.stage === 'run') {
     SU.q.push(p);
     suPump();
   }
@@ -6707,14 +6808,15 @@ function buildPct(id) {
   return ev.step === 'extras' ? Math.round((ev.pct || 0) * 100) : 0;
 }
 // Every build running now: the one after an update, and any started from a game's page (Easy
-// Setup's Set Up, Finish the Update's Build Now), watched in its window or hidden. Downloads lists
+// Setup's Set Up, Play after an update), watched in its window or hidden. Downloads lists
 // them and the sidebar counts them. A game still downloading shows as its download.
 function buildsNow() {
   const jobs = S.setupJobs || {};
   // Downloads shows downloads and builds only: a setup with no build step of its own (it reads and
   // checks the copy, and sets the game up) stays off it. A build after an update that hasn't sent
   // its first step yet counts.
-  const isBuild = (id) => !jobs[id] || !!jobs[id].extras;
+  // Nor one that only looks if there's anything to build, on the way from Play (quietBuild).
+  const isBuild = (id) => !jobs[id] || (!!jobs[id].extras && !jobs[id].quiet);
   const ids = [S.building, ...Object.keys(jobs)];
   return [...new Set(ids)].filter((id) => id && !S.jobs[id] && isBuild(id));
 }
@@ -6855,8 +6957,8 @@ function scanPill(h) {
 }
 // A Completed row's way to its patch notes: a quiet "i", so the list stays calm.
 const INFO_I = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
-// Recent's Built pill: the build after that update finished (Build Again After Updates, or Finish
-// the Update). Its own colour, apart from the store's Safe pill.
+// Recent's Built pill: the build after that update finished (Build Again After Updates, or the next
+// Play). Its own colour, apart from the store's Safe pill.
 const BUILT_I = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
 const BUILT_TIP = N_("Built again after this update, so it's ready to play.");
 // A building row's Open: its game's page, with the build's window on top.
@@ -6927,15 +7029,15 @@ function pageDownloads() {
   if (!S.dlHist) loadDlHist();
   const hist = S.dlHist || [];
   const act = Object.keys(S.jobs).concat(Object.keys(S.paused || {}).filter((id) => !S.jobs[id])), fails = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
-  const ups = Object.keys(S.updates).filter((id) => S.library[id] && !S.jobs[id] && !(S.paused || {})[id]);
+  const ups = readyUpdates();
   const appOf = (id) => { const pj = S.jobs[id] && S.jobs[id].plug ? S.jobs[id] : null; return pj ? { id, name: pj.name, plug: pj } : byId(id) || { id, name: S.library[id]?.name || id }; };
   // A row's picture: the game's wide art when it has some (like Steam's), else its cover.
   const wide = (id, w = 320) => { const a = appOf(id); if (a.plug) { const pm = plugMan(a.plug.plugin); return `<span class="cap ph plug-ph">${pm ? plugIcon(pm, pm.icon) : PUZZLE}</span>`; }
     return a.hero ? pic(thumbOf(a.hero, w), 'cap') : a.cover ? `<span class="cap cov">${pic(thumbOf(a.cover, 160))}</span>` : '<span class="cap ph"></span>'; };
   // Downloading: one list. What's moving comes first (downloads, then a build right after an
   // update), then everything waiting its turn as a quiet row. Cancel is the ✕ on each row.
-  const xBtn = (id, act = 'cancel') => { const j = S.jobs[id] || {};
-    return `<button type="button" class="btn sm sq" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}"${j.phase === 'unpack' ? ' disabled' : ''}>${XS}</button>`; };
+  const xBtn = (id, act = 'cancel') => { const late = act === 'cancel' && S.jobs[id] && !canCancel(id);
+    return `<button type="button" class="btn sm sq" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}"${late ? ' disabled' : ''}>${XS}</button>`; };
   // The store's check of the version a row is getting (an update's new one; a build's, the one it
   // just downloaded), as on Updates ready. A first install doesn't know its version here yet.
   const pillOf = (id, tag) => scanPill(nextFile(id, tag, { update: true }));
@@ -7001,7 +7103,7 @@ function pageDownloads() {
   const nothing = !dlCount && !ups.length && !fails.length && !shown.length;
   const n = (k) => `<span class="dl-n">${k}</span>`;
   const shelf = (title, count, extra, rows) => `<section class="shelf"><div class="shelf-h"><h2>${esc(title)}${n(count)}</h2>${extra}</div><div class="dl-list">${rows}</div></section>`;
-  const updateAll = ups.length > 1 ? `<button type="button" class="btn sm" data-act="update-all">${DOWN}${esc(t('Update all'))}</button>` : '';
+  const updateAll = updatesForAll().length > 1 ? `<button type="button" class="btn sm" data-act="update-all">${DOWN}${esc(t('Update all'))}</button>` : '';
   const clear = shown.length ? `<button type="button" class="btn sm" data-act="dl-clear" data-k="dl_cleared">${esc(t('Clear history'))}</button>` : '';
   return `<div class="page dl-page" style="max-width:1100px"><div class="head"><div><h1>${esc(t('Downloads'))}</h1><p>${esc(t('Each download is matched against GitHub\'s checksum. The label says how the store checked that file.'))}</p></div>${checkAllBtn()}</div>
     ${dlRows ? shelf(dlTitle(building, buildWaiting), dlCount, pauseBtn, dlRows) : ''}
@@ -7695,7 +7797,7 @@ function renderSide() {
   const builds = buildsNow();
   const buildsWaiting = S.buildQ.filter((id) => !S.jobs[id] && !builds.includes(id));
   const nd = Object.keys(S.jobs).length + builds.length + buildsWaiting.length;
-  const nu = Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id]).length;
+  const nu = readyUpdates().length;
   const nb = $('#n-dl');
   nb.textContent = nd || nu || '';
   nb.classList.toggle('badge-n', !nd && nu > 0);
@@ -8151,7 +8253,7 @@ async function refreshState() {
   for (const id of Object.keys(S.jobs)) if (!live.has(id) && !S.jobs[id].held && now - (S.jobs[id].at || 0) > 5000) delete S.jobs[id];
   for (const id of live) if (!S.jobs[id] && !(now - (ENDED[id] || 0) < 5000)) S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: now };
   // Setups running in the background come with the state, so this is one call, not two.
-  S.setupJobs = Object.fromEntries(Object.entries(st.setupJobs || {}).map(([id, ev]) => [idOnPage(id), ev]));
+  S.setupJobs = Object.fromEntries(Object.entries(st.setupJobs || {}).map(([id, ev]) => [idOnPage(id), Object.assign({}, ev, { quiet: QUIET.has(idOnPage(id)) })]));
   await renewSupport();
 }
 const ENDED = {};
@@ -8332,7 +8434,10 @@ async function freeUpSpace(id) {
   if (!sp) return;
   // A setup step that kept what it needs (prepare.keeps_copy) builds updates from that, not the copy.
   const again = su.kept ? t('Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.') : t('Setting the game up again, or an update that builds it again, asks for your copy again.');
-  const v = await ask(t('Free Up Space?'), `<p>${esc(tf('{file} goes to the {bin}. You can put it back from there.', { file: sp.path, bin: binName() }))}</p><p class="muted">${esc(again)}</p>`,
+  const files = [sp.path, ...(sp.more || [])];
+  const one = () => `<p>${esc(tf('{file} goes to the {bin}. You can put it back from there.', { file: sp.path, bin: binName() }))}</p>`;
+  const several = () => `<p>${esc(tf('These files go to the {bin}. You can put them back from there.', { bin: binName() }))}</p><ul>${files.map((f) => `<li class="path" dir="auto">${esc(f)}</li>`).join('')}</ul>`;
+  const v = await ask(t('Free Up Space?'), `${files.length > 1 ? several() : one()}<p class="muted">${esc(again)}</p>`,
     [{ label: tf('Move to the {bin}', { bin: binName() }), icon: 'bin', v: 'yes', main: true }, { label: t('Cancel'), icon: 'chevL', v: null }]);
   if (v !== 'yes') return;
   try {
@@ -9338,13 +9443,15 @@ function gameMenu(id) {
     ...(S.view !== 'game' || S.arg !== id ? [{ act: 'open', id, label: t('Game page'), icon: 'page' }] : []),
     { act: 'pin', id, label: pinned ? t('Unpin from the sidebar') : t('Pin to the sidebar'), icon: 'pin' },
     ...(!g && isSaved(id) ? [{ act: 'unsave', id, label: t('Remove from Library'), icon: 'bin' }] : []),
-    ...(x && !x.custom ? [isHidden(id) ? { act: 'unhide', id, label: t('Show in Catalog'), icon: 'hide' } : { act: 'hide', id, label: t('Hide from Catalog'), icon: 'hide' }] : []),
+    ...(x && !x.custom && !(g && g.added) ? [isHidden(id) ? { act: 'unhide', id, label: t('Show in Catalog'), icon: 'hide' } : { act: 'hide', id, label: t('Hide from Catalog'), icon: 'hide' }] : []),
     // Its own pictures and words before it's installed too (they stay when it is).
     ...(!g && x ? [{ act: 'customize', id, label: t('Edit Name and Artwork…'), icon: 'shot' }] : []),
     ...(g ? ['-',
       { act: 'customize', id, label: t('Edit Name and Artwork…'), icon: 'shot' },
       ...(x && x.custom ? [{ act: 'edit-info', id, label: t('Edit Game Info…'), icon: 'page' }] : []),
       ...(canSetUpAgain(id) ? [{ act: 'setup', id, label: t('Setup Options…'), icon: 'disc', dot: newOpts }] : []),
+      ...(takesGames(id) ? [{ act: 'add-games', id, label: t('Add Games'), icon: 'plus' }] : []),
+      ...(g.added ? [{ act: 'game-file', id, label: t('Pick Its File Again'), icon: 'page' }] : []),
       ...(changeEditionOk(id) ? [{ act: 'edition', id, label: t('Change Edition…'), icon: 'swap' }] : []),
       { label: t('Add To'), icon: 'plus', sub: [
         // Not on a Mac: the shortcut the launcher makes is Linux's .desktop file, which a Mac ignores.
@@ -9366,7 +9473,9 @@ function gameMenu(id) {
       ] },
       ...(hasOwnPlaytime(id) ? [{ act: 'play-reset', id, label: t('Reset Play Time…'), icon: 'history' }] : []),
     ] : links.length ? ['-', ...links] : []),
-    ...(g && st !== 'uninstalling' ? ['-', { act: 'uninstall', id, label: t('Uninstall…'), cls: 'danger', icon: 'bin' }] : []),
+    // Uninstall is the program's. A game the player added only leaves the Library.
+    ...(g && g.added ? ['-', { act: 'game-out', id, label: t('Remove from Library'), cls: 'danger', icon: 'bin' }] : []),
+    ...(g && !g.added && st !== 'uninstalling' ? ['-', { act: 'uninstall', id, label: t('Uninstall…'), cls: 'danger', icon: 'bin' }] : []),
   ];
 }
 // Its project page, one row with the site's logo: its README is on Overview, its releases on
@@ -9460,11 +9569,13 @@ function confirmUninstall(id, picks = null) {
   // A recomp with several games: they all go with it.
   const many = hasGames(id) ? gamesOf(id, null) : null;
   const stays = staysInLibrary(id);
+  const leave = addedLeave(id);
   const s = document.createElement('div');
   s.className = 'scrim';
   s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="u-h"><h2 id="u-h">${esc(tf('Uninstall {name}?', { name: g.name }))}</h2>
     <p>${esc(g.added_by ? t('It comes out of your Library.') : stays ? t('It stays in your Library under Not Installed, so you can install it again any time.') : t('It comes out of your Library. You can install it again from the Catalog any time.'))}</p>
     ${many ? `<p>${esc(tf('Its {n} games are uninstalled with it: {games}.', { n: many.length, games: many.map((x) => x.name).join(', ') }))}</p>` : ''}
+    ${leave ? `<p>${esc(leave)}</p>` : ''}
     ${picks || ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del"${picks ? '' : ' checked'}></label>${picks && picks.length ? `<p class="muted">${esc(picksGoToo(picks))}</p>` : ''}<div id="u-saves"><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label></div>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep it'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Uninstall'))}</button></div></div>`;
   document.body.append(s);
@@ -9761,11 +9872,16 @@ function updateGame(id) {
     pumpUpdates();
   });
 }
-// What Update All starts, the desktop's and Big Picture's: every update that's ready, except for a
-// game that's running, being set up or being uninstalled.
+// The updates that are ready, by the recomp's id: what the Downloads pages list and their badges
+// count. One that's downloading or paused is listed with the downloads.
+function readyUpdates() {
+  return Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id] && !(S.paused || {})[id]);
+}
+// What Update All starts on every screen, and whether it's there (two or more): every update that's
+// ready, except for a game that's running, being set up or being uninstalled.
 function updatesForAll() {
-  const busy = (id) => S.jobs[id] || S.running.has(id) || settingUp(id) || S.uninstalling.has(parentId(id)) || (S.paused || {})[id];
-  return Object.keys(S.updates).filter((id) => S.library[id] && !busy(id));
+  const busy = (id) => S.running.has(id) || settingUp(id) || S.uninstalling.has(parentId(id));
+  return readyUpdates().filter((id) => !busy(id));
 }
 // Starts them (downloads wait their turn). Returns the games it started.
 function updateAllGames() {
@@ -9937,25 +10053,29 @@ function askData() {
 window.askData = askData;
 
 // Play, closing another game first if one is running (after asking).
-async function playGame(id, program) {
+// built: its update's setup step has just run for this same press (updDraw, and tsDraw in Big Picture).
+async function playGame(id, program, built) {
   // Its files are being deleted: starting it now would fail halfway.
   if (S.uninstalling.has(parentId(id))) return;
   if (S.missing && S.missing.has(parentId(id))) return missingModal(parentId(id));
   // Another game of the same recomp is running: one at a time, since they share one install.
   if (subOf(id) && S.running.has(parentId(id)) && !S.running.has(id)) return toast(tf('{name} is running. Close it first to play another of its games.', { name: (S.library[parentId(id)] || {}).name || '' }), true);
-  // Its update needs a new build first: the update window builds it, then starts the game.
-  if (updateBuildDue(id)) return updateBuildModal(id);
   // A second press while this one is still on its way (saving a look, the cloud check, ReShade)
   // does nothing.
   if (STARTING.has(id) || S.running.has(id)) return;
   return whileStarting(id, async () => {
+    // It was updated: its setup step runs again first, and may have something to build.
+    if (updateBuildDue(id)) {
+      if (!(await finishUpdate(id, built))) return;
+      built = true;
+    }
     // New setup options its project added: asked first, so Not now can still play right away.
     if (await askNewOpts(id)) return;
-    await playGame2(id, program);
+    await playGame2(id, program, built);
   });
 }
 window.playGame = playGame;
-async function playGame2(id, program) {
+async function playGame2(id, program, built) {
   // A look just picked in TV mode is saved before the game starts with it.
   if (window.tvFlushLooks) await window.tvFlushLooks();
   // Cloud saves: asked once per game, and a newer save from another PC put in place first.
@@ -9975,11 +10095,15 @@ async function playGame2(id, program) {
       if (gone) S.setupNote = { id, text: tf(BUILD_GONE, { folder: gone[1] }) };
       // Its developer changed how it's built (prepare.version) since it was set up: built again.
       const rebuild = /^NEED_REBUILD\|/.test(String(err && err.message ? err.message : err));
-      // An update did that: the update window, not Easy Setup (its status may not have been read yet).
+      // An update did that (its status wasn't read yet when Play was pressed): as playGame does.
       if (rebuild) {
         forgetSetup(id);
         await loadSetup(id);
-        if (updateBuildDue(id)) return updateBuildModal(id);
+        if (updateBuildDue(id)) {
+          if (!(await finishUpdate(id, built))) return;
+          built = true;
+          return go2(replace);
+        }
       }
       if (rebuild) S.setupNote = { id, text: t(SETUP_CHANGED) };
       // Its last build was stopped partway (Cancel, the launcher closing, a crash): said as that.
@@ -9996,6 +10120,9 @@ async function playGame2(id, program) {
         if (v === 'get') invoke('open_url', { url: 'https://www.python.org/downloads/' }).catch(fail);
         return;
       }
+      // A game the player added, whose file isn't where it was.
+      const file = String(err && err.message ? err.message : err).match(/^NEED_FILE\|(.*)$/);
+      if (file) return fileGone(id, file[1], () => go2(replace));
       // It couldn't tell which program is the game (every one looks like a tool): the player says.
       if (/^PICK_EXE\|/.test(String(err && err.message ? err.message : err))) return askProgram(id);
       if (!blocked(id, err)) fail(err);
@@ -10130,6 +10257,7 @@ const COPY_LACKS = N_('The copy you picked doesn\'t have {files}. Pick the folde
 const BUILD_GONE = N_('The game built from your copy isn\'t in {folder} anymore. Pick your copy and it\'s built again.');
 const SETUP_CHANGED = N_('This game\'s setup changed since you built it. Pick your copy and it\'s built again.');
 const NO_PYTHON = N_('{name} starts with a Python program, and Python 3 isn\'t on this PC. Install it from python.org, then press Play again.');
+const FILE_GONE = N_('Couldn\'t find {file}. Connect the drive it\'s on, or pick the file again.');
 function startSaid(e) {
   const msg = String(e && e.message ? e.message : e);
   const lacks = msg.match(/^NEED_COPY\|[^|]*\|(.+)$/);
@@ -10142,6 +10270,8 @@ function startSaid(e) {
   if (/^NEED_REBUILD\|/.test(msg)) return t(SETUP_CHANGED);
   const python = msg.match(/^NEED_PYTHON\|(.*)$/);
   if (python) return tf(NO_PYTHON, { name: python[1] });
+  const file = msg.match(/^NEED_FILE\|(.*)$/);
+  if (file) return tf(FILE_GONE, { file: file[1] });
   if (/^BLOCKED\|/.test(msg)) return cleanMsg(msg);
   return '';
 }
@@ -11793,12 +11923,13 @@ function githubModal() {
   f.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-x="yes"]', m).click(); });
 }
 
-// Consoles to pick from: the catalog's, then the usual ones.
-const MORE_CONSOLES = [['n64', 'Nintendo 64'], ['x360', 'Xbox 360'], ['xbox', 'Xbox'], ['xseries', 'Xbox Series X|S'], ['xone', 'Xbox One'], ['ps1', 'PlayStation'], ['ps2', 'PlayStation 2'], ['ps3', 'PlayStation 3'], ['ps4', 'PlayStation 4'], ['ps5', 'PlayStation 5'], ['psp', 'PSP'], ['vita', 'PS Vita'], ['gc', 'GameCube'], ['wii', 'Wii'], ['wiiu', 'Wii U'], ['switch2', 'Nintendo Switch 2'], ['switch', 'Nintendo Switch'], ['3ds', 'Nintendo 3DS'], ['ds', 'Nintendo DS'], ['gba', 'Game Boy Advance'], ['gb', 'Game Boy'], ['snes', 'Super Nintendo'], ['nes', 'NES'], ['genesis', 'Sega Genesis'], ['saturn', 'Sega Saturn'], ['dc', 'Dreamcast'], ['pce', 'TurboGrafx-16'], ['mobile', 'Mobile'], ['pc', 'PC']];
+// Consoles to pick from: the catalog's, then the ones it doesn't have.
 function consoleList() {
   const seen = new Set(), out = [];
-  for (const o of (S.cat && S.cat.origins) || []) if (!seen.has(o.name.toLowerCase())) { seen.add(o.name.toLowerCase()); seen.add(o.id); out.push([o.id, o.name]); }
-  for (const [id, n] of MORE_CONSOLES) if (!seen.has(id) && !seen.has(n.toLowerCase())) { seen.add(id); out.push([id, n]); }
+  // The names that are words, not brands, are in the player's language.
+  const words = { arcade: t('Arcade'), mobile: t('Mobile'), other: t('Other') };
+  for (const o of (S.cat && S.cat.origins) || []) if (!seen.has(o.name.toLowerCase())) { seen.add(o.name.toLowerCase()); seen.add(o.id); out.push([o.id, words[o.id] || o.name]); }
+  for (const [id, [n]] of Object.entries(CONSOLES)) if (!seen.has(id) && !seen.has(n.toLowerCase())) { seen.add(id); out.push([id, words[id] || n]); }
   return out.sort((a, b) => a[1].localeCompare(b[1]));
 }
 function consoleOptions(cur) {
@@ -12427,12 +12558,8 @@ async function act(el, e) {
     }
     case 'reopen-setup': return setupModal(id);
     case 'setup-cancel': {
-      cancelSetup(id);
       if (SU.el && SU.id === id) { SU.el.remove(); SU.el = null; }
-      forgetSetup(id);
-      loadSetup(id);
-      render(true);
-      if (S.view === 'game') refreshGame();
+      cancelSetup(id);
       const a = byId(id) || { name: (S.library[id] || {}).name || id };
       toast(tf('Setup for {name} was cancelled.', { name: a.name }));
       return;
@@ -12607,6 +12734,9 @@ async function act(el, e) {
       return;
     }
     case 'menu': return openGameMenu(el, id);
+    case 'add-games': return addPlayerGames(id);
+    case 'game-file': return movePlayerGame(id);
+    case 'game-out': return removePlayerGame(id);
     case 'edition': { const ed = editionsFor(id); if (ed) editionPage(id, ed, true); return; }
     case 'folder': try { await invoke('open_folder', { id: id || null, path: el.dataset.path || null }); } catch (err) { fail(err); } return;
     case 'app-menu': try { await invoke('desktop_shortcut', { id, menu: true }); toast(tf(S.os === 'windows' ? '{name} is in your Start menu.' : '{name} is in your app menu.', { name: S.library[id].name })); } catch (err) { fail(err); } return;
@@ -13688,6 +13818,15 @@ function unpackedText(b) {
     : tf('{name} is unpacked into your Recomp Library. Your AppImage stays where it is.', { name: b.name });
   return b.own ? `${where} ${t('To update it, bring in its newer AppImage the same way.')}` : where;
 }
+// The name and cover of a plugin's game came (plugin_info.rs).
+T.event.listen('plugin-game-info', async ({ payload }) => {
+  try { await refreshState(); } catch (e) { return; }
+  // Its open page is drawn whole: refreshGame leaves the name and the art at the top as they were.
+  const page = $('.gp');
+  if (page && page.dataset.gp === payload) page.dataset.gp = '';
+  render(true);
+  if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
+});
 T.event.listen('unpacked', async ({ payload }) => {
   toast(unpackedText(payload || {}), false, null, 12000);
   // It plays from its new folder: the page shows that one.
@@ -13698,8 +13837,8 @@ T.event.listen('unpacked', async ({ payload }) => {
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
 });
 // A shortcut asked to play a game that isn't set up, whose project added setup options, or whose
-// switch from another version waits for its first start: its page, then Play (which opens Easy Setup
-// or Finish the Update, asks, or switches).
+// switch from another version waits for its first start: its page, then Play (which opens Easy Setup,
+// builds, asks, or switches).
 function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   // Big Picture still starting up draws its first page over anything opened before it.

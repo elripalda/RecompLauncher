@@ -80,6 +80,9 @@ pub struct Profile {
     /// games::of, which leaves out what doesn't fit instead of failing the whole file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<Value>,
+    /// What a program that plays the player's own files takes (see player_games.rs), as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_games: Option<Value>,
     /// Whose this profile is (see Origin), worked out by `find`, never read from a file.
     #[serde(skip)]
     pub origin: Origin,
@@ -1805,6 +1808,17 @@ fn applying<'a>(list: &'a [Place], install: &Path) -> Option<&'a Place> {
     list.iter().find(|p| p.when.is_empty() || Path::new(&fill(&p.when, install, None)).exists())
 }
 
+/// A `folders.game` entry as the folder a setup step builds into: not the player's copy, nor the
+/// game's own folder. (One inside the game's own counts: a build from before the setup moved there
+/// can still stand in for it.)
+fn build_folder(entry: &Place, install: &Path) -> Option<PathBuf> {
+    if entry.path.contains("{game}") {
+        return None;
+    }
+    let dir = PathBuf::from(fill(&entry.path, install, None));
+    (dir.is_absolute() && dir != install).then_some(dir)
+}
+
 pub fn place(list: &[Place], install: &Path) -> Option<PathBuf> {
     applying(list, install).map(|p| PathBuf::from(fill(&p.path, install, None)))
 }
@@ -2093,18 +2107,20 @@ impl Profile {
             let Some(path) = place(&c.file, install) else { continue };
             let mut f = File::open(path, &c.format);
             let mut set = false;
-            for (k, v) in &c.ensure {
+            // A value for one of the player's games is left out when none of them is played.
+            let set_now = |v: &str| !v.contains(crate::player_games::GAME_ID);
+            for (k, v) in c.ensure.iter().filter(|(_, v)| set_now(v)) {
                 if f.get(k).map(|x| x.is_empty()).unwrap_or(true) {
                     f.set(k, &fill(v, install, game));
                     set = true;
                 }
             }
-            for (k, v) in &c.always {
+            for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
                 f.set(k, &fill(v, install, game));
                 set = true;
             }
             if !f.existed {
-                for (k, v) in &c.new {
+                for (k, v) in c.new.iter().filter(|(_, v)| set_now(v)) {
                     f.set(k, &fill(v, install, game));
                     set = true;
                 }
@@ -2122,6 +2138,15 @@ impl Profile {
             f.save()?;
         }
         Ok(())
+    }
+
+    /// Fills in the id of the player's game about to be played in the settings files' values.
+    pub fn set_game_id(&mut self, id: &str) {
+        for c in &mut self.config {
+            for v in c.ensure.values_mut().chain(c.always.values_mut()).chain(c.new.values_mut()) {
+                *v = v.replace(crate::player_games::GAME_ID, id);
+            }
+        }
     }
 
     /// The program and its arguments, with the settings that go on the command line.
@@ -2218,14 +2243,19 @@ impl Profile {
     pub fn build_home(&self, install: &Path) -> Option<PathBuf> {
         self.prepare.as_ref()?;
         self.start.as_ref()?;
-        let used = applying(self.folders.get("game")?, install)?;
-        if used.path.contains("{game}") {
-            return None;
+        build_folder(applying(self.folders.get("game")?, install)?, install)
+    }
+
+    /// Whether build_home can ever give a folder. An entry whose `if` isn't there now still counts:
+    /// the setup step may only make it when it has to (a copy it unpacks). One listed after an
+    /// entry without `if` never applies.
+    pub fn can_have_build_home(&self, install: &Path) -> bool {
+        if self.prepare.is_none() || self.start.is_none() {
+            return false;
         }
-        let dir = PathBuf::from(fill(&used.path, install, None));
-        // (A folder inside the game's own counts: a build from before the setup moved there can
-        // still stand in for it.)
-        (dir.is_absolute() && dir != install).then_some(dir)
+        let list = self.folders.get("game").map(Vec::as_slice).unwrap_or_default();
+        let last = list.iter().position(|p| p.when.is_empty()).map_or(list.len(), |i| i + 1);
+        list[..last].iter().any(|p| build_folder(p, install).is_some())
     }
 
     /// What a step that keeps the copy (`prepare.keeps_copy`) kept from it: its build folder, when

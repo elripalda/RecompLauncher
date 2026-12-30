@@ -45,6 +45,9 @@ pub struct Game {
     /// What Play opens for this game, as `start.opens`. Only from the developer's file.
     #[serde(default, deserialize_with = "crate::profile::opens_lenient", skip_serializing_if = "Option::is_none")]
     pub opens: Option<crate::profile::Opens>,
+    /// A game the player added (player_games.rs): their file, {game} in its args. Never read from a list.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub file: Option<std::path::PathBuf>,
     /// Art from the catalog (never the developer's file): falls back to the recomp's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub icon: String,
@@ -214,9 +217,15 @@ pub fn one_game(all: &[Game]) -> Option<&str> {
     (all.len() > 1 && all.iter().all(|g| lead(g) == first)).then_some(first)
 }
 
-/// Whether a list is a pack: different games, not one game's editions.
+/// Whether a list has games the player added.
+pub fn has_players(all: &[Game]) -> bool {
+    all.iter().any(|g| g.file.is_some())
+}
+
+/// Whether a list is a pack: different games, not one game's editions. One game the player added is
+/// enough: the program it's played in is not that game.
 pub fn is_pack(all: &[Game]) -> bool {
-    all.len() > 1 && one_game(all).is_none()
+    has_players(all) || (all.len() > 1 && one_game(all).is_none())
 }
 
 /// Whether a game is one of several editions (its group has more than one entry).
@@ -318,6 +327,9 @@ pub fn scope(p: &mut crate::profile::Profile, game: &Game, all: &[Game]) {
     crate::inputs::leave_out(p, &dropped);
     if !game.saves.is_empty() {
         p.saves = game.saves.clone();
+    }
+    if game.file.is_some() {
+        p.set_game_id(&game.id);
     }
 }
 

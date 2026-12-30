@@ -142,7 +142,8 @@ pub struct Installed {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub setup_inputs: BTreeMap<String, PathBuf>,
     /// The disc image a picked file was unpacked from (`extract`), by input id: the game reads the
-    /// unpacked folder (in `setup_inputs`), so Free Up Space can offer the image.
+    /// unpacked folder (in `setup_inputs`), so Free Up Space can offer the image. Kept once the image
+    /// is gone: it says the folder is the launcher's work, which goes with the game.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unpacked_from: BTreeMap<String, PathBuf>,
     /// The inputs whose picked files Free Up Space moved to the trash (their picks are forgotten):
@@ -187,6 +188,9 @@ pub struct Installed {
     /// first entry. One at a time; picked on Easy Setup's first page or with Change Edition.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub editions: BTreeMap<String, String>,
+    /// The games the player added to a program that plays their own files (player_games.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub player_games: Vec<crate::player_games::PlayerGame>,
     /// The player's own launch options, added after everything else.
     #[serde(default)]
     pub args: String,
@@ -331,6 +335,7 @@ impl Installed {
             sessions: self.sessions.clone(),
             games: self.games.clone(),
             editions: self.editions.clone(),
+            player_games: self.player_games.clone(),
             mode: self.mode,
             picks: self.picks.clone(),
             screen_fit: self.screen_fit.clone(),

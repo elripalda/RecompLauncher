@@ -932,26 +932,14 @@ body.light .pick .fmt,body.light .ready .set-row .k .fmt{background:rgba(20,120,
 .upd-head{display:flex;gap:16px;align-items:center;padding-right:30px}
 .upd-art{width:72px;flex:none}
 .upd-head h2{font-size:24px;margin:2px 0 0}
+.upd .step .ok.was{animation:none}
 .upd-ver{display:block;font-size:12.5px;color:var(--dim);margin-top:4px}
-.upd-note{padding:12px 14px;border-radius:14px;background:var(--fill2);font-size:13.5px;color:var(--muted)}
-.upd-opt{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;border:1px solid var(--line2)}
-.upd-opt .k{flex:1;min-width:0}
-.upd-opt b{font-size:14.5px}
-.upd-opt .sub{display:block;font-size:12.5px;color:var(--dim);margin-top:2px}
-/* Build Again After Updates: a setting, not a choice the update asks, so a plain row with no box. */
-.upd-auto{border:0;padding:2px 2px 0;border-radius:0;gap:10px}
-.upd-auto b{font-size:13px}
-.upd-auto .sub{font-size:11.5px;line-height:1.35;margin-top:0}
-.upd-new{font:700 10.5px Figtree,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);background:rgba(52,242,232,.12);padding:2px 7px;border-radius:6px;margin-left:8px;vertical-align:2px}
 .upd .su-bar{margin-top:0;background:var(--card3)}
 .upd-prog{display:flex;justify-content:space-between;font-size:12.5px;color:var(--dim);margin-top:-6px}
 .upd-fail{display:flex;flex-direction:column;gap:12px}
 .upd-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:16px;margin-top:4px}
 .upd-foot .why{font-size:13.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
 .upd-foot .why svg{color:var(--cyan)}
-/* Play with an update still to build: its line hangs under it and takes no room. */
-.play-wrap{position:relative;display:inline-flex}
-.play-line{position:absolute;top:calc(100% + 7px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;color:var(--dim);pointer-events:none}
 .su-ok{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 13px;border-radius:15px;background:rgba(52,242,232,.12);color:var(--cyan);font-weight:700;font-size:12.5px;align-self:flex-start}
 .su-ok.plain{background:var(--fill2);color:var(--muted)}
 .su-r .picks .btn{width:100%}
@@ -1744,6 +1732,7 @@ body.light .acc-lv i::before{background:#D9A21B}
 .adopt-list{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;margin:14px 0 6px;padding-right:4px}
 .adopt-row{display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:14px;background:var(--fill);border:1px solid var(--line)}
 .adopt-l{display:grid;grid-template-columns:auto 44px minmax(0,1fr);align-items:center;gap:14px;flex:1;min-width:0;cursor:pointer}
+.found-list .adopt-l{grid-template-columns:auto minmax(0,1fr)}
 .adopt-row:hover{border-color:var(--line2)}
 .adopt-row.have{opacity:.6}.adopt-row.have .adopt-l{cursor:default}
 .adopt-row img,.adopt-row .ph{width:44px;height:58px;border-radius:8px;object-fit:cover;background:var(--fill3)}

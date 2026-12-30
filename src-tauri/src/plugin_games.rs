@@ -22,25 +22,32 @@ pub struct AddedBy {
     /// uninstalling may delete. Not there for a folder that was already on the PC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<PathBuf>,
+    /// The game's number on IGDB, as the plugin gave it, until the website has been asked about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub igdb: Option<u32>,
+    /// What the website said about it (plugin_info.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub info: Option<crate::plugin_info::Info>,
 }
 
 /// Puts a folder in the Library for a plugin. `made`: the launcher made the folder just now, for
-/// this. A folder that's in the Library already keeps the entry it has, name and all.
-pub(crate) fn add(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool) -> Res<Installed> {
-    add_with(st, m, folder, name, made, |_| {})
+/// this. `igdb`: the game's number on IGDB, when the plugin gave it. A folder that's in the Library
+/// already keeps the entry it has, name and all.
+pub(crate) fn add(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool, igdb: Option<u32>) -> Res<Installed> {
+    add_with(st, m, folder, name, made, igdb, |_| {})
 }
 
 /// A program the launcher just downloaded and unpacked into `folder`, made for it. `files` and
 /// `sha256` (the download's) stay with it, so an update knows which files are the old version's.
-pub(crate) fn add_download(st: &App, m: &Manifest, folder: &Path, name: &str, files: Vec<PathBuf>, sha256: String) -> Res<Installed> {
-    add_with(st, m, folder, name, true, |g| {
+pub(crate) fn add_download(st: &App, m: &Manifest, folder: &Path, name: &str, igdb: Option<u32>, files: Vec<PathBuf>, sha256: String) -> Res<Installed> {
+    add_with(st, m, folder, name, true, igdb, |g| {
         g.files = files.into_iter().filter(|f| !in_data(f)).collect();
         g.sha256 = sha256;
     })
 }
 
-fn add_with(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool, more: impl FnOnce(&mut Installed)) -> Res<Installed> {
-    let by = AddedBy { plugin: m.id.clone(), name: m.name.clone(), icon: keep_icon(&st.dir, m), folder: made.then(|| folder.to_path_buf()) };
+fn add_with(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool, igdb: Option<u32>, more: impl FnOnce(&mut Installed)) -> Res<Installed> {
+    let by = AddedBy { plugin: m.id.clone(), name: m.name.clone(), icon: keep_icon(&st.dir, m), folder: made.then(|| folder.to_path_buf()), igdb: igdb.filter(|n| *n > 0), info: None };
     let name: String = name.trim().chars().take(80).collect();
     crate::devtools::add_folder_as(st, folder.to_string_lossy().to_string(), None, "own", |g| {
         g.added_by = Some(by);

@@ -581,7 +581,8 @@ fn report_log(st: &App, id: &str) -> Option<(String, String)> {
         Some((other_name, other_bytes)) => two_logs((&label(&p), &bytes), (&other_name, &other_bytes)),
         None => log_tail(&bytes, LOG_MAX),
     };
-    Some((name, text))
+    let hide = |s: &str| crate::without_player_files(st, id, s);
+    Some((hide(&name), hide(&text)))
 }
 
 /// Two logs in one file of at most `LOG_MAX`, each under a line naming it: the shown one first,

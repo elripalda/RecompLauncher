@@ -29,7 +29,7 @@ impl Fixture {
 
     /// A game the plugin downloaded into a folder the launcher made.
     fn downloaded(&self, at: &str) -> Installed {
-        add(&self.0, &engine(), &self.folder(at), "Hopper", true).unwrap()
+        add(&self.0, &engine(), &self.folder(at), "Hopper", true, None).unwrap()
     }
 
     fn change(&self, id: &str, change: impl FnOnce(&mut Installed)) {
@@ -54,7 +54,7 @@ fn engine() -> Manifest {
 #[test]
 fn a_plugins_game_says_which_plugin_added_it() {
     let f = Fixture::new("mark");
-    let g = add(&f.0, &engine(), &f.folder("hopper"), "Hopper", false).unwrap();
+    let g = add(&f.0, &engine(), &f.folder("hopper"), "Hopper", false, None).unwrap();
     let by = g.added_by.unwrap();
     assert_eq!((g.name.as_str(), by.plugin.as_str(), by.name.as_str()), ("Hopper", "ps2-engine", "PS2 Engine"));
     assert_eq!(by.folder, None, "the folder was on the PC already");
@@ -75,7 +75,7 @@ fn a_plugin_without_an_icon_it_can_keep_still_adds_its_game() {
     let f = Fixture::new("no-icon");
     for (n, icon) in ["", "missing.svg", "../../library.json", "plugin.js"].into_iter().enumerate() {
         let m = Manifest { icon: icon.into(), ..engine() };
-        let g = add(&f.0, &m, &f.folder(&format!("games/{n}")), "Hopper", true).unwrap();
+        let g = add(&f.0, &m, &f.folder(&format!("games/{n}")), "Hopper", true, None).unwrap();
         assert_eq!(g.added_by.unwrap().icon, None, "{icon}");
     }
 }
@@ -85,7 +85,7 @@ fn a_game_that_was_there_already_stays_the_players() {
     let f = Fixture::new("there");
     let folder = f.folder("games/Hopper");
     let mine = crate::devtools::add_folder(&f.0, folder.to_string_lossy().into(), None, "own").unwrap();
-    let g = add(&f.0, &engine(), &folder, "Renamed", false).unwrap();
+    let g = add(&f.0, &engine(), &folder, "Renamed", false, None).unwrap();
     assert_eq!((g.id, g.name, g.added_by), (mine.id, mine.name, None));
 }
 
@@ -115,9 +115,31 @@ fn uninstalling_can_delete_the_folder_the_launcher_made() {
 }
 
 #[test]
+fn uninstalling_a_plugins_game_keeps_a_folder_the_player_picked_inside_it() {
+    let f = Fixture::new("picked-folder");
+    let g = f.downloaded("games/Hopper");
+    let firmware = f.folder("games/Hopper/firmware");
+    f.change(&g.id, |g| { g.setup_inputs.insert("firmware".into(), firmware); });
+    let kept = f.uninstall(&g.id)["kept_copy"].as_str().map(PathBuf::from).unwrap();
+    assert!(!g.path.exists() && kept.join("engine").is_file());
+}
+
+#[test]
+fn uninstalling_keeps_the_folder_a_game_the_player_added_is_in() {
+    let f = Fixture::new("added-game");
+    let g = f.downloaded("games/Hopper");
+    let file = g.path.join("my.iso");
+    std::fs::write(&file, "mine").unwrap();
+    let added = crate::player_games::PlayerGame { id: "my".into(), name: "My".into(), file: file.clone(), console: String::new() };
+    f.change(&g.id, |g| g.player_games = vec![added]);
+    assert_eq!(f.uninstall(&g.id)["kept"], true);
+    assert!(file.is_file());
+}
+
+#[test]
 fn a_folder_the_plugin_only_pointed_at_stays() {
     let f = Fixture::new("pointed");
-    let g = add(&f.0, &engine(), &f.folder("games/Hopper"), "Hopper", false).unwrap();
+    let g = add(&f.0, &engine(), &f.folder("games/Hopper"), "Hopper", false, None).unwrap();
     f.uninstall(&g.id);
     assert!(g.path.join("engine").is_file());
 }
@@ -195,7 +217,7 @@ fn a_folder_beside_the_library_with_other_capitals_stays() {
 #[test]
 fn a_folder_that_was_to_go_but_stays_is_said() {
     let f = Fixture::new("said");
-    let g = add(&f.0, &engine(), &f.folder("games/Hopper"), "Hopper", false).unwrap();
+    let g = add(&f.0, &engine(), &f.folder("games/Hopper"), "Hopper", false, None).unwrap();
     assert_eq!(f.uninstall(&g.id)["kept"], true);
 }
 
@@ -245,7 +267,7 @@ fn its_own_recomplauncher_json_is_what_sets_it_up_and_starts_it() {
         "start": { "program": ["engine"], "args": ["--disc", "{game}"] },
     });
     std::fs::write(folder.join("recomplauncher.json"), manifest.to_string()).unwrap();
-    let g = add(&f.0, &engine(), &folder, "Hopper", true).unwrap();
+    let g = add(&f.0, &engine(), &folder, "Hopper", true, None).unwrap();
     let offered = |g: &Installed| crate::support_answers(&Value::Null, &[(g.id.clone(), g.clone())].into(), false, None);
     assert!(offered(&g).contains_key(&g.id), "Easy Setup is offered");
     assert!(!crate::plays_as_set_up(&f.0, &g.id, &g, None), "it asks for the disc first");

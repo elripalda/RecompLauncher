@@ -87,6 +87,13 @@ impl Input {
         self.shared.is_empty() && self.role != "runtime"
     }
 
+    /// The game itself, as the player picked it: its copy, a disc, its update or its DLC. A key, or
+    /// a file only the setup step reads (role other: a program, firmware), is the player's own and
+    /// used for more than this game, so Free Up Space never offers it.
+    pub fn is_game_copy(&self) -> bool {
+        self.picked() && matches!(self.role.as_str(), "game" | "disc" | "update" | "dlc")
+    }
+
     fn takes(&self, kind: &str) -> bool {
         self.formats.iter().any(|f| f.kind == kind)
     }
@@ -412,6 +419,8 @@ pub fn validate(p: &Profile) -> Result<(), String> {
     // A game's own args are filled too, so a misspelled id there is caught like one in start.args.
     let games = crate::games::of(p.games.as_ref(), &serde_json::Value::Null);
     texts.extend(games.iter().flat_map(|g| g.args.iter().map(String::as_str)));
+    let takes = p.player_games.as_ref().and_then(|v| crate::player_games::read(v).ok());
+    texts.extend(takes.iter().flat_map(|t| t.args.iter().map(String::as_str)));
     for text in texts {
         for suffix in text.split("{input:").skip(1) {
             let id = suffix.split_once('}').map(|(id, _)| id).ok_or("Unclosed input placeholder.")?;

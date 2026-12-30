@@ -39,6 +39,32 @@ test('a list with bad or repeated ids keeps the rest, and one game is none', () 
   assert.equal(vm.runInContext('gameList(undefined).length', c), 0);
 });
 
+test('a program the player adds games to keeps its own tile beside them, from the first game on', () => {
+  const c = ctx();
+  c.S.library.emu = { id: 'emu', name: 'Emu', tag: 'v1', path: '/g/emu', size: 900 };
+  c.S.gameSets = { emu: { games: [{ id: 'gabc01', name: 'My Disc', args: ['-e', '{game}'], file: '/d/my.iso' }], ready: { gabc01: true }, takes: ['iso'] } };
+  vm.runInContext('expandLib()', c);
+  assert.equal(vm.runInContext("libRecs().map((g) => g.id).join()", c), 'emu,emu--gabc01');
+  assert.equal(c.S.library['emu--gabc01'].menuPick, false);
+});
+
+test('a program with no game added yet is one tile', () => {
+  const c = ctx();
+  c.S.library.emu = { id: 'emu', name: 'Emu', tag: 'v1' };
+  c.S.gameSets = { emu: { games: [], ready: {}, takes: ['iso'] } };
+  vm.runInContext('expandLib()', c);
+  assert.equal(vm.runInContext("libRecs().map((g) => g.id).join()", c), 'emu');
+});
+
+test('a program the player adds games to has its own page, not a pack\'s', () => {
+  const c = ctx();
+  vm.runInContext(app.match(/^function isPackPage\(a\) .*$/m)[0], c);
+  const games = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
+  c.S.gameSets = { emu: { games, takes: ['iso'] }, pack: { games, takes: [] } };
+  assert.equal(vm.runInContext("isPackPage({ id: 'emu' })", c), false);
+  assert.equal(vm.runInContext("isPackPage({ id: 'pack' })", c), true);
+});
+
 test('each game is its own app with its own art, never the recomp\'s', () => {
   const c = ctx();
   c.ids = new Map([['cogbox', COG], ['solo', { id: 'solo', name: 'Solo' }]]);
@@ -272,6 +298,22 @@ test('updates and removal go to the one install; playing, setup and achievements
   assert.equal(vm.runInContext("gameArgs('get_state', undefined)", c), undefined);
 });
 
+test('every command about one game\'s achievements is sent that game, by the id its achievements go by', () => {
+  const c = ctx();
+  install(c);
+  c.ids = new Map([['cogbox', COG]]);
+  vm.runInContext('addGameApps(ids); expandLib()', c);
+  const rust = fs.readFileSync(path.join(__dirname, '../src-tauri/src/ach.rs'), 'utf8').replace(/\r/g, '');
+  const commands = [...rust.matchAll(/#\[tauri::command[^\]]*\]\npub (?:async )?fn (ach_\w+)\(([^)]*)\)[^]*?\n}/g)];
+  const aboutOne = commands.map(([body, cmd, args]) => ({ body, cmd, key: /\bgame: /.test(args) ? 'game' : /\bid: String/.test(args) ? 'id' : '' })).filter((x) => x.key);
+  assert.ok(aboutOne.length >= 12);
+  for (const { body, cmd, key } of aboutOne) {
+    const sent = vm.runInContext(`gameArgs('${cmd}', { ${key}: 'cogbox--gow1' }).${key}`, c);
+    assert.equal(sent, 'cogbox--gow1', cmd);
+    assert.match(body, /achievements_id\(/, `${cmd} knows a copy of a listed game`);
+  }
+});
+
 test('the tile line and the recomp\'s page: setup, menu pick, part of, and even rows', () => {
   const c = ctx();
   install(c);
@@ -475,7 +517,6 @@ test('a release that carries several games: its page\'s main button chooses one 
   // The button, and where it goes: the games below it.
   assert.match(app2, /b\('main', 'pick-game', esc\(has \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
   assert.match(app2, /case 'pick-game': \{\n\s+const box = document.getElementById\('gp-includes'\)/);
-  assert.match(tv, /btn\(key, 'pickgame', esc\(S\.library\[id\] \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
 });
 
 

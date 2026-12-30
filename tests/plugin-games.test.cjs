@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 const vm = require('node:vm');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
@@ -49,7 +50,7 @@ function library(games, filter = 'all') {
   });
   c.libraryGrid = () => c.libList().map((x) => `<i data-game="${x.a.id}"></i>`).join('');
   const consts = ['playsAlready', 'setupStatus', 'easyNotReady'].map(line);
-  const fns = ['gameCount', 'needsCopySetup', 'readyToPlay', 'readyGames', 'libFilterOk', 'sortLib', 'libList', 'pageLibrary'].map((n) => fn(n));
+  const fns = ['gameCount', 'needsCopySetup', 'readyToPlay', 'readyGames', 'libFilterOk', 'sortLib', 'libList', 'readyUpdates', 'updatesForAll', 'pageLibrary'].map((n) => fn(n));
   vm.runInContext([...consts, ...fns].join('\n'), c);
   const html = c.pageLibrary();
   const chip = html.match(/data-f="plug">([^<]*) <b>(\d+)<\/b>/);
@@ -101,7 +102,7 @@ async function desktop(core) {
     S: { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, uninstalling: new Set() }, parentId: (x) => x, hasGames: () => false, staysInLibrary: () => false, ownFolder: () => false,
     t: (s) => s, tf: say, esc, $: (q) => parts[q] || (q.startsWith('#u-') ? null : box()), document: { createElement: () => win, body: { append() {} } }, invoke: async (cmd) => (cmd === 'plugin_game_folder' ? core : true),
   });
-  vm.runInContext([TEXTS, fn('confirmUninstall'), fn('askUninstall')].join('\n'), c);
+  vm.runInContext([ADDED, TEXTS, fn('confirmUninstall'), fn('askUninstall')].join('\n'), c);
   await c.askUninstall('own-hopper');
   return { html, del: parts['#u-del'], keep: parts['#u-keep'] };
 }
@@ -128,7 +129,7 @@ async function bigPicture(core) {
     TV: { on: true, sheet: null }, S: { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, uninstalling: new Set(), running: new Set() }, ownFolder: () => false, staysInLibrary: () => false,
     t: (s) => s, tf: say, esc, invoke: async (cmd) => (cmd === 'plugin_game_folder' ? core : true), sheet: (_, items, cls, head) => { shown = { labels: Array.from(items, (x) => x.label), head }; },
   });
-  vm.runInContext([TEXTS, fn('tvUninstall', tv)].join('\n'), c);
+  vm.runInContext([ADDED, TEXTS, fn('tvUninstall', tv)].join('\n'), c);
   await c.tvUninstall('own-hopper');
   return shown;
 }
@@ -152,7 +153,7 @@ async function bigPictureSays(pick, answer) {
     TV: { on: true, sheet: null }, S, window: {}, ownFolder: () => false, staysInLibrary: () => false, t: (s) => s, tf: say, esc,
     invoke: async (cmd) => core[cmd], sheet: (_, shown) => { items = shown; }, toast: (s) => toasts.push(s), draw() {}, render() {}, refreshState: async () => {},
   });
-  vm.runInContext([TEXTS, fn('sayUninstalled'), fn('tvUninstall', tv)].join('\n'), c);
+  vm.runInContext([ADDED, TEXTS, fn('sayUninstalled'), fn('tvUninstall', tv)].join('\n'), c);
   await c.tvUninstall('own-hopper');
   await items.find((x) => x.label === pick).run();
   return toasts;
@@ -171,4 +172,74 @@ test('Big Picture says why the folder stayed', async () => {
 test('a folder that was to go but isn\'t the launcher\'s to delete any more is said', async () => {
   const said = await bigPictureSays('Uninstall and delete its folder', { kept: true, path: '/games/Hopper' });
   assert.deepEqual(said, ['Hopper is uninstalled.', 'Its folder stays where it is: /games/Hopper']);
+});
+
+// What the website said about a game: on its page like a catalog game's.
+const info = { summary: 'Boats and marbles.', released: '2003', origin: 'ps2', url: 'https://www.igdb.com/g/sc' };
+function asApp(g) {
+  const c = vm.createContext({ S: { settings: { ui: {} }, os: 'linux' }, byId: () => null });
+  return vm.runInContext(`${line('plugInfo')}\n${line('libApp')}\nlibApp`, c)(g);
+}
+
+test('a plugin\'s game has the info, console and cover the website gave', () => {
+  const a = asApp(Object.assign(engine({ info }), { cover_file: '/covers/hopper.jpg' }));
+  assert.deepEqual([a.about, a.origin, a.cover], [info, 'ps2', 'local:/covers/hopper.jpg']);
+});
+
+test('a game with no answer yet, or of the player\'s own, has no info', () => {
+  assert.equal(asApp(engine()).about, undefined);
+  assert.equal(asApp(mine).about, undefined);
+});
+
+test('its page tells about the game and says the info is from IGDB', () => {
+  const c = vm.createContext({ t: (s) => s, esc, S: { info: {} }, date: String, factGrid: (facts) => facts.map((f) => f.join(': ')).join() });
+  vm.runInContext(['aboutSource', 'aboutFacts', 'igdbCard', 'aboutCard'].map((n) => fn(n)).join('\n'), c);
+  const html = c.aboutCard(asApp(engine({ info })));
+  assert.match(html, /Boats and marbles\./);
+  assert.match(html, /Released: 2003/);
+  assert.match(html, /data-url="https:\/\/www\.igdb\.com\/g\/sc">Game info from IGDB/);
+});
+
+// The open game page (`open`) as the window leaves it for render(), once the info of `came` is in.
+async function pageAfterInfo(open, came) {
+  const page = { dataset: { gp: open } }, drawn = [];
+  const c = vm.createContext({ T: { event: { listen: (_, f) => { c.heard = f; } } }, $: () => page, window: {}, refreshState: async () => {}, render: () => drawn.push(page.dataset.gp) });
+  vm.runInContext(app.match(/^T\.event\.listen\('plugin-game-info'[^]*?^}\);/m)[0], c);
+  await c.heard({ payload: came });
+  return drawn;
+}
+
+test('the open page of the game is drawn whole when its name and cover come, another game\'s isn\'t', async () => {
+  assert.deepEqual(await pageAfterInfo('own-hopper', 'own-hopper'), ['']);
+  assert.deepEqual(await pageAfterInfo('own-mine', 'own-hopper'), ['own-mine']);
+});
+
+// What reaches the core when a plugin's page calls the SDK: the SDK and plugins.js as they are.
+async function sdkCall(use) {
+  const asked = [], sent = [];
+  const page = { addEventListener() {}, setTimeout, parent: { postMessage: (d) => sent.push(d) } };
+  page.window = page;
+  const sdk = read('../src-tauri/src/plugins.rs').match(/pub const SDK: &str = r#"([^]*?)"#;/)[1];
+  vm.runInNewContext(sdk, page);
+  use(page.rl);
+  const S = { os: 'linux', view: 'home', settings: { ui: { plug_noask: { 'ps2-engine': true } }, library_dir: '/games' }, library: {} };
+  const c = vm.createContext({
+    S, window: {}, t: String, tf: say, esc, N_: String, toast() {}, refreshState: async () => {}, URL, setTimeout, addEventListener() {},
+    invoke: async (cmd, args) => { asked.push([cmd, args]); return cmd === 'plugin_list' ? new Promise(() => {}) : { id: 'own-hopper', name: 'Hopper' }; },
+    MutationObserver: class { observe() {} }, document: { addEventListener() {}, getElementsByClassName: () => [] }, T: { event: { listen() {} } },
+  });
+  vm.runInContext(read('plugins.js'), c);
+  c.plugAsk = async () => 'yes';
+  const { call, args } = sent.at(-1);
+  await vm.runInContext('PLUG_CALLS', c)[call]({ id: 'ps2-engine', name: 'PS2 Engine', permissions: ['install', 'library.add'] }, args);
+  return asked.find(([cmd]) => /^plugin_(add_folder|install_zip)$/.test(cmd))[1];
+}
+
+test('the game\'s number on IGDB goes from the plugin to the core', async () => {
+  assert.equal((await sdkCall((rl) => rl.library.addFolder('/games/Hopper', 'Hopper', { igdb: 1020 }))).igdb, 1020);
+  assert.equal((await sdkCall((rl) => rl.install.zip('https://example.com/a.zip', 'Hopper', { igdb: 1020 }))).igdb, 1020);
+});
+
+test('a plugin that gives no number works as before', async () => {
+  assert.equal((await sdkCall((rl) => rl.library.addFolder('/games/Hopper', 'Hopper'))).igdb, null);
 });
