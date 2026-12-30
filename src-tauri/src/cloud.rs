@@ -923,8 +923,7 @@ fn copies_dir(st: &App, id: &str) -> PathBuf {
 /// The player's copies folder `to` would put copies in a folder a game saves in, by being in it or
 /// because a game's folder of copies in it is that one.
 pub(crate) fn copies_over_saves(st: &App, installed: &[Installed], to: &Path) -> bool {
-    use crate::library::{inside, same_path};
-    let within = |a: &Path, b: &Path| same_path(a, b) || inside(a, b);
+    use crate::files::within;
     let ids: Vec<(String, &Installed)> = installed.iter().flat_map(|g| save_ids(st, g).into_iter().map(move |id| (id, g))).collect();
     let mut places = ids.iter().flat_map(|(id, g)| spots_of(st, id, g).into_iter().map(|s| saves::resolve_for(&s.template, g)));
     places.any(|p| within(to, &p) || ids.iter().any(|(id, _)| within(&p, &to.join(id))))
@@ -5067,5 +5066,15 @@ mod launchers_own_tests {
         std::fs::create_dir_all(&named_like_the_game).unwrap();
         pc.picks(&named_like_the_game).unwrap();
         assert!(refused(&pc.home().join("Saves")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_copies_folder_cant_be_in_a_save_folder_by_a_link() {
+        let pc = Pc::new("root-link");
+        let real = pc.real_folder(None);
+        pc.picks(&real).unwrap();
+        std::os::unix::fs::symlink(&real, pc.home().join("alias")).unwrap();
+        assert!(copies_over_saves(&pc.0, &[pc.g()], &pc.home().join("alias/Copies")));
     }
 }

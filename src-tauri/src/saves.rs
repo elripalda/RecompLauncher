@@ -764,9 +764,7 @@ pub fn launchers_own(dir: &Path, app_dir: &Path, id: &str) -> bool {
 }
 
 fn is_launchers_own(dir: &Path, app_dir: &Path, id: &str, libraries: &[PathBuf], chosen: Option<&Path>) -> bool {
-    use crate::files::both_forms;
-    use crate::library::{inside, same_path};
-    let within = |a: &Path, b: &Path| both_forms(a).iter().any(|a| both_forms(b).iter().any(|b| same_path(a, b) || inside(a, b)));
+    use crate::files::{real_so_far, within};
     let mut kept_in = libraries.iter().map(|l| l.join(".backups")).chain([app_dir.join("backups"), app_dir.join("saves")]);
     // A folder around the launcher's data folder (all of AppData) has its notes in it as well.
     if kept_in.any(|k| within(dir, &k)) || within(app_dir, dir) {
@@ -776,12 +774,13 @@ fn is_launchers_own(dir: &Path, app_dir: &Path, id: &str, libraries: &[PathBuf],
     // with real saves in it too.
     let Some(chosen) = chosen else { return false };
     let in_chosen = |a: &Path| a.parent().is_some_and(|p| within(p, chosen) && within(chosen, p));
-    dir.ancestors().find(|a| in_chosen(a)).is_some_and(|a| within(a, &chosen.join(id)) || copy_files(a).is_ok_and(|f| !f.is_empty()))
+    let own_in = |d: &Path| d.ancestors().find(|a| in_chosen(a)).is_some_and(|a| within(a, &chosen.join(id)) || copy_files(a).is_ok_and(|f| !f.is_empty()));
+    own_in(dir) || own_in(&real_so_far(dir))
 }
 
 /// Why `dir` can't be picked as the game's save folder, when it's the launcher's own.
 pub fn own_refused(dir: &Path, app_dir: &Path, id: &str) -> Option<&'static str> {
-    let every_games = chosen_root().is_some_and(|c| crate::library::same_path(dir, &c));
+    let every_games = chosen_root().is_some_and(|c| crate::library::same_path(&crate::files::real_so_far(dir), &crate::files::real_so_far(&c)));
     (every_games || launchers_own(dir, app_dir, id)).then_some(OWN_COPIES)
 }
 
@@ -793,7 +792,7 @@ pub(crate) const FROM_COPIES: &str = "The newest cloud save comes from the launc
 /// what's in it may not be saves. Another PC's library isn't known here, so any .backups counts.
 fn is_of_copies(man: &Manifest, app_dir: &Path, g: &Installed) -> bool {
     let in_backups = |t: &str| t.split('/').any(|part| part.eq_ignore_ascii_case(".backups"));
-    man.spots.iter().any(|t| in_backups(t) || launchers_own(&resolve(t, &g.path), app_dir, &g.id))
+    man.spots.iter().any(|t| in_backups(t) || launchers_own(&resolve_for(t, g), app_dir, &g.id))
 }
 
 /// `is_of_copies` for a copy's archive.
@@ -2996,6 +2995,17 @@ mod tests {
         assert!(own(chosen.join("other")));
         assert!(!own(chosen.join("My Game/saves")));
         assert!(!own(chosen.clone()));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_games_own_folder_in_the_chosen_one_is_the_launchers() {
+        let d = tmp("own-by-link");
+        let chosen = d.join("Copies");
+        fs::create_dir_all(chosen.join("g")).unwrap();
+        std::os::unix::fs::symlink(chosen.join("g"), d.join("link")).unwrap();
+        assert!(is_launchers_own(&d.join("link"), &d.join("app"), "g", &[], Some(&chosen)));
         let _ = fs::remove_dir_all(&d);
     }
 
