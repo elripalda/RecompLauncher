@@ -20,8 +20,8 @@ test('each row of Home has its own See All list', () => {
 
 test('the lists are the rows themselves, in the same order', () => {
   const rl = body('rowList');
-  assert.match(rl, /k === 'updated'\) return \{ name: t\('Recently Updated'\), list: recentlyUpdated\(all\)/);
-  assert.match(rl, /k === 'new'\) return \{ name: t\('Just Added'\), list: \[\.\.\.all\]\.sort\(byNew\)/);
+  assert.match(rl, /k === 'updated'\) return \{ name: t\('Recently Updated'\), list: updatedRow\(\)/);
+  assert.match(rl, /k === 'new'\) return \{ name: t\('Just Added'\), list: addedRow\(\)/);
   assert.match(rl, /name: t\('Popular on Android'\), list: \[\.\.\.all\]\.sort\(byDl\)/);
 });
 

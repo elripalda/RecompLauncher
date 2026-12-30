@@ -87,7 +87,7 @@ test('Settings: Accessibility between Storage and About, Optimization mode, Refr
 });
 
 test('each game shows once, as on the desktop, and its page lists its other versions', () => {
-  assert.match(phone, /poolMemo = Object\.assign\(k, \{ list: oneEach\(visible\(\)\.filter\(\(a\) => forOS\(a\) && !a\.soon\)\)\.map\(\(a\) => byId\(a\.id\) \|\| a\) \}\);/);
+  assert.match(phone, /poolMemo = Object\.assign\(k, \{ one: worn\(oneEach\(all\)\), all: worn\(all\) \}\);/);
   assert.match(phone, /\$\{verPillPh\(a\)\}/);
   assert.match(phone, /case 'vers': return versSheet\(id\);/);
   assert.match(slice(phone, '  function bpGameHTML(a)', '  function bpMenuHTML('), /data-act="vers"/);

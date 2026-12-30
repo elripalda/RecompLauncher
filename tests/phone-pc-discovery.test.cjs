@@ -85,7 +85,7 @@ test('a PC game is never offered to install, and says where it plays', () => {
   assert.match(phone, /const catPool = \(\) => \(pcView\(\) \? pcPool\(\) : pool\(\)\);/);
   assert.match(phone, /list: visible\(\)\.filter\(\(a\) => a\.pc_only && !a\.pc_alt && !a\.soon\)/);
   // The phone's own lists never take them (pool keeps to what installs here).
-  assert.match(phone, /list: oneEach\(visible\(\)\.filter\(\(a\) => forOS\(a\) && !a\.soon\)\)/);
+  assert.match(phone, /const all = visible\(\)\.filter\(\(a\) => forOS\(a\) && !a\.soon\)/);
 });
 
 test('switched off for now: no switch in Settings, and a phone that had it on shows its own games', () => {
