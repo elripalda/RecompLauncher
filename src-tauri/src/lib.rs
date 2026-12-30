@@ -2176,10 +2176,7 @@ fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed
     if folder_goes && library::inside(&copies, &g.path) {
         return Err(Error::Msg("its copies would be inside the folder being deleted".into()));
     }
-    let (found, read, ..) = now;
-    if read.len() < found.len() {
-        return Err(Error::Msg("Some save files couldn't be read.".into()));
-    }
+    saves::all_read(now)?;
     // None: nothing changed since the newest copy, which already holds them.
     saves::backup_current(app_dir, id, spots, g, now, &[])?;
     Ok(())
