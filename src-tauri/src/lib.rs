@@ -1639,6 +1639,9 @@ async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<Str
                 } else if gone {
                     trail::note(format!("Install {id}: {io}"));
                     Error::Msg("A folder the install was using isn't there anymore (a drive was unplugged or renamed, or a network folder dropped). Check the library folder in Settings → Games and Folders and try again.".into())
+                } else if code.is_none() {
+                    // Not the system's error but the archive's own (a wrong checksum in it).
+                    install::couldnt_unpack(Error::Io(io))
                 } else {
                     Error::Io(io)
                 }
@@ -2790,7 +2793,7 @@ async fn fs_extract(path: String) -> Res<String> {
     let r = tauri::async_runtime::spawn_blocking(move || install::extract(&file, &d2, &mut install::Room::endless())).await.map_err(|e| Error::Msg(e.to_string()))?;
     if let Err(e) = r {
         let _ = std::fs::remove_dir_all(&dest);
-        return Err(e);
+        return Err(install::couldnt_unpack(e));
     }
     // A single folder inside: open that one.
     let items: Vec<_> = std::fs::read_dir(&dest).map(|r| r.flatten().collect()).unwrap_or_default();

@@ -645,6 +645,15 @@ fn cant_unpack(why: impl std::fmt::Display) -> Error {
     Error::Msg(format!("Couldn't unpack it: {why}"))
 }
 
+/// What unpacking says when the disk or a damaged archive stopped it: "No space left on device" and
+/// "Invalid checksum" alone don't say what failed. An error with words of its own keeps them.
+pub(crate) fn couldnt_unpack(e: Error) -> Error {
+    match e {
+        Error::Io(why) => cant_unpack(why),
+        e => e,
+    }
+}
+
 /// Unpack a zip, 7z or rar, told apart by their first bytes, into `to`.
 pub(crate) fn extract(archive: &Path, to: &Path, room: &mut Room) -> Result<(), Error> {
     let mut head = [0u8; 8];
@@ -1092,10 +1101,10 @@ const NOT_A_RELEASE: &str = "not-a-release";
 /// has a folder (or a folder where it has a file) stops it, rather than setting the player's files
 /// aside. A file over a file of the same name is replaced, as it always was.
 fn unpack_with(file: &Path, target: &Path, staging: &Path, strip_top: bool) -> Result<Vec<PathBuf>, Error> {
-    let staged = stage_with(file, staging, strip_top)?;
+    let staged = stage_with(file, staging, strip_top).map_err(couldnt_unpack)?;
     let placed = crate::swap::put_in_place(target, &staged.root, &staged.files, NOT_A_RELEASE, &[], &[]);
     let _ = fs::remove_dir_all(staging);
-    placed?.finish();
+    placed.map_err(couldnt_unpack)?.finish();
     Ok(staged.files)
 }
 
@@ -1453,6 +1462,14 @@ fn has_game(dir: &Path, os: &str) -> bool {
     files.iter().map(|f| dir.join(f)).any(|p| !p.is_symlink() && (is_program(&p, "linux") || is_program(&p, "windows")))
 }
 
+/// Whether an archive inside a download holds the game. A script counts here, also on a Mac, where
+/// has_game leaves it out: beside the inner archive it's as often an install.sh.
+fn holds_a_game(dir: &Path, os: &str) -> bool {
+    let mut files = vec![];
+    list(dir, dir, &mut files);
+    has_game(dir, os) || files.iter().any(|f| is_program(&dir.join(f), os))
+}
+
 /// One archive of a release, unpacked into `to`.
 fn unpack_inner(archive: &Path, to: &Path) -> Result<(), Error> {
     let name = archive.file_name().unwrap_or_default().to_string_lossy();
@@ -1487,7 +1504,7 @@ fn unwrap_inner_archive(mut from: PathBuf, staging: &Path, os: &str) -> Result<P
         unpack_inner(&archive, &layer)?;
         let top = root(&layer);
         // An archive with no program in it is the game's data, or the player's own copy: it stays packed.
-        if !has_game(&top, os) && inner_archive(&top, os)?.is_none() {
+        if !holds_a_game(&top, os) && inner_archive(&top, os)?.is_none() {
             fs::remove_dir_all(&layer)?;
             return Ok(from);
         }
@@ -2579,6 +2596,59 @@ mod tests {
         fs::write(from.join("Game.tar.gz"), inner).unwrap();
         let out = unwrap_inner_archive(from.clone(), &from, "macos").unwrap();
         assert!(out.join("Game.app/Contents/MacOS/Game").is_file());
+    }
+
+    /// play.sh in a .tar.gz, which says it can run.
+    #[cfg(unix)]
+    fn script_game() -> Vec<u8> {
+        tar_gz_of(&[("play.sh", b"#!/bin/sh\n"), ("data.bin", b"data")])
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_game_that_starts_with_a_script_is_unpacked() {
+        let from = tmp("mac-wrapped-script");
+        fs::write(from.join("Game.tar.gz"), script_game()).unwrap();
+        let out = unwrap_inner_archive(from.clone(), &from, "macos").unwrap();
+        assert!(out.join("play.sh").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_script_beside_the_inner_archive_does_not_keep_it_packed_on_a_mac() {
+        use std::os::unix::fs::PermissionsExt;
+        let from = tmp("mac-beside-script");
+        fs::write(from.join("Game.tar.gz"), script_game()).unwrap();
+        fs::write(from.join("install.sh"), b"#!/bin/sh\n").unwrap();
+        fs::set_permissions(from.join("install.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+        let out = unwrap_inner_archive(from.clone(), &from, "macos").unwrap();
+        assert!(out.join("play.sh").is_file());
+    }
+
+    #[test]
+    fn a_damaged_archive_says_it_could_not_be_unpacked() {
+        let d = tmp("damaged");
+        let mut packed = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        packed.start_file("game.z64", stored).unwrap();
+        packed.write_all(b"the game").unwrap();
+        let mut bytes = packed.finish().unwrap().into_inner();
+        let at = bytes.windows(8).position(|w| w == b"the game").unwrap();
+        bytes[at] = b'T';
+        fs::write(d.join("copy.zip"), bytes).unwrap();
+        let got = unpack(&d.join("copy.zip"), &d.join("copy"), &d.join("stage")).unwrap_err().to_string();
+        assert!(got.starts_with("Couldn't unpack it: ") && got.contains("checksum"), "{got}");
+    }
+
+    #[test]
+    fn a_disk_error_keeps_the_code_the_window_looks_for() {
+        let got = couldnt_unpack(Error::Io(io::Error::from_raw_os_error(32))).to_string();
+        assert!(got.starts_with("Couldn't unpack it: ") && got.ends_with("(os error 32)"), "{got}");
+    }
+
+    #[test]
+    fn an_error_with_its_own_words_is_not_said_twice() {
+        assert_eq!(couldnt_unpack(cant_unpack("no zip")).to_string(), "Couldn't unpack it: no zip");
     }
 
     #[test]
