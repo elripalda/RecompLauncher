@@ -1865,17 +1865,36 @@ fn program_files(dir: &Path, os: &str) -> Vec<Found> {
 
 /// The programs the player can pick from, relative to the game's folder, and a Windows game's own
 /// start scripts (PLAY.bat), which Play starts like a program. The ones that are never the game
-/// come last, so the first is the likeliest. Uninstallers are left out.
+/// come last, so the first is the likeliest, and both groups go by path: a folder gives its files in
+/// any order. Uninstallers are left out.
 pub fn programs_to_pick(dir: &Path, os: &str, names: &[&str]) -> Vec<PathBuf> {
     let found = program_files(dir, os).into_iter().filter_map(|f| f.path.strip_prefix(dir).ok().map(Path::to_path_buf));
     let mut list: Vec<PathBuf> = found.filter(|p| !is_uninstaller(p) && (!is_script(p) || is_start_script(p, names))).collect();
-    list.sort_by_key(|p| never_the_game(p, names));
+    // An AppRun can be a link to the program, and links aren't in the list.
+    let run = app_run(dir, os).filter(|r| !list.contains(r));
+    list.extend(run);
+    list.sort_by_cached_key(|p| (never_the_game(p, names), p.clone()));
     list
 }
 
 /// An uninstaller, by its name (unins000.exe).
 fn is_uninstaller(p: &Path) -> bool {
     tokens(program_name(p)).iter().any(|x| x.starts_with("unins"))
+}
+
+/// What starts an AppImage unpacked at install: its AppRun, as the AppImage did. One of a release's
+/// several AppImages unpacked into a folder named after it, when it's the only one.
+fn app_run(dir: &Path, os: &str) -> Option<PathBuf> {
+    if os != "linux" {
+        return None;
+    }
+    let top = PathBuf::from("AppRun");
+    if dir.join(&top).is_file() {
+        return Some(top);
+    }
+    let folders = fs::read_dir(dir).into_iter().flatten().flatten();
+    let one_down: Vec<PathBuf> = folders.map(|e| Path::new(&e.file_name()).join("AppRun")).filter(|r| dir.join(r).is_file()).collect();
+    if let [only] = one_down.as_slice() { Some(only.clone()) } else { None }
 }
 
 fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
@@ -1885,16 +1904,8 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
         let exe = crate::macos::bundle_executable(dir, crate::assets::arch_now());
         return Programs::Given(exe.and_then(|e| e.strip_prefix(dir).ok().map(Path::to_path_buf)));
     }
-    // An AppImage unpacked at install: its AppRun starts it, as the AppImage did. One of a release's
-    // several AppImages unpacked into a folder named after it, when it's the only one.
-    if os == "linux" && dir.join("AppRun").is_file() {
-        return Programs::Given(Some(PathBuf::from("AppRun")));
-    }
-    if os == "linux" {
-        let one_down: Vec<PathBuf> = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| Path::new(&e.file_name()).join("AppRun")).filter(|r| dir.join(r).is_file()).collect();
-        if let [only] = one_down.as_slice() {
-            return Programs::Given(Some(only.clone()));
-        }
+    if let Some(run) = app_run(dir, os) {
+        return Programs::Given(Some(run));
     }
     let mut want: Vec<String> = names.iter().flat_map(|n| tokens(n)).filter(|t| t.len() > 2 && t != "recomp" && t != "the").collect();
     // Initials too: VCSLauncher.exe is Vice City Stories' launcher, mcla.exe Midnight Club Los
@@ -2924,6 +2935,26 @@ mod tests {
         let entrypoint = fs::read_link(staged.root.join("entrypoint")).unwrap();
         assert_eq!(entrypoint, Path::new(crate::appimage::tests::NIX_ENTRYPOINT));
         assert_eq!(fs::read_link(staged.root.join("lib/libgi.so")).unwrap(), Path::new("libgi.so.1"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_apprun_that_is_a_link_is_offered_to_the_player() {
+        let d = tmp("pick-linked-apprun");
+        fs::create_dir_all(d.join("usr/bin")).unwrap();
+        fs::write(d.join("usr/bin/game"), b"\x7fELF").unwrap();
+        std::os::unix::fs::symlink("usr/bin/game", d.join("AppRun")).unwrap();
+        assert!(programs_to_pick(&d, "linux", &["Game"]).contains(&PathBuf::from("AppRun")));
+    }
+
+    #[test]
+    fn programs_to_pick_from_are_in_the_order_of_their_names() {
+        let d = tmp("pick-order");
+        for name in ["Delta.exe", "Alpha.exe", "Echo.exe", "Bravo.exe", "Charlie.exe"] {
+            fs::write(d.join(name), b"MZ").unwrap();
+        }
+        let list = programs_to_pick(&d, "windows", &["Game"]);
+        assert_eq!(list, ["Alpha.exe", "Bravo.exe", "Charlie.exe", "Delta.exe", "Echo.exe"].map(PathBuf::from));
     }
 
     #[cfg(target_os = "linux")]
