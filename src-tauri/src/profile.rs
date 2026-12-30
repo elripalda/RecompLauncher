@@ -3960,6 +3960,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn native_build_config_and_environment_use_the_selected_program() {
         let dir = tmp("native-config-env");
