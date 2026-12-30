@@ -558,10 +558,10 @@ pub fn cant_restart_steam() -> Option<&'static str> {
     #[cfg(target_os = "linux")]
     {
         if crate::sysenv::gaming_mode() {
-            return Some("Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.");
+            return Some("Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then try again.");
         }
         if started_by_steam() {
-            return Some("RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.");
+            return Some("RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then try again.");
         }
         None
     }
