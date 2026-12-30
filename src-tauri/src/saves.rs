@@ -22,17 +22,19 @@ pub const KEEP: usize = 10;
 const MAX_FILE: u64 = 64 * 1024 * 1024;
 /// No save place is bigger than this.
 const SPOT_MAX: u64 = 1024 * 1024 * 1024;
-/// More files than this in a save place means it isn't one.
+/// More saves than this in a save place means it isn't one.
 const MAX_FILES: usize = 20_000;
 /// Entries and seconds a save place may take to look through before it counts as too big.
 const WALK_MAX: usize = 250_000;
 const WALK_SECS: u64 = 20;
-/// Never in a save copy: game files, programs, archives, logs.
-const NOT_SAVES: [&str; 37] = [
-    ".iso", ".cue", ".chd", ".cso", ".gcm", ".rvz", ".wbfs", ".wad", ".nsp", ".xci", ".nup", ".xex", ".xbe", ".z64", ".n64", ".v64",
-    ".sfc", ".smc", ".gba", ".nds", ".3ds", ".elf", ".rpx", ".exe", ".dll", ".so", ".pdb", ".msi", ".zip", ".7z", ".rar", ".appimage",
+/// Never in a save copy, as well as every ROM and disc file (roms::is_rom_type): game files,
+/// programs, archives, logs.
+const NOT_SAVES: [&str; 20] = [
+    ".cso", ".wad", ".xex", ".xbe", ".elf", ".rpx", ".exe", ".dll", ".so", ".pdb", ".msi", ".zip", ".7z", ".rar", ".appimage",
     ".log", ".tmp", ".dmp", ".mp4", ".mkv",
 ];
+/// Amiga and Famicom disks: ROM files too, but their games write their saves on them.
+const DISKS_WITH_SAVES: [&str; 3] = ["adf", "hdf", "fds"];
 /// Folders that are never saves: a game's caches (`{data}/cache`) and temp folders, and the
 /// launcher's own work folders in a game's folder (its setup temp folder, the old release an update
 /// sets aside), which a save place around them would otherwise take in.
@@ -327,13 +329,23 @@ pub fn shared_refused(dir: &Path, home: Option<&Path>, steam: Option<&Path>) -> 
 pub(crate) const OVERRIDE_GAME_FOLDER: &str = "That's the game's own folder, or it holds programs. Pick the folder its saves are in.";
 pub(crate) const OVERRIDE_TOO_BIG: &str = "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.";
 
+/// What a file being put back is called until it's whole. One is left behind when that's cut off.
+const UNFINISHED: &str = "rl-part";
+
+fn is_unfinished(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, ext)| ext == UNFINISHED)
+}
+
 fn is_save_file(name: &str, size: u64) -> bool {
+    if is_unfinished(name) { return false; }
     let n = name.to_lowercase();
     if n.starts_with(".recomplauncher-input-") { return false; }
     if n.ends_with(".bin") && size > BIN_SAVE_MAX {
         return false;
     }
-    size <= MAX_FILE && !NOT_SAVES.iter().any(|e| n.ends_with(e))
+    let ext = n.rsplit_once('.').map_or("", |(_, ext)| ext);
+    let rom = crate::roms::is_rom_type(ext) && !DISKS_WITH_SAVES.contains(&ext);
+    size <= MAX_FILE && !rom && !NOT_SAVES.iter().any(|e| n.ends_with(e))
 }
 
 fn skip_dir(name: &str) -> bool {
@@ -376,7 +388,7 @@ pub struct Entry {
 }
 
 /// Every save file under a folder. Gives up (false) on a folder far too big to be a save place:
-/// more than WALK_MAX entries, or longer than WALK_SECS to look through (a slow or network drive).
+/// more than MAX_FILES saves or WALK_MAX entries, or longer than WALK_SECS to look through (a slow or network drive).
 /// Links aren't followed, so a folder that links back into itself can't loop forever.
 fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<String>, budget: u64, secs: u64, strict: bool) -> bool {
     let start = std::time::Instant::now();
@@ -391,9 +403,6 @@ fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<St
                 if strict { return false; }
                 continue;
             };
-            if out.len() >= MAX_FILES {
-                return !strict;
-            }
             seen += 1;
             if seen > WALK_MAX || total > budget || (seen % 256 == 0 && start.elapsed().as_secs() > secs) {
                 return false;
@@ -423,9 +432,12 @@ fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<St
                 if strict && (!m.is_file() || !plain_save_path(&rel) || root.join(&rel) != p || total + m.len() > budget) {
                     return false;
                 }
+                if out.len() >= MAX_FILES {
+                    return false;
+                }
                 total += m.len();
                 out.push((rel, p, m.len()));
-            } else if strict {
+            } else if strict && !is_unfinished(&name) {
                 return false;
             }
         }
@@ -443,8 +455,10 @@ fn is_save_link(m: &fs::Metadata) -> bool {
     m.file_type().is_symlink()
 }
 
+/// Only plain names: nothing that climbs out, or that Windows reads as a drive or a root. Elsewhere
+/// a ":" is a letter like any other ("Save 12:30.sav").
 fn plain_save_path(rel: &str) -> bool {
-    !rel.split('/').any(|c| matches!(c, "" | "." | "..") || c.contains(['\\', ':']))
+    !rel.split('/').any(|c| matches!(c, "" | "." | "..") || c.contains('\\') || (cfg!(windows) && c.contains(':')))
 }
 
 /// Every file in the save places, as they are now.
@@ -455,11 +469,23 @@ pub fn collect(spots: &[Spot], g: &Installed) -> Vec<Entry> {
 /// The save files inside the game's own folder, as paths in it: what the backup before an update
 /// keeps. An update only replaces the release's files, so saves elsewhere stay as they are, and
 /// nothing outside the known save places is copied (build caches, work folders, game data).
-pub fn files_inside(spots: &[Spot], g: &Installed) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = collect(spots, g).into_iter().filter_map(|e| e.abs.strip_prefix(&g.path).ok().map(Path::to_path_buf)).collect();
-    out.sort();
-    out.dedup();
-    out
+/// With them the reason when a place in the folder was too big to look through: saves can be there
+/// that aren't in the list.
+pub fn files_inside(spots: &[Spot], g: &Installed) -> (Vec<PathBuf>, Option<Error>) {
+    let (entries, too_big) = look(spots, g);
+    inside(&entries, &too_big, spots, g)
+}
+
+/// `files_inside`, from a look that was already done (`look` or `current`).
+pub fn inside(entries: &[Entry], too_big: &[usize], spots: &[Spot], g: &Installed) -> (Vec<PathBuf>, Option<Error>) {
+    let mut files: Vec<PathBuf> = entries.iter().filter_map(|e| e.abs.strip_prefix(&g.path).ok().map(Path::to_path_buf)).collect();
+    files.sort();
+    files.dedup();
+    // A place around the game's folder has the folder's files in it too.
+    let in_folder = |place: &Path| place == g.path || crate::library::inside(place, &g.path) || crate::library::inside(&g.path, place);
+    let not_seen: Vec<usize> = too_big.iter().copied().filter(|&i| in_folder(&resolve_for(&spots[i].template, g))).collect();
+    let why = (!not_seen.is_empty()).then(|| too_big_error(g, spots, &not_seen));
+    (files, why)
 }
 
 /// Every file in the save places, and the places left out for being too big to be just saves
@@ -565,9 +591,12 @@ pub struct Manifest {
     pub files: Vec<FileInfo>,
 }
 
-/// The saves as they are now: each file's checksum, the set's, and the places that were too big to
-/// look through (see `look`).
-pub fn current(spots: &[Spot], g: &Installed) -> (Vec<Entry>, Vec<FileInfo>, String, Vec<usize>) {
+/// The saves, each file's checksum, the set's, and the places that were too big to look through (see
+/// `look`).
+pub type Current = (Vec<Entry>, Vec<FileInfo>, String, Vec<usize>);
+
+/// The saves as they are now.
+pub fn current(spots: &[Spot], g: &Installed) -> Current {
     let (entries, too_big) = look(spots, g);
     let infos: Vec<FileInfo> = entries
         .iter()
@@ -1187,22 +1216,17 @@ fn copied(app_dir: &Path, id: &str) {
 /// Writes a copy of the saves as they are now. None when there are none, or nothing changed since
 /// the last copy.
 pub fn backup(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed) -> Result<Option<Copy>, Error> {
-    backup_beside(app_dir, id, spots, g, &[])
+    backup_current(app_dir, id, spots, g, &current(spots, g), &[])
 }
 
-/// `backup`, for a restore that still needs the copies `in_use` (see `write_copy`).
-fn backup_beside(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, in_use: &[PathBuf]) -> Result<Option<Copy>, Error> {
-    // How big it is first: a place too big to be saves is left out before anything is read.
-    // Nothing read is said as such, not as "nothing changed": the saves may well have.
-    let (pre, too_big) = look(spots, g);
-    if pre.is_empty() && !too_big.is_empty() {
-        return Err(too_big_error(g, spots, &too_big));
+/// `backup` of the saves `current` gave, for who decides something by them: a second look at a slow
+/// drive can find less. A restore still needs the copies `in_use` (see `write_copy`).
+pub fn backup_current(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, now: &Current, in_use: &[PathBuf]) -> Result<Option<Copy>, Error> {
+    let (entries, infos, hash, too_big) = now;
+    // Nothing looked at is said as such, not as "nothing changed": the saves may well have.
+    if entries.is_empty() && !too_big.is_empty() {
+        return Err(too_big_error(g, spots, too_big));
     }
-    if pre.is_empty() {
-        copied(app_dir, id);
-        return Ok(None);
-    }
-    let (entries, infos, hash, _) = current(spots, g);
     if entries.is_empty() {
         copied(app_dir, id);
         return Ok(None);
@@ -1211,13 +1235,13 @@ fn backup_beside(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, in_use
     let all = list(app_dir, id, g);
     // In a restore the newest copy can be the one just made of a folder the game doesn't use anymore.
     let d = dir_of(app_dir, id, g);
-    let has_it = |c: &Copy| c.hash == hash && (in_use.is_empty() || is_of(&d.join(&c.name), spots));
-    if st.last_hash == hash && all.first().is_some_and(has_it) {
+    let has_it = |c: &Copy| c.hash == *hash && (in_use.is_empty() || is_of(&d.join(&c.name), spots));
+    if st.last_hash == *hash && all.first().is_some_and(has_it) {
         copied(app_dir, id);
         return Ok(None);
     }
-    let copy = write_copy(app_dir, id, spots, g, &entries, &infos, &hash, in_use)?;
-    st.last_hash = hash;
+    let copy = write_copy(app_dir, id, spots, g, entries, infos, hash, in_use)?;
+    st.last_hash = hash.clone();
     st.after_play = false;
     set_state(app_dir, id, &st);
     Ok(Some(copy))
@@ -1433,6 +1457,13 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     // A place in the game's folder that holds programs and isn't one of its save places anymore (a
     // runtime an older version mistook for saves): left as it is.
     let skip: HashSet<usize> = same.iter().enumerate().filter(|(i, s)| (s.template.starts_with("{install}/") || s.template.starts_with("{data}/")) && !today.contains(s.template.as_str()) && roots.get(*i).map(|r| holds_programs(r)).unwrap_or(false)).map(|(i, _)| i).collect();
+    // Saves in a place that was too big to look through can't be kept, so nothing is written there.
+    let now = current(spots_now, g);
+    let writes_into = |place: &Path| man.files.iter().any(|f| !skip.contains(&f.spot) && roots.get(f.spot).is_some_and(|r| r == place));
+    let not_seen: Vec<usize> = now.3.iter().copied().filter(|&i| writes_into(&resolve_for(&spots_now[i].template, g))).collect();
+    if !not_seen.is_empty() {
+        return Err(Error::Msg(format!("{CURRENT_NOT_KEPT}\n{}", too_big_error(g, spots_now, &not_seen))));
+    }
     // The copy goes back into its own folders when the game's have changed since (a new release, or
     // an old copy). Those aren't looked at with today's folders below, so what's in them now, and not
     // in the copy, is kept as well. First, so the newest copy stays the one of today's folders.
@@ -1442,9 +1473,9 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     }
     // What's there now, kept first.
     // Kept means a copy of it exists: a new one now, or the newest one already matches (backup
-    // makes no new copy then). Nothing found (or too much to copy) is not kept.
-    let found_now = !current(spots_now, g).0.is_empty();
-    let kept = match backup_beside(app_dir, id, spots_now, g, &in_use) {
+    // makes no new copy then). Nothing found is not kept.
+    let found_now = !now.0.is_empty();
+    let kept = match backup_current(app_dir, id, spots_now, g, &now, &in_use) {
         Ok(Some(_)) => true,
         Ok(None) => found_now,
         // Saves are here and no copy of them could be made (a full drive): the other save would
@@ -1489,8 +1520,7 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
         if skip.contains(&spot) {
             continue;
         }
-        // Only plain names: nothing that climbs out, or that Windows reads as a drive or a root.
-        if rel.split('/').any(|c| c == ".." || c.is_empty() || c.contains('\\') || c.contains(':')) {
+        if !plain_save_path(rel) {
             continue;
         }
         let dest = file_place(&same[spot], root, rel);
@@ -1498,7 +1528,7 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
             fs::create_dir_all(d).map_err(|why| not_written(d, why))?;
         }
         if crate::inputs::excluded(g, &dest) { continue; }
-        let tmp = dest.with_extension("rl-part");
+        let tmp = dest.with_extension(UNFINISHED);
         let mut out = fs::File::create(&tmp).map_err(|why| not_written(&dest, why))?;
         io::copy(&mut e, &mut out).map_err(|why| not_written(&dest, why))?;
         // Closed before the rename: Windows won't rename a file that's still open.
@@ -1974,7 +2004,7 @@ mod tests {
         fs::write(d.join("slot.sav"), b"save").unwrap();
         let g = Installed { files: vec![PathBuf::from("level.dat")], ..game(&d) };
         let s = vec![Spot { template: "{install}/".into(), from: "developer" }];
-        assert_eq!(files_inside(&s, &g), vec![PathBuf::from("slot.sav")]);
+        assert_eq!(files_inside(&s, &g).0, vec![PathBuf::from("slot.sav")]);
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -1988,7 +2018,7 @@ mod tests {
         fs::write(inst.join("recompdata/saves/slot1.sav"), b"save").unwrap();
         let g = game(&inst);
         let s = vec![Spot { template: "{data}/saves".into(), from: "developer" }];
-        assert_eq!(files_inside(&s, &g), vec![PathBuf::from("recompdata").join("saves").join("slot1.sav")]);
+        assert_eq!(files_inside(&s, &g).0, vec![PathBuf::from("recompdata").join("saves").join("slot1.sav")]);
         let copy = backup(&app, "g", &s, &g).unwrap().unwrap();
         let kept = dir_of(&app, "g", &g).join(&copy.name);
         assert!(kept.is_file() && !kept.starts_with(&inst), "{}", kept.display());
@@ -2024,8 +2054,8 @@ mod tests {
         let g = game(&inst);
         let elsewhere = d.join("elsewhere").to_string_lossy().replace('\\', "/");
         let s = spots(&["{install}/save".into(), elsewhere], &[], &g);
-        assert_eq!(files_inside(&s, &g), vec![PathBuf::from("save").join("slot1.sav")]);
-        assert!(files_inside(&[], &g).is_empty());
+        assert_eq!(files_inside(&s, &g).0, vec![PathBuf::from("save").join("slot1.sav")]);
+        assert!(files_inside(&[], &g).0.is_empty());
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -2640,6 +2670,152 @@ mod tests {
         assert!(share_save(&d, "target", &to_spot, &target, &from, &to).is_err());
         assert_eq!(fs::read(&to.path).unwrap(), b"old");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Copies a save folder with `file` in it, deletes that file and puts the copy back: whether
+    /// the file was in the copy, and whether it's in the folder again.
+    fn copied_and_back(name: &str, file: &str) -> (bool, bool) {
+        let d = tmp(name);
+        let (app, inst) = (d.join("app"), d.join("inst"));
+        fs::create_dir_all(inst.join("save")).unwrap();
+        fs::write(inst.join("save/slot1.sav"), "one").unwrap();
+        fs::write(inst.join("save").join(file), "two").unwrap();
+        let g = game(&inst);
+        let s = vec![Spot { template: "{install}/save".into(), from: "developer" }];
+        let copy = dir_of(&app, "g", &g).join(backup(&app, "g", &s, &g).unwrap().unwrap().name);
+        let copied = read_manifest(&copy).unwrap().files.iter().any(|f| f.rel == file);
+        fs::remove_file(inst.join("save").join(file)).unwrap();
+        restore(&app, "g", &copy, &s, &g).unwrap();
+        let back = inst.join("save").join(file).is_file();
+        fs::remove_dir_all(d).unwrap();
+        (copied, back)
+    }
+
+    // Windows has no file names with a ":".
+    #[cfg(not(windows))]
+    #[test]
+    fn a_save_with_a_colon_in_its_name_comes_back() {
+        assert_eq!(copied_and_back("colon", "Save 12:30.sav"), (true, true));
+    }
+
+    #[test]
+    fn a_folder_with_too_many_files_is_left_out_not_cut_short() {
+        let d = tmp("too-many");
+        fs::create_dir_all(d.join("save")).unwrap();
+        for n in 0..=MAX_FILES {
+            fs::File::create(d.join(format!("save/{n}.sav"))).unwrap();
+        }
+        let s = vec![Spot { template: "{install}/save".into(), from: "developer" }];
+        let (entries, too_big) = look(&s, &game(&d));
+        assert_eq!((entries.len(), too_big), (0, vec![0]));
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_isnt_a_save_doesnt_count_toward_the_limit() {
+        let d = tmp("full-and-ignored");
+        for n in 0..MAX_FILES {
+            fs::File::create(d.join(format!("{n}.sav"))).unwrap();
+        }
+        fs::File::create(d.join("slot.rl-part")).unwrap();
+        let s = vec![Spot { template: "{install}".into(), from: "developer" }];
+        let (entries, too_big) = look(&s, &game(&d));
+        assert_eq!((entries.len(), too_big), (MAX_FILES, vec![]));
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    /// More than any save place holds, in files each small enough to be a save. Sparse, so they
+    /// take no room on the disk.
+    fn fill_past_the_limit(dir: &Path) {
+        fs::create_dir_all(dir).unwrap();
+        for n in 0..=SPOT_MAX / MAX_FILE {
+            fs::File::create(dir.join(format!("part-{n}.dat"))).unwrap().set_len(MAX_FILE).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_place_too_big_to_look_through_is_said_with_the_files_in_the_folder() {
+        let d = tmp("inside-too-big");
+        let g = game(&d.join("game"));
+        fill_past_the_limit(&g.path.join("big"));
+        fs::create_dir_all(g.path.join("save")).unwrap();
+        fs::write(g.path.join("save/slot.sav"), "one").unwrap();
+        let (files, why) = files_inside(&spots(&["{install}/save".into(), "{install}/big".into()], &[], &g), &g);
+        assert_eq!(files, vec![PathBuf::from("save").join("slot.sav")]);
+        assert!(why.unwrap().to_string().contains("({install}/big)"));
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_place_too_big_outside_the_folder_isnt_missing_from_it() {
+        let d = tmp("outside-too-big");
+        let g = game(&d.join("game"));
+        fill_past_the_limit(&d.join("elsewhere"));
+        let elsewhere = Spot { template: d.join("elsewhere").to_string_lossy().to_string(), from: "player" };
+        let (files, why) = files_inside(&[elsewhere], &g);
+        assert!(files.is_empty() && why.is_none(), "{why:?}");
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    /// A copy of one save in {install}/save, and today's newer save there.
+    fn played_on_since_the_copy(name: &str) -> (PathBuf, Installed, Vec<Spot>, PathBuf, PathBuf) {
+        let d = tmp(name);
+        let g = game(&d.join("game"));
+        let slot = g.path.join("save/slot.sav");
+        fs::create_dir_all(slot.parent().unwrap()).unwrap();
+        fs::write(&slot, "older").unwrap();
+        let s = spots(&["{install}/save".into(), "{install}/more".into()], &[], &g);
+        let made = backup(&d.join("app"), "g", &s, &g).unwrap().unwrap();
+        fs::write(&slot, "newer").unwrap();
+        let archive = dir_of(&d.join("app"), "g", &g).join(made.name);
+        (d, g, s, archive, slot)
+    }
+
+    #[test]
+    fn restore_stops_when_todays_saves_were_too_big_to_look_through() {
+        let (d, g, s, archive, slot) = played_on_since_the_copy("restore-too-big");
+        fill_past_the_limit(&g.path.join("save"));
+        let why = restore(&d.join("app"), "g", &archive, &s, &g).unwrap_err().to_string();
+        assert_eq!(fs::read_to_string(&slot).unwrap(), "newer");
+        assert_eq!(why.lines().next(), Some(CURRENT_NOT_KEPT));
+        assert!(why.contains("({install}/save)"), "{why}");
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn restore_goes_on_when_the_place_too_big_isnt_one_it_writes_into() {
+        let (d, g, s, archive, slot) = played_on_since_the_copy("restore-other-too-big");
+        fill_past_the_limit(&g.path.join("more"));
+        assert_eq!(restore(&d.join("app"), "g", &archive, &s, &g).unwrap(), 1);
+        assert_eq!(fs::read_to_string(&slot).unwrap(), "older");
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn restore_goes_into_a_place_that_is_empty() {
+        let (d, g, s, archive, slot) = played_on_since_the_copy("restore-empty");
+        fs::remove_file(&slot).unwrap();
+        assert_eq!(restore(&d.join("app"), "g", &archive, &s, &g).unwrap(), 1);
+        assert_eq!(fs::read_to_string(&slot).unwrap(), "older");
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn what_a_cut_off_restore_left_isnt_copied() {
+        assert_eq!(copied_and_back("unfinished", "slot2.rl-part"), (false, false));
+    }
+
+    #[test]
+    fn no_rom_goes_into_a_save_copy() {
+        let roms = ["z64", "sfc", "nes", "gb", "gbc", "md", "gen", "gg", "sms", "cia", "nsp", "nsz", "xcz", "wua", "wux", "wia", "ciso", "gdi"];
+        let copied: Vec<&str> = roms.into_iter().filter(|ext| is_save_file(&format!("Game.{ext}"), 10)).collect();
+        assert!(copied.is_empty(), "{copied:?}");
+    }
+
+    #[test]
+    fn a_disk_with_saves_on_it_is_copied() {
+        assert!(is_save_file("Saves.adf", 901_120));
+        assert!(is_save_file("Game.fds", 65_500));
     }
 
     #[test]
