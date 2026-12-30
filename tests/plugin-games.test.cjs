@@ -72,7 +72,7 @@ function manage(g) {
   const none = () => [];
   const c = vm.createContext({
     S: { library: { [g.id]: g }, shots: { [g.id]: [] }, uninstalling: new Set(), os: 'linux' }, t: (s) => s, tf: say, esc, loadBuilds() {}, loadShots() {}, staysInLibrary: () => false,
-    manageStartRows: none, manageFileRows: none, isLab: () => false, isSF: () => false,
+    manageStartRows: none, manageFileRows: none, hostName: () => 'GitHub',
   });
   vm.runInContext([line('madeForPlugin'), fn('manageUpdateRows'), fn('manageTab')].join('\n'), c);
   return c.manageTab({ id: g.id });

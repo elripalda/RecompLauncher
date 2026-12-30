@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "ライブラリ右下のスライダーで、カバーのサイズ変更やワイドタイルへの切り替えができます。",
  "The start-up sound and a soft click as you move around": "起動音と、移動時のやわらかなクリック音",
  "The start-up sound and a soft click as you move around.": "起動音と、移動時のやわらかなクリック音。",
- "Sounds can't play: GStreamer's base plugins are missing.": "サウンドを再生できません：GStreamer の base プラグインがありません。",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "サウンドを再生できません：GStreamer の base または good プラグインがありません。",
  "The website didn't answer properly. Try again in a moment.": "Web サイトから正しい応答がありませんでした。少ししてからもう一度お試しください。",
  "Theme": "テーマ",
  "Then paste it into another folder": "あとで別のフォルダーに貼り付けます",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "このドライブの空き {free}",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "空き容量は {gb} GB です。セーブデータやシェーダーキャッシュ用の容量が必要なゲームもあります。",
- "{h} h {m} min": "{h} 時間 {m} 分",
  "{i} of {n}": "{i} / {n}",
- "{m} min": "{m} 分",
  "{name} can't be installed on this PC.": "{name} はこの PC にインストールできません。",
  "{name} closed unexpectedly": "{name} が予期せず終了しました",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name}には複数のバージョンがあります。使いたいものを選んでください。別のものは後でインストールできます。",
@@ -4465,5 +4463,10 @@
  "Move Right": "右へ移動",
  "Nothing to paste.": "貼り付けるものがありません。",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} の recomplauncher.json は使用できないため、何もダウンロードされませんでした: {why}",
- "Only the first 2,000 items are shown.": "最初の 2,000 件だけを表示しています。"
+ "Only the first 2,000 items are shown.": "最初の 2,000 件だけを表示しています。",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Windows セキュリティが {file} をブロックしました。有害なファイルだと判断されています。",
+ "RecompLauncher keeps going in the tray": "RecompLauncher はトレイで実行を続けます",
+ "{name} is still setting up.": "{name} はまだセットアップ中です。",
+ "{name} is still setting up ({pct}%).": "{name} はまだセットアップ中です（{pct}%）。",
+ "{name} is waiting to be set up.": "{name} はセットアップ待ちです。"
 }

@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "游戏库右下角的滑块，用于调整封面大小以及切换到宽幅磁贴。",
  "The start-up sound and a soft click as you move around": "启动音效，以及移动时的轻柔点击声",
  "The start-up sound and a soft click as you move around.": "启动音效，以及移动时的轻柔点击声。",
- "Sounds can't play: GStreamer's base plugins are missing.": "无法播放声音：缺少 GStreamer 的基础插件。",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "无法播放声音：缺少 GStreamer 的 base 或 good 插件。",
  "The website didn't answer properly. Try again in a moment.": "网站没有正确响应。请稍后再试。",
  "Theme": "主题",
  "Then paste it into another folder": "然后粘贴到别的文件夹",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "此驱动器可用 {free}",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "可用空间 {gb} GB。有些游戏需要空间存放存档和着色器缓存。",
- "{h} h {m} min": "{h} 小时 {m} 分钟",
  "{i} of {n}": "{i}/{n}",
- "{m} min": "{m} 分钟",
  "{name} can't be installed on this PC.": "{name} 无法安装在这台电脑上。",
  "{name} closed unexpectedly": "{name} 意外关闭",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} 有多个版本。选择你想要的那个，之后还可以安装其他版本。",
@@ -4465,5 +4463,10 @@
  "Move Right": "右移",
  "Nothing to paste.": "没有可粘贴的内容。",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "无法使用 {plugin} 提供的 recomplauncher.json，因此没有下载任何内容：{why}",
- "Only the first 2,000 items are shown.": "只显示前 2,000 项。"
+ "Only the first 2,000 items are shown.": "只显示前 2,000 项。",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Windows 安全中心阻止了 {file}：它认为该文件有害。",
+ "RecompLauncher keeps going in the tray": "RecompLauncher 会在托盘中继续运行",
+ "{name} is still setting up.": "{name} 仍在设置。",
+ "{name} is still setting up ({pct}%).": "{name} 仍在设置（{pct}%）。",
+ "{name} is waiting to be set up.": "{name} 正在等待设置。"
 }
