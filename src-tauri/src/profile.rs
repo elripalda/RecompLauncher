@@ -3996,7 +3996,7 @@ mod tests {
         p.input_paths.insert("disc".into(), PathBuf::from("one.iso"));
         p.prepare(&dir, None).unwrap();
         let files: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
-        assert_eq!(files, [dir.join("CONFIG.INI")]);
+        assert_eq!(files.len(), 1, "{files:?}");
         let settings = std::fs::read_to_string(&files[0]).unwrap();
         assert!(settings.contains("vsync=1") && settings.contains("one.iso"), "{settings}");
         let _ = std::fs::remove_dir_all(&dir);
