@@ -1827,6 +1827,7 @@
  "Updated {name} to {v}.": "{name} foi atualizado para {v}.",
  "Update to {v}": "Atualizar para {v}",
  "Wait until the game finishes installing or setting up, then try again.": "Espera que o jogo termine de instalar ou configurar e tenta novamente.",
+ "The game is starting or its saves are being checked. Try again in a moment.": "O jogo está a iniciar ou os seus dados guardados estão a ser verificados. Tenta novamente daqui a pouco.",
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} está aqui porque outro mod precisa dele. Uma versão mais recente pode estragar esse mod se ele precisar desta. Atualizar na mesma?",
  "{what}. Open Downloads.": "{what}. Abrir Transferências.",
  "Usual": "Habitual",

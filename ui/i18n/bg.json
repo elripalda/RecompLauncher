@@ -3456,6 +3456,7 @@
  "Vivid": "Ярко",
  "Vulkan couldn't use your graphics card. Update your graphics driver from NVIDIA, AMD or Intel, and close overlays and recorders (like RivaTuner, OBS or Overwolf), then play again.": "Vulkan не успя да използва видеокартата ти. Обнови драйвера от NVIDIA, AMD или Intel и затвори приложенията за наслагване и запис като RivaTuner, OBS или Overwolf. После опитай отново.",
  "Wait until the game finishes installing or setting up, then try again.": "Изчакай играта да се инсталира или настрои и опитай отново.",
+ "The game is starting or its saves are being checked. Try again in a moment.": "Играта се стартира или запазванията ѝ се проверяват. Опитай отново след малко.",
  "Wait until the mod finishes going in or coming out, then try again.": "Изчакай инсталирането или премахването на мода да приключи и опитай отново.",
  "Waiting": "Изчакване",
  "Waiting for the build before it": "Изчакване на предишната компилация",

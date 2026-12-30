@@ -1827,6 +1827,7 @@
  "Updated {name} to {v}.": "{name} оновлено до {v}.",
  "Update to {v}": "Оновити до {v}",
  "Wait until the game finishes installing or setting up, then try again.": "Зачекайте, доки гра завершить встановлення або налаштування, і спробуйте ще раз.",
+ "The game is starting or its saves are being checked. Try again in a moment.": "Гра запускається або перевіряються її збереження. Спробуйте ще раз за мить.",
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} встановлено, бо він потрібен іншому моду. Новіша версія може зламати той мод, якщо йому потрібна саме ця. Однаково оновити?",
  "{what}. Open Downloads.": "{what}. Відкрити завантаження.",
  "Usual": "Звичайна",

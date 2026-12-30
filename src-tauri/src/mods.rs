@@ -416,7 +416,7 @@ fn is_kind(p: &Path, dir: bool) -> bool {
 
 /// The file (or folder) a new one is about to replace, moved aside to put back if a later one can't
 /// go in. Moved, not copied: `old` is on the same drive, and a copy of a big pack would need its
-/// size again in free space. The game isn't running (see mods_blocked), so nothing misses it meanwhile.
+/// size again in free space. The game isn't running (see folder_busy), so nothing misses it meanwhile.
 fn keep_old(mods: &Path, old: &Path, name: &str, dir: bool) -> std::io::Result<()> {
     let at = mods.join(name);
     if is_kind(&at, dir) {

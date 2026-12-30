@@ -1827,6 +1827,7 @@
  "Updated {name} to {v}.": "{name} diperbarui ke {v}.",
  "Update to {v}": "Perbarui ke {v}",
  "Wait until the game finishes installing or setting up, then try again.": "Tunggu sampai game selesai dipasang atau disiapkan, lalu coba lagi.",
+ "The game is starting or its saves are being checked. Try again in a moment.": "Game sedang dimulai atau save-nya sedang diperiksa. Coba lagi sebentar lagi.",
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} ada karena mod lain membutuhkannya. Versi yang lebih baru bisa merusak mod itu jika mod itu membutuhkan versi ini. Tetap perbarui?",
  "{what}. Open Downloads.": "{what}. Buka Unduhan.",
  "Usual": "Standar",
