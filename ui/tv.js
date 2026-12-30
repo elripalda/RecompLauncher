@@ -565,9 +565,17 @@
     const name = shownName(a);
     return `<button type="button" class="tv-card" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}">
       <span class="ph">${esc(name)}</span>${packFour(a, 960, 'hero') || (a.hero || a.cover ? `<img src="${esc(wideArt(a))}" alt="">` : '')}
-      ${S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : updateOf(a.id) ? `<span class="tv-badge">${esc(t('Update'))}</span>` : ''}
-      <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : a.game || '')}</span></span></button>`;
+      ${stateBadge(a)}
+      <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : basedGame(a, true))}</span></span></button>`;
   }
+
+  // What an installed game's picture says about it right now, wherever it's shown.
+  const STATE_WORDS = { running: N_('Playing'), uninstalling: N_('Uninstalling…'), update: N_('Update') };
+  const stateWord = (a) => (isMissing(a.id) ? t('Missing') : STATE_WORDS[status(a)] ? t(STATE_WORDS[status(a)]) : '');
+  const stateBadge = (a) => {
+    const word = stateWord(a);
+    return word ? `<span class="tv-badge${isMissing(a.id) ? ' miss' : ''}">${esc(word)}</span>` : '';
+  };
 
   // The label on the cover of a game that isn't out yet: with a heart when the player saved it.
   const soonBadge = (a) => `<span class="tv-badge soon">${savedSoon(a) ? svg('heartOn', 15) : ''}${esc(t('Soon'))}</span>`;
@@ -577,7 +585,7 @@
   function poster(a, key, sub, rank, move, wide) {
     const st = status(a), j = S.jobs[a.id];
     const vers = TV.view !== 'library' && !j && verGroup(a);
-    const badge = st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : st === 'uninstalling' ? `<span class="tv-badge">${esc(t('Uninstalling…'))}</span>` : st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'soon' ? soonBadge(a) : st === 'installed' && TV.view !== 'library' && !String(key).startsWith('c:') && !String(key).startsWith('inc:') ? `<span class="tv-badge left">${esc(t('Installed'))}</span>` : '';
+    const badge = stateBadge(a) || (st === 'soon' ? soonBadge(a) : st === 'installed' && TV.view !== 'library' && !String(key).startsWith('c:') && !String(key).startsWith('inc:') ? `<span class="tv-badge left">${esc(t('Installed'))}</span>` : '');
     // A chart's rank: a plain number in a square, gold for the top three, like the website.
     const rk = rank ? `<span class="tv-rank${rank <= 3 ? ' top' : ''}">${fmtNum(rank)}</span>` : '';
     // Like the site, the chart's covers show only the rank and its change: no other tags.
@@ -1028,8 +1036,8 @@
     const w = wide ? Math.max(short ? 260 : 300, Math.min(short ? 330 : 400, Math.floor((avail - gap * (Math.min(n, 4) - 1)) / Math.min(n, 4)))) : Math.max(Math.min(168, tall), Math.min(tall, Math.floor((avail - gap * (n - 1)) / n)));
     for (const a of list) preload(heroOf(a));
     const dock = list.map((a) => {
-      const st = status(a), j = S.jobs[a.id];
-      const badge = st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : '';
+      const j = S.jobs[a.id];
+      const badge = stateBadge(a);
       // Wide: the game's Grid picture, else its background with its name over it.
       const four = packFour(a, wide ? 960 : 400, wide ? 'grid' : 'cover');
       const grid = wide && !four ? gridArt(a) : '';
@@ -1195,7 +1203,7 @@
       const box = (a, k) => {
         const g = flowGeom(k - at), pic = a.cover ? esc(media(thumbOf(a.cover, 400))) : '';
         const art = packFour(a, 400) || (pic ? `<img src="${pic}" alt="" decoding="async">` : '');
-        const badge = S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : updateOf(a.id) ? `<span class="tv-badge">${esc(t('Update'))}</span>` : '';
+        const badge = stateBadge(a);
         const sl = '<span class="wl l"></span><span class="wl r"></span><span class="wl t"></span><span class="wl b"></span>';
         // A div, not a button: a button's own inner box flattens everything in it, and the block needs real depth.
         return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${art}<span class="shade"></span>${badge}</span></span>${art && !lighter() ? `<span class="refl">${art}</span>` : ''}</span></div>`;
@@ -1215,8 +1223,8 @@
     const at = list.find((a) => a.id === TV.listId) || list[0];
     const rows = list.map((a) => {
       const g = S.library[a.id], pic = gridArt(a) || wideArt(a);
-      const badge = S.running.has(a.id) ? t('Playing') : updateOf(a.id) ? t('Update') : '';
-      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${packFour(a, 960, 'grid') || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '')}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : a.game || '')}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : ''}</button>`;
+      const badge = stateWord(a);
+      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${packFour(a, 960, 'grid') || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '')}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : basedGame(a, true))}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : ''}</button>`;
     }).join('');
     return `<div class="tv-lview"><div class="tv-list tv-lcol">${rows}</div><aside class="tv-lpane" id="tv-lpane" data-id="${esc(at.id)}">${listPane(at)}</aside></div>`;
   }
@@ -2471,9 +2479,19 @@
     return [version, safety, ...rest].filter(([, v]) => v);
   }
 
-  // A better version of the game, or one that crashes for a lot of players (versionNotice in app.js).
-  function versionNoteTV(a) {
-    const n = versionNotice(a);
+  // A button of the note pressed: the note may be gone after, so the main button has the focus then.
+  // A listing that moved goes on on the new one's page.
+  async function noticeActTV(id, what, to) {
+    sfx('select');
+    await noticeGo(id, what, to);
+    if (TV.view !== 'game' || TV.arg !== id) return;
+    if (what === 'move-listing' && S.library[to]) TV.arg = to;
+    if (!TV.sheet) TV.focusKey = 'g-main';
+    draw(true);
+  }
+  // The note by Play (gameNotice in app.js).
+  function gameNoteTV(a) {
+    const n = gameNotice(a);
     if (!n) return '';
     const btns = n.acts.map(([what, to, label]) => `<button type="button" class="tv-btn" data-f data-key="g-n:${what}" data-tvact="notice" data-id="${esc(a.id)}" data-what="${what}" data-to="${esc(to)}"><span>${esc(label)}</span></button>`).join('');
     return `<div class="tv-stnote ${n.kind}" role="note"><b>${esc(n.title)}</b><span dir="auto">${esc(n.text)}</span>${btns ? `<div class="tv-acts">${btns}</div>` : ''}</div>`;
@@ -2522,6 +2540,7 @@
       ...(modsOk && g ? [[esc(t('Mods')), esc(tf('{n} installed', { n: (S.mods[id].installed || []).length }))]] : []),
     ];
     const bad = readyTodo(checks);
+    const toDo = bad ? ` <small>${esc(tn(bad, '1 thing to do', '{n} things to do'))}</small>` : '';
     // Where its saves stand (account.js), above the buttons as on the desktop: a line, not a button.
     const sb = g && window.saveBadgeFor ? window.saveBadgeFor(id) : null;
     const sbNote = sb && sb.note ? `<small>${esc(sb.note)}</small>` : '';
@@ -2546,9 +2565,9 @@
     // Not installed yet: what the recomp is and who makes it come first; what it needs comes after.
     const devText = a.blurb || notesLine(a.description);
     const facts = storeFacts(a, fileScan);
-    const checkBlock = !g && checks.length ? `<section class="tv-block"><h3>${esc(t('Before you install'))}${bad ? ` <small>${esc(tn(bad, '1 thing to do', '{n} things to do'))}</small>` : ''}</h3><div class="tv-panel tv-checks" data-f data-key="g-checks"><dl>${checks.map((r) => `<div><dt>${esc(r.k)}<small>${esc(r.d || '')}</small></dt><dd>${okMark(r.v)}</dd></div>`).join('')}</dl></div></section>` : '';
+    const checkBlock = !g && checks.length ? `<section class="tv-block"><h3>${esc(t('Before you install'))}${toDo}</h3><div class="tv-panel tv-checks" data-f data-key="g-checks"><dl>${checks.map((r) => `<div><dt>${esc(r.k)}<small>${esc(r.d || '')}</small></dt><dd>${okMark(r.v)}</dd></div>`).join('')}</dl></div></section>` : '';
     const aside = g
-      ? `<aside class="tv-panel" aria-label="${esc(t('Details'))}"><h2>${esc(bad ? t('Before you play') : t('Ready to play'))}</h2>${a.blurb && (ab || info) ? `<p class="tv-devtext tv-blurb">${esc(a.blurb)}</p>` : ''}<dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${tvRuns(a)}</aside>`
+      ? `<aside class="tv-panel" aria-label="${esc(t('Details'))}"><h2>${esc(bad ? t('Before you play') : t('Ready to play'))}${toDo}</h2>${a.blurb && (ab || info) ? `<p class="tv-devtext tv-blurb">${esc(a.blurb)}</p>` : ''}<dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${tvRuns(a)}</aside>`
       : `<aside class="tv-panel" aria-label="${esc(t('Details'))}"><h2>${esc(t('About this recomp'))}</h2>${devText ? `<p class="tv-devtext">${esc(devText)}</p>` : ''}${tvRuns(a)}<dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></aside>`;
     const shotRow = shots && shots.length ? `<section class="tv-block"><h3>${esc(t('Screenshots'))} <small>${esc(tf('{n} taken', { n: shots.length }))}</small></h3><div class="tv-shots">${shots.slice(0, 4).map((f, i) => `<button type="button" data-f data-key="shot:${i}" data-tvact="shots" data-id="${esc(id)}"><img src="${esc(fileSrc(f))}" alt="${esc(t('Screenshot'))}"></button>`).join('')}</div></section>` : '';
     return `${backdrop(a, 'game')}${gameBar()}
@@ -2556,7 +2575,6 @@
         <div class="tv-g-main">
           <div class="tv-g-chips">${chips}${g && g.added_by ? plugMark(g, 'tv-st') : ''}${deckChip}${stChip}</div>
           ${titleOf(a)}
-          ${(() => { const to = replacedBy(a.id); return to ? `<p class="tv-partof"><span>${esc(tf('This listing was replaced by {name}', { name: recompName(to) }))}</span><button type="button" class="tv-tag" data-f data-key="g-moveto" data-tvact="moveto" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Move to It'))}</button></p>` : ''; })()}
           ${tvPartOf(a)}
           ${basedGame(a) ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: basedGame(a) })}</span>${S.library[id] && setUpByYou(id) ? `<span class="tv-easy">${esc(t('Set Up by You'))}</span>` : easyTag(a) ? `<span class="tv-easy">${esc(t('Easy Setup'))}</span>` : ''}</p>` : ''}
           ${byLine}
@@ -2564,7 +2582,7 @@
           ${sbLine}
           <div class="tv-acts">${acts}</div>
           ${a.soon && !a.custom ? `<p class="tv-soon-note" dir="auto">${esc(soonNoteText(a))}</p>` : ''}
-          ${versionNoteTV(a) || stNote}
+          ${gameNoteTV(a) || stNote}
           ${tagsOf(a).length ? `<div class="tv-acts tv-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tv-tag" data-f data-key="tag:${esc(tg)}" data-tvact="tag" data-tag="${esc(tg)}">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(tg), 19) : ''}<span>${esc(tagWord(tg, a))}</span></button>`).join('')}</div>` : ''}
           ${ownAbout(a.id) ? `<section class="tv-block"><h3>${esc(t('Your Description'))}</h3><div class="tv-panel" data-f data-key="g-own"><p class="tv-about" dir="auto">${esc(ownAbout(a.id))}</p></div></section>` : ''}${about}${tvSysReq(a)}${checkBlock}${shotRow}${achGameTV(id)}
         </div>
@@ -4968,8 +4986,7 @@
       // Redrawn after: Keep Steam in Sync may have turned off.
       case 'steamremove': sfx('select'); if (window.steamRemoveAll) await window.steamRemoveAll(); return draw(true);
       // Not Now takes the notice off the page; the other two go on to their own question or download.
-      case 'notice': sfx('select'); await noticeGo(id, el.dataset.what, el.dataset.to); return draw(true);
-      case 'moveto': sfx('open'); return moveListing(id, el.dataset.to).then(() => { if (TV.view === 'game' && TV.arg === id) { TV.arg = el.dataset.to; draw(true); } });
+      case 'notice': return noticeActTV(id, el.dataset.what, el.dataset.to);
       case 'saves': sfx('open'); TV.savesAll = null; return go('saves');
       case 'shotsdir': {
         sfx('open');

@@ -29,10 +29,11 @@ function bigPicture() {
   const c = vm.createContext({
     S: { settings: { ui: { tv_view: 'list' } }, library: { z: { id: 'z', tag: 'v1.2', last_played: 1 } }, running: new Set() }, updateOf: () => '',
     TV: {}, root: {}, pane,
-    packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', logoOf: (a) => a.logo || '', isPackPage: () => false, esc: same, t: same, tf: same, media: same, thumbOf: same, sharpOf: same, android: () => false,
+    stateWord: () => '', packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', logoOf: (a) => a.logo || '', isPackPage: () => false, esc: same, t: same, tf: same, media: same, thumbOf: same, sharpOf: same, android: () => false,
     htmlIn: (s, v) => s.replace('{game}', v.game), shownConsoles: (a) => [a.origin], consoleHTML: (a) => (a.origin === 'n64' ? 'Nintendo 64' : a.origin),
     timeLine: () => 'Played today', gamePlaytime: () => ({ played_secs: 7200 }), playedFor: () => '2 hours',
     storeVersion: () => '', window: { verText: same }, bannerWords: () => '', ago: () => 'today',
+    basedGame: (a, words) => (!a.game || words ? a.game || '' : `<b>${a.game}</b>`),
     libAppOf: (id) => games[id], $: (sel) => (sel === '#tv-lpane' ? pane : null),
   });
   vm.runInContext([line('const wideArt = '), line('const gridArt = '), line('const heroKick = '), fnTv('listView'), fnTv('listPane'), fnTv('listFollow')].join('\n'), c);

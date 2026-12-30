@@ -15,17 +15,17 @@ const KART = { id: 'kart', bad_versions: [{ version: 'v2', use: 'v1' }] };
 const page = (installed, more = {}) => {
   const c = vm.createContext({
     S: { library: { kart: { id: 'kart', tag: installed } }, updates: {}, settings: { ui: {} }, ...more },
-    t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: String, ic: () => '', verKey: (v) => v, updateIdOf: (id) => id, betterOf: () => null, asked: [],
+    t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: String, ic: () => '', verKey: (v) => v, updateIdOf: (id) => id, parentId: (id) => id, replacedNotice: () => null, heldNotice: () => null, stateNote: () => '', betterOf: () => null, asked: [],
     startInstall: async (...a) => c.asked.push(['install', ...a]), betterGo: async (...a) => c.asked.push(['better', ...a]), saveUi: async (x) => c.asked.push(['save', JSON.stringify(x)]),
     verGroup: () => ({ name: 'Kart' }), pickWhy: () => '', recompName: (a) => a.name,
   });
-  const parts = [line(app, 'const versionNotice ='), line(app, 'const updateOf ='), ...['crashNotice', 'betterNotice', 'noticeGo', 'versionNote', 'badVersion'].map((n) => fn(app, n)), fn(tv, 'versionNoteTV', '  '), fn(phone, 'noticeBox', '  ')];
+  const parts = [line(app, 'const versionNotice ='), line(app, 'const gameNotice ='), line(app, 'const updateOf ='), ...['crashNotice', 'betterNotice', 'noticeGo', 'pageNote', 'badVersion'].map((n) => fn(app, n)), fn(tv, 'gameNoteTV', '  '), fn(phone, 'noticeBox', '  ')];
   vm.runInContext(parts.join('\n'), c);
   return c;
 };
 const withBetter = () => Object.assign(page('v1'), { betterOf: () => ({ id: 'kart2', name: 'Kart Two' }) });
 
-for (const [where, draw] of [['the desktop', 'versionNote'], ['Big Picture', 'versionNoteTV'], ['the phone', 'noticeBox']]) {
+for (const [where, draw] of [['the desktop', 'pageNote'], ['Big Picture', 'gameNoteTV'], ['the phone', 'noticeBox']]) {
   test(`${where} says that the installed version crashes, with the way back`, () => {
     const html = page('v2')[draw](KART);
     assert.match(html, /This Version Is Crashing a Lot/);

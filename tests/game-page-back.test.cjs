@@ -17,7 +17,7 @@ function render(a, wall = []) {
     packFour: () => '',
     T: { core: {} }, LOADED: new Set(), window: {}, GENRES: {}, CHEV_L: '', t: s => s, byId: () => a,
     gameTabs: () => [], consolesOf: x => [x.origin], oneConsole: x => x.origin, manyConsoles: () => false, consoleHTML: () => '', noEditionYet: () => false, recompName: x => x.name, packWall: () => wall, wallTiles: () => '<i></i>', WALL_W: 160, tileThumb: () => 400,
-    ...Object.fromEntries(['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'versionNote', 'heldNote',
+    ...Object.fromEntries(['wantCounts', 'gameTitle', 'actions', 'pageNote',
       'stateNote', 'soonNote', 'consoleLine', 'includesBox', 'gameBody', 'originName'].map(k => [k, () => '']))
   });
   for (const name of ['esc', 'webUrl', 'THUMB_RE', 'THUMB_W', 'thumbW', 'thumbOf', 'media', 'pic']) {
