@@ -3861,7 +3861,7 @@
     const cat = S.plugCat || { state: 'none', plugins: [] };
     const rows = (cat.plugins || []).filter((r) => r.plugin && r.plugin.version);
     const busy = window.plugBusyText || (() => '');
-    const updates = rows.filter((r) => r.installed && r.update && !r.needs_newer && cat.state === 'ok').map((r) => {
+    const updates = (window.plugUpdates ? window.plugUpdates() : []).map((r) => {
       const more = r.more && ((r.more.permissions || []).length || (r.more.sites || []).length);
       const sub = more ? tf('Version {v} is out. It wants to do more than this one.', { v: r.plugin.version }) : tf('Version {v} is out.', { v: r.plugin.version });
       return `<button type="button" class="tv-item" data-f data-key="pupd:${esc(r.plugin.id)}" data-plug-upd="${esc(r.plugin.id)}"><span class="k"><span>${esc(tf('Update {name}', { name: r.plugin.name }))}<i class="plug-dot"></i></span><small>${esc(sub)}</small></span><span class="tv-pill on">${esc(busy(r.plugin.id) || t('Update'))}</span></button>`;
