@@ -122,7 +122,7 @@ async function removePlayerGame(id) {
     await invoke('player_game_remove', { id });
   } catch (e) { return fail(e); }
   // Its page goes with it: the program's takes its place.
-  if (S.view === 'game' && S.arg === id) go('game', parentId(id));
+  if (S.view === 'game' && S.arg === id) leavePage('game', parentId(id));
   if (window.tvLeaveGame) window.tvLeaveGame(id, parentId(id));
   await playerGamesChanged();
   toast(tf('{name} is out of your Library. Its file and saves stay.', { name }));
