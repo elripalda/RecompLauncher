@@ -653,7 +653,9 @@ body.phone-on #toasts .toast.bad{background:#ffe1e1;color:#7a1218}
 body.phone-on #toasts .toast.out{opacity:0;transition:opacity 220ms}
 @keyframes ph-toast{from{opacity:0;transform:translateY(30px) scale(.9)}to{opacity:1;transform:none}}
 /* The launcher's own windows (signing in, a question) fit a phone. */
-body.phone-on .island{display:none}
+/* The downloads button makes way for the phone's own; the short messages in the same box stay. No box of its own, so they are placed by the screen. */
+body.phone-on .island{display:contents}
+body.phone-on #isl{display:none}
 body.phone-on .scrim{z-index:160}
 body.phone-on .modal{max-height:86vh;max-width:calc(100vw - 32px);border-radius:28px}
 body.phone-on .signin-two{grid-template-columns:1fr}
