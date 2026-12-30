@@ -4401,6 +4401,12 @@ function openTab(k) {
   if (k === 'mods') modsOpened(S.arg);
   return showTab(k);
 }
+// A button that opens one tab of a game's page. In Big Picture that is a page of its own (tvGoto).
+function openGameTab(id, k) {
+  if (!inTV() && S.view === 'game' && S.arg === id) return showTab(k);
+  S.nextTab = k;
+  return go('game', id);
+}
 // Switching tabs redraws only the part below them: the banner and cover stay where they are.
 function showTab(k) {
   const id = S.arg, a = byId(id) || (S.library[id] && libApp(S.library[id]));
@@ -4963,7 +4969,7 @@ async function suAct(b) {
     case 'convert': return setupConvert(SU, suDraw, suBegin);
     case 'convert-stop': invoke('convert_cancel').catch(() => {}); return;
     case 'play': closeSetup(); return playGame(id);
-    case 'settings': closeSetup(); if (S.view === 'game' && S.arg === id) return showTab('settings'); S.nextTab = 'settings'; return go('game', id);
+    case 'settings': closeSetup(); return openGameTab(id, 'settings');
   }
   void su;
 }
@@ -8117,6 +8123,12 @@ function toggleSide() {
 }
 
 function go(view, arg, fromEl) {
+  // Big Picture covers the desktop's pages, so the page opens there.
+  if (inTV()) {
+    const tab = S.nextTab;
+    S.nextTab = null;
+    return window.tvGoto(view, view === 'shots' ? S.shotsGame : arg, tab);
+  }
   if (view === 'settings') { loadLibs(); loadPads(); if (S.view !== 'settings') S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null; }
   if (view === 'shots') loadAllShots();
   if (view === 'support' || (view === 'settings' && S.setTab === 'support')) supportOpen();
@@ -8162,7 +8174,17 @@ function tabsToTop() {
   main.scrollTop += below - bar - 12;
 }
 
+// The page the player is on went away by itself (its game or its plugin is gone): this one is there
+// instead. Behind Big Picture nothing is drawn, and the page the player is on there stays.
+function leavePage(view) {
+  if (!inTV()) return go(view);
+  S.view = view;
+  S.arg = null;
+}
+
 function back() {
+  // The mouse's back button in Big Picture: what B does there. The desktop's pages are behind it.
+  if (inTV()) return window.tvBack();
   if (back.busy) return;
   // A menu belongs to the page being left. The mouse's back button and Alt+Left come without the
   // click that closes menus, so a versions menu would otherwise stay over the page you go back to.
@@ -8657,6 +8679,11 @@ async function setLanguage(code) {
   if (window.tvRefresh) window.tvRefresh();
 }
 window.setLanguage = setLanguage;
+// A part of Settings, from a window that can be open over any page and over Big Picture.
+function openSettings(k) {
+  if (inTV()) return window.tvGoto('settings', null, k);
+  return setSection(k);
+}
 // Another section of Settings: only the right side changes, with a short fade. The list on the
 // left and the page around it stay as they are.
 function setSection(k, fade = true) {
@@ -9629,7 +9656,7 @@ async function uninstallNow(id, del, keep) {
   await keepOut(id);
   delete S.updates[id]; await refreshState();
   // A game no catalog knows has no page once it's gone.
-  if (g.added_by && S.view === 'game' && S.arg === id) go('library'); else render(true);
+  if (g.added_by && S.view === 'game' && S.arg === id) leavePage('library'); else render(true);
   sayUninstalled(g, r, del);
   return r;
 }
@@ -12132,7 +12159,7 @@ const TS_FIX = {
   quiet: [N_('Turn It Back On'), async (id) => { const q = Object.assign({}, (S.settings.ui || {}).quiet_exits || {}); delete q[id]; await saveUi({ quiet_exits: q }, true); toast(t('The crash window shows for it again.')); }],
   setexe: [N_('Set Game Executable…'), (id) => actOn(id, 'setexe')],
   reinstall: [N_('Reinstall'), (id) => actOn(id, 'versions')],
-  proton: [N_('Open Settings'), () => { S.setTab = 'general'; go('settings'); }],
+  proton: [N_('Open Settings'), () => openSettings('pc')],
   unblock: [N_('Unblock'), async (id) => { const n = await invoke('unblock_game', { id }); toast(tn(n, 'Unblocked 1 file.', 'Unblocked {n} files.')); }],
   vcredist: [N_('Install It'), () => installVcredist()],
   copy: [N_('Pick Your Copy'), (id) => setupModal(id)],
@@ -12379,7 +12406,7 @@ async function troubleshootModal(id, lastCode) {
       S.betaFb = Object.assign({ kind: 'bug', area: 'Playing a game', mood: '', text: '', contact: '', attach: true, sent: false, busy: false, game: '' }, S.betaFb || {}, { kind: 'bug', area: 'Playing a game', sent: false, text: (t('It won\'t start. Troubleshoot found:') + '\n' + text).slice(0, 1800) });
       S.reportGame = id;
       close();
-      return setSection('report');
+      return openSettings('report');
     }
   }, tf('Troubleshoot {name}', { name }));
   m.querySelector('.modal').classList.add('ts');
@@ -12704,7 +12731,7 @@ async function act(el, e) {
     case 'stop': return invoke('stop', { id });
     case 'resume': return invoke('resume_game').catch(fail);
     case 'version': return startInstall(id, undefined, el.dataset.tag);
-    case 'versions': if (S.view === 'game' && S.arg === id) return showTab('updates'); S.nextTab = 'updates'; return go('game', id);
+    case 'versions': return openGameTab(id, 'updates');
     case 'mod-install': return installMod(id, el.dataset.full);
     case 'open-plugins': return window.plugOpen(el.dataset.tab);
     case 'mod-src': S.modSrc[id] = el.dataset.v; return refreshGame();
@@ -12719,8 +12746,8 @@ async function act(el, e) {
     case 'mod-remove': return removeMod(id, el.dataset.full);
     case 'mod-update': return updateMod(id, el.dataset.full);
     case 'mods-folder': return invoke('open_mods', { id }).catch(fail);
-    case 'mods': if (S.view === 'game' && S.arg === id) return showTab('mods'); S.nextTab = 'mods'; return go('game', id);
-    case 'looks': if (S.view === 'game' && S.arg === id) return showTab('looks'); S.nextTab = 'looks'; return go('game', id);
+    case 'mods': return openGameTab(id, 'mods');
+    case 'looks': return openGameTab(id, 'looks');
     case 'news-open': S.nextTab = 'updates'; return go('game', id);
     // The sidebar's and Downloads' Update: on the desktop the update window, already downloading.
     case 'self-update': return S.launcherUpd && !document.body.classList.contains('tv-on') ? updateStart(S.launcherUpd, { auto: true }) : selfUpdate();
@@ -12846,8 +12873,8 @@ async function act(el, e) {
     case 'spt-again': return supportAgain();
     case 'star-hide': return starHide();
     case 'vcredist': return installVcredist();
-    case 'report': S.reportGame = id; return setSection('report');
-    case 'report-info': S.reportGame = id; S.reportKind = 'info'; return setSection('report');
+    case 'report': S.reportGame = id; return openSettings('report');
+    case 'report-info': S.reportGame = id; S.reportKind = 'info'; return openSettings('report');
     case 'portable-open': return invoke('open_folder', { id: null, path: (S.portableInfo || {}).data }).catch(fail);
     case 'portable-make': {
       const f = await pickFile({ title: t('Where to put the portable copy'), directory: true }).catch(fail);
@@ -12937,6 +12964,8 @@ document.addEventListener('change', (e) => {
   render(true);
 });
 function focusSearch() {
+  // The search boxes are on the desktop's pages.
+  if (inTV()) return;
   if (S.view !== 'discover' && S.view !== 'library') go('discover');
   setTimeout(() => { const q = $('#dstick.on #dqs') || $('#dq') || $('#lq'); if (q) { q.focus(); q.select(); } }, 60);
 }
@@ -13612,7 +13641,7 @@ async function enjoyAsk(why) {
       return;
     }
     if (k === 'star') { starOpen(); return close(); }
-    if (k === 'tell') { close(); S.setTab = 'beta'; return go('settings'); }
+    if (k === 'tell') { close(); return openSettings('beta'); }
     return close();
   });
 }
@@ -13699,7 +13728,6 @@ function confirmProgram(id, name, list) {
 T.event.listen('move', ({ payload: p }) => { if (S.moveWatch) S.moveWatch(p); });
 // From the quick menu: the game's screenshots, with the game still running.
 T.event.listen('goto', ({ payload: p }) => {
-  if (window.tvGoto && document.body.classList.contains('tv-on')) return window.tvGoto(p.view, p.id);
   if (p.view === 'shots') { S.shotsGame = p.id || ''; go('shots'); }
 });
 T.event.listen('toast', ({ payload }) => fail(payload));
@@ -13781,7 +13809,6 @@ function openLinkedGame(link) {
   const tryOpen = async () => {
     const ready = S.cat && S.cat.apps && S.cat.apps.length && !document.querySelector('.oob');
     if (!ready && Date.now() - started < 120000) { linkWait = setTimeout(tryOpen, 400); return; }
-    const tv = document.body.classList.contains('tv-on') && window.tvGoto;
     const known = () => (S.cat && byId(id)) || S.library[id];
     // Not in the list on disk: it may be newer than that list. Asked for once, then looked at again.
     if (!known() && !asked) {
@@ -13794,11 +13821,11 @@ function openLinkedGame(link) {
     // Another link's question went up while this one waited: that one stays alone.
     if (linkBusy()) return console.info(`Link: ${action} ${id} dropped, another link's question opened while it waited`);
     if (known()) {
-      if (tv) window.tvGoto('game', id); else go('game', id);
+      go('game', id);
       if (action !== 'open') linkAsk(action, id);
       return;
     }
-    if (tv) window.tvGoto('discover'); else go('discover');
+    go('discover');
     toast(t('That game isn\'t in RecompLauncher yet'), true);
   };
   tryOpen();
@@ -13847,8 +13874,7 @@ function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   // Big Picture still starting up draws its first page over anything opened before it.
   if (window.tvWhere && window.tvWhere().starting) return setTimeout(() => newOptsFromShortcut(id), 200);
-  if (document.body.classList.contains('tv-on') && window.tvGoto) window.tvGoto('game', id);
-  else go('game', id);
+  go('game', id);
   forgetSetup(id);
   playGame(id);
 }
@@ -13866,7 +13892,6 @@ T.event.listen('tray', ({ payload: p }) => {
   if (p === 'bp') { if (!tv && window.enterTV) window.enterTV(); return; }
   const view = { 'go:library': 'library', 'go:discover': 'discover', 'go:shots': 'shots', 'go:settings': 'settings' }[p];
   if (!view) return;
-  if (tv && window.tvGoto) return window.tvGoto(view);
   if (view === 'shots') S.shotsGame = '';
   go(view);
 });
