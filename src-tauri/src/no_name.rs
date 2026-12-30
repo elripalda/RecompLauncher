@@ -25,12 +25,12 @@ pub fn hide(text: &str) -> String {
     hide_for(PLAYER.get_or_init(Player::here), text)
 }
 
-/// The same for a file's bytes. A log in UTF-16 (it has zero bytes) stays as it is.
-pub fn hide_bytes(bytes: Vec<u8>) -> Vec<u8> {
-    if bytes.contains(&0) {
-        return bytes;
-    }
-    hide(&String::from_utf8_lossy(&bytes)).into_bytes()
+/// The same for a file's bytes. The ones that aren't UTF-8 stay as they are, so a log in an old
+/// Japanese or Windows encoding keeps its text. A name written with such letters stays in it, and
+/// so does everything in a UTF-16 log, which has a zero after each letter.
+pub fn hide_bytes(bytes: &[u8]) -> Vec<u8> {
+    let part = |chunk: std::str::Utf8Chunk| [hide(chunk.valid()).as_bytes(), chunk.invalid()].concat();
+    bytes.utf8_chunks().flat_map(part).collect()
 }
 
 /// For the window, which writes the issues on GitHub itself.
@@ -122,8 +122,9 @@ fn hide_in_text(player: &Player, text: &str) -> String {
     static ELSEWHERE: OnceLock<Regex> = OnceLock::new();
     // Whose removable drive it is: /run/media/<name>/<drive>.
     let drive = DRIVE.get_or_init(|| Regex::new(r#"(?i)([\\/]run[\\/]media[\\/])[^\\/\s"'~]+([\\/])"#).unwrap());
-    // A path from another PC, known by its shape: its whole start up to its home folder goes.
-    let elsewhere = ELSEWHERE.get_or_init(|| Regex::new(r#"(?i)(^|[^\w./\\-]|file://|\\\\\?\\|-I)(?:[A-Z]:)?(?:[\\/][^\\/\s"']+)*?[\\/](?:home|users)[\\/][^\\/\s"']+"#).unwrap());
+    // A path from another PC, known by how it starts: a drive, /var or /mnt/c, and then the home
+    // folder. Further on in a path, a folder called home or users is the game's or a prefix's own.
+    let elsewhere = ELSEWHERE.get_or_init(|| Regex::new(r#"(?i)(^|[^\w./\\~-]|file://|\\\\\?\\|-I)(?:[A-Z]:)?(?:[\\/]var|[\\/]mnt[\\/][A-Z])?[\\/](?:home|users)[\\/][^\\/\s"']+"#).unwrap());
     let mut text = text.to_string();
     for home in &player.homes {
         text = without_folder(&text, home);
@@ -268,6 +269,21 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_called_home_or_users_inside_a_path_stays() {
+        for path in ["/romfs/home/banner.arc", r"D:\Games\Foo\data\home\menu.bin", "../data/users/list.txt"] {
+            let text = format!("failed to open {path}");
+            assert_eq!(on_linux(&text), text);
+        }
+    }
+
+    #[test]
+    fn a_prefix_keeps_its_place_and_loses_the_players_name() {
+        assert_eq!(on_linux("/home/ruben/.local/share/x/pfx/drive_c/users/steamuser/AppData/a"), "~/.local/share/x/pfx/drive_c/users/steamuser/AppData/a");
+        assert_eq!(on_linux("/games/pfx/drive_c/users/ruben/AppData/a"), "/games/pfx/drive_c/users/~/AppData/a");
+        assert_eq!(on_linux("/home/ruben/home/a.bin"), "~/home/a.bin");
+    }
+
+    #[test]
     fn web_addresses_stay_as_they_are() {
         for address in ["https://github.com/Users/foo", "https://example.com/home/ruben/page", "http://host/run/media/ruben/x"] {
             let text = format!("see {address} by ~\n");
@@ -283,6 +299,14 @@ mod tests {
     #[test]
     fn a_log_in_utf_16_stays_as_it_is() {
         let bytes: Vec<u8> = "ready".encode_utf16().flat_map(u16::to_le_bytes).collect();
-        assert_eq!(hide_bytes(bytes.clone()), bytes);
+        assert_eq!(hide_bytes(&bytes), bytes);
+    }
+
+    #[test]
+    fn a_log_that_isnt_utf_8_keeps_its_text_and_loses_the_home_folder() {
+        // "起動" in Shift-JIS, before and after a path.
+        let start = [0x8b, 0x4e, 0x93, 0xae];
+        let log = [&start[..], b" /home/someone/a ", &start[..]].concat();
+        assert_eq!(hide_bytes(&log), [&start[..], b" ~/a ", &start[..]].concat());
     }
 }
