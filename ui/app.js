@@ -284,6 +284,10 @@ function based(a) { const game = basedGame(a); return game ? `<div class="based"
 // Settings → Auto-Install: a finished download goes straight on to its setup. On
 // unless the player turned it off (settings saved before the switch existed have no value).
 const autoInstall = () => S.settings.auto_install !== false;
+// One game of several (a pack): updates, and every switch about them, are the recomp's.
+const updateOf = (id) => (S.updates || {})[parentId(id)] || '';
+const heldOf = (id) => (S.held || {})[parentId(id)] || '';
+const isHeld = (id) => heldIds().has(parentId(id));
 // Settings → Update All Games Automatically, or the game's own Update automatically. A game turned
 // off in its own Manage tab while Settings has it on is remembered apart (ui.auto_update_skip), so
 // that one game waits for the player; Pause Updates is different: it hides the update altogether.
@@ -294,7 +298,7 @@ function autoUpdates(id) {
   const g = S.library[id];
   if (!g || g.local) return false;
   if (g.auto_update) return true;
-  return autoUpdateAll() && !autoUpSkipped().has(id);
+  return autoUpdateAll() && !autoUpSkipped().has(parentId(id));
 }
 // Settings → Update Every Game's Mods Automatically, or the game's own switch at the bottom of its
 // Mods tab: the same rules as autoUpdates, with a skip list of its own (ui.mods_auto_skip).
@@ -304,7 +308,7 @@ function modsAuto(id) {
   const g = S.library[id];
   if (!g) return false;
   if (g.mods_auto) return true;
-  return modsAutoAll() && !modsAutoSkipped().has(id);
+  return modsAutoAll() && !modsAutoSkipped().has(parentId(id));
 }
 // The line under a game's own switch, on both Mods pages.
 function modsAutoSub() {
@@ -1443,13 +1447,13 @@ function statePill(a) {
 function badNote(a) {
   const g = S.library[a.id];
   if (!g) return '';
-  const now = badVersion(a, g.tag), next = S.updates[a.id] && badVersion(a, S.updates[a.id]);
+  const now = badVersion(a, g.tag), up = updateOf(a.id), next = up && badVersion(a, up);
   if (now) {
     const back = now.use || g.prev_tag || '';
     return `<div class="gp-note bad-ver" role="note"><b>${esc(t('This Version Is Crashing a Lot'))}</b><span dir="auto">${esc(now.note || (back ? tf('{version} is crashing for a lot of players. {old} works for most.', { version: g.tag, old: back }) : tf('{version} is crashing for a lot of players. A fix may be on its way.', { version: g.tag })))}</span>${back && verKey(back) !== verKey(g.tag) ? `<button type="button" class="btn sm" data-act="goback" data-id="${esc(a.id)}" data-tag="${esc(back)}">${esc(tf('Go Back to {version}', { version: back }))}</button>` : ''}</div>`;
   }
-  if (next) return `<div class="gp-note bad-ver" role="note"><b>${esc(t('The Update Is Crashing a Lot'))}</b><span dir="auto">${esc(next.note || tf('{version} is crashing for a lot of players. It\'s fine to wait for the next one.', { version: S.updates[a.id] }))}</span></div>`;
-  if ((S.held || {})[a.id]) return `<div class="gp-note held" role="note"><b>${esc(t('Updates Paused'))}</b><span dir="auto">${esc(tf('{version} is out. This game stays on {old} until you resume updates.', { version: S.held[a.id], old: g.tag || t('the version it has') }))}</span><button type="button" class="btn sm" data-act="hold-up" data-id="${esc(a.id)}">${esc(t('Resume Updates'))}</button></div>`;
+  if (next) return `<div class="gp-note bad-ver" role="note"><b>${esc(t('The Update Is Crashing a Lot'))}</b><span dir="auto">${esc(next.note || tf('{version} is crashing for a lot of players. It\'s fine to wait for the next one.', { version: up }))}</span></div>`;
+  if (heldOf(a.id)) return `<div class="gp-note held" role="note"><b>${esc(t('Updates Paused'))}</b><span dir="auto">${esc(tf('{version} is out. This game stays on {old} until you resume updates.', { version: heldOf(a.id), old: g.tag || t('the version it has') }))}</span><button type="button" class="btn sm" data-act="hold-up" data-id="${esc(a.id)}">${esc(t('Resume Updates'))}</button></div>`;
   return '';
 }
 // A listing the catalog replaced ("replaced": {old id: new id}): the new one, when this game is
@@ -4149,12 +4153,12 @@ function gameStatBoxes(a, inst) {
   // Version, and how the store checked its file (a player's own game has none). Before installing
   // it's the file Install gets; with an update ready, the update's file, next to where it goes.
   // Scans are filed under the release's tag ("v1.0.1"), which the list gives apart from its version ("1.0.1").
-  const up = inst && !inst.local ? S.updates[id] : '';
+  const up = inst && !inst.local ? updateOf(id) : '';
   let ver;
   if (inst) {
     const have = inst.tag || t('Not known');
     ver = up ? `${esc(have)}<span class="gs-to" aria-label="${esc(t('Update ready'))}">→</span><span class="gs-new">${esc(up)}</span>${scanPill(nextFile(id, up, { update: true }))}`
-      : esc(have) + (inst.local ? '' : scanPill(haveFile(inst))) + ((S.held || {})[id] ? `<small>${esc(t('updates paused'))}</small>` : '');
+      : esc(have) + (inst.local ? '' : scanPill(haveFile(inst))) + (heldOf(id) ? `<small>${esc(t('updates paused'))}</small>` : '');
   } else {
     ver = esc(storeVersion(a) || '—') + scanPill(relFile(a));
   }
@@ -4263,7 +4267,7 @@ function manageUpdateRows(id, inst) {
   const other = hostName(inst.repo) !== 'GitHub';
   const checked = inst.verified ? (other ? t('matched its release\'s checksum') : t('matched GitHub\'s checksum')) : (other ? t('Its release had no checksum for it') : t('GitHub had no checksum for it'));
   const what = inst.asset ? `${esc(inst.tag)} · ${esc(inst.asset)}${inst.size ? ' · ' + fmtB(inst.size) : ''} · ${esc(checked)}` : esc(inst.tag || t('Not known. Updating puts the newest one in its folder.'));
-  const held = heldIds().has(id);
+  const held = isHeld(id);
   const autoSub = autoUpdateAll() ? t('Settings → Updates turns this on for every game. Off here: this game waits for you.') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.');
   const rebuildSub = rebuildAll() ? t('On for every game in Settings. Off here: this game builds when you press Play.') : t('A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.');
   const change = twoBuilds(id) ? `<button type="button" class="btn" data-act="build" data-id="${esc(id)}">${esc(t('Change Build…'))}</button>` : '';
@@ -4325,7 +4329,7 @@ function relOffer(id, inst, list, x) {
   if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return { why: 'nobuild' };
   if (relBusy(id)) return { why: 'busy' };
   // The update the page's own Update button installs.
-  if (info && info.offered === x.tag_name) return { why: (S.updates || {})[parentId(id)] === x.tag_name ? 'update' : '', label: t('Update'), main: true };
+  if (info && info.offered === x.tag_name) return { why: updateOf(id) === x.tag_name ? 'update' : '', label: t('Update'), main: true };
   const ci = info && info.checked ? list.findIndex((y) => relKey(y.tag_name) === relKey(info.checked)) : -1;
   const li = list.indexOf(x);
   if (ci > 0 && li < ci) return { why: 'checking', label: t('Install Anyway') };
@@ -5457,6 +5461,7 @@ async function cancelSetup(id) {
 }
 // The way toggleAutoUpdate works for updates.
 async function toggleRebuildAfterUpdate(id) {
+  id = parentId(id);
   const g = S.library[id];
   if (!g) return;
   const on = !buildsAfterUpdate(id);
@@ -7040,8 +7045,9 @@ function wasFile(h) {
   return Object.assign({}, h, { file: g.asset || '', sha256: g.sha256 || '' });
 }
 // The file an install of the release `tag` gets. It's for the system of the build the player has
-// (`had`), so what they have is part of the question.
-const nextFile = (id, tag, more) => Object.assign({ id, tag, next: true, had: (S.library[id] || {}).asset || '' }, more);
+// (`had`), so what they have is part of the question. One game of a pack is asked about as its pack,
+// which the release belongs to: the core knows only that one.
+const nextFile = (id, tag, more) => Object.assign({ id: parentId(id), tag, next: true, had: (S.library[parentId(id)] || {}).asset || '' }, more);
 // The file Install gets for a game that isn't installed: from the release the store let out.
 const relFile = (a, more) => nextFile(a.id, storeTag(a) || a.version || '', more);
 const scanKey = (h) => [h.id + '@' + h.tag, h.next ? 'next' : 'have', h.file || '', h.sha256 || h.had || ''].join('|');
@@ -8638,9 +8644,10 @@ function holdUpdates() {
 function holdItem(id) {
   const g = S.library[id];
   if (!g || g.local) return [];
-  return [{ act: 'hold-up', id, label: t('Pause Updates'), icon: 'pause', check: heldIds().has(id) }];
+  return [{ act: 'hold-up', id, label: t('Pause Updates'), icon: 'pause', check: isHeld(id) }];
 }
 async function toggleHold(id) {
+  id = parentId(id);
   const hold = heldIds(), on = !hold.has(id);
   if (on) hold.add(id); else hold.delete(id);
   await saveUi({ hold_updates: [...hold] }, true);
@@ -8662,6 +8669,7 @@ window.toggleAutoUpdate = toggleAutoUpdate;
 // off puts just this game on the skip list and on takes it off again; its own setting only changes
 // when Settings doesn't already cover it.
 async function toggleAutoUpdate(id) {
+  id = parentId(id);
   const g = S.library[id];
   if (!g) return;
   const on = !autoUpdates(id);
@@ -8685,7 +8693,8 @@ async function toggleModsAuto(id) {
   const all = modsAutoAll();
   const setOwn = on ? !all : !!g.mods_auto;
   const skip = modsAutoSkipped();
-  if (on) skip.delete(id); else skip.add(id);
+  const rid = parentId(id);
+  if (on) skip.delete(rid); else skip.add(rid);
   try {
     if (setOwn) S.library[id] = await invoke('set_game_options', { id, args: null, modsAuto: on });
     if (all) await saveUi({ mods_auto_skip: [...skip] }, true);
@@ -9636,7 +9645,7 @@ function gameMenu(id) {
     ...startWithItem(id),
     ...(first ? [first] : []),
     ...(!g && st === 'get' && !isSaved(id) ? [{ act: 'install', id, label: t('Add and Install'), icon: 'down' }] : []),
-    ...(g && S.updates[id] ? [{ act: 'install', id, label: t('Update'), icon: 'down' }] : []),
+    ...(g && updateOf(id) ? [{ act: 'install', id, label: t('Update'), icon: 'down' }] : []),
     ...(S.view !== 'game' || S.arg !== id ? [{ act: 'open', id, label: t('Game page'), icon: 'page' }] : []),
     { act: 'pin', id, label: pinned ? t('Unpin from the sidebar') : t('Pin to the sidebar'), icon: 'pin' },
     ...(!g && isSaved(id) ? [{ act: 'unsave', id, label: t('Remove from Library'), icon: 'bin' }] : []),
@@ -10071,7 +10080,7 @@ async function startInstall(id, dir, tag, anyway, asked) {
 function updateGame(id) {
   // Its folder is being deleted: an update waiting its turn (pumpUpdates) mustn't download into it.
   if (S.uninstalling.has(parentId(id))) return Promise.resolve();
-  const go = () => startInstall(id, undefined, S.updates[parentId(id)] || undefined);
+  const go = () => startInstall(id, undefined, updateOf(id) || undefined);
   if (!buildsAfterUpdate(id) || S.jobs[id]) return go();
   if (updateChainBusy()) {
     holdUpdate(id);
@@ -12886,7 +12895,7 @@ async function act(el, e) {
     case 'run-say': return window.askRun ? window.askRun(id, (S.library[id] || {}).played_secs || 0, true) : null;
     case 'ver-go': if (S.view === 'game') return switchVersion(id); closeMenu(); return go('game', id);
     // An Update button too (the game's page, Downloads): the version on offer.
-    case 'install': return S.library[parentId(id)] && S.updates[parentId(id)] ? updateGame(id) : startInstall(id);
+    case 'install': return S.library[parentId(id)] && updateOf(id) ? updateGame(id) : startInstall(id);
     case 'goback': return startInstall(id, undefined, el.dataset.tag);
     case 'wine-tools': return wineTools();
     case 'have-it': return haveIt(id);
@@ -13959,7 +13968,7 @@ async function linkAsk(action, id, waited) {
   }
   if (action === 'install') {
     if (job) return toast(tf('{name} is already installing.', { name }), true);
-    const update = lib && S.updates[parentId(id)];
+    const update = lib && updateOf(id);
     // At start-up the update check may not have answered yet: an update it finds is asked about.
     if (lib && !update && !S.updLookedAt && !waited) {
       await updatesIn();
