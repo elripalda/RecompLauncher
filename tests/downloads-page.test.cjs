@@ -78,7 +78,7 @@ function tvPage(more = {}) {
     // The Check for Updates line has its own tests in tv-downloads.test.cjs.
     checkAllState: () => ({ look: '', label: '' }), checkedAgo: () => '', checkAllIcon: () => '',
   });
-  vm.runInContext(topFn('buildsNow') + topFn('buildPct') + topFn('setupWaits') + topFn('buildLine') + topFn('buildBar') + tvDownloadsCode, c);
+  vm.runInContext(topFn('buildsNow') + topFn('buildPct') + topFn('setupProg') + topFn('setupLine') + topFn('buildLine') + topFn('buildBar') + tvDownloadsCode, c);
   return c.pageDownloads();
 }
 
@@ -96,8 +96,8 @@ test('Big Picture names a plugin\'s download as the desktop does, and opens no g
 });
 
 test("Big Picture's Downloads shows a running build with its bar", () => {
-  const html = tvPage({ setupJobs: { banjo: { step: 'extras', pct: 0.42, extras: true } } });
-  assert.match(html, /data-key="b:banjo".*?<span data-build-line="banjo">Building the game · 42%<\/span>/);
+  const html = tvPage({ setupJobs: { banjo: { step: 'extras', pct: 0.42, whole: 66, extras: true } } });
+  assert.match(html, /data-key="b:banjo".*?<span data-build-line="banjo">Building the game · 66%<\/span>/);
 });
 
 test("on Big Picture's Downloads, A on a running build opens its window too", () => {
@@ -288,12 +288,18 @@ test("a game still downloading isn't counted as building", () => {
 // A build row's line, with the real helpers.
 function buildLineOf(ev) {
   const c = vm.createContext({ ...helpers, S: { setupJobs: { g: ev } } });
-  vm.runInContext(topFn('buildPct') + topFn('setupWaits') + topFn('buildLine'), c);
+  vm.runInContext(topFn('buildPct') + topFn('setupProg') + topFn('setupLine') + topFn('buildLine'), c);
   return vm.runInContext("buildLine('g')", c);
 }
 
-test('before its build step, a build says Building the game, with no percentage', () => {
-  assert.equal(buildLineOf({ step: 'verify', pct: 0.4, extras: true }), 'Building the game');
+test('a build that has just started says Building the game, with no percentage', () => {
+  assert.equal(buildLineOf({ step: 'read', whole: 0, extras: true }), 'Building the game');
+});
+
+test('an update held back for a build says so everywhere, a queued download names the download', () => {
+  const label = vm.runInNewContext(`${topFn('progLabel')} progLabel`, { t: (s) => s });
+  assert.equal(label({ phase: 'queued', held: true })[0], 'Waiting for the build before it');
+  assert.equal(label({ phase: 'queued' })[0], 'Waiting for the download before it');
 });
 
 test('a setup with no build step is not on Downloads', () => {
@@ -304,8 +310,8 @@ test('a build after an update counts before its first step comes in', () => {
   assert.deepEqual(buildsNowOf({ building: 'a' }), ['a']);
 });
 
-test("the game's own build step says how far it is", () => {
-  assert.equal(buildLineOf({ step: 'extras', pct: 0.42 }), 'Building the game · 42%');
+test('a build says how far the whole of it is', () => {
+  assert.equal(buildLineOf({ step: 'extras', pct: 0.42, whole: 66, extras: true }), 'Building the game · 66%');
 });
 
 test('the build comes after the downloads that are moving and before the ones waiting', () => {

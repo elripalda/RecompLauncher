@@ -9,7 +9,8 @@
    mode swaps the blues for black. */
 :root{
   --bg:#0B1220;--bg2:#08101c;--side:#08101c;--card:#0f1829;--card2:#141f33;--card3:#1b2842;
-  --ink:#F4F8FC;--muted:#A9B4C4;--dim:#8B97AA;
+  /* --words: what a player or a developer wrote, a shade under --ink. */
+  --ink:#F4F8FC;--words:#d6dce5;--muted:#A9B4C4;--dim:#8B97AA;
   --cyan:#34F2E8;--blue:#377BB6;--warn:#f5b83d;--bad:#ff7a7a;--ai:#c9b6ff;
   --line:rgba(244,248,252,.08);--line2:rgba(244,248,252,.14);--line3:rgba(244,248,252,.24);
   --fill:rgba(244,248,252,.035);--fill2:rgba(244,248,252,.065);--fill3:rgba(244,248,252,.11);
@@ -2049,17 +2050,18 @@ body.light{--vt-runs:#127a45;--vt-issues:#9a6200;--vt-broken:#c53030}
 .rva-x:hover{color:var(--ink);border-color:var(--line3)}
 .rva-top{padding:0 26px 14px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid var(--line)}
 .rva-top .rv-mine,.rva-top .rep-px{margin:0}
+.rva-chips{display:flex;flex-wrap:wrap;gap:10px 22px}
 .rva-chips:empty{display:none}
 .rvall .rep-filter{margin:0}
 .rva-list{flex:1;min-height:0;overflow:auto;margin:0;padding:0 26px;border-top:0}
 .rva-list .rep:last-child{border-bottom:0}
 /* .modal p dims every paragraph: notes and answers keep the card's color here. */
-.modal.rvall .rep-note,.modal.rvall .rep-reply p{color:#d6dce5}
+.modal.rvall .rep-note,.modal.rvall .rep-reply p{color:var(--words)}
 .modal.rvall .rep-pc{color:var(--dim)}
 .rva-foot{display:flex;align-items:center;gap:16px;padding:14px 26px;border-top:1px solid var(--line)}
 .rva-rest{margin:0;font-size:12.5px;color:var(--muted)}
 .rva-foot .btn{margin-left:auto;flex:none}
-.rep-none{margin:14px 0 0}
+.rep-none,.modal .rep-none{margin:14px 0 0}
 @media (max-width:760px){.rv-sum{grid-template-columns:1fr;gap:14px}}
 .rep-pxtag{flex:none;height:22px;display:inline-flex;align-items:center;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:700;color:var(--muted);background:var(--fill2);border:1px solid var(--line2)}
 .rep-pxtag.rep-like{color:var(--cyan);background:rgba(52,242,232,.1);border-color:rgba(52,242,232,.32)}
@@ -2067,12 +2069,12 @@ body.light{--vt-runs:#127a45;--vt-issues:#9a6200;--vt-broken:#c53030}
 .rverdict{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700}
 .rverdict i{width:8px;height:8px;border-radius:50%}
 .rep-pc{margin:0;color:var(--dim);font-size:12.5px}
-.rep-note{margin:2px 0 0;font-size:14px;line-height:1.5;color:#d6dce5}
+.rep-note{margin:2px 0 0;font-size:14px;line-height:1.5;color:var(--words)}
 /* Answers under a report: a developer's are marked; Your Reports in Settings > Account. */
 .rep-replies{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-left:12px;border-left:2px solid var(--line2)}
 .rep-reply .who{display:flex;align-items:center;gap:8px;font-size:12.5px}
 .rep-reply .who small{color:var(--dim)}
-.rep-reply p{margin:3px 0 0;font-size:13.5px;line-height:1.5;color:#d6dce5;overflow-wrap:anywhere}
+.rep-reply p{margin:3px 0 0;font-size:13.5px;line-height:1.5;color:var(--words);overflow-wrap:anywhere}
 .rep-reply.dev{border-left-color:var(--cyan)}
 .rep-replies .rep-reply.dev{margin-left:-14px;padding-left:12px;border-left:2px solid var(--cyan)}
 .dev-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.02em;background:rgba(52,242,232,.14);color:var(--cyan)}
@@ -2274,7 +2276,7 @@ body.tv-on .tile-size{display:none}
    Pictures with text over them (the Home slider, a game's header, the badges on covers) keep
    their dark look so the words stay readable. */
 body.light{--noise:url(img/noise-light.png);--paper:#F7F8FA;--bg:#ECEEF2;--bg2:#E3E6EB;--side:#E6E9EE;--card:var(--paper);--card2:#EFF1F4;--card3:#E3E7EC;
-  --ink:#0E1626;--muted:#465163;--dim:#5A6577;--cyan:#077570;--cyan-h:#055C58;--blue:#2A6AA5;
+  --ink:#0E1626;--words:var(--ink);--muted:#465163;--dim:#5A6577;--cyan:#077570;--cyan-h:#055C58;--blue:#2A6AA5;
   --warn:#8A5A00;--bad:#B42318;--ai:#5B3FD1;--ok:#127A45;
   --line:rgba(14,22,38,.09);--line2:rgba(14,22,38,.15);--line3:rgba(14,22,38,.26);
   --fill:rgba(14,22,38,.035);--fill2:rgba(14,22,38,.06);--fill3:rgba(14,22,38,.1);

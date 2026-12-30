@@ -26,7 +26,7 @@ function bigPicture({ list, error = '', info = {}, S = {}, tag = 'v1.0', store =
     sheet: (title, items) => sheets.push(items), updateGame: (id) => did.push(['update', id]), startInstall: (id, dir, v) => did.push(['install', id, v]),
   });
   vm.runInContext([
-    ...['askUpdInfo', 'relOffer', 'storeTag', 'latestRel', 'stableOnly', 'setStableOnly', 'relChipsNeeded', 'relPickOn', 'shownRels'].map(fn), ...['relKey', 'relBusy'].map(line),
+    ...['askUpdInfo', 'relOffer', 'storeTag', 'latestRel', 'stableOnly', 'setStableOnly', 'relChipsNeeded', 'relPickOn', 'shownRels'].map(fn), ...['relKey', 'relBusy', 'updateOf'].map(line),
     tv.match(/^  async function versionsSheet\([^]*?^  }/m)[0],
   ].join('\n'), c);
   const open = async (id = 'g') => { await c.versionsSheet(id); return sheets.at(-1); };
