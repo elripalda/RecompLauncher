@@ -656,16 +656,18 @@ pub fn want_for(data: &Path, id: &str, name: &str) -> Want {
 /// How long an open Steam gets to add a game. It takes a second or two.
 const OPEN_STEAM_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// One game's entries in the lists of all accounts, with the config folder each is in. An account
-/// whose list can't be read has none.
-fn entries_of(steam: &Path, data: &Path, id: &str) -> Vec<(PathBuf, Owned)> {
-    let mut out = vec![];
-    for user in shortcuts::steam_users(steam) {
+/// One game's entries in each account's list, with the account's config folder. None for an account
+/// whose list can't be read.
+type InAccounts = Vec<(PathBuf, Option<Vec<Owned>>)>;
+
+fn entries_of(steam: &Path, data: &Path, id: &str) -> InAccounts {
+    let one = |user: PathBuf| {
         let cfg = user.join("config");
-        let Some(list) = shortcuts::steam_file(&cfg.join("shortcuts.vdf")).ok().and_then(|b| entries(b.as_deref())) else { continue };
-        out.extend(owned(&list, &|exe| shortcuts::script_game(data, exe)).into_iter().filter(|o| o.id == id).map(|o| (cfg.clone(), o)));
-    }
-    out
+        let list = shortcuts::steam_file(&cfg.join("shortcuts.vdf")).ok().and_then(|b| entries(b.as_deref()));
+        let mine = list.map(|l| owned(&l, &|exe| shortcuts::script_game(data, exe)).into_iter().filter(|o| o.id == id).collect());
+        (cfg, mine)
+    };
+    shortcuts::steam_users(steam).into_iter().map(one).collect()
 }
 
 /// What Add to Steam does while Steam is open, and what add_while_open says it did.
@@ -679,18 +681,24 @@ pub enum WhileOpen {
     Close,
 }
 
-fn while_open(there: &[(PathBuf, Owned)], want: &Want) -> WhileOpen {
+fn while_open(accounts: &InAccounts, want: &Want) -> WhileOpen {
     // Steam writes launch options its own way, and the launcher couldn't tell the entry is its own then.
     // The launch script (Linux, from the AppImage) has none.
-    if !want.launch.is_empty() {
+    if !want.launch.is_empty() || accounts.is_empty() {
         return WhileOpen::Close;
     }
-    if there.is_empty() {
-        return WhileOpen::Add;
-    }
-    // An older entry has to go, and an open Steam only adds: the game would be there twice.
+    // Which account is signed in can't be told for sure, so what's true has to be true for all of them.
+    // Where only some have the game, or an older entry has to go (an open Steam only adds, and the game
+    // would be there twice), a closed Steam gets it right for each.
     let right = |o: &Owned| o.exe == want.exe && o.launch == want.launch && o.name == want.name;
-    if there.iter().all(|(_, o)| right(o)) { WhileOpen::There } else { WhileOpen::Close }
+    let all = |ok: &dyn Fn(&[Owned]) -> bool| accounts.iter().all(|(_, mine)| mine.as_deref().is_some_and(ok));
+    if all(&|mine| mine.is_empty()) {
+        WhileOpen::Add
+    } else if all(&|mine| !mine.is_empty() && mine.iter().all(right)) {
+        WhileOpen::There
+    } else {
+        WhileOpen::Close
+    }
 }
 
 /// Add to Steam with Steam open, without closing it (so in Gaming Mode too): Steam adds the game to
@@ -712,10 +720,14 @@ pub async fn add_while_open(_busy: &Busy, steam: &Path, data: &Path, want: &Want
     let asked = std::time::Instant::now();
     loop {
         // Steam picks the app id itself, and the pictures are named after it: the entry it wrote has it.
-        let there = entries_of(steam, data, &want.id);
+        let accounts = entries_of(steam, data, &want.id);
+        let there: Vec<(&PathBuf, &Owned)> = accounts.iter().flat_map(|(cfg, mine)| mine.iter().flatten().map(move |o| (cfg, o))).collect();
         if !there.is_empty() {
-            for (cfg, o) in &there {
-                shortcuts::save_art(cfg, o.app_id, art)?;
+            // The game is in Steam now, with or without its pictures.
+            for (cfg, o) in there {
+                if let Err(e) = shortcuts::save_art(cfg, o.app_id, art) {
+                    trail::note(format!("Add to Steam ({}), its pictures: {e}", want.id));
+                }
             }
             return Ok(how);
         }
@@ -970,18 +982,48 @@ mod tests {
         let renamed = Want { name: "Banjo-Kazooie".into(), ..want.clone() };
         assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &renamed), WhileOpen::Close);
         // Not through a launch script.
-        assert_eq!(while_open(&[], &Want { launch: "--play banjo".into(), ..want }), WhileOpen::Close);
+        fs::remove_file(steam.join("userdata/11/config/shortcuts.vdf")).unwrap();
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &Want { launch: "--play banjo".into(), ..want }), WhileOpen::Close);
         let _ = fs::remove_dir_all(&data);
     }
 
     #[test]
-    fn a_game_steam_added_gets_its_pictures_under_the_id_steam_gave_it() {
+    fn a_game_only_one_account_has_is_not_called_there() {
+        let (steam, data, want) = open_steam("two-accounts");
+        let other = steam.join("userdata/22/config");
+        fs::create_dir_all(&other).unwrap();
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::Add);
+        // The other account may be the one that's signed in.
+        steam_writes(&steam, &want, 3877313523);
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::Close);
+        fs::copy(steam.join("userdata/11/config/shortcuts.vdf"), other.join("shortcuts.vdf")).unwrap();
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::There);
+        // One that can't be read says nothing.
+        fs::write(other.join("shortcuts.vdf"), b"\x00shortcuts\x00\x01half").unwrap();
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::Close);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[tokio::test]
+    async fn a_game_steam_has_is_added_even_when_its_pictures_cant_be_saved() {
+        let (steam, data, want) = open_steam("no-pictures");
+        steam_writes(&steam, &want, 3877313523);
+        // A file where the pictures' folder should be.
+        fs::write(steam.join("userdata/11/config/grid"), "").unwrap();
+        let busy = Busy::wait().await.unwrap();
+        let art = [("p", vec![1u8, 2], "png")];
+        assert_eq!(add_while_open(&busy, &steam, &data, &want, &art, "").await.unwrap(), WhileOpen::There);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[tokio::test]
+    async fn a_game_steam_added_gets_its_pictures_under_the_id_steam_gave_it() {
         let (steam, data, want) = open_steam("steams-id");
         steam_writes(&steam, &want, 3877313523);
         assert_ne!(want.app_id(), 3877313523);
-        let busy = Busy(());
+        let busy = Busy::wait().await.unwrap();
         let art = [("p", vec![1u8, 2], "png")];
-        assert_eq!(tauri::async_runtime::block_on(add_while_open(&busy, &steam, &data, &want, &art, "")).unwrap(), WhileOpen::There);
+        assert_eq!(add_while_open(&busy, &steam, &data, &want, &art, "").await.unwrap(), WhileOpen::There);
         assert_eq!(fs::read(steam.join("userdata/11/config/grid/3877313523p.png")).unwrap(), [1, 2]);
         // The sync takes it for its own: no second entry, and it leaves when the game does.
         let user = steam.join("userdata/11");
