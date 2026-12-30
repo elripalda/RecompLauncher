@@ -129,7 +129,7 @@ function pressOn(view) {
   c.saverClose = () => false; // no screensaver up
   withKeyboard(c);
   c.startTook = () => false; // its start scene is over
-  vm.runInContext(fn(tv, 'press'), c);
+  vm.runInContext(fn(tv, 'dialogTook') + fn(tv, 'press'), c);
   return c;
 }
 

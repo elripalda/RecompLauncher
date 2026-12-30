@@ -4373,7 +4373,7 @@
     e.stopPropagation();
     // The D-pad's second arrival as an arrow key (tv.js padKeyTwin).
     if (window.padKeyTwin && window.padKeyTwin(e, n)) return;
-    bpPad(n);
+    if (!window.dialogTook(n)) bpPad(n);
   }, true);
 
   // ---------- in and out ----------

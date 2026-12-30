@@ -5080,11 +5080,18 @@
   // A dialog from the desktop view (one without a sheet of its own): the desktop's own controller
   // handling moves the highlight between its buttons, switches and lists, so every choice in it
   // can be picked, not just its main button.
+  function dialogTook(name) {
+    const dlg = [...document.querySelectorAll('.scrim')].pop();
+    if (dlg) dialogPad(dlg, name);
+    return !!dlg;
+  }
+  window.dialogTook = dialogTook;
   function dialogPad(dlg, name) {
     // A list open over it (a drop-down's choices) has the controller first, and B closes only that.
     const list = $$('.menu', document).pop();
     const field = name === 'a' && textIn(list || dlg);
-    if (field) { typeInto(field); return; }
+    // The phone layout has the phone's own keyboard.
+    if (field) { if (TV.on) typeInto(field); else field.focus(); return; }
     if (list && window.deskPad) { window.deskPad(name); return; }
     if (name === 'b') { if (!dlg.dataset.busy) dlg.remove(); return; }
     const dir = { up: -1, down: 1, left: 0, right: 0 }[name];
@@ -5113,11 +5120,7 @@
     if (window.osk.press(name)) return true;
     // A dialog on top (Restart Steam, Switch games): the d-pad moves between its choices, A picks,
     // B closes it. The newest one, when one opened another.
-    const dlg = [...document.querySelectorAll('.scrim')].pop();
-    if (dlg) {
-      dialogPad(dlg, name);
-      return true;
-    }
+    if (dialogTook(name)) return true;
     if (startTook()) return true;
     if (TV.shot != null && $('.tv-viewer', root)) { shotAct(name); return true; }
     // Just after picking from a sheet, the page under it is changing: a press then is the same
@@ -5398,6 +5401,8 @@
       S.padKind = kind;
       if (TV.on && !$('.tv-boot', root)) draw(true); // the button icons follow the controller
     }
+    // The phone layout and its Big Picture ask with the desktop's dialogs too.
+    if (!TV.on && window.phoneOn && window.phoneOn() && dialogTook(b)) return;
     const pb = !TV.on && phoneBp();
     if (pb && pb.on()) return void pb.pad(b, kind);
     // Android, the phone layout up: it asks whether to switch to the controller view, switches, or
