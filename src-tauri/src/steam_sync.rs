@@ -422,7 +422,9 @@ async fn wants(st: &App) -> (Vec<Want>, BTreeSet<String>) {
         let all = crate::games_of(st, &id, &g);
         // A game in several editions is one entry: the edition played (before one is, each waits).
         let shown = |x: &games::Game| crate::edition_shown(&g, &all, games::lead(x)).map_or(true, |s| s == x.id);
-        let tiles: Vec<(String, Option<&games::Game>)> = if all.is_empty() { vec![(id.clone(), None)] } else { all.iter().filter(|x| shown(x)).map(|x| (games::full(&id, &x.id), Some(x))).collect() };
+        // A program the player adds games to has a tile of its own beside theirs.
+        let itself = (all.is_empty() || games::has_players(&all)).then(|| (id.clone(), None));
+        let tiles: Vec<(String, Option<&games::Game>)> = itself.into_iter().chain(all.iter().filter(|x| shown(x)).map(|x| (games::full(&id, &x.id), Some(x)))).collect();
         for (tile, game) in tiles {
             if !ready(st, &id, &g, game.map(|x| (x, all.as_slice()))) {
                 keep.insert(tile);

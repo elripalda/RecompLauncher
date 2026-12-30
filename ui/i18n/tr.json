@@ -4470,5 +4470,8 @@
  "Move Left": "Sola git",
  "Move Right": "Sağa git",
  "Nothing to paste.": "Yapıştırılacak bir şey yok.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} eklentisinin recomplauncher.json dosyası kullanılamıyor, bu yüzden hiçbir şey indirilmedi: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} eklentisinin recomplauncher.json dosyası kullanılamıyor, bu yüzden hiçbir şey indirilmedi: {why}",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} bulunamadı. Bulunduğu sürücüyü bağla veya dosyayı yeniden seç.",
+ "{name} can't open this kind of file: {file}": "{name} bu tür dosyaları açamıyor: {file}",
+ "That file is another game in your Library.": "Bu dosya zaten kütüphanendeki başka bir oyun."
 }

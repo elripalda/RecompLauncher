@@ -4470,5 +4470,8 @@
  "Move Left": "左移",
  "Move Right": "右移",
  "Nothing to paste.": "没有可粘贴的内容。",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "无法使用 {plugin} 提供的 recomplauncher.json，因此没有下载任何内容：{why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "无法使用 {plugin} 提供的 recomplauncher.json，因此没有下载任何内容：{why}",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "找不到 {file}。请连接它所在的驱动器，或重新选择文件。",
+ "{name} can't open this kind of file: {file}": "{name} 无法打开这类文件：{file}",
+ "That file is another game in your Library.": "该文件已经是你游戏库中的另一款游戏。"
 }

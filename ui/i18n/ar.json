@@ -4470,5 +4470,8 @@
  "Move Left": "تحريك إلى اليسار",
  "Move Right": "تحريك إلى اليمين",
  "Nothing to paste.": "لا يوجد شيء للصقه.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "لا يمكن استخدام ملف recomplauncher.json من {plugin}، لذلك لم يُنزَّل أي شيء: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "لا يمكن استخدام ملف recomplauncher.json من {plugin}، لذلك لم يُنزَّل أي شيء: {why}",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "تعذّر العثور على {file}. وصّل القرص الموجود عليه، أو اختر الملف من جديد.",
+ "{name} can't open this kind of file: {file}": "لا يمكن لـ {name} فتح هذا النوع من الملفات: {file}",
+ "That file is another game in your Library.": "هذا الملف هو لعبة أخرى في مكتبتك."
 }

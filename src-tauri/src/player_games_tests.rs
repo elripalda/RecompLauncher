@@ -1,0 +1,157 @@
+//! Games the player adds (player_games.rs), through the Library: what the window is told, what Play
+//! gives the program, and what stays when a game goes.
+
+use super::tests::app_in;
+use super::*;
+
+const MANIFEST: &str = r#"{ "format": 1, "start": { "program": ["emu.exe"] },
+  "config": [{ "format": "ini", "file": [{ "path": "{data}/emu.ini" }], "always": { "Cards/Slot1": "{game_id}.card", "UI/Plain": "1" } }],
+  "player_games": { "types": ["iso"], "args": ["-e", "{game}"], "saves": ["{data}/cards/{game_id}"] } }"#;
+
+/// A launcher with one program that takes .iso files, and two such files beside it.
+fn launcher(name: &str) -> (App, PathBuf) {
+    let d = std::env::temp_dir().join(format!("rl-player-lib-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("emu")).unwrap();
+    std::fs::write(d.join("emu/recomplauncher.json"), MANIFEST).unwrap();
+    for file in ["one.iso", "two.iso", "notes.txt"] {
+        std::fs::write(d.join(file), file).unwrap();
+    }
+    let mut lib = Library::default();
+    lib.installed.insert("emu".into(), Installed { id: "emu".into(), name: "Emu".into(), path: d.join("emu"), ..Default::default() });
+    (app_in(&d, lib), d)
+}
+
+fn picked(file: PathBuf) -> PickedGame {
+    PickedGame { file, name: String::new() }
+}
+
+fn added(st: &App) -> Vec<player_games::PlayerGame> {
+    st.lib.lock().unwrap().installed["emu"].player_games.clone()
+}
+
+fn why<T>(r: Res<T>) -> String {
+    match r {
+        Err(Error::Msg(m)) => m,
+        _ => String::new(),
+    }
+}
+
+#[test]
+fn a_program_with_no_games_yet_says_what_it_takes() {
+    let (st, d) = launcher("none");
+    let sets = game_sets(&st);
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(sets["emu"].games.is_empty());
+    assert_eq!(sets["emu"].takes, ["iso"]);
+}
+
+#[test]
+fn one_added_game_is_a_game_of_the_pack() {
+    let (st, d) = launcher("one");
+    assert_eq!(add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap(), 1);
+    let id = games::full("emu", &added(&st)[0].id);
+    let pick = game_of(&st, &id).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(pick.game.name, "one");
+    assert!(games::is_pack(&pick.all));
+}
+
+#[test]
+fn play_gives_the_program_the_players_file() {
+    let (st, d) = launcher("args");
+    add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap();
+    let pick = game_of(&st, &games::full("emu", &added(&st)[0].id)).unwrap();
+    let args = picked_game_args(&pick.game, &pick.g, None, Path::new("emu"), false);
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(args, ["-e".to_string(), d.join("one.iso").display().to_string()]);
+}
+
+#[test]
+fn a_file_the_program_cant_open_adds_nothing_at_all() {
+    let (st, d) = launcher("type");
+    let said = why(add_player_games(&st, "emu", &[picked(d.join("one.iso")), picked(d.join("notes.txt"))]));
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(said, "Emu can't open this kind of file: notes.txt");
+    assert!(added(&st).is_empty());
+}
+
+#[test]
+fn a_game_keeps_its_id_when_its_file_moves() {
+    let (st, d) = launcher("moved");
+    add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap();
+    let id = added(&st)[0].id.clone();
+    std::fs::rename(d.join("one.iso"), d.join("moved.iso")).unwrap();
+    move_player_game(&st, &games::full("emu", &id), d.join("moved.iso")).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!((added(&st)[0].id.clone(), added(&st)[0].file.clone()), (id, d.join("moved.iso")));
+}
+
+#[test]
+fn a_game_cant_take_the_file_of_another() {
+    let (st, d) = launcher("taken");
+    add_player_games(&st, "emu", &[picked(d.join("one.iso")), picked(d.join("two.iso"))]).unwrap();
+    let said = why(move_player_game(&st, &games::full("emu", &added(&st)[0].id), d.join("two.iso")));
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(said, "That file is another game in your Library.");
+}
+
+#[test]
+fn a_removed_game_leaves_its_file_and_its_play_time() {
+    let (st, d) = launcher("removed");
+    add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap();
+    let id = added(&st)[0].id.clone();
+    let time = games::Played { played_secs: 60, ..Default::default() };
+    st.lib.lock().unwrap().installed.get_mut("emu").unwrap().games.insert(id.clone(), time);
+    remove_player_game(&st, &games::full("emu", &id)).unwrap();
+    let file_there = d.join("one.iso").is_file();
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(added(&st).is_empty());
+    assert!(file_there);
+    assert_eq!(st.lib.lock().unwrap().installed["emu"].games[&id].played_secs, 60);
+}
+
+#[test]
+fn a_running_program_keeps_its_games() {
+    let (st, d) = launcher("running");
+    add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap();
+    let (tx, _rx) = tokio::sync::oneshot::channel();
+    st.running.lock().unwrap().insert("emu".into(), tx);
+    let said = why(remove_player_game(&st, &games::full("emu", &added(&st)[0].id)));
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(said, "Close the game or stop setup first.");
+}
+
+#[test]
+fn a_program_opened_by_itself_may_save_any_of_its_games() {
+    let (st, d) = launcher("saves");
+    add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap();
+    let g = st.lib.lock().unwrap().installed["emu"].clone();
+    let all = games_of(&st, "emu", &g);
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(session_saves("emu", &all, None, true), ["emu".to_string(), games::full("emu", &all[0].id)]);
+}
+
+#[test]
+fn the_played_games_id_goes_in_the_settings_file() {
+    let (st, d) = launcher("config");
+    add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap();
+    let pick = game_of(&st, &games::full("emu", &added(&st)[0].id)).unwrap();
+    let mut p = profile::release_profile(&d.join("emu")).unwrap().profile;
+    games::scope(&mut p, &pick.game, &pick.all);
+    p.prepare(&d.join("emu"), None).unwrap();
+    let text = std::fs::read_to_string(d.join("emu/recompdata/emu.ini")).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(text.contains(&format!("{}.card", pick.game.id)), "{text}");
+}
+
+#[test]
+fn with_no_game_played_a_value_for_one_is_left_out() {
+    let (_st, d) = launcher("no-game");
+    let p = profile::release_profile(&d.join("emu")).unwrap().profile;
+    p.prepare(&d.join("emu"), None).unwrap();
+    let text = std::fs::read_to_string(d.join("emu/recompdata/emu.ini")).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(!text.contains("Slot1"), "{text}");
+    assert!(text.contains("Plain"), "{text}");
+}

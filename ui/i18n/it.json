@@ -4470,5 +4470,8 @@
  "Move Left": "Sposta a sinistra",
  "Move Right": "Sposta a destra",
  "Nothing to paste.": "Niente da incollare.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Il recomplauncher.json di {plugin} non è utilizzabile, quindi non è stato scaricato nulla: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Il recomplauncher.json di {plugin} non è utilizzabile, quindi non è stato scaricato nulla: {why}",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} non è stato trovato. Collega l'unità in cui si trova o scegli di nuovo il file.",
+ "{name} can't open this kind of file: {file}": "{name} non può aprire questo tipo di file: {file}",
+ "That file is another game in your Library.": "Quel file è già un altro gioco della tua libreria."
 }

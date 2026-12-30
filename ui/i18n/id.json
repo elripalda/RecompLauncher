@@ -4470,5 +4470,8 @@
  "Move Left": "Ke kiri",
  "Move Right": "Ke kanan",
  "Nothing to paste.": "Tidak ada yang bisa ditempel.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "recomplauncher.json dari {plugin} tidak bisa dipakai, jadi tidak ada yang diunduh: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "recomplauncher.json dari {plugin} tidak bisa dipakai, jadi tidak ada yang diunduh: {why}",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} tidak ditemukan. Sambungkan drive tempatnya berada, atau pilih filenya lagi.",
+ "{name} can't open this kind of file: {file}": "{name} tidak bisa membuka jenis file ini: {file}",
+ "That file is another game in your Library.": "File itu sudah menjadi game lain di Pustaka kamu."
 }

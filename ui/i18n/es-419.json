@@ -4366,5 +4366,8 @@
  "Caps": "Bloq Mayús",
  "Move Left": "Mover a la izquierda",
  "Move Right": "Mover a la derecha",
- "Nothing to paste.": "No hay nada para pegar."
+ "Nothing to paste.": "No hay nada para pegar.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "No se encontró {file}. Conecta la unidad donde está o vuelve a elegir el archivo.",
+ "{name} can't open this kind of file: {file}": "{name} no puede abrir este tipo de archivo: {file}",
+ "That file is another game in your Library.": "Ese archivo ya es otro juego de tu biblioteca."
 }

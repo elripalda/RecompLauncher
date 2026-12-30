@@ -4223,5 +4223,8 @@
  "Move Left": "Μετακίνηση αριστερά",
  "Move Right": "Μετακίνηση δεξιά",
  "Nothing to paste.": "Δεν υπάρχει τίποτα για επικόλληση.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Το recomplauncher.json από το {plugin} δεν μπορεί να χρησιμοποιηθεί, οπότε δεν έγινε λήψη: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Το recomplauncher.json από το {plugin} δεν μπορεί να χρησιμοποιηθεί, οπότε δεν έγινε λήψη: {why}",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Δεν βρέθηκε το {file}. Σύνδεσε τον δίσκο όπου βρίσκεται ή διάλεξε ξανά το αρχείο.",
+ "{name} can't open this kind of file: {file}": "Το {name} δεν μπορεί να ανοίξει αυτό το είδος αρχείου: {file}",
+ "That file is another game in your Library.": "Αυτό το αρχείο είναι ήδη άλλο παιχνίδι στη βιβλιοθήκη σου."
 }

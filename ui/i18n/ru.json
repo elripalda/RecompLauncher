@@ -4470,5 +4470,8 @@
  "Move Left": "Влево",
  "Move Right": "Вправо",
  "Nothing to paste.": "Вставлять нечего.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json от {plugin} нельзя использовать, поэтому ничего не загружено: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json от {plugin} нельзя использовать, поэтому ничего не загружено: {why}",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Не удалось найти {file}. Подключите диск, на котором он находится, или выберите файл снова.",
+ "{name} can't open this kind of file: {file}": "{name} не может открыть файл такого типа: {file}",
+ "That file is another game in your Library.": "Этот файл уже относится к другой игре в вашей библиотеке."
 }

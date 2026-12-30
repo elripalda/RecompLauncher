@@ -9,6 +9,9 @@
 // recomp_games' `editions`). Only the developer's list groups them: the core's list, or for a recomp
 // not installed the catalog's copy of it (setupFileOf). A recomp whose entries are all one
 // game's editions is that game: no games of its own, and it wears the edition played.
+//
+// A program that plays the player's own files (player_games.rs) keeps its own tile beside the games
+// they added, and has games from the first one on.
 
 const GAME_SEP = '--';
 const gameIdOk = (id) => typeof id === 'string' && /^[a-z0-9]{1,16}$/.test(id);
@@ -60,8 +63,12 @@ function allGamesOf(rid, entry) {
 // The edition of a game the player plays, by its first entry's id: the core's answer ('' for none yet).
 const shownEditionId = (rid, lead) => (((S.gameSets || {})[rid] || {}).editions || {})[lead] || '';
 
+// Whether the player adds games of their own to it: the core's answer, so only an installed one.
+const takesGames = (rid) => !!((((S.gameSets || {})[rid] || {}).takes || []).length);
+
 // A list's games, one per game whatever its editions: the edition played (else the first), with all
-// of them in `editions` and the first's id in `lead`. Fewer than two games: none.
+// of them in `editions` and the first's id in `lead`. Fewer than two games: none, unless the player
+// adds them.
 function groupGames(rid, all) {
   const out = [];
   for (const g of all) {
@@ -71,7 +78,7 @@ function groupGames(rid, all) {
     const shown = eds.find((x) => x.id === shownEditionId(rid, g.id)) || g;
     out.push(Object.assign({}, shown, { editions: eds, lead: g.id }));
   }
-  return out.length < 2 ? [] : out;
+  return out.length < 2 && !takesGames(rid) ? [] : out;
 }
 
 // A recomp's games: the core's (installed), else the catalog entry's. [] for one that has none, and
@@ -451,8 +458,9 @@ function expandLib() {
   }
 }
 
-// A recomp with several games installed: its games stand in for it in the lists.
-const hasGames = (id) => !!((S.gameSets || {})[id] && gamesOf(id, null).length && S.library[id] && !S.library[id]._sub);
+// A recomp with several games installed: its games stand in for it in the lists. Not for a program
+// the player adds games to: it's opened by itself too.
+const hasGames = (id) => !takesGames(id) && !!((S.gameSets || {})[id] && gamesOf(id, null).length && S.library[id] && !S.library[id]._sub);
 // The Library's records as the lists show them: each game of a recomp, not the recomp itself.
 const libRecs = () => Object.values(S.library).filter((g) => !hasGames(g.id));
 // The game of a recomp the player installed it from (its full id): the one whose setup opens after

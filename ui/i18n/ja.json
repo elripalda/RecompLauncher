@@ -4470,5 +4470,8 @@
  "Move Left": "左へ移動",
  "Move Right": "右へ移動",
  "Nothing to paste.": "貼り付けるものがありません。",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} の recomplauncher.json は使用できないため、何もダウンロードされませんでした: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} の recomplauncher.json は使用できないため、何もダウンロードされませんでした: {why}",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} が見つかりません。ファイルのあるドライブを接続するか、ファイルを選び直してください。",
+ "{name} can't open this kind of file: {file}": "{name} はこの種類のファイルを開けません: {file}",
+ "That file is another game in your Library.": "そのファイルは、すでにライブラリの別のゲームになっています。"
 }

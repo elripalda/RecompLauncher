@@ -863,6 +863,55 @@
         ]
       ]
     },
+    "player_games": {
+      "type": "object",
+      "required": [
+        "types",
+        "args"
+      ],
+      "additionalProperties": false,
+      "description": "For a program that plays files of the player's own, like an emulator. The player adds their files, and each one is a game with its own tile, play time and saves. The files stay where the player keeps them.",
+      "properties": {
+        "types": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "The file types it opens, without the dot."
+        },
+        "args": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "Added after start.args when one of these games is played. {game} is the player's file (one argument has to hold it) and {game_id} the game's id. The other paths work too."
+        },
+        "saves": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Where each game keeps its own saves, like the top-level saves, with {game_id} in the path. None: the program's saves are shared."
+        }
+      },
+      "examples": [
+        {
+          "types": [
+            "iso"
+          ],
+          "args": [
+            "--play",
+            "{game}",
+            "--card={data}/cards/{game_id}"
+          ],
+          "saves": [
+            "{data}/cards/{game_id}"
+          ]
+        }
+      ]
+    },
     "looks": {
       "type": "object",
       "description": "Looks (ReShade filters) for this game. Leave it out and they work with what the launcher works out itself.",

@@ -4470,5 +4470,8 @@
  "Move Left": "Naar links",
  "Move Right": "Naar rechts",
  "Nothing to paste.": "Niets om te plakken.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "De recomplauncher.json van {plugin} is niet bruikbaar, dus er is niets gedownload: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "De recomplauncher.json van {plugin} is niet bruikbaar, dus er is niets gedownload: {why}",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} is niet gevonden. Sluit de schijf aan waar het op staat, of kies het bestand opnieuw.",
+ "{name} can't open this kind of file: {file}": "{name} kan dit soort bestand niet openen: {file}",
+ "That file is another game in your Library.": "Dat bestand is al een ander spel in je bibliotheek."
 }

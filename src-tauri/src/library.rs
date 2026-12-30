@@ -187,6 +187,9 @@ pub struct Installed {
     /// first entry. One at a time; picked on Easy Setup's first page or with Change Edition.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub editions: BTreeMap<String, String>,
+    /// The games the player added to a program that plays their own files (player_games.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub player_games: Vec<crate::player_games::PlayerGame>,
     /// The player's own launch options, added after everything else.
     #[serde(default)]
     pub args: String,
@@ -331,6 +334,7 @@ impl Installed {
             sessions: self.sessions.clone(),
             games: self.games.clone(),
             editions: self.editions.clone(),
+            player_games: self.player_games.clone(),
             mode: self.mode,
             picks: self.picks.clone(),
             screen_fit: self.screen_fit.clone(),

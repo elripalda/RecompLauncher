@@ -1713,7 +1713,7 @@ const withBuildLine = (a, size, html) => (size === 'big' && updateBuildDue(a.id)
   ? `<span class="play-wrap">${html}<span class="play-line">${esc(t('Needs a new build after the update'))}</span></span>` : html);
 
 // A release's own page when it carries several games: its games stand in for it (see actions()).
-function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2; }
+function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && !takesGames(a.id) && gamesOf(a.id, a).length >= 2; }
 // Whether the picture a pack shows for a kind is its own: one the player set, or its project's art.
 // The catalog's plain one doesn't count, as it's the art of one of the pack's games. Read from what
 // shows (applyCover).

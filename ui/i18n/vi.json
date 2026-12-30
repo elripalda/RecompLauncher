@@ -4470,5 +4470,8 @@
  "Move Left": "Sang trái",
  "Move Right": "Sang phải",
  "Nothing to paste.": "Không có gì để dán.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Không dùng được recomplauncher.json từ {plugin}, nên không có gì được tải xuống: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Không dùng được recomplauncher.json từ {plugin}, nên không có gì được tải xuống: {why}",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Không tìm thấy {file}. Hãy kết nối ổ đĩa chứa tệp hoặc chọn lại tệp.",
+ "{name} can't open this kind of file: {file}": "{name} không mở được loại tệp này: {file}",
+ "That file is another game in your Library.": "Tệp đó đã là một trò chơi khác trong thư viện của bạn."
 }

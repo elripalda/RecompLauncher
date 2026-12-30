@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 const FILE: &str = "recomplauncher.json";
-const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "system", "retroachievements"];
+const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "player_games", "system", "retroachievements"];
 /// Written by manifests from before, and ignored: what a release's own manifest describes is the
 /// release, so it never has to tell an older launcher what to leave out.
 const IGNORED_KEYS: &[&str] = &["requires", "min"];
@@ -389,6 +389,12 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                                 format!("Not part of the format: {}", unknown.iter().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(", ")),
                                 "These are skipped. Check the spelling against the developer guide.",
                             ));
+                        }
+                        if let Some(v) = o.get("player_games") {
+                            match crate::player_games::read(v) {
+                                Err(why) => items.push(err("\"player_games\" can't be used as it is", why)),
+                                Ok(takes) => items.push(ok(format!("Plays the player's own files: {}", takes.types.join(", ")))),
+                            }
                         }
                         // Several games in one recomp: each with its own tile, time and achievements.
                         if let Some(list) = o.get("games") {

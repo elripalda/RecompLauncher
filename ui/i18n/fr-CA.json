@@ -1842,5 +1842,8 @@
  "Caps": "Verr. Maj",
  "Move Left": "Aller à gauche",
  "Move Right": "Aller à droite",
- "Nothing to paste.": "Rien à coller."
+ "Nothing to paste.": "Rien à coller.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} est introuvable. Connecte le disque où il se trouve, ou choisis à nouveau le fichier.",
+ "{name} can't open this kind of file: {file}": "{name} ne peut pas ouvrir ce type de fichier : {file}",
+ "That file is another game in your Library.": "Ce fichier est déjà un autre jeu de ta bibliothèque."
 }

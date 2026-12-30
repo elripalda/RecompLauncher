@@ -801,6 +801,7 @@ These fill in anywhere a path, an argument or a value is written:
 | `{appdata}` | Where the system keeps programs' own data, the folder SDL-based games save in: AppData\Roaming, Application Support on a Mac, ~/.local/share on Linux. Read only, never written to |
 | `{home}` | The user's home folder. Read only, never written to |
 | `{pad}` | The controller plugged in: `xbox` or `playstation` |
+| `{game}`, `{game_id}` | A game the player added, only with [`player_games`](#player_games-files-the-player-adds): its file, and its id |
 
 Your game may read an old file from `{documents}`, `{local}`, `{config}`, `{appdata}` or `{home}`,
 but it writes only in `{install}` and `{data}` ([Where your game writes](#where-your-game-writes)).
@@ -1106,6 +1107,39 @@ that id: don't rename or drop the first entry, and add new editions after it. An
 doesn't fit (an id that isn't in your list, a missing `console`, two editions for the same console)
 is left out, and its entry shows as a game of its own; the developer tools say why. Launchers older
 than 0.95 Beta 2 show each edition as a game of its own.
+
+### `player_games`: files the player adds
+
+For a program that plays files of the player's own, like an emulator. The player adds their files,
+and each one becomes a game with its own tile, play time and saves. Your program keeps its own tile
+beside them. The launcher never moves, copies or deletes the player's files.
+
+```json
+"start": { "program": ["MyPlayer.exe"], "args": ["--data", "{data}"] },
+"player_games": {
+  "types": ["iso"],
+  "args": ["--play", "{game}", "--card={data}/cards/{game_id}"],
+  "saves": ["{data}/cards/{game_id}"]
+}
+```
+
+- `types`: the file types your program opens.
+- `args`: added after `start.args` when one of these games is played. One of them has to hold
+  `{game}`, the player's file. When your program is opened by itself, none of them are added.
+- `saves`: where each game keeps its own saves, as [`saves`](#saves) but with `{game_id}` in the path.
+  Without it the games share your program's `saves`.
+
+`{game_id}` is 1 to 16 of `a-z` and `0-9`: the ID on the disc or cartridge when the launcher can read
+it, else one made from the file's name. It's the same on every PC and when the player adds the game
+again, so their saves are found.
+
+A program that takes the save place from its settings file gets it in [`config`](#config-your-settings-files).
+A value with `{game_id}` is written when one of these games starts, and left as it is when your
+program is opened by itself:
+
+```json
+"config": [{ "format": "ini", "file": [{ "path": "{data}/player.ini" }], "always": { "Cards/Slot1": "{game_id}.card" } }]
+```
 
 ### `system`: what your game needs from the PC
 
