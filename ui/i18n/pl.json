@@ -920,6 +920,7 @@
  "The slideshow of recomps at the top of Home. Turn it off and Home starts with Jump back in.": "Pokaz slajdów z recompami na górze strony głównej. Wyłącz go, a strona główna zacznie się od „Wracaj do gry”.",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "Otwiera się na pełnym ekranie, gotowy do obsługi kontrolerem. Dobry na telewizor lub konsolę przenośną.",
  "Opens it from the desktop view.": "Otwiera go z widoku pulpitu.",
+ "That page is in the desktop view.": "Ta strona jest w widoku pulpitu.",
  "Opens, picks and changes things, or goes back.": "Otwiera, wybiera i zmienia lub wraca.",
  "Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.": "Opcjonalne. Z własnym darmowym kluczem ze steamgriddb.com (Preferences → API) gry dodane z GitHuba dostaną okładki, tła i loga.",
  "Options": "Opcje",
@@ -1362,7 +1363,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Suwak w prawym dolnym rogu Biblioteki, do zmiany rozmiaru okładek i przełączania na szerokie kafelki.",
  "The start-up sound and a soft click as you move around": "Dźwięk uruchamiania i delikatne kliknięcie przy poruszaniu się",
  "The start-up sound and a soft click as you move around.": "Dźwięk uruchamiania i delikatne kliknięcie przy poruszaniu się.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Nie można odtwarzać dźwięków: brakuje podstawowych wtyczek GStreamera.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Nie można odtwarzać dźwięków: brakuje wtyczek base lub good GStreamera.",
  "The website didn't answer properly. Try again in a moment.": "Strona nie odpowiedziała poprawnie. Spróbuj ponownie za chwilę.",
  "Theme": "Motyw",
  "Then paste it into another folder": "Potem wklej w innym folderze",
@@ -1602,6 +1603,9 @@
  "Saved. Backups and cloud saves use that folder again.": "Zapisano. Kopie zapasowe i zapisy w chmurze znowu używają tego folderu.",
  "Its save folder can only be changed when Easy Setup is skipped for it.": "Folder zapisów można zmienić tylko wtedy, gdy dla tej gry pominięto łatwą konfigurację.",
  "That's the game's own folder, or it holds programs. Pick the folder its saves are in.": "To folder samej gry albo zawiera programy. Wybierz folder, w którym są jej zapisy.",
+ "That's where the launcher keeps its own copies of your saves. Pick the folder the game itself saves in.": "Tam launcher trzyma własne kopie twoich zapisów. Wybierz folder, w którym zapisuje sama gra.",
+ "The newest cloud save comes from the launcher's own backup folder, not from the folder this game saves in, so it wasn't put in place. You can still restore it on the game's Saves tab.": "Najnowszy zapis w chmurze pochodzi z folderu kopii zapasowych launchera, a nie z folderu, w którym zapisuje ta gra, więc nie został wstawiony. Nadal możesz go przywrócić na karcie Zapisy tej gry.",
+ "The copies would go into a folder one of your games saves in. Pick another folder.": "Kopie trafiłyby do folderu, w którym zapisuje jedna z twoich gier. Wybierz inny folder.",
  "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.": "Ten folder zawiera o wiele za dużo, żeby być folderem zapisów, na przykład folder domowy albo cały dysk. Wybierz folder, w którym są jej zapisy.",
  "You said no.": "Odmówiono.",
  "You stopped following {name}.": "Nie obserwujesz już {name}.",
@@ -4462,5 +4466,10 @@
  "Move Left": "W lewo",
  "Move Right": "W prawo",
  "Nothing to paste.": "Nie ma nic do wklejenia.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Nie można użyć pliku recomplauncher.json z {plugin}, więc nic nie pobrano: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Nie można użyć pliku recomplauncher.json z {plugin}, więc nic nie pobrano: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Zabezpieczenia Windows zablokowały {file}: uznały plik za szkodliwy.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher działa dalej w zasobniku",
+ "{name} is still setting up.": "{name}: konfiguracja jeszcze trwa.",
+ "{name} is still setting up ({pct}%).": "{name}: konfiguracja jeszcze trwa ({pct}%).",
+ "{name} is waiting to be set up.": "{name} czeka na konfigurację."
 }

@@ -17,6 +17,7 @@ function catalog(sort, handheld = true) {
   const c = vm.createContext({
     S: { handheld }, TV: { dsort: sort }, withGames: same, pool: () => [...GAMES], showOk: yes, runsFits: yes, runsNow: () => '', isEnded: () => false,
     shownName: (a) => a.name, byDlConsolesFirst: (x, y) => y.plays - x.plays, oneEach: same, turnkeyFirst: same, greatHandheld: (a) => !!a.handheld,
+    soonLast: () => 0, recompCount: (l) => l.length,
   });
   c.window = c;
   vm.runInContext(discoverFound, c);

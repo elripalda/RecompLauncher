@@ -1889,6 +1889,7 @@
  "Opens On": "Отваря се на",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "Отваря се на цял екран с управление чрез контролер. Подходящо за телевизор или преносима конзола.",
  "Opens it from the desktop view.": "Отваря го от настолния изглед.",
+ "That page is in the desktop view.": "Тази страница е в настолния изглед.",
  "Opens recomplauncher.com in your browser": "Отваря recomplauncher.com в браузъра ти",
  "Opens, picks and changes things, or goes back.": "Отваря, избира, променя или връща назад.",
  "Open|layout": "Отворена",
@@ -2790,6 +2791,9 @@
  "That folder has files in it. Pick an empty one, or make a new folder in the picker.": "Папката съдържа файлове. Избери празна или създай нова в прозореца за избор.",
  "That folder has files in it. Pick an empty one.": "Папката съдържа файлове. Избери празна.",
  "That folder has several games' unlocks. Pick this game's own folder inside it.": "Папката съдържа постижения за няколко игри. Избери подпапката на тази игра.",
+ "That's where the launcher keeps its own copies of your saves. Pick the folder the game itself saves in.": "Там стартерът пази своите копия на записите ти. Избери папката, в която записва самата игра.",
+ "The newest cloud save comes from the launcher's own backup folder, not from the folder this game saves in, so it wasn't put in place. You can still restore it on the game's Saves tab.": "Най-новият запис в облака идва от папката с архиви на стартера, а не от папката, в която записва тази игра, затова не беше приложен. Все още можеш да го възстановиш от раздела „Записи“ на играта.",
+ "The copies would go into a folder one of your games saves in. Pick another folder.": "Копията щяха да отидат в папка, в която записва някоя от игрите ти. Избери друга папка.",
  "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.": "Избраната папка съдържа твърде много данни, например цялата домашна папка или диск. Избери конкретната папка със записи.",
  "That folder holds more than the game, like Downloads or a whole drive. Put the game in a folder of its own, then pick that folder.": "Избраната папка съдържа и други файлове, както папката за изтегляния или цял диск. Постави играта в отделна папка и я избери.",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "В папката има и други файлове. Създай в нея отделна папка за екранни снимки, например Screenshots, и я избери.",
@@ -3074,7 +3078,7 @@
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Магазинът не е сканирал този файл. Това не означава, че нещо с него не е наред.",
  "The start-up sound and a soft click as you move around": "Звук при стартиране и тихо щракване при навигация",
  "The start-up sound and a soft click as you move around.": "Звук при стартиране и тихо щракване при навигация.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Звуците не могат да се пуснат: липсват основните приставки на GStreamer.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Звуците не могат да се пуснат: липсват приставките base или good на GStreamer.",
  "The tag on game pages. What the developer used AI for is always in the game's Overview.": "Етикет на страниците на игрите. В „Общ преглед“ винаги пише за какво разработчикът е използвал ИИ.",
  "The two versions keep their saves in different ways, so the old one's can't go in the new one.": "Двете версии пазят записите си по различен начин, затова записите от старата версия не могат да се прехвърлят в новата.",
  "The website can't be reached right now. Your save is safe here and goes up by itself when it can.": "Сайтът в момента е недостъпен. Записът ти е на сигурно място тук и ще се качи автоматично при първа възможност.",
@@ -4205,5 +4209,10 @@
  "Move Left": "Наляво",
  "Move Right": "Надясно",
  "Nothing to paste.": "Няма нищо за поставяне.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файлът recomplauncher.json от {plugin} не може да се използва, затова нищо не беше изтеглено: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файлът recomplauncher.json от {plugin} не може да се използва, затова нищо не беше изтеглено: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "„Защита в Windows“ блокира {file}, защото смята файла за опасен.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher продължава да работи в системната област",
+ "{name} is still setting up.": "{name} още се настройва.",
+ "{name} is still setting up ({pct}%).": "{name} още се настройва ({pct}%).",
+ "{name} is waiting to be set up.": "{name} чака да бъде настроена."
 }

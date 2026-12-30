@@ -904,6 +904,7 @@
  "The slideshow of recomps at the top of Home. Turn it off and Home starts with Jump back in.": "La presentación de recomps en la parte superior de Inicio. Desactívala e Inicio empieza por “Vuelve a jugar”.",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "Se abre a pantalla completa, listo para control. Ideal para una TV o una consola portátil.",
  "Opens it from the desktop view.": "Lo abre desde la vista de escritorio.",
+ "That page is in the desktop view.": "Esa página está en la vista de escritorio.",
  "Opens, picks and changes things, or goes back.": "Abre, elige y cambia cosas, o vuelve atrás.",
  "Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.": "Opcional. Con tu propia clave gratuita de steamgriddb.com (Preferences → API), los juegos que agregues desde GitHub tendrán portadas, fondos y logos.",
  "Options": "Opciones",
@@ -1346,7 +1347,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "El control deslizante abajo a la derecha de la biblioteca, para el tamaño de las portadas y para cambiar a mosaicos anchos.",
  "The start-up sound and a soft click as you move around": "El sonido de inicio y un clic suave al moverte",
  "The start-up sound and a soft click as you move around.": "El sonido de inicio y un clic suave al moverte.",
- "Sounds can't play: GStreamer's base plugins are missing.": "No se pueden reproducir sonidos: faltan los complementos base de GStreamer.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "No se pueden reproducir sonidos: faltan los complementos base o good de GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "El sitio web no respondió bien. Inténtalo de nuevo en un momento.",
  "Theme": "Tema",
  "Then paste it into another folder": "Luego pégalo en otra carpeta",
@@ -1586,6 +1587,9 @@
  "Saved. Backups and cloud saves use that folder again.": "Guardado. Las copias de seguridad y las partidas en la nube vuelven a usar esa carpeta.",
  "Its save folder can only be changed when Easy Setup is skipped for it.": "Su carpeta de partidas solo se puede cambiar si se saltó la configuración fácil para este juego.",
  "That's the game's own folder, or it holds programs. Pick the folder its saves are in.": "Esa es la carpeta del propio juego o contiene programas. Elige la carpeta donde están sus partidas.",
+ "That's where the launcher keeps its own copies of your saves. Pick the folder the game itself saves in.": "Ahí guarda el lanzador sus propias copias de tus partidas. Elige la carpeta donde guarda el propio juego.",
+ "The newest cloud save comes from the launcher's own backup folder, not from the folder this game saves in, so it wasn't put in place. You can still restore it on the game's Saves tab.": "La partida más reciente de la nube viene de la carpeta de copias del propio lanzador, no de la carpeta donde guarda este juego, así que no se colocó. Aún puedes restaurarla en la pestaña Partidas del juego.",
+ "The copies would go into a folder one of your games saves in. Pick another folder.": "Las copias irían a una carpeta donde guarda uno de tus juegos. Elige otra carpeta.",
  "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.": "Esa carpeta contiene demasiado para ser una carpeta de partidas, como tu carpeta personal o una unidad entera. Elige la carpeta donde están sus partidas.",
  "You said no.": "Dijiste que no.",
  "You stopped following {name}.": "Ya no sigues a {name}.",
@@ -4358,5 +4362,10 @@
  "Caps": "Bloq Mayús",
  "Move Left": "Mover a la izquierda",
  "Move Right": "Mover a la derecha",
- "Nothing to paste.": "No hay nada para pegar."
+ "Nothing to paste.": "No hay nada para pegar.",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Seguridad de Windows bloqueó {file}: cree que el archivo es dañino.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher sigue en la bandeja",
+ "{name} is still setting up.": "{name} aún se está configurando.",
+ "{name} is still setting up ({pct}%).": "{name} aún se está configurando ({pct}%).",
+ "{name} is waiting to be set up.": "{name} está esperando su configuración."
 }
