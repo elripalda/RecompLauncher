@@ -63,10 +63,17 @@ pub fn look(root: &Path) -> Vec<RomFile> {
 
 /// The files the list's games can use, each with its games, sorted by file name. Which file is whose
 /// is `copies_for`'s answer, as on the desktop. Only files: a game kept as a folder (an extracted
-/// disc) can't be handed over in a file picker.
+/// disc) can't be handed over in a file picker. A game without a copy gets an archive with its name:
+/// Check My Copy then says to unpack it.
 pub(crate) fn copies(cat: &Value, found: &[RomFile], root: &Path, installed: &HashMap<String, crate::library::Installed>, proton: bool) -> Vec<Copy> {
     let files: Vec<RomFile> = found.iter().filter(|r| r.path.is_file()).cloned().collect();
-    let mut picks: Vec<(String, RomFile)> = crate::copies_for(cat, &files, installed, proton).into_iter().collect();
+    let mut mine = crate::copies_for(cat, &files, installed, proton);
+    let archives: Vec<RomFile> = files.into_iter().filter(|r| roms::is_archive(&r.path)).collect();
+    let types = crate::CopyTypes::new(installed, proton);
+    for (id, r) in roms::match_catalog(cat, &archives, &|a, r| types.takes(a, r)) {
+        mine.entry(id).or_insert(r);
+    }
+    let mut picks: Vec<(String, RomFile)> = mine.into_iter().collect();
     picks.sort_by(|a, b| a.0.cmp(&b.0));
     let mut out: Vec<Copy> = vec![];
     for (id, r) in picks {
@@ -277,6 +284,13 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// A list with Banjo-Kazooie, which takes the cartridge with the ID NBKE.
+    fn banjo_by_id() -> Value {
+        let inputs = serde_json::json!([{ "id": "game", "label": "Your ROM (.z64)", "role": "game", "formats": [{ "type": "file", "extensions": ["z64"] }], "check": { "ids": ["NBKE"] } }]);
+        serde_json::json!({ "apps": [{ "id": "banjo", "game": "Banjo-Kazooie", "origin": "n64", "repo": "example/banjo", "tag": "v1",
+            "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "inputs": inputs } }] })
+    }
+
     #[test]
     fn a_copy_under_another_name_is_found_by_its_id() {
         let root = tmp("other-name");
@@ -284,14 +298,20 @@ mod tests {
         let mut b = rom("MY DUMP");
         b[0x3B..0x3F].copy_from_slice(b"NBKE");
         fs::write(root.join("Download/backup 3.z64"), b).unwrap();
-        let mut a = app(serde_json::json!({ "id": "game", "label": "Your ROM (.z64)", "role": "game", "check": { "ids": ["NBKE"] } }));
-        for (k, v) in [("game", "Banjo-Kazooie"), ("origin", "n64"), ("repo", "example/banjo"), ("tag", "v1"), ("launcher_from", "release")] {
-            a[k] = v.into();
-        }
-        a["launcher"]["format"] = 1.into();
-        let list = copies(&serde_json::json!({ "apps": [a] }), &look(&root), &root, &HashMap::new(), false);
+        let list = copies(&banjo_by_id(), &look(&root), &root, &HashMap::new(), false);
         let _ = fs::remove_dir_all(&root);
         assert_eq!(list.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["backup 3.z64"]);
+    }
+
+    #[test]
+    fn an_archive_with_the_games_name_is_still_shown() {
+        let root = tmp("archive");
+        let path = root.join("Banjo-Kazooie.zip");
+        fs::write(&path, b"PK").unwrap();
+        let found = vec![RomFile { path, system: "n64".into(), title: "Banjo-Kazooie".into(), region: String::new(), size: 2 }];
+        let list = copies(&banjo_by_id(), &found, &root, &HashMap::new(), false);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(list.len(), 1);
     }
 
     fn crc(b: &[u8]) -> String {

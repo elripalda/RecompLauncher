@@ -1140,10 +1140,15 @@ pub fn identify(p: &Path, size: u64) -> Option<RomFile> {
     identify_with_size(p, || Some(size))
 }
 
+/// An archive the scan looks into.
+pub(crate) fn is_archive(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("7z"))
+}
+
 fn identify_by_type(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomFile> {
     let Some(ext) = p.extension() else { return identify_package(p, size) };
     let ext = ext.to_str()?.to_ascii_lowercase();
-    if ext == "zip" || ext == "7z" {
+    if is_archive(p) {
         return identify_archive(p, &ext, size);
     }
     if WIIU.contains(&ext.as_str()) {
