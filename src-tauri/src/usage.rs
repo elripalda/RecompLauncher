@@ -369,9 +369,15 @@ fn plan_flush(app: &AppHandle) {
 
 /// Something worth knowing happened: kept, and sent with others a little later (up to 200 kept).
 pub async fn event(app: &AppHandle, e: Event) {
-    let st = app.state::<App>();
-    if !sharing(&st) {
-        return;
+    if keep(&app.state::<App>(), e) {
+        plan_flush(app);
+    }
+}
+
+/// True when it's kept: the player shares, and the game is one the website has.
+fn keep(st: &App, e: Event) -> bool {
+    if !sharing(st) || crate::library::players_own(&e.game) {
+        return false;
     }
     let f = pending_file(&st.dir);
     let mut list: Vec<Event> = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -382,7 +388,7 @@ pub async fn event(app: &AppHandle, e: Event) {
     }
     let _ = std::fs::create_dir_all(st.dir.join("cache"));
     let _ = std::fs::write(&f, serde_json::to_vec(&list).unwrap_or_default());
-    plan_flush(app);
+    true
 }
 
 async fn send_pending(st: &App) -> Res<()> {
@@ -831,6 +837,30 @@ mod tests {
 
     fn share_usage(on: bool) -> crate::library::Settings {
         crate::library::Settings { data_asked: true, share_usage: on, ..Default::default() }
+    }
+
+    /// Whether something about `game` is kept to be sent, for a player who shares.
+    fn kept_about(game: &str, name: &str) -> bool {
+        let d = one_event_waiting(name);
+        let lib = crate::library::Library { settings: share_usage(true), ..Default::default() };
+        let kept = keep(&crate::tests::app_in(&d, lib), Event { kind: "uninstall".into(), game: game.into(), ..Default::default() });
+        let _ = std::fs::remove_dir_all(&d);
+        kept
+    }
+
+    #[test]
+    fn a_game_of_the_list_is_told_about() {
+        assert!(kept_about("kart", "list"));
+    }
+
+    #[test]
+    fn the_players_own_android_app_is_not_told_about() {
+        assert!(!kept_about("android:com.example.kart", "android"));
+    }
+
+    #[test]
+    fn a_developers_own_build_is_not_told_about() {
+        assert!(!kept_about("local-kart", "local"));
     }
 
     #[tokio::test]

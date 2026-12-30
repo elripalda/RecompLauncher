@@ -9666,8 +9666,7 @@ async function uninstallNow(id, del, keep) {
   let r = {};
   try { r = (await invoke('uninstall', { id, deleteFiles: del, keepSaves: keep })) || {}; } catch (err) { S.uninstalling.delete(id); await refreshState(); render(true); fail(err); return null; }
   S.uninstalling.delete(id);
-  // The player's own app only left the Library, and its name is nobody else's business.
-  if (window.usageUninstall && !ownApp(id)) window.usageUninstall(id);
+  if (window.usageUninstall) window.usageUninstall(id);
   await keepOut(id);
   delete S.updates[id]; await refreshState();
   // A game no catalog knows has no page once it's gone.

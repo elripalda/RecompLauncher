@@ -656,9 +656,11 @@ pub struct PlayEntry {
 /// How far back a play time card looks: a month, plus a day for time zones.
 pub const PLAY_RECENT_SECS: u64 = 31 * 86400;
 
-/// A developer's own builds ("local-…", "own-…") aren't catalog games: their time stays on this PC.
-fn own_build(id: &str) -> bool {
-    id.starts_with("local-") || id.starts_with("own-")
+/// A game that isn't the website's: a developer's own build ("local-…", "own-…") or an app the player
+/// added from their phone, whose id is that app's package name. The website is told nothing about
+/// them: no play time and no usage.
+pub(crate) fn players_own(id: &str) -> bool {
+    ["local-", "own-", ANDROID_OWN].iter().any(|start| id.starts_with(start))
 }
 
 /// `since`: the oldest session start that still counts as recent.
@@ -681,7 +683,7 @@ impl Library {
         let wanted = |id: &str| only.is_none_or(|ids| ids.iter().any(|w| w == id));
         let mut out = Vec::new();
         for (id, g) in &self.installed {
-            if g.local || own_build(id) || !wanted(id) {
+            if g.local || players_own(id) || !wanted(id) {
                 continue;
             }
             let recomp = crate::games::Played { played_secs: g.played_secs, last_played: g.last_played, sessions: g.sessions.clone(), ..Default::default() };
@@ -691,7 +693,7 @@ impl Library {
             }
         }
         for (id, h) in &self.removed_play_history {
-            if own_build(id) || !wanted(id) || self.installed.contains_key(id) {
+            if players_own(id) || !wanted(id) || self.installed.contains_key(id) {
                 continue;
             }
             out.extend(entry(id.clone(), &h.recomp, since));
@@ -865,7 +867,6 @@ fn add_play_history(g: &mut Installed, history: PlayHistory) {
 
 /// The start of the id an app the player added from the phone's own apps has in the Library
 /// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
-#[cfg(any(target_os = "android", test))]
 pub const ANDROID_OWN: &str = "android:";
 
 /// A game of the Library that's an Android app, and which install of it: when (`updated_at`) and from
@@ -1986,6 +1987,14 @@ mod tests {
         l.put("local-test", Installed { id: "local-test".into(), played_secs: 30, local: true, ..Default::default() });
         l.put("fresh", Installed { id: "fresh".into(), ..Default::default() });
 
+        assert!(l.play_entries(None, 0).is_empty());
+    }
+
+    #[test]
+    fn play_entries_leave_out_the_players_own_android_apps() {
+        let mut l = Library::default();
+        let id = "android:com.example.kart";
+        l.put(id, Installed { id: id.into(), played_secs: 30, ..Default::default() });
         assert!(l.play_entries(None, 0).is_empty());
     }
 

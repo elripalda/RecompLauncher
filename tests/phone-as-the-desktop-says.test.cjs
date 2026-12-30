@@ -129,27 +129,25 @@ test("Big Picture's Storage shows that size too", () => {
 
 // ---------- an uninstall ----------
 async function uninstallOnPhone(id, answer) {
-  const said = [], told = [];
+  const said = [];
   const c = vm.createContext({
-    S: { library: { [id]: { id, name: 'Kart' } }, uninstalling: new Set(), updates: {} }, window: { usageUninstall: (x) => told.push(x) },
+    S: { library: { [id]: { id, name: 'Kart' } }, uninstalling: new Set(), updates: {} }, window: {},
     t: (s) => s, tf: fill, toast: (s) => said.push(s), fail: (e) => said.push(e.message), render: () => {}, refresh: () => {}, refreshState: async () => {}, keepOut: async () => {},
     invoke: async () => { if (answer instanceof Error) throw answer; return answer; },
   });
   vm.runInContext([line(app, 'const ownApp ='), fn(app, 'sayUninstalled'), fn(app, 'uninstallNow'), fn(phone, 'act', '  ')].join('\n'), c);
   await c.act({ dataset: { act: 'uninstall', id } });
-  return { said, told };
+  return said;
 }
 
 test('the phone says when a game is uninstalled', async () => {
-  assert.deepEqual((await uninstallOnPhone('kart', { left: 0 })).said, ['Kart is uninstalled.']);
+  assert.deepEqual(await uninstallOnPhone('kart', { left: 0 }), ['Kart is uninstalled.']);
 });
 
 test('an uninstall the player called off is not said to be done', async () => {
-  assert.deepEqual((await uninstallOnPhone('kart', new Error('Still installed.'))).said, ['Still installed.']);
+  assert.deepEqual(await uninstallOnPhone('kart', new Error('Still installed.')), ['Still installed.']);
 });
 
 test("the player's own app is said to leave the Library only", async () => {
-  const { said, told } = await uninstallOnPhone('android:com.example.kart', { left: 0 });
-  assert.deepEqual(said, ['Kart is out of your Library. The app itself stays.']);
-  assert.deepEqual(told, []);
+  assert.deepEqual(await uninstallOnPhone('android:com.example.kart', { left: 0 }), ['Kart is out of your Library. The app itself stays.']);
 });
