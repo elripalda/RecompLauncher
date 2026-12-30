@@ -3846,7 +3846,7 @@ function reviewsFor(rep, everyone) {
   const pick = own.length > 0 && !!rep.mixed, mine = own.length > 0 && !everyone;
   const note = items.length && !own.length ? t('No reviews from your OS yet. These are from others.') : '';
   const ownOnly = pick && mine;
-  const empty = ownOnly ? t('No reviews from your OS here. All shows the rest.') : '';
+  const empty = ownOnly ? t('No reviews from your OS here. Every OS shows the rest.') : '';
   return { list: mine ? own : items, pick, ownOnly, note, empty };
 }
 // A note longer than this folds to a few lines until Show More opens it.
@@ -3972,10 +3972,10 @@ function reviewsModal(id, verdict) {
   };
   // Each has its own id, so a controller's focus comes back to the same one after a redraw (padSig).
   const sysChip = (all, label) => `<button type="button" class="chip${everyone === all ? ' on' : ''}" id="rva-sys-${all ? 'all' : 'own'}" data-x="sys" data-on="${all ? '1' : ''}">${esc(label)}</button>`;
-  const sysChips = () => (from().pick ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}">${sysChip(false, t('Your OS'))}${sysChip(true, t('All'))}</div>` : '');
+  const sysChips = () => (from().pick ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}">${sysChip(false, t('Your OS'))}${sysChip(true, t('Every OS'))}</div>` : '');
   const chips = () => (cur() ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
   const site = SITE + '/game/' + encodeURIComponent(id);
-  // Not on the player's own system's reviews: more of the rest are under All, not only on the site.
+  // Not on the player's own system's reviews: more of the rest are under Every OS, not only on the site.
   const restNote = all.n > items.length ? `<p class="rva-rest"${from().ownOnly ? ' hidden' : ''}>${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
   const html = `<div class="rva-h"><div><small>${esc(tn(all.n, '1 review', '{n} reviews'))}</small><h2>${esc(name)}</h2></div><button type="button" class="rva-x" data-x="no" aria-label="${esc(t('Close'))}">${XMARK}</button></div>
     <div class="rva-top">${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}${sysChips()}</div></div>

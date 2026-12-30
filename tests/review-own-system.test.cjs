@@ -83,7 +83,7 @@ test('the phone\'s sheet opens on the player\'s system', () => {
   assert.match(c.last, /ph-press on" data-act="rev-sys" data-id="g" data-on="">Your OS</);
 });
 
-test('All in the phone\'s sheet lists every review', () => {
+test('Every OS in the phone\'s sheet lists every review', () => {
   const c = kit(MIXED);
   c.revAllSheet('g', '', true);
   assert.equal(ids(c.last), 'w1 l1 w2 w3 l2');
@@ -93,10 +93,10 @@ test('an answer nobody on the player\'s system gave says where the others are, o
   const c = kit(MIXED);
   c.revAllSheet('g', 'issues');
   assert.equal(ids(c.last), '');
-  assert.match(c.last, /All shows the rest\./);
+  assert.match(c.last, /Every OS shows the rest\./);
 });
 
-test('the phone\'s sheet says the rest are on the site only on All', () => {
+test('the phone\'s sheet says the rest are on the site only on Every OS', () => {
   const c = kit(Object.assign({}, MIXED, { counts: { runs: 200, issues: 0, broken: 0 } }));
   c.revAllSheet('g');
   assert.doesNotMatch(c.last, /The rest are on/);
