@@ -5523,6 +5523,8 @@ struct SetupEv {
     step: String,
     /// The step's progress, 0 to 1.
     pct: f32,
+    /// The whole setup's, in percent (setup_whole).
+    whole: u8,
     done: u64,
     total: u64,
     /// What's happening, or what was found.
@@ -5547,6 +5549,18 @@ struct SetupEv {
     /// On "error": the player's copy is why (SetupFail).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     bad_copy: bool,
+}
+
+/// How far a setup is in percent, each of its steps counted for about how long it takes. The one
+/// percentage every window, Downloads and the question before closing show. `from_kept`: it builds
+/// from what it kept, so there's no copy to read and check.
+fn setup_whole(step: &str, pct: f32, extras: bool, from_kept: bool) -> u8 {
+    let all = [("read", 5.0, !from_kept), ("verify", 40.0, !from_kept), ("extras", 50.0, extras), ("setup", 5.0, true)];
+    let steps: Vec<(&str, f32)> = all.into_iter().filter(|s| s.2).map(|s| (s.0, s.1)).collect();
+    let Some(at) = steps.iter().position(|s| s.0 == step) else { return 0 };
+    let share = |steps: &[(&str, f32)]| steps.iter().map(|s| s.1).sum::<f32>();
+    let done = share(&steps[..at]) + steps[at].1 * pct.clamp(0.0, 1.0);
+    (done / share(&steps) * 100.0).round() as u8
 }
 
 /// Why Easy Setup stopped, and whether the player's copy of the game is the reason. Only what found
@@ -5696,7 +5710,8 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
         let lines = Mutex::new(StepLines::default());
         let emit = unless_stopped(&stopped, |ev: SetupEv| {
             let said = lines.lock().unwrap().note(&ev);
-            let ev = SetupEv { id: id.clone(), extras, copy: copy.clone(), said, ..ev };
+            let whole = setup_whole(&ev.step, ev.pct, extras, from_kept);
+            let ev = SetupEv { id: id.clone(), whole, extras, copy: copy.clone(), said, ..ev };
             setup_track(&ev);
             let _ = app.emit("setup", ev);
         });
