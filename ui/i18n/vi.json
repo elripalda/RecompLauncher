@@ -920,6 +920,7 @@
  "The slideshow of recomps at the top of Home. Turn it off and Home starts with Jump back in.": "Trình chiếu các recomp ở đầu Trang chủ. Tắt đi thì Trang chủ bắt đầu từ \"Chơi tiếp\".",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "Mở toàn màn hình, sẵn sàng cho tay cầm. Phù hợp với TV hoặc máy cầm tay.",
  "Opens it from the desktop view.": "Mở từ giao diện máy tính.",
+ "That page is in the desktop view.": "Trang đó nằm trong giao diện máy tính.",
  "Opens, picks and changes things, or goes back.": "Mở, chọn và thay đổi, hoặc quay lại.",
  "Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.": "Không bắt buộc. Với khóa miễn phí của riêng bạn từ steamgriddb.com (Preferences → API), các trò chơi bạn thêm từ GitHub sẽ có ảnh bìa, hình nền và logo.",
  "Options": "Tùy chọn",
@@ -1362,7 +1363,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Thanh trượt ở góc dưới bên phải Thư viện, để chỉnh kích thước ảnh bìa và chuyển sang ô rộng.",
  "The start-up sound and a soft click as you move around": "Âm thanh khởi động và tiếng nhấp nhẹ khi di chuyển",
  "The start-up sound and a soft click as you move around.": "Âm thanh khởi động và tiếng nhấp nhẹ khi di chuyển.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Không phát được âm thanh: thiếu các plugin cơ bản của GStreamer.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Không phát được âm thanh: thiếu các plugin base hoặc good của GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "Trang web không phản hồi đúng. Hãy thử lại sau giây lát.",
  "Theme": "Giao diện",
  "Then paste it into another folder": "Rồi dán vào thư mục khác",
@@ -1719,9 +1720,7 @@
  "{free} free on this drive": "Còn trống {free} trên ổ này",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "Còn trống {gb} GB. Một số trò chơi cần chỗ cho bản lưu và bộ nhớ đệm shader.",
- "{h} h {m} min": "{h} giờ {m} phút",
  "{i} of {n}": "{i} / {n}",
- "{m} min": "{m} phút",
  "{name} can't be installed on this PC.": "Không thể cài {name} trên PC này.",
  "{name} closed unexpectedly": "{name} đã đóng bất ngờ",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} có nhiều phiên bản. Hãy chọn bản bạn muốn; bạn có thể cài bản khác sau.",
@@ -4464,5 +4463,10 @@
  "Move Left": "Sang trái",
  "Move Right": "Sang phải",
  "Nothing to paste.": "Không có gì để dán.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Không dùng được recomplauncher.json từ {plugin}, nên không có gì được tải xuống: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Không dùng được recomplauncher.json từ {plugin}, nên không có gì được tải xuống: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Bảo mật Windows đã chặn {file}: nó cho rằng tệp này có hại.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher tiếp tục chạy trong khay hệ thống",
+ "{name} is still setting up.": "{name} vẫn đang được thiết lập.",
+ "{name} is still setting up ({pct}%).": "{name} vẫn đang được thiết lập ({pct}%).",
+ "{name} is waiting to be set up.": "{name} đang chờ được thiết lập."
 }

@@ -80,23 +80,6 @@ const modMedia = (u) => { const s = media(u); return s && s !== webUrl(u) ? s + 
 const fmtN = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n || 0));
 const SIZE_UNITS = [N_('{n} B'), N_('{n} KB'), N_('{n} MB'), N_('{n} GB'), N_('{n} TB')];
 const fmtB = (b) => { if (!b) return ''; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return tf(SIZE_UNITS[i], { n: i > 1 ? fmtNum(Number(b.toFixed(b >= 100 ? 0 : 1))) : fmtNum(Math.round(b)) }); };
-const fmtTime = (s) => {
-  if (!s) return t('Not yet');
-  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
-  if (!h) return tf('{n} min', { n: Math.max(1, m) });
-  if (m && h < 10) return h === 1 ? tf('1 hour {m} min', { m }) : tf('{n} hours {m} min', { n: h, m });
-  return tn(h, '1 hour', '{n} hours');
-};
-// A time in few letters, for tight spots: "2 hrs 8 min", "1 hr", "46 min". Other languages keep their
-// own words (theirs are short already).
-const fmtTimeShort = (s) => {
-  if (!/^en\b/i.test(document.documentElement.lang || 'en')) return fmtTime(s);
-  if (!s) return t('Not yet');
-  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
-  if (!h) return `${Math.max(1, m)} min`;
-  const hs = h === 1 ? '1 hr' : `${fmtNum(h)} hrs`;
-  return m && h < 100 ? `${hs} ${m} min` : hs;
-};
 const playedFor = (g) => (!g || !g.last_played ? t('Not played yet') : g.played_secs < 60 ? t('Under a minute') : fmtTime(g.played_secs));
 // On its own (a date column): "Today", not "today".
 const agoCap = (ts) => ago(ts).replace(/^./, (c) => c.toLocaleUpperCase(curLocale()));
@@ -793,7 +776,15 @@ function wrapperSaid(e) {
   const m = String(e && e.message ? e.message : e).match(/^WRAPPER_([A-Z]+)\|([^|]*)(?:\|([^]*))?$/);
   return m && WRAPPER_SAID[m[1]] ? tf(WRAPPER_SAID[m[1]], { wrapper: m[2], error: m[3] || '' }) : '';
 }
-const fail = (e) => toast(unsignedSaid(e) || wrapperSaid(e) || t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '')), true);
+// A file Windows Security blocked (defender_msg in lib.rs). '' for any other error.
+const BLOCKED_SAID = N_('Windows Security blocked {file}: it thinks the file is harmful.');
+function blockedSaid(e) {
+  const m = String(e && e.message ? e.message : e).match(/^BLOCKED\|([^|]*)\|/);
+  return m ? tf(BLOCKED_SAID, { file: m[1] }) : '';
+}
+// An error as the player reads it: without its code, in their language.
+const errText = (e) => unsignedSaid(e) || wrapperSaid(e) || blockedSaid(e) || t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, ''));
+const fail = (e) => toast(errText(e), true);
 
 // Markdown from README sections and release notes, made safe: HTML tags dropped, everything escaped,
 // links opened in the browser. Tables come out as tables, and GitHub's note boxes ("> [!NOTE]") as
@@ -1320,6 +1311,8 @@ function osMarks(a) {
   return `<span class="osm${px ? ' px' : ''}" title="${esc(px ? t('Windows version, through Proton') : on.map((k) => OS_NAME[k]).join(' · '))}">${on.map(osIcon).join('')}${px ? `<b>${esc(t('Proton'))}</b>` : ''}</span>`;
 }
 const byDl = (x, y) => (y.downloads || 0) - (x.downloads || 0);
+// Games without a release yet stand behind the ones that can be played.
+const soonLast = (x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0);
 const byNew = (x, y) => String(y.added || y.released || '').localeCompare(String(x.added || x.released || ''));
 // Old PC games and their open-source remakes (origin "pc"): their download counts go back years,
 // so the rows ranked by downloads keep to console recomps, or put them first.
@@ -1701,8 +1694,14 @@ const DISCORD = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="tr
 // What the controller buttons do, for Settings > Controllers (desktop and Big Picture mode).
 const PAD_NAME = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', ls: 'LS', view: N_('View'), menu: N_('Menu') };
 const PAD_PS = { a: N_('Cross'), b: N_('Circle'), x: N_('Square'), y: N_('Triangle'), lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', ls: 'L3', view: N_('Create'), menu: N_('Options') };
-// On a Steam Deck its own buttons (L1/R1) unless another kind of pad is in use.
-const padKind = () => { const k = S.padKind || ((S.pads || [])[0] || {}).kind || 'xbox'; return S.deck && k === 'xbox' ? 'steam' : k; };
+// Which controller's buttons are shown, on every screen: the player's pick (Button Icons), else the
+// pad in use, else a connected one. On a Steam Deck its own buttons (L1/R1) instead of Xbox's.
+const padKind = () => {
+  const picked = (S.settings.ui || {}).tv_glyphs;
+  if (picked) return picked;
+  const k = S.padKind || ((S.pads || [])[0] || {}).kind || 'xbox';
+  return S.deck && k === 'xbox' ? 'steam' : k;
+};
 const PAD_NIN = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', ls: 'LS', view: N_('Minus'), menu: N_('Plus') };
 // The icon file and button names for a kind of controller: xbox, ps or nintendo.
 const PAD_STEAM = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', ls: 'L3', view: N_('View'), menu: N_('Menu') };
@@ -2178,6 +2177,11 @@ function readyRows(a) {
   if (st && st.detail === 'cut' && askCopy) rows.push(cutRow());
   return rows;
 }
+// How many of those rows are still a thing to do, for the desktop's card and Big Picture's page. A
+// file not set up yet counts too (the main button does it), unless it's a copy found on this PC.
+function readyTodo(rows) {
+  return rows.filter((r) => r.v === false || r.todo).length;
+}
 // The graphics APIs `system.*.graphics` names, as players know them.
 const GRAPHICS_NAMES = { vulkan: 'Vulkan', opengl: 'OpenGL', d3d12: 'Direct3D 12', d3d11: 'Direct3D 11', d3d9: 'Direct3D 9', metal: 'Metal' };
 // Windows 10 and 11 by their build numbers, as players know them ("Windows 10 2004").
@@ -2373,9 +2377,7 @@ function readyCard(a) {
   // no files to ask for has no card.
   const rows = readyRows(a);
   if (!rows.length) return '';
-  // Rows have no buttons: a file not set up yet still counts as a thing to do (the main button does
-  // it), unless it's a copy found on this PC.
-  const bad = rows.filter((r) => r.v === false || r.todo).length;
+  const bad = readyTodo(rows);
   return `<div class="card ready"><div class="card-h"><h3>${esc(bad || !S.library[a.id] ? t('Before you play') : t('Ready to play'))}</h3><span>${esc(bad ? tn(bad, '1 thing to do', '{n} things to do') : t('Everything it needs is here'))}</span></div>
     ${rows.map(checkRow).join('')}</div>`;
 }
@@ -2995,7 +2997,6 @@ function discoverList(ended = false, leftOut = false) {
   const onThisPC = leftOut ? hiddenByProton : forOS;
   let list = withGames(visible()).filter((a) => (!f.genre || a.genre === f.genre) && (!f.origin || onConsole(a, f.origin)) && (!f.tag || tagsOf(a).includes(f.tag)) && showOk(a, f.show) && onThisPC(a) && runsFits(a, runsPick()) && (!f.great || playsGreat(a)) && (!f.deckgreat || !onHandheld() || greatOnDeck(a)) && (!f.easy || easyTag(a)) && (!f.mp || isMulti(a)) && (ended ? isEnded(a) : keepEnded(a, f))
     && (!q || sMatch(games ? [ownName(a, a.id), a.game || recompName(a), (verGroup(a) || {}).name, a.parentName].filter(Boolean).join(' ') : searchText(a), q)));
-  const soonLast = (x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0);
   if (f.sort === 'new') list.sort(byNew); else if (f.sort === 'updated') list.sort(byUpdated); else if (f.sort === 'az') list.sort((x, y) => recompName(x).localeCompare(recompName(y))); else if (f.sort === 'stars') list.sort((x, y) => (y.stars || 0) - (x.stars || 0)); else list.sort(byDlConsolesFirst);
   if (!ended && !leftOut) S.findCount = recompCount(list);
   let out = q && !games ? sideBySide(list.sort(soonLast)) : oneEach(list.sort(soonLast), f.sort === 'new');
@@ -4175,7 +4176,7 @@ function manageTab(a) {
 function manageUpdateRows(id, inst) {
   const project = `<div class="set-row"><div class="k"><b>${esc(t('Project association'))}</b><span>${esc(inst.local ? t('Untracked · no updates') : inst.repo)}</span></div><button type="button" class="btn" data-act="project-association" data-id="${esc(id)}">${esc(t('Change…'))}</button></div>`;
   if (inst.local) return [project];
-  const other = isLab(inst.repo) || isSF(inst.repo);
+  const other = hostName(inst.repo) !== 'GitHub';
   const checked = inst.verified ? (other ? t('matched its release\'s checksum') : t('matched GitHub\'s checksum')) : (other ? t('Its release had no checksum for it') : t('GitHub had no checksum for it'));
   const what = inst.asset ? `${esc(inst.tag)} · ${esc(inst.asset)}${inst.size ? ' · ' + fmtB(inst.size) : ''} · ${esc(checked)}` : esc(inst.tag || t('Not known. Updating puts the newest one in its folder.'));
   const held = heldIds().has(id);
@@ -4399,6 +4400,12 @@ function toggleRel(el) {
 function openTab(k) {
   if (k === 'mods') modsOpened(S.arg);
   return showTab(k);
+}
+// A button that opens one tab of a game's page. In Big Picture that is a page of its own (tvGoto).
+function openGameTab(id, k) {
+  if (!inTV() && S.view === 'game' && S.arg === id) return showTab(k);
+  S.nextTab = k;
+  return go('game', id);
 }
 // Switching tabs redraws only the part below them: the banner and cover stay where they are.
 function showTab(k) {
@@ -4962,7 +4969,7 @@ async function suAct(b) {
     case 'convert': return setupConvert(SU, suDraw, suBegin);
     case 'convert-stop': invoke('convert_cancel').catch(() => {}); return;
     case 'play': closeSetup(); return playGame(id);
-    case 'settings': closeSetup(); if (S.view === 'game' && S.arg === id) return showTab('settings'); S.nextTab = 'settings'; return go('game', id);
+    case 'settings': closeSetup(); return openGameTab(id, 'settings');
   }
   void su;
 }
@@ -7505,7 +7512,7 @@ function pageSettings() {
           + `<div class="set-row"><div class="k"><b>${esc(t('Size'))}</b><span>${esc(t('Smaller fits more on a big screen; larger is easier to read from the couch or on a handheld.'))}</span></div>
             <div class="seg" role="radiogroup" aria-label="${esc(t('Big Picture mode size'))}">${[['', t('Auto')], ['small', t('Smaller')], ['medium', t('Medium')], ['large', t('Larger')]].map(([k, n]) => `<button type="button" role="radio" aria-checked="${(st.tv_size || '') === k}" data-act="tvsize" data-k="${k}">${esc(n)}</button>`).join('')}</div></div>`
           + row(t('Show the Button in the Sidebar'), t('The Big Picture mode button at the bottom of the sidebar. Off: it\'s hidden and only the button below here opens it (or hold Menu on your controller).'), sw('hide_tv_btn', !ui.hide_tv_btn, t('Show the Button in the Sidebar'), 'ui-toggle'))
-          + row(t('Sounds'), S.noSound ? t('Sounds can\'t play: GStreamer\'s base plugins are missing.') : t('The start-up sound and a soft click as you move around.'), sw('sounds', st.sounds, t('Sounds in Big Picture mode'), 'toggle', S.noSound), '', S.noSound)
+          + row(t('Sounds'), S.noSound ? t('Sounds can\'t play: GStreamer\'s base or good plugins are missing.') : t('The start-up sound and a soft click as you move around.'), sw('sounds', st.sounds, t('Sounds in Big Picture mode'), 'toggle', S.noSound), '', S.noSound)
           + (S.steam ? row(t('RecompLauncher in Steam'), S.deck ? t('Puts it in your Steam library, so it\'s there in Gaming Mode and opens in Big Picture mode.') : t('Puts it in your Steam library, opening in Big Picture mode. Handy from Steam\'s own Big Picture.'), `<button type="button" class="btn sm" data-act="self-steam">${esc((st.ui || {}).in_steam ? t('Add it again') : t('Add to Steam'))}</button>`) : ''),
         `<button type="button" class="btn sm main" data-act="tv">${esc(t('Open Big Picture mode'))}</button>`)
         + `<p class="set-tip">${esc(t('Hold Menu on your controller to switch to Big Picture mode.'))}</p>`;
@@ -8116,6 +8123,12 @@ function toggleSide() {
 }
 
 function go(view, arg, fromEl) {
+  // Big Picture covers the desktop's pages, so the page opens there.
+  if (inTV()) {
+    const tab = S.nextTab;
+    S.nextTab = null;
+    return window.tvGoto(view, view === 'shots' ? S.shotsGame : arg, tab);
+  }
   if (view === 'settings') { loadLibs(); loadPads(); if (S.view !== 'settings') S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null; }
   if (view === 'shots') loadAllShots();
   if (view === 'support' || (view === 'settings' && S.setTab === 'support')) supportOpen();
@@ -8161,7 +8174,17 @@ function tabsToTop() {
   main.scrollTop += below - bar - 12;
 }
 
+// The page the player is on went away by itself (its game or its plugin is gone): this one is there
+// instead. Behind Big Picture nothing is drawn, and the page the player is on there stays.
+function leavePage(view) {
+  if (!inTV()) return go(view);
+  S.view = view;
+  S.arg = null;
+}
+
 function back() {
+  // The mouse's back button in Big Picture: what B does there. The desktop's pages are behind it.
+  if (inTV()) return window.tvBack();
   if (back.busy) return;
   // A menu belongs to the page being left. The mouse's back button and Alt+Left come without the
   // click that closes menus, so a versions menu would otherwise stay over the page you go back to.
@@ -8654,6 +8677,11 @@ async function setLanguage(code) {
   if (window.tvRefresh) window.tvRefresh();
 }
 window.setLanguage = setLanguage;
+// A part of Settings, from a window that can be open over any page and over Big Picture.
+function openSettings(k) {
+  if (inTV()) return window.tvGoto('settings', null, k);
+  return setSection(k);
+}
 // Another section of Settings: only the right side changes, with a short fade. The list on the
 // left and the page around it stay as they are.
 function setSection(k, fade = true) {
@@ -9626,7 +9654,7 @@ async function uninstallNow(id, del, keep) {
   await keepOut(id);
   delete S.updates[id]; await refreshState();
   // A game no catalog knows has no page once it's gone.
-  if (g.added_by && S.view === 'game' && S.arg === id) go('library'); else render(true);
+  if (g.added_by && S.view === 'game' && S.arg === id) leavePage('library'); else render(true);
   sayUninstalled(g, r, del);
   return r;
 }
@@ -10120,7 +10148,7 @@ async function playGame2(id, program, built) {
 async function askProgram(id) {
   const g = S.library[id] || {};
   let list = [];
-  try { list = ((await invoke('game_programs', { id })) || []).filter((p) => !/unins/i.test(p)).slice(0, 8); } catch (e) { /* none */ }
+  try { list = ((await invoke('game_programs', { id })) || []).slice(0, 8); } catch (e) { /* none */ }
   const sep = String(g.path || '').includes('\\') ? '\\' : '/';
   const full = list.map((p) => `${String(g.path).replace(/[\\/]$/, '')}${sep}${p}`);
   if (!full.length) { S.nextTab = 'installed'; go('game', id); return toast(t('The launcher couldn\'t tell which program starts the game. Pick it in the game\'s settings.'), true); }
@@ -10138,7 +10166,7 @@ async function loadStartWith(id) {
   if (!startWithOffered(id)) return [];
   let list = [];
   try { list = (await invoke('start_with_programs', { id })) || []; } catch (e) { /* none */ }
-  START_WITH[id] = list.filter((p) => !/unins/i.test(p)).slice(0, 12);
+  START_WITH[id] = list.slice(0, 12);
   return START_WITH[id];
 }
 // With one program there's nothing to pick: Play already starts it.
@@ -10183,7 +10211,7 @@ function blocked(id, err) {
 }
 // Windows' own words for a file it wouldn't let go of (in the PC's language): said plainly.
 const cleanMsg = (m) => {
-  const s = String(m || '').replace(/^BLOCKED\|[^|]*\|/, '');
+  const s = blockedSaid(m) || String(m || '');
   if (S.os !== 'windows') return t(s);
   if (/\(os error 32\)/.test(s)) return t('A file in its folder is in use. Close the game and anything that has its folder open, then try again.');
   if (/\(os error 5\)/.test(s)) return t('Windows didn\'t let the launcher change a file in its folder. Close the game, check that Windows Security isn\'t blocking it (Ransomware protection), then try again.');
@@ -10262,44 +10290,32 @@ function shortcutFailed(msg) {
   return failedWindow(t('Game Not Started'), unsignedSaid(msg) || wrapperSaid(msg) || startSaid(msg) || msg);
 }
 
-function updateFailedModal(f) {
-  if (document.body.classList.contains('tv-on') || $('.scrim')) { setTimeout(() => updateFailedModal(f), 4000); return; }
+// What there is to say about an update that didn't go in, and what its button offers ('' for none).
+function updateFailedSaid(f) {
+  const versions = { to: verName(f.to), now: verName(S.version) };
   // Twice from the same file: it's the file, not the PC. It isn't offered again; a fixed one is.
-  if (f.bad) {
-    S.launcherUpd = null; renderSide();
-    modal(`<h2>${esc(t('This Update Looks Wrong'))}</h2><p>${esc(tf('RecompLauncher {to} didn\'t install twice, so its update file looks wrong. It won\'t be offered again, and a fixed one shows up on its own once it\'s out. Nothing on your PC needs changing.', { to: verName(f.to) }))}</p>
-    <div class="acts"><button type="button" class="btn main" data-x="no">${esc(t('OK'))}</button></div>`, () => {}, t('This Update Looks Wrong'));
-    return;
-  }
+  if (f.bad) return { title: t('This Update Looks Wrong'), text: tf('RecompLauncher {to} didn\'t install twice, so its update file looks wrong. It won\'t be offered again, and a fixed one shows up on its own once it\'s out. Nothing on your PC needs changing.', versions), go: '' };
   // On a Mac there's no installer: the new app was put in place, didn't start, and this one was
   // put back. Downloading it again is the only thing to offer.
-  if (S.os === 'macos') {
-    modal(`<h2>${esc(t('The Update Didn\'t Start'))}</h2><p>${esc(tf('RecompLauncher {to} was put in place but didn\'t start, so {now} was put back. You can try the update again, or download it from recomplauncher.com.', { to: verName(f.to), now: verName(S.version) }))}</p>
-    <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Not Now'))}</button><button type="button" class="btn main" data-x="go">${esc(t('Try Again'))}</button></div>`, (x, close) => {
-      if (x.dataset.x !== 'go') return;
-      close();
-      selfUpdate();
-    }, t('The Update Didn\'t Start'));
-    return;
-  }
+  if (S.os === 'macos') return { title: t('The Update Didn\'t Start'), text: tf('RecompLauncher {to} was put in place but didn\'t start, so {now} was put back. You can try the update again, or download it from recomplauncher.com.', versions), go: t('Try Again') };
   // On Linux there's no installer: a helper swaps the AppImage once the launcher closes. This is
   // still the old version, so the swap didn't happen or the new one didn't start and was put back.
-  if (S.os === 'linux') {
-    modal(`<h2>${esc(t('The Update Didn\'t Start'))}</h2><p>${esc(tf('RecompLauncher {to} didn\'t go in or didn\'t start, so this is still {now}. You can try the update again, or download it from recomplauncher.com.', { to: verName(f.to), now: verName(S.version) }))}</p>
-    <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Not Now'))}</button><button type="button" class="btn main" data-x="go">${esc(t('Try Again'))}</button></div>`, (x, close) => {
-      if (x.dataset.x !== 'go') return;
-      close();
-      selfUpdate();
-    }, t('The Update Didn\'t Start'));
-    return;
-  }
-  modal(`<h2>${esc(t('The Update Didn\'t Install'))}</h2><p>${esc(tf('RecompLauncher {to} was downloaded, but it didn\'t install, so this is still {now}. Run its installer the usual way to see what\'s stopping it, like an antivirus or a folder Windows protects.', { to: verName(f.to), now: verName(S.version) }))}</p>
-    <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Not Now'))}</button><button type="button" class="btn main" data-x="go">${esc(f.there ? t('Run the Installer') : t('Download It Again'))}</button></div>`, async (x, close) => {
-    if (x.dataset.x !== 'go') return;
-    close();
-    if (!f.there) return selfUpdate();
-    try { await updateAsking('update_retry', undefined, () => {}); } catch (e) { fail(e); }
-  }, t('The Update Didn\'t Install'));
+  if (S.os === 'linux') return { title: t('The Update Didn\'t Start'), text: tf('RecompLauncher {to} didn\'t go in or didn\'t start, so this is still {now}. You can try the update again, or download it from recomplauncher.com.', versions), go: t('Try Again') };
+  return { title: t('The Update Didn\'t Install'), text: tf('RecompLauncher {to} was downloaded, but it didn\'t install, so this is still {now}. Run its installer the usual way to see what\'s stopping it, like an antivirus or a folder Windows protects.', versions), go: f.there ? t('Run the Installer') : t('Download It Again') };
+}
+// Waits for its turn: until Big Picture has started, and while a window or a sheet is open.
+async function updateFailedModal(f) {
+  const starting = !!window.tvWhere && window.tvWhere().starting;
+  if (starting || $('.scrim, .tv-sheet:not(.out), .tv-setup:not(.out)')) { setTimeout(() => updateFailedModal(f), 4000); return; }
+  if (f.bad) { S.launcherUpd = null; renderSide(); }
+  const { title, text, go } = updateFailedSaid(f);
+  const buttons = go
+    ? [{ label: t('Not Now'), icon: 'close', v: null, last: true }, { label: go, icon: 'down', v: 'go', main: true }]
+    : [{ label: t('OK'), icon: 'check', v: null, main: true }];
+  const picked = await ask(title, `<p>${esc(text)}</p>`, buttons, false, `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(text)}</p>`);
+  if (picked !== 'go') return;
+  if (!f.there) return selfUpdate();
+  try { await updateAsking('update_retry', () => {}); } catch (e) { fail(e); }
 }
 // `win`: the update window it was started from, which shows the download in its own button;
 // without one, a toast says it started. True when the download went to the browser instead
@@ -10316,10 +10332,9 @@ async function selfUpdate(win) {
   // "Downloading…" was already up and isn't true while the update waits, or once the browser took it.
   const untoast = () => { for (const el of document.querySelectorAll('#toasts .toast')) if (el.dataset.msg === busyMsg) el.remove(); };
   const asking = (on) => { if (on) untoast(); else if (!win) toast(busyMsg); };
-  const args = S.os === 'linux' ? { bigPicture: document.body.classList.contains('tv-on') } : undefined;
   let r;
   try {
-    r = await updateAsking('update_launcher', args, asking);
+    r = await updateAsking('update_launcher', asking);
   } catch (e) {
     S.selfUpdating = false;
     if (win) updWinReset(win);
@@ -12128,7 +12143,7 @@ const TS_FIX = {
   quiet: [N_('Turn It Back On'), async (id) => { const q = Object.assign({}, (S.settings.ui || {}).quiet_exits || {}); delete q[id]; await saveUi({ quiet_exits: q }, true); toast(t('The crash window shows for it again.')); }],
   setexe: [N_('Set Game Executable…'), (id) => actOn(id, 'setexe')],
   reinstall: [N_('Reinstall'), (id) => actOn(id, 'versions')],
-  proton: [N_('Open Settings'), () => { S.setTab = 'general'; go('settings'); }],
+  proton: [N_('Open Settings'), () => openSettings('pc')],
   unblock: [N_('Unblock'), async (id) => { const n = await invoke('unblock_game', { id }); toast(tn(n, 'Unblocked 1 file.', 'Unblocked {n} files.')); }],
   vcredist: [N_('Install It'), () => installVcredist()],
   copy: [N_('Pick Your Copy'), (id) => setupModal(id)],
@@ -12375,7 +12390,7 @@ async function troubleshootModal(id, lastCode) {
       S.betaFb = Object.assign({ kind: 'bug', area: 'Playing a game', mood: '', text: '', contact: '', attach: true, sent: false, busy: false, game: '' }, S.betaFb || {}, { kind: 'bug', area: 'Playing a game', sent: false, text: (t('It won\'t start. Troubleshoot found:') + '\n' + text).slice(0, 1800) });
       S.reportGame = id;
       close();
-      return setSection('report');
+      return openSettings('report');
     }
   }, tf('Troubleshoot {name}', { name }));
   m.querySelector('.modal').classList.add('ts');
@@ -12700,7 +12715,7 @@ async function act(el, e) {
     case 'stop': return invoke('stop', { id });
     case 'resume': return invoke('resume_game').catch(fail);
     case 'version': return startInstall(id, undefined, el.dataset.tag);
-    case 'versions': if (S.view === 'game' && S.arg === id) return showTab('updates'); S.nextTab = 'updates'; return go('game', id);
+    case 'versions': return openGameTab(id, 'updates');
     case 'mod-install': return installMod(id, el.dataset.full);
     case 'open-plugins': return window.plugOpen(el.dataset.tab);
     case 'mod-src': S.modSrc[id] = el.dataset.v; return refreshGame();
@@ -12715,8 +12730,8 @@ async function act(el, e) {
     case 'mod-remove': return removeMod(id, el.dataset.full);
     case 'mod-update': return updateMod(id, el.dataset.full);
     case 'mods-folder': return invoke('open_mods', { id }).catch(fail);
-    case 'mods': if (S.view === 'game' && S.arg === id) return showTab('mods'); S.nextTab = 'mods'; return go('game', id);
-    case 'looks': if (S.view === 'game' && S.arg === id) return showTab('looks'); S.nextTab = 'looks'; return go('game', id);
+    case 'mods': return openGameTab(id, 'mods');
+    case 'looks': return openGameTab(id, 'looks');
     case 'news-open': S.nextTab = 'updates'; return go('game', id);
     // The sidebar's and Downloads' Update: on the desktop the update window, already downloading.
     case 'self-update': return S.launcherUpd && !document.body.classList.contains('tv-on') ? updateStart(S.launcherUpd, { auto: true }) : selfUpdate();
@@ -12842,8 +12857,8 @@ async function act(el, e) {
     case 'spt-again': return supportAgain();
     case 'star-hide': return starHide();
     case 'vcredist': return installVcredist();
-    case 'report': S.reportGame = id; return setSection('report');
-    case 'report-info': S.reportGame = id; S.reportKind = 'info'; return setSection('report');
+    case 'report': S.reportGame = id; return openSettings('report');
+    case 'report-info': S.reportGame = id; S.reportKind = 'info'; return openSettings('report');
     case 'portable-open': return invoke('open_folder', { id: null, path: (S.portableInfo || {}).data }).catch(fail);
     case 'portable-make': {
       const f = await pickFile({ title: t('Where to put the portable copy'), directory: true }).catch(fail);
@@ -12933,6 +12948,8 @@ document.addEventListener('change', (e) => {
   render(true);
 });
 function focusSearch() {
+  // The search boxes are on the desktop's pages.
+  if (inTV()) return;
   if (S.view !== 'discover' && S.view !== 'library') go('discover');
   setTimeout(() => { const q = $('#dstick.on #dqs') || $('#dq') || $('#lq'); if (q) { q.focus(); q.select(); } }, 60);
 }
@@ -13550,8 +13567,8 @@ function afterStop(p) {
   // The program its launch options start it through stopped before the game ran (GameSeen in
   // game_tree.rs): that program is named, not a crash of the game.
   if (p.wrapper) return failedWindow(t('Game Not Started'), tf(WRAPPER_STOPPED, { wrapper: p.wrapper, code: p.code }));
-  // 0xC000013A: its console window was closed, which is how some games are quit.
-  if (p.code != null && p.code !== 0 && p.code !== -1073741510 && p.code !== 3221225786) return crashModal(p);
+  // The core sends 0 for a code that means the game was quit normally (quit_code in lib.rs).
+  if (p.code) return crashModal(p);
   // A game that closed normally: a good moment to ask, once, how the launcher's going.
   // Once that's been asked, a long session may bring up Support Us instead (support.js), but never
   // both in one run of the launcher.
@@ -13608,7 +13625,7 @@ async function enjoyAsk(why) {
       return;
     }
     if (k === 'star') { starOpen(); return close(); }
-    if (k === 'tell') { close(); S.setTab = 'beta'; return go('settings'); }
+    if (k === 'tell') { close(); return openSettings('beta'); }
     return close();
   });
 }
@@ -13672,13 +13689,10 @@ function starBanner() {
 // Which program starts the game, when the launcher couldn't tell: its download's programs, the
 // likeliest first. Pick Another for anything else.
 function confirmProgram(id, name, list) {
+  // The core puts the likeliest game first: that one is picked already.
   let sel = 0;
   const dirOf = (p) => p.replace(/[\\/][^\\/]*$/, '');
   const fileOf = (p) => p.split(/[\\/]/).pop();
-  // Programs named like tools (a translator, a patcher, a builder) go below the rest, so the first
-  // one, picked already, is the likeliest game.
-  const tool = (p) => (/xlate|translat|tool|patch|setup|install|extract|unpack|build|convert|config|crash|unins|redist|shader|compil|deps|server/i.test(fileOf(p)) || /[\\/](deps|tools?|temp|tmp|compilers?|sdk)[\\/]/i.test(p) ? 1 : 0);
-  list = [...list].sort((x, y) => tool(x) - tool(y));
   const m = modal(`<h2>${esc(tf('Which Program Starts {name}?', { name }))}</h2><p>${esc(t('Its download has more than one program, and the ones the launcher would pick look like tools. Choose the game, and Play starts it from then on.'))}</p>
     <div class="cp-list" role="radiogroup">${list.map((p, i) => `<button type="button" class="cp-it${i === 0 ? ' on' : ''}" role="radio" aria-checked="${i === 0}" data-x="cp" data-i="${i}"><b>${esc(fileOf(p))}</b><small dir="ltr">${esc(dirOf(p))}</small></button>`).join('')}</div>
     <div class="acts grid2"><button type="button" class="btn" data-x="other">${esc(t('Pick Another…'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Play Starts This One'))}</button></div>`, async (x, close) => {
@@ -13698,7 +13712,6 @@ function confirmProgram(id, name, list) {
 T.event.listen('move', ({ payload: p }) => { if (S.moveWatch) S.moveWatch(p); });
 // From the quick menu: the game's screenshots, with the game still running.
 T.event.listen('goto', ({ payload: p }) => {
-  if (window.tvGoto && document.body.classList.contains('tv-on')) return window.tvGoto(p.view, p.id);
   if (p.view === 'shots') { S.shotsGame = p.id || ''; go('shots'); }
 });
 T.event.listen('toast', ({ payload }) => fail(payload));
@@ -13780,7 +13793,6 @@ function openLinkedGame(link) {
   const tryOpen = async () => {
     const ready = S.cat && S.cat.apps && S.cat.apps.length && !document.querySelector('.oob');
     if (!ready && Date.now() - started < 120000) { linkWait = setTimeout(tryOpen, 400); return; }
-    const tv = document.body.classList.contains('tv-on') && window.tvGoto;
     const known = () => (S.cat && byId(id)) || S.library[id];
     // Not in the list on disk: it may be newer than that list. Asked for once, then looked at again.
     if (!known() && !asked) {
@@ -13793,11 +13805,11 @@ function openLinkedGame(link) {
     // Another link's question went up while this one waited: that one stays alone.
     if (linkBusy()) return console.info(`Link: ${action} ${id} dropped, another link's question opened while it waited`);
     if (known()) {
-      if (tv) window.tvGoto('game', id); else go('game', id);
+      go('game', id);
       if (action !== 'open') linkAsk(action, id);
       return;
     }
-    if (tv) window.tvGoto('discover'); else go('discover');
+    go('discover');
     toast(t('That game isn\'t in RecompLauncher yet'), true);
   };
   tryOpen();
@@ -13846,8 +13858,7 @@ function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   // Big Picture still starting up draws its first page over anything opened before it.
   if (window.tvWhere && window.tvWhere().starting) return setTimeout(() => newOptsFromShortcut(id), 200);
-  if (document.body.classList.contains('tv-on') && window.tvGoto) window.tvGoto('game', id);
-  else go('game', id);
+  go('game', id);
   forgetSetup(id);
   playGame(id);
 }
@@ -13857,14 +13868,14 @@ T.event.listen('bigpicture', () => { if (window.startTV && !document.body.classL
 // Something new from a developer the player follows: Home shows it.
 T.event.listen('followed', () => { if (S.view === 'home') render(true); });
 // The icon by the clock: its menu in the launcher's language, and where its items go.
-const TRAY_WORDS = [N_('Open RecompLauncher'), N_('Playing'), N_('Library'), N_('Catalog'), N_('Screenshots'), N_('Settings'), N_('Big Picture mode'), N_('Quit RecompLauncher'), N_('RecompLauncher is still running'), N_('It\'s by the clock. Right-click its icon to quit.')];
+const TRAY_WORDS = [N_('Open RecompLauncher'), N_('Playing'), N_('Library'), N_('Catalog'), N_('Screenshots'), N_('Settings'), N_('Big Picture mode'), N_('Quit RecompLauncher'), N_('RecompLauncher is still running'), N_('It\'s by the clock. Right-click its icon to quit.'),
+  N_('RecompLauncher keeps going in the tray'), N_('{name} is still setting up.'), N_('{name} is still setting up ({pct}%).'), N_('{name} is waiting to be set up.')];
 const trayWords = () => invoke('tray_words', { words: Object.fromEntries(TRAY_WORDS.map((k) => [k, t(k)])) }).catch(() => {});
 T.event.listen('tray', ({ payload: p }) => {
   const tv = document.body.classList.contains('tv-on');
   if (p === 'bp') { if (!tv && window.enterTV) window.enterTV(); return; }
   const view = { 'go:library': 'library', 'go:discover': 'discover', 'go:shots': 'shots', 'go:settings': 'settings' }[p];
   if (!view) return;
-  if (tv && window.tvGoto) return window.tvGoto(view);
   if (view === 'shots') S.shotsGame = '';
   go(view);
 });

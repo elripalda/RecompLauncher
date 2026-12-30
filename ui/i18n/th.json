@@ -920,6 +920,7 @@
  "The slideshow of recomps at the top of Home. Turn it off and Home starts with Jump back in.": "สไลด์โชว์รีคอมป์ที่ด้านบนของหน้าแรก ปิดไว้แล้วหน้าแรกจะเริ่มที่ \"กลับไปเล่นต่อ\"",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "เปิดแบบเต็มจอ พร้อมสำหรับคอนโทรลเลอร์ เหมาะกับทีวีหรือเครื่องพกพา",
  "Opens it from the desktop view.": "เปิดจากมุมมองเดสก์ท็อป",
+ "That page is in the desktop view.": "หน้านั้นอยู่ในมุมมองเดสก์ท็อป",
  "Opens, picks and changes things, or goes back.": "เปิด เลือก และเปลี่ยนสิ่งต่างๆ หรือย้อนกลับ",
  "Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.": "ไม่บังคับ ถ้าใช้คีย์ฟรีของคุณเองจาก steamgriddb.com (Preferences → API) เกมที่เพิ่มจาก GitHub จะได้หน้าปก พื้นหลัง และโลโก้",
  "Options": "ตัวเลือก",
@@ -1362,7 +1363,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "แถบเลื่อนที่มุมขวาล่างของคลัง สำหรับปรับขนาดหน้าปกและสลับเป็นไทล์แบบกว้าง",
  "The start-up sound and a soft click as you move around": "เสียงตอนเริ่มต้นและเสียงคลิกเบาๆ ตอนเลื่อนไปมา",
  "The start-up sound and a soft click as you move around.": "เสียงตอนเริ่มต้นและเสียงคลิกเบาๆ ตอนเลื่อนไปมา",
- "Sounds can't play: GStreamer's base plugins are missing.": "เล่นเสียงไม่ได้: ไม่มีปลั๊กอินพื้นฐานของ GStreamer",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "เล่นเสียงไม่ได้: ไม่มีปลั๊กอิน base หรือ good ของ GStreamer",
  "The website didn't answer properly. Try again in a moment.": "เว็บไซต์ตอบกลับไม่ถูกต้อง ลองอีกครั้งในอีกสักครู่",
  "Theme": "ธีม",
  "Then paste it into another folder": "แล้ววางในโฟลเดอร์อื่น",
@@ -1719,9 +1720,7 @@
  "{free} free on this drive": "ว่าง {free} ในไดรฟ์นี้",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "ว่าง {gb} GB บางเกมต้องใช้พื้นที่สำหรับเซฟและแคชเชเดอร์",
- "{h} h {m} min": "{h} ชม. {m} นาที",
  "{i} of {n}": "{i} จาก {n}",
- "{m} min": "{m} นาที",
  "{name} can't be installed on this PC.": "ติดตั้ง {name} บนพีซีเครื่องนี้ไม่ได้",
  "{name} closed unexpectedly": "{name} ปิดไปโดยไม่คาดคิด",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} มีหลายเวอร์ชัน เลือกเวอร์ชันที่ต้องการ แล้วค่อยติดตั้งเวอร์ชันอื่นภายหลังได้",
@@ -4464,5 +4463,10 @@
  "Move Left": "เลื่อนไปทางซ้าย",
  "Move Right": "เลื่อนไปทางขวา",
  "Nothing to paste.": "ไม่มีอะไรให้วาง",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "ความปลอดภัยของ Windows บล็อก {file} เพราะคิดว่าไฟล์นี้เป็นอันตราย",
+ "RecompLauncher keeps going in the tray": "RecompLauncher ทำงานต่อในถาดระบบ",
+ "{name} is still setting up.": "{name} ยังตั้งค่าอยู่",
+ "{name} is still setting up ({pct}%).": "{name} ยังตั้งค่าอยู่ ({pct}%)",
+ "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า"
 }

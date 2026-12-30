@@ -920,6 +920,7 @@
  "The slideshow of recomps at the top of Home. Turn it off and Home starts with Jump back in.": "홈 맨 위의 리컴프 슬라이드쇼입니다. 끄면 홈이 \"바로 다시 플레이\"부터 시작합니다.",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "전체 화면으로 열려 바로 컨트롤러로 조작할 수 있습니다. TV나 휴대용 기기에 좋습니다.",
  "Opens it from the desktop view.": "데스크톱 화면에서 엽니다.",
+ "That page is in the desktop view.": "그 페이지는 데스크톱 화면에 있습니다.",
  "Opens, picks and changes things, or goes back.": "열기, 선택, 변경 또는 뒤로 가기.",
  "Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.": "선택 사항. steamgriddb.com에서 무료로 받은 내 키(Preferences → API)를 넣으면 GitHub에서 추가한 게임에 커버, 배경, 로고가 생깁니다.",
  "Options": "옵션",
@@ -1362,7 +1363,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "라이브러리 오른쪽 아래의 슬라이더로, 커버 크기를 조절하고 와이드 타일로 바꿀 수 있습니다.",
  "The start-up sound and a soft click as you move around": "시작 소리와 이동할 때의 부드러운 클릭 소리",
  "The start-up sound and a soft click as you move around.": "시작 소리와 이동할 때의 부드러운 클릭 소리.",
- "Sounds can't play: GStreamer's base plugins are missing.": "소리를 재생할 수 없습니다. GStreamer 기본 플러그인이 없습니다.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "소리를 재생할 수 없습니다. GStreamer의 base 또는 good 플러그인이 없습니다.",
  "The website didn't answer properly. Try again in a moment.": "웹사이트가 제대로 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
  "Theme": "테마",
  "Then paste it into another folder": "그다음 다른 폴더에 붙여 넣으세요",
@@ -1719,9 +1720,7 @@
  "{free} free on this drive": "이 드라이브에 {free} 남음",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "여유 공간 {gb} GB. 일부 게임은 저장 데이터와 셰이더 캐시를 위한 공간이 필요합니다.",
- "{h} h {m} min": "{h}시간 {m}분",
  "{i} of {n}": "{i}/{n}",
- "{m} min": "{m}분",
  "{name} can't be installed on this PC.": "{name}은(는) 이 PC에 설치할 수 없습니다.",
  "{name} closed unexpectedly": "{name}이(가) 예기치 않게 종료되었습니다",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name}에는 여러 버전이 있습니다. 원하는 버전을 고르세요. 다른 버전은 나중에 설치할 수 있습니다.",
@@ -4464,5 +4463,10 @@
  "Move Left": "왼쪽으로 이동",
  "Move Right": "오른쪽으로 이동",
  "Nothing to paste.": "붙여넣을 내용이 없습니다.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Windows 보안이 {file}을(를) 차단했습니다. 유해한 파일로 판단했습니다.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher가 트레이에서 계속 실행됩니다",
+ "{name} is still setting up.": "{name}: 아직 설정 중입니다.",
+ "{name} is still setting up ({pct}%).": "{name}: 아직 설정 중입니다({pct}%).",
+ "{name} is waiting to be set up.": "{name}: 설정을 기다리는 중입니다."
 }

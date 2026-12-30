@@ -78,11 +78,9 @@
   };
   const svg = (k, s = 26) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 
-  // Button icons for the controller in use: Xbox letters, or PlayStation shapes.
+  // A button's picture: Xbox letters, or PlayStation shapes (app.js's padKind says whose).
   const glyph = (n, cls = '') => {
-    const pref = (S.settings.ui || {}).tv_glyphs;
-    const auto = S.padKind || 'xbox';
-    const p = padArt(pref || (S.deck && auto === 'xbox' ? 'steam' : auto), n);
+    const p = padArt(padKind(), n);
     return `<i class="glyph g-${n} ${cls}" style="--m:url(${p.url})" role="img" aria-label="${esc(t(p.name))}"></i>`;
   };
 
@@ -389,6 +387,7 @@
   window.enterTV = enter;
   // The desktop page isn't drawn while Big Picture is on (render in app.js).
   window.tvIsOn = () => TV.on;
+  window.tvBack = () => press('b');
   // A redraw from outside (a download's scan result came in): only on Downloads, keeping focus.
   window.tvRedraw = () => { if (TV.on && TV.view === 'downloads' && !TV.sheet) draw(true); };
   window.startTV = enter;
@@ -434,7 +433,7 @@
     TV.enter = 'boot';
     draw();
     TV.quiet = performance.now() + 400;
-    if (TV.pendingGo) { const [v, a] = TV.pendingGo; TV.pendingGo = null; window.tvGoto(v, a); }
+    if (TV.pendingGo) { const to = TV.pendingGo; TV.pendingGo = null; window.tvGoto(...to); }
     if (!S.settings.data_asked && S.settings.setup_done) setTimeout(() => window.tvAskData(), 700);
   }
   // Presses now belong to the start, not to a page. The first page takes none for a moment either:
@@ -548,7 +547,9 @@
   const installed = () => libRecs().sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map((g) => ({ g, a: libApp(g) }));
   // The dock and Continue playing: a recomp of several games brings only its played ones (jumpRecs).
   const recent = () => jumpRecs().sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map((g) => ({ g, a: libApp(g) }));
-  const pool = () => visible().filter((a) => forOS(a) && !a.soon);
+  // Coming Soon games have a tab of their own, so only a search finds them here.
+  const findable = () => visible().filter(forOS);
+  const pool = () => findable().filter((a) => !a.soon);
   const timeLine = (g) => {
     if (!g) return '';
     const play = gamePlaytime(byId(g.id)) || g;
@@ -566,12 +567,15 @@
       <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : a.game || '')}</span></span></button>`;
   }
 
+  // The label on the cover of a game that isn't out yet: with a heart when the player saved it.
+  const soonBadge = (a) => `<span class="tv-badge soon">${savedSoon(a) ? svg('heartOn', 15) : ''}${esc(t('Soon'))}</span>`;
+
   // A cover, with its name under it. `wide`: the game's Grid picture instead (its background when
   // it has none), for the Library's Wide view.
   function poster(a, key, sub, rank, move, wide) {
     const st = status(a), j = S.jobs[a.id];
     const vers = TV.view !== 'library' && !j && verGroup(a);
-    const badge = st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : st === 'uninstalling' ? `<span class="tv-badge">${esc(t('Uninstalling…'))}</span>` : st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'soon' ? `<span class="tv-badge soon">${savedSoon(a) ? svg('heartOn', 15) : ''}${esc(t('Soon'))}</span>` : st === 'installed' && TV.view !== 'library' && !String(key).startsWith('c:') && !String(key).startsWith('inc:') ? `<span class="tv-badge left">${esc(t('Installed'))}</span>` : '';
+    const badge = st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : st === 'uninstalling' ? `<span class="tv-badge">${esc(t('Uninstalling…'))}</span>` : st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'soon' ? soonBadge(a) : st === 'installed' && TV.view !== 'library' && !String(key).startsWith('c:') && !String(key).startsWith('inc:') ? `<span class="tv-badge left">${esc(t('Installed'))}</span>` : '';
     // A chart's rank: a plain number in a square, gold for the top three, like the website.
     const rk = rank ? `<span class="tv-rank${rank <= 3 ? ' top' : ''}">${fmtNum(rank)}</span>` : '';
     // Like the site, the chart's covers show only the rank and its change: no other tags.
@@ -1719,9 +1723,9 @@
     const pic = (a) => (a.cover ? media(thumbOf(a.cover, 400)) : '');
     const openGame = (q, id) => { TV.dq = q; TV.focusKey = 'g:@search'; go('game', id); };
     const results = (q) => {
-      const { list, each } = discoverFound(q);
-      const say = !list.length ? t('Nothing matches. Try another search or clear the filters.') : tn(recompCount(each), '1 recomp', '{n} recomps');
-      return { say, list: list.slice(0, FOUND_MAX).map((a) => ({ name: shownName(a), pic: pic(a), run: () => openGame(q, a.id) })) };
+      const { list, count } = discoverFound(q);
+      const say = !list.length ? t('Nothing matches. Try another search or clear the filters.') : tn(count, '1 recomp', '{n} recomps');
+      return { say, list: list.slice(0, FOUND_MAX).map((a) => ({ name: shownName(a), pic: pic(a), badge: status(a) === 'soon' ? soonBadge(a) : '', run: () => openGame(q, a.id) })) };
     };
     const typed = await typeOver({ title: t('Search'), hint: t('Type a game\'s name'), start: TV.dq || '', max: 40, ok: t('Done'), latin: true, stays: true, results });
     // Not when a game found was opened, or Big Picture closed.
@@ -1893,11 +1897,11 @@
       ${lb.length ? `<h4 class="tv-lh">${esc(t('Leaderboards'))}</h4><div class="tv-ach-boards">${lb.join('')}</div>` : ''}
       <p class="tv-note">${esc(t('Report problems from the desktop view'))}</p></section>`;
   }
-  // What Catalog shows for a search: its games in order (`list`), every version counted (`each`) and the
-  // ended projects "Hide Ended" takes out (`gone`). A console, a tag and the rest of Sort & Filter count.
+  // What Catalog shows for a search: its games in order (`list`), how many recomps they are (`count`) and
+  // the ended projects "Hide Ended" takes out (`gone`). A console, a tag and the rest of Sort & Filter count.
   function discoverFound(q) {
     const g = TV.genre || '', org = TV.dorigin || '', srt = TV.dsort || 'popular';
-    const apps = withGames(pool());
+    const apps = withGames(q ? findable() : pool());
     const order = srt === 'new' ? byNew : srt === 'updated' ? byUpdated : srt === 'az' ? (x, y) => shownName(x).localeCompare(shownName(y)) : srt === 'stars' ? (x, y) => (y.stars || 0) - (x.stars || 0) : byDlConsolesFirst;
     // `ended`: the ended projects those filters would show (what "Hide ended" takes out of the list).
     const chain = (ended) => apps.filter((a) => (g === 'easy' ? easyTag(a) : g === 'mp' ? isMulti(a) : g === 'hh' ? window.greatHandheld(a) : !g || a.genre === g))
@@ -1906,7 +1910,7 @@
       .filter((a) => showOk(a, TV.dshow) && (!TV.dgreat || playsGreat(a)) && (!TV.ddeck || !onHandheld() || greatOnDeck(a)) && runsFits(a, runsNow()))
       .filter((a) => !q || window.sMatch(searchText(a), q))
       .filter((a) => (ended ? isEnded(a) : !TV.dended || !isEnded(a)));
-    const byOrder = (l) => l.sort((x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0) || order(x, y));
+    const byOrder = (l) => l.sort((x, y) => soonLast(x, y) || order(x, y));
     const each = byOrder(chain(false));
     // A search lists every version that matches (sideBySide), so each recomp is found by its own name.
     const found = q ? sideBySide(each) : oneEach(each, srt === 'new');
@@ -1916,7 +1920,8 @@
     // handheld players say run well before those.
     const hhFirst = (l) => (S.handheld ? [...l].sort((x, y) => (window.greatHandheld(y) ? 1 : 0) - (window.greatHandheld(x) ? 1 : 0)) : l);
     const list = TV.dsort ? found : hhFirst(turnkeyFirst(found));
-    return { apps, each, list, gone };
+    // Every version counts, not every tile. When only Coming Soon games are found, those count, as on the desktop.
+    return { apps, list, gone, count: recompCount(each) || list.length };
   }
   function pageDiscover() {
     wantCounts();
@@ -1924,10 +1929,8 @@
     // "Easy Setup" is a chip of its own, before the genres.
     // Search, a console and the order narrow it further (Sort & Filter).
     const q = (TV.dq || '').trim(), org = TV.dorigin || '', srt = TV.dsort || 'popular';
-    const { apps, each, list, gone } = discoverFound(q);
+    const { apps, list, gone, count } = discoverFound(q);
     const genres = Object.keys(GENRES).filter((x) => apps.some((a) => a.genre === x));
-    // Every version counts, not every tile.
-    const count = recompCount(each);
     const endedBox = gone.length ? `<section class="tv-ended${TV.dendedOpen ? ' open' : ''}${TV.endedAnim ? ' fresh' : ''}"><button type="button" class="tv-chip tool tv-ended-head" data-f data-key="g:@ended" data-tvact="dended" aria-expanded="${!!TV.dendedOpen}">${esc(t('Ended Projects'))}<b class="tv-chip-n">${gone.length}</b></button>${TV.dendedOpen ? `<div class="tv-ended-body">${grid(gone, 'E')}</div>` : ''}</section>` : '';
     const nf = (org ? 1 : 0) + (srt !== 'popular' ? 1 : 0) + (TV.dtag ? 1 : 0) + (TV.dshow ? 1 : 0) + (TV.dgreat ? 1 : 0) + (TV.dended ? 1 : 0) + (runsNow() ? 1 : 0) + (TV.ddeck && onHandheld() ? 1 : 0);
     const tagChip = TV.dtag ? `<button type="button" class="tv-chip tool act" data-f data-key="g:@tag" data-tvact="dtagclear">${esc(t('Tag'))}: ${esc(TV.dtag)} ${svg('stop', 18)}</button>` : '';
@@ -2111,7 +2114,7 @@
           ${droid && window.secondHere && window.secondHere() ? (() => { const v = (S.settings.ui || {}).second_screen === 'off' ? 'Off' : 'On'; return `<button type="button" class="tv-item" data-f data-key="s:second" data-tvact="second" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Second Screen'))}<small>${esc(t('The smaller screen shows your player card and your games. Tap a game there to open it here.'))}</small></span><span class="tv-seg">${[N_('On'), N_('Off')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })() : ''}
           <button type="button" class="tv-item" data-f data-key="s:lang" data-tvact="lang" data-val="${esc(langName())}"><span class="k">${esc(t('Language'))}<small>${esc(langName())}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           ${clockRow()}
-          ${sw('sounds', t('Sounds'), S.noSound ? t('Sounds can\'t play: GStreamer\'s base plugins are missing.') : t('The start-up sound and a soft click as you move around'), !S.noSound && S.settings.sounds !== false, '', S.noSound)}
+          ${sw('sounds', t('Sounds'), S.noSound ? t('Sounds can\'t play: GStreamer\'s base or good plugins are missing.') : t('The start-up sound and a soft click as you move around'), !S.noSound && S.settings.sounds !== false, '', S.noSound)}
           ${sw('pad_stick', t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), S.settings.pad_stick !== false)}
           ${droid ? '' : sw('pad_desktop', t('Controller as a Mouse'), t('On: the desktop view ignores your controller\'s buttons, so a mouse mapping doesn\'t press things twice. Big Picture mode always uses the controller.'), S.settings.pad_desktop === false)}
           ${droid ? '' : `${head(t('Starting up'))}
@@ -2495,7 +2498,7 @@
       ...(g || play?.last_played ? playtimeRows(a, play).map(([label, value]) => [esc(label), esc(value)]) : [[esc(t('Downloads')), esc(a.downloads ? fmtN(a.downloads) : '—')]]),
       ...(modsOk && g ? [[esc(t('Mods')), esc(tf('{n} installed', { n: (S.mods[id].installed || []).length }))]] : []),
     ];
-    const bad = checks.filter((r) => r.v === false).length;
+    const bad = readyTodo(checks);
     // Where its saves stand (account.js), above the buttons as on the desktop: a line, not a button.
     const sb = g && window.saveBadgeFor ? window.saveBadgeFor(id) : null;
     const sbNote = sb && sb.note ? `<small>${esc(sb.note)}</small>` : '';
@@ -2990,7 +2993,6 @@
   const SG_LIST = { cover: 'covers', grid: 'grids', hero: 'heroes', logo: 'logos' };
   const AS = { el: null };
   const sgKey = () => ((S.settings.ui || {}).sgdb_key || '').trim();
-  const errText = (e) => t(String(e && e.message ? e.message : e));
   // The player's own picture of a kind for this game (this version, as Customize keeps it).
   const ownArtFile = (id, k) => ownPics(id)[k + '_file'] || '';
   // A picture as the core reads it for art_made: the player's own file, else its web address.
@@ -3855,9 +3857,12 @@
   window.tvSetupId = () => (TV.on ? TS.id : null);
   window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run' } : null);
 
+  // The list can take a while: once the player is on another page, it and its messages stay away.
   async function versionsSheet(id) {
+    const { view, arg } = TV, left = () => !TV.on || TV.view !== view || TV.arg !== arg;
     let list = [];
-    try { list = await invoke('versions', { id }); } catch (e) { return fail(e); }
+    try { list = await invoke('versions', { id }); } catch (e) { return left() ? undefined : fail(e); }
+    if (left()) return;
     const g = S.library[id];
     // By name, the newest too: with no version the install goes to the one the store let out (#393).
     const items = list.slice(0, 8).map((v) => ({ label: v.name || v.tag, sub: [v.tag, v.newest ? t('the newest') : '', g && g.tag === v.tag ? t('installed') : '', date(v.date)].filter(Boolean).join(' · '), pill: scanTag(g && !g.local && g.tag === v.tag ? haveFile(g) : nextFile(id, v.tag)), run: () => (g && g.tag === v.tag ? null : startInstall(id, undefined, v.tag)) }));
@@ -4129,12 +4134,26 @@
     if (TV.hero === from) TV.hero = to;
     for (const b of TV.back) if (b.arg === from) b.arg = to;
   };
-  window.tvGoto = (view, id) => {
+  // The page of Big Picture for a page of the desktop's: the parts of a game's page and of Settings
+  // that have a page of their own here open that one.
+  const TAB_PAGES = { settings: 'gsettings', saves: 'gsaves', mods: 'mods' };
+  const SETTINGS_PAGES = { account: 'settings', plugins: 'plugins' };
+  function pageFor(view, tab) {
+    if (view === 'game') return TAB_PAGES[tab] || view;
+    if (view === 'settings' && tab) return SETTINGS_PAGES[tab];
+    return VIEWS[view] || GAMEVIEWS.includes(view) || view === 'player' ? view : undefined;
+  }
+  // `tab`: the part of the game's page or of Settings that was asked for (app.js go, openSettings).
+  window.tvGoto = async (view, id, tab) => {
     if (!TV.on) return;
     // Still starting up: it goes there once the first page is in.
-    if (TV.booting) { TV.pendingGo = [view, id]; return; }
-    if (view === 'shots') { loadAllShots().then(() => go('shots', id || null)); }
-    else go(view, id || null);
+    if (TV.booting) { TV.pendingGo = [view, id, tab]; return; }
+    const page = pageFor(view, tab), arg = id || null;
+    if (!page) return toast(t('That page is in the desktop view.'));
+    if (page === 'shots') await loadAllShots();
+    if (page === TV.view && arg === TV.arg) draw(true);
+    else go(page, arg);
+    if (view === 'game' && tab === 'updates') versionsSheet(id);
   };
 
   // The Library's colours: Cover Flow's and List's follow the game you're on, the grids' are the launcher's.

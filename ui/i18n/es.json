@@ -920,6 +920,7 @@
  "The slideshow of recomps at the top of Home. Turn it off and Home starts with Jump back in.": "La presentación de recomps en la parte superior de Inicio. Desactívala e Inicio empieza por «Vuelve a jugar».",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "Se abre a pantalla completa, listo para mando. Ideal para una tele o una consola portátil.",
  "Opens it from the desktop view.": "Lo abre desde la vista de escritorio.",
+ "That page is in the desktop view.": "Esa página está en la vista de escritorio.",
  "Opens, picks and changes things, or goes back.": "Abre, elige y cambia cosas, o vuelve atrás.",
  "Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.": "Opcional. Con tu propia clave gratuita de steamgriddb.com (Preferences → API), los juegos que añadas desde GitHub tendrán portadas, fondos y logos.",
  "Options": "Opciones",
@@ -1362,7 +1363,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "El control deslizante abajo a la derecha de la biblioteca, para el tamaño de las portadas y para pasar a mosaicos anchos.",
  "The start-up sound and a soft click as you move around": "El sonido de inicio y un clic suave al moverte",
  "The start-up sound and a soft click as you move around.": "El sonido de inicio y un clic suave al moverte.",
- "Sounds can't play: GStreamer's base plugins are missing.": "No se pueden reproducir sonidos: faltan los complementos base de GStreamer.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "No se pueden reproducir sonidos: faltan los complementos base o good de GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "La web no ha respondido bien. Vuelve a intentarlo en un momento.",
  "Theme": "Tema",
  "Then paste it into another folder": "Luego pégalo en otra carpeta",
@@ -1719,9 +1720,7 @@
  "{free} free on this drive": "{free} libres en esta unidad",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "{gb} GB libres. Algunos juegos necesitan espacio para partidas y cachés de shaders.",
- "{h} h {m} min": "{h} h {m} min",
  "{i} of {n}": "{i} de {n}",
- "{m} min": "{m} min",
  "{name} can't be installed on this PC.": "{name} no se puede instalar en este PC.",
  "{name} closed unexpectedly": "{name} se ha cerrado de forma inesperada",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} tiene varias versiones. Elige la que quieras; luego puedes instalar otra.",
@@ -4464,5 +4463,10 @@
  "Move Left": "Mover a la izquierda",
  "Move Right": "Mover a la derecha",
  "Nothing to paste.": "No hay nada que pegar.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "No se puede usar el recomplauncher.json de {plugin}, así que no se descargó nada: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "No se puede usar el recomplauncher.json de {plugin}, así que no se descargó nada: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Seguridad de Windows ha bloqueado {file}: cree que el archivo es dañino.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher sigue en la bandeja",
+ "{name} is still setting up.": "{name} aún se está configurando.",
+ "{name} is still setting up ({pct}%).": "{name} aún se está configurando ({pct} %).",
+ "{name} is waiting to be set up.": "{name} está esperando su configuración."
 }

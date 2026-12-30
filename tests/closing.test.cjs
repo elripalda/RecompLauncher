@@ -246,11 +246,10 @@ test('running the installer again asks the same way', async () => {
   p.context.invoke = async (cmd, args) => { p.sent.push([cmd]); return cmd === 'closing_work' ? [GAME] : args ? null : 'asks'; };
   const f = { bad: false, there: true, to: '2', installer: 'x' };
   Object.assign(p.context, { $: () => null, verName: (v) => v });
-  p.context.document.body.classList = { contains: () => false };
-  vm.runInContext(fn(app, 'updateFailedModal'), p.context);
-  p.gone = () => {};
+  vm.runInContext(`${fn(app, 'updateFailedSaid')}\n${fn(app, 'updateFailedModal')}`, p.context);
   p.context.updateFailedModal(f);
-  p.click('go');
+  await settle();
+  p.click('b1');
   await settle();
   assert.match(p.desk.at(-1), /Zelda is still running\./);
   p.click('b0');
