@@ -13,6 +13,9 @@ function adoptRowKey(f) {
   const image = /\.appimage$/i.test(String(f.exe || ''));
   return image ? `${adoptKey(f)}|${String(f.exe).toLowerCase()}` : adoptKey(f);
 }
+// The version another launcher had is of the project it came from. A recomp that only has a name like
+// it, or one the player picked, comes in without a version.
+function foundTag(f, id) { return f.sure && id && id === f.id ? f.tag || '' : ''; }
 function adoptMerge(list) {
   for (const f of list) {
     const i = ADOPT.list.findIndex((x) => adoptRowKey(x) === adoptRowKey(f));
@@ -21,7 +24,7 @@ function adoptMerge(list) {
 }
 function adoptRow(f, i) {
   const a = f.id && byId(f.id);
-  const ver = f.tag ? f.tag : t('version not known');
+  const ver = foundTag(f, f.id) || t('version not known');
   const sameFolder = Object.values(S.library).some((g) => adoptKey(g) === adoptKey(f));
   const pickOne = !sameFolder
     ? `<button type="button" class="btn sm" data-x="project" data-i="${i}">${esc(t(f.id || f.any ? 'Change…' : 'Choose project…'))}</button>`
@@ -61,7 +64,7 @@ async function adoptOpen(found) {
     if (w === 'project') {
       const f = ADOPT.list[Number(x.dataset.i)];
       return projectPicker(f.id || '', '', async (project) => {
-        if (project !== f.id) f.tag = '';
+        if (project !== f.id) f.sure = false;
         f.id = project;
         f.any = !project;
         f.on = true;
@@ -170,7 +173,7 @@ async function adoptAdd(close) {
   const pick = ADOPT.list.filter((f) => f.on && (f.id || f.any) && !f.have);
   // The same recomp twice: the first one. The player's own games go by their folder.
   const seen = new Set();
-  const items = pick.filter((f) => { const k = f.id || adoptRowKey(f); return !seen.has(k) && seen.add(k); }).map((f) => ({ id: f.id || '', path: f.path, exe: f.exe || null, tag: f.tag || '' }));
+  const items = pick.filter((f) => { const k = f.id || adoptRowKey(f); return !seen.has(k) && seen.add(k); }).map((f) => ({ id: f.id || '', path: f.path, exe: f.exe || null, tag: foundTag(f, f.id) }));
   if (!items.length) return;
   ADOPT.busy = 'add'; adoptDraw();
   let added = [];
@@ -228,8 +231,8 @@ function migWelcome(g) {
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Not Now'))}</button><button type="button" class="btn" data-x="see">${esc(t('See Them First'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Bring Them Over'))}</button></div>`, async (x, close) => {
     if (x.dataset.x === 'no') return close();
     close();
-    if (x.dataset.x === 'see') { S.setTab = 'bring'; return go('settings'); }
-    S.setTab = 'bring'; go('settings');
+    if (x.dataset.x === 'see') return openSettings('bring');
+    openSettings('bring');
     await migAddReady();
     await migAway();
     if (migGroups().look.length) migLook();
@@ -244,18 +247,12 @@ function migWelcome(g) {
 // saved to the Library, or added from their project's link. Ones hidden there stay hidden here.
 const MIG = { busy: '', list: null, off: new Set(), note: '' };
 
-// A game added from its link earlier: its project is already one of the player's own.
-function migKnownLink(f) {
-  const r = String(f.link || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
-  const p = r.startsWith('gitlab.com/') ? 'gitlab:' + r.slice(11) : r.replace(/^github\.com\//, '');
-  return !!p && all().some((a) => String(a.repo || '').toLowerCase() === p);
-}
 function migGroups() {
   const live = (MIG.list || []).filter((f) => !f.have);
   return {
     ready: live.filter((f) => !f.missing && f.sure && f.id),
     look: live.filter((f) => !f.missing && !(f.sure && f.id)),
-    away: live.filter((f) => f.missing && (f.sure && f.id ? !S.library[f.id] && !isSaved(f.id) : !!f.link && !migKnownLink(f))),
+    away: live.filter((f) => f.missing && (f.sure && f.id ? !S.library[f.id] && !isSaved(f.id) : !!f.link && !byProject(f.project))),
     have: (MIG.list || []).filter((f) => f.have).length,
   };
 }
@@ -279,7 +276,7 @@ async function migHide(ids) {
 }
 // One game into the Library where it is: `id` a recomp, or empty for one of the player's own.
 async function migAdopt(f, id, fromLink) {
-  const tag = (id && f.sure && id === f.id) || fromLink ? f.tag || '' : '';
+  const tag = fromLink ? f.tag || '' : foundTag(f, id);
   const got = await invoke('adopt_add', { items: [{ id: id || '', path: f.path, exe: f.exe || null, tag }] });
   f.have = true;
   if (f.hidden && id) await migHide([id]);
@@ -417,7 +414,7 @@ async function migAddReady() {
   if (!list.length) return;
   MIG.busy = 'add'; migRedraw();
   let got = [];
-  try { got = await invoke('adopt_add', { items: list.map((f) => ({ id: f.id, path: f.path, exe: f.exe || null, tag: f.tag || '' })) }); } catch (e) { MIG.busy = ''; migRedraw(); return fail(e); }
+  try { got = await invoke('adopt_add', { items: list.map((f) => ({ id: f.id, path: f.path, exe: f.exe || null, tag: foundTag(f, f.id) })) }); } catch (e) { MIG.busy = ''; migRedraw(); return fail(e); }
   const ids = new Set(got.map((g) => g.id));
   for (const f of list) if (ids.has(f.id)) f.have = true;
   await migHide(list.filter((f) => f.hidden && ids.has(f.id)).map((f) => f.id));

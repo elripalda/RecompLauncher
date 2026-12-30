@@ -9,7 +9,8 @@
    mode swaps the blues for black. */
 :root{
   --bg:#0B1220;--bg2:#08101c;--side:#08101c;--card:#0f1829;--card2:#141f33;--card3:#1b2842;
-  --ink:#F4F8FC;--muted:#A9B4C4;--dim:#8B97AA;
+  /* --words: what a player or a developer wrote, a shade under --ink. */
+  --ink:#F4F8FC;--words:#d6dce5;--muted:#A9B4C4;--dim:#8B97AA;
   --cyan:#34F2E8;--blue:#377BB6;--warn:#f5b83d;--bad:#ff7a7a;--ai:#c9b6ff;
   --line:rgba(244,248,252,.08);--line2:rgba(244,248,252,.14);--line3:rgba(244,248,252,.24);
   --fill:rgba(244,248,252,.035);--fill2:rgba(244,248,252,.065);--fill3:rgba(244,248,252,.11);
@@ -556,8 +557,7 @@ body.light .slide:has(>.gp-wall){--card3:#1b2842;background:#0f1829}
 .known-fix.no-reports b{color:var(--bad)}
 body.light .known-fix b{color:#127a45}
 .go-back-note{margin:0 0 10px;padding:10px 14px;border-radius:12px;background:rgba(245,184,61,.1);border:1px solid rgba(245,184,61,.38);font-size:14px}
-.gp-note.held .btn{align-self:flex-start;margin-top:6px}
-.gp-note.bad-ver{border-color:rgba(245,184,61,.45);background:rgba(245,184,61,.1)}.gp-note.bad-ver b{color:var(--warn)}.gp-note.bad-ver .btn{align-self:flex-start;margin-top:6px}
+.gp-note.bad-ver{border-color:rgba(245,184,61,.45);background:rgba(245,184,61,.1)}.gp-note.bad-ver b{color:var(--warn)}
 .gp-note.complete{border-color:rgba(62,224,143,.42);background:rgba(62,224,143,.1)}.gp-note.complete b{color:#3ee08f;display:inline-flex;align-items:center;gap:6px}
 .gp-acts .btn.big{min-width:210px}
 .gp-acts .prog{min-width:300px}
@@ -932,26 +932,14 @@ body.light .pick .fmt,body.light .ready .set-row .k .fmt{background:rgba(20,120,
 .upd-head{display:flex;gap:16px;align-items:center;padding-right:30px}
 .upd-art{width:72px;flex:none}
 .upd-head h2{font-size:24px;margin:2px 0 0}
+.upd .step .ok.was{animation:none}
 .upd-ver{display:block;font-size:12.5px;color:var(--dim);margin-top:4px}
-.upd-note{padding:12px 14px;border-radius:14px;background:var(--fill2);font-size:13.5px;color:var(--muted)}
-.upd-opt{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;border:1px solid var(--line2)}
-.upd-opt .k{flex:1;min-width:0}
-.upd-opt b{font-size:14.5px}
-.upd-opt .sub{display:block;font-size:12.5px;color:var(--dim);margin-top:2px}
-/* Build Again After Updates: a setting, not a choice the update asks, so a plain row with no box. */
-.upd-auto{border:0;padding:2px 2px 0;border-radius:0;gap:10px}
-.upd-auto b{font-size:13px}
-.upd-auto .sub{font-size:11.5px;line-height:1.35;margin-top:0}
-.upd-new{font:700 10.5px Figtree,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);background:rgba(52,242,232,.12);padding:2px 7px;border-radius:6px;margin-left:8px;vertical-align:2px}
 .upd .su-bar{margin-top:0;background:var(--card3)}
 .upd-prog{display:flex;justify-content:space-between;font-size:12.5px;color:var(--dim);margin-top:-6px}
 .upd-fail{display:flex;flex-direction:column;gap:12px}
 .upd-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:16px;margin-top:4px}
 .upd-foot .why{font-size:13.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
 .upd-foot .why svg{color:var(--cyan)}
-/* Play with an update still to build: its line hangs under it and takes no room. */
-.play-wrap{position:relative;display:inline-flex}
-.play-line{position:absolute;top:calc(100% + 7px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;color:var(--dim);pointer-events:none}
 .su-ok{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 13px;border-radius:15px;background:rgba(52,242,232,.12);color:var(--cyan);font-weight:700;font-size:12.5px;align-self:flex-start}
 .su-ok.plain{background:var(--fill2);color:var(--muted)}
 .su-r .picks .btn{width:100%}
@@ -1994,7 +1982,9 @@ main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
 @media (prefers-reduced-motion:reduce){main.enter-back>*{animation:none}}
 
 /* ---------- how it runs ---------- */
-.runs{--v-runs:#3ddc97;--v-issues:#ffc857;--v-broken:#ff6b6b}
+:root{--v-runs:#3ddc97;--v-issues:#ffc857;--v-broken:#ff6b6b;--vt-runs:#3ddc97;--vt-issues:#ffc857;--vt-broken:#ff6b6b}
+/* The same as text, dark enough to read on the light theme's cards. */
+body.light{--vt-runs:#127a45;--vt-issues:#9a6200;--vt-broken:#c53030}
 .runs .card-h{margin-bottom:12px}
 .rbar{display:flex;gap:3px;height:10px;border-radius:6px;overflow:hidden;background:var(--fill2)}
 .rbar i{display:block;min-width:4px}
@@ -2019,10 +2009,10 @@ main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
 .rv-score{display:flex;flex-direction:column;gap:5px;min-width:0}
 .rv-score>span{color:var(--muted);font-size:14px;font-weight:600}
 .rv-score .runs-sub{margin:0}
-.runs-pct{font:700 46px/1 Archivo,sans-serif;letter-spacing:-.02em;color:var(--v-runs)}
-.runs-pct.mid{color:var(--v-issues)}
-.runs-pct.low{color:var(--v-broken)}
-.runs-sub.rv-trend.better{color:var(--v-runs)}.runs-sub.rv-trend.worse{color:var(--v-broken)}
+.runs-pct{font:700 46px/1 Archivo,sans-serif;letter-spacing:-.02em;color:var(--vt-runs)}
+.runs-pct.mid{color:var(--vt-issues)}
+.runs-pct.low{color:var(--vt-broken)}
+.runs-sub.rv-trend.better{color:var(--vt-runs)}.runs-sub.rv-trend.worse{color:var(--vt-broken)}
 .of100{font-size:.42em;font-weight:600;opacity:.7;letter-spacing:0;margin-left:1px}
 .rv-dist{display:flex;flex-direction:column;gap:4px;min-width:0}
 .rv-row{display:grid;grid-template-columns:10px minmax(90px,auto) minmax(0,1fr) 34px;align-items:center;gap:12px;padding:7px 10px;border-radius:10px;text-align:left;border:1px solid transparent;transition:background .15s,border-color .15s}
@@ -2059,17 +2049,18 @@ main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
 .rva-x:hover{color:var(--ink);border-color:var(--line3)}
 .rva-top{padding:0 26px 14px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid var(--line)}
 .rva-top .rv-mine,.rva-top .rep-px{margin:0}
+.rva-chips{display:flex;flex-wrap:wrap;gap:10px 22px}
 .rva-chips:empty{display:none}
 .rvall .rep-filter{margin:0}
 .rva-list{flex:1;min-height:0;overflow:auto;margin:0;padding:0 26px;border-top:0}
 .rva-list .rep:last-child{border-bottom:0}
 /* .modal p dims every paragraph: notes and answers keep the card's color here. */
-.modal.rvall .rep-note,.modal.rvall .rep-reply p{color:#d6dce5}
+.modal.rvall .rep-note,.modal.rvall .rep-reply p{color:var(--words)}
 .modal.rvall .rep-pc{color:var(--dim)}
 .rva-foot{display:flex;align-items:center;gap:16px;padding:14px 26px;border-top:1px solid var(--line)}
 .rva-rest{margin:0;font-size:12.5px;color:var(--muted)}
 .rva-foot .btn{margin-left:auto;flex:none}
-.rep-none{margin:14px 0 0}
+.rep-none,.modal .rep-none{margin:14px 0 0}
 @media (max-width:760px){.rv-sum{grid-template-columns:1fr;gap:14px}}
 .rep-pxtag{flex:none;height:22px;display:inline-flex;align-items:center;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:700;color:var(--muted);background:var(--fill2);border:1px solid var(--line2)}
 .rep-pxtag.rep-like{color:var(--cyan);background:rgba(52,242,232,.1);border-color:rgba(52,242,232,.32)}
@@ -2077,12 +2068,12 @@ main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
 .rverdict{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700}
 .rverdict i{width:8px;height:8px;border-radius:50%}
 .rep-pc{margin:0;color:var(--dim);font-size:12.5px}
-.rep-note{margin:2px 0 0;font-size:14px;line-height:1.5;color:#d6dce5}
+.rep-note{margin:2px 0 0;font-size:14px;line-height:1.5;color:var(--words)}
 /* Answers under a report: a developer's are marked; Your Reports in Settings > Account. */
 .rep-replies{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-left:12px;border-left:2px solid var(--line2)}
 .rep-reply .who{display:flex;align-items:center;gap:8px;font-size:12.5px}
 .rep-reply .who small{color:var(--dim)}
-.rep-reply p{margin:3px 0 0;font-size:13.5px;line-height:1.5;color:#d6dce5;overflow-wrap:anywhere}
+.rep-reply p{margin:3px 0 0;font-size:13.5px;line-height:1.5;color:var(--words);overflow-wrap:anywhere}
 .rep-reply.dev{border-left-color:var(--cyan)}
 .rep-replies .rep-reply.dev{margin-left:-14px;padding-left:12px;border-left:2px solid var(--cyan)}
 .dev-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.02em;background:rgba(52,242,232,.14);color:var(--cyan)}
@@ -2284,7 +2275,7 @@ body.tv-on .tile-size{display:none}
    Pictures with text over them (the Home slider, a game's header, the badges on covers) keep
    their dark look so the words stay readable. */
 body.light{--noise:url(img/noise-light.png);--paper:#F7F8FA;--bg:#ECEEF2;--bg2:#E3E6EB;--side:#E6E9EE;--card:var(--paper);--card2:#EFF1F4;--card3:#E3E7EC;
-  --ink:#0E1626;--muted:#465163;--dim:#5A6577;--cyan:#077570;--cyan-h:#055C58;--blue:#2A6AA5;
+  --ink:#0E1626;--words:var(--ink);--muted:#465163;--dim:#5A6577;--cyan:#077570;--cyan-h:#055C58;--blue:#2A6AA5;
   --warn:#8A5A00;--bad:#B42318;--ai:#5B3FD1;--ok:#127A45;
   --line:rgba(14,22,38,.09);--line2:rgba(14,22,38,.15);--line3:rgba(14,22,38,.26);
   --fill:rgba(14,22,38,.035);--fill2:rgba(14,22,38,.06);--fill3:rgba(14,22,38,.1);
@@ -3286,12 +3277,14 @@ button.scan-pill{font:inherit;cursor:pointer}
 button.scan-pill:hover{filter:brightness(1.15)}
 .scan-pop{position:fixed;z-index:80;max-width:288px;padding:10px 14px;border-radius:12px;background:var(--panel2,#1b2333);color:var(--ink,#eef3f8);font-size:13px;line-height:1.45;box-shadow:0 14px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.08)}
 /* A listing the catalog replaced: Move to It. */
-.gp-note.moved{border-color:rgba(53,232,232,.42);background:rgba(53,232,232,.08)}.gp-note.moved b{color:var(--cyan)}.gp-note.moved .btn{align-self:flex-start;margin-top:6px}
+.gp-note.moved{border-color:rgba(53,232,232,.42);background:rgba(53,232,232,.08)}.gp-note.moved b{color:var(--cyan)}
 
 /* A better version of the game is out: cyan, with its two buttons on a row. */
 .gp-note.better{border-color:rgba(52,242,232,.35);background:linear-gradient(135deg,rgba(52,242,232,.1),rgba(55,123,182,.06))}
 .gp-note.better b{color:var(--cyan)}
-.gp-note .note-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.gp-note .note-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+/* Holds the note, so it can be drawn again; no box of its own, so an empty one leaves no gap. */
+.gp-noteslot{display:contents}
 
 /* The setup step's options: a heading and one tick per line, the note small under it. */
 .su-opts{margin:4px 0 14px;padding:12px 14px;border-radius:14px;background:var(--fill);border:1px solid var(--line)}
@@ -3381,9 +3374,9 @@ body.light .badge.rank{background:#fff;color:#0C1420}body.light .badge.rank.top{
 /* The cloud save status above Play (account.js): a coloured line, not a button. Its colour says
    the state: green in the cloud, cyan working, amber waiting or a choice, red stuck, grey no
    cloud. The tooltip says more. */
-.sbadge,.svs{--sb-ok:#3ee08f;--sb-warn:var(--warn);--sb-bad:var(--bad)}
+.sbadge,.svs,.tv-sbadge,.tv-svs{--sb-ok:#3ee08f;--sb-warn:var(--warn);--sb-bad:var(--bad)}
 .sbadge{min-height:20px}
-body.light .sbadge,body.light .svs{--sb-ok:#127a45;--sb-warn:#9a6200;--sb-bad:#c53030}
+body.light .sbadge,body.light .svs,body.light .tv-sbadge,body.light .tv-svs{--sb-ok:#127a45;--sb-warn:#9a6200;--sb-bad:#c53030}
 .sbadge .sb-ok,.svs.sb-ok{--c:var(--sb-ok)}.sbadge .sb-cy,.svs.sb-cy{--c:var(--cyan)}.sbadge .sb-warn,.svs.sb-warn{--c:var(--sb-warn)}.sbadge .sb-bad,.svs.sb-bad{--c:var(--sb-bad)}.sbadge .sb-dim,.svs.sb-dim{--c:var(--dim)}
 .sbadge-line{display:inline-flex;align-items:center;gap:7px;font:700 13.5px Figtree,sans-serif;color:var(--c);white-space:nowrap;cursor:default}
 .sbadge-line svg{flex:none}
@@ -3808,25 +3801,32 @@ body.anb-fixed #anbar.anb-phone{padding-right:46px}
    breaks kept; a long value stops after three lines (its tooltip has it all) so rows stay even. */
 .sysreq .card-h{margin-bottom:10px}
 .sr-os{display:inline-flex;gap:6px;align-items:center}
-.sr-grid{display:grid;grid-template-columns:minmax(110px,max-content) repeat(var(--sr-cols),minmax(0,1fr))}
+.sr-grid{--sr-key:110px;display:grid;grid-template-columns:minmax(var(--sr-key),max-content) repeat(var(--sr-cols),minmax(0,1fr))}
+/* Your PC is a little wider: the marks stand in it too. */
+.sr-grid.with-you{grid-template-columns:minmax(var(--sr-key),max-content) repeat(var(--sr-cols),minmax(0,1fr)) minmax(0,1.3fr)}
 .sr-grid>*{padding:11px 12px;border-top:1px solid var(--line);min-width:0}
 .sr-grid>.sr-c,.sr-grid>.sr-h{border-top:0;padding-top:9px;padding-bottom:9px}
 .sr-h{font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
-.sr-k{padding-left:0;color:var(--dim);font-size:13px;line-height:1.35}
+.sr-grid>.sr-k{padding-inline-start:0}
+.sr-k{color:var(--dim);font-size:13px;line-height:1.35}
 .sr-v{font-size:14px;font-weight:600;line-height:1.35;color:var(--ink)}
-.sr-v>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
+.sr-v>span,.sr-t>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
 .sr-v.sr-none{color:var(--dim);font-weight:400;opacity:.65}
-/* Pills: what the build asks for that can be checked, under a cell's text. Under Your PC each is
-   marked: green with a tick when this PC has it, red with a cross when it doesn't, grey when the
-   launcher can't tell. */
-.sr-v>.sr-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;-webkit-line-clamp:none;overflow:visible;white-space:normal}
-.sr-v>.sr-pills:first-child{margin-top:0}
-.sr-pill{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.35;color:var(--ink);background:var(--fill2);border:1px solid var(--line2)}
-.sr-pill.ok{color:var(--ok,#3ee08f);border-color:currentColor}
-.sr-pill.no{color:var(--bad);border-color:currentColor}
-.sr-pill.unk{color:var(--dim)}
-.sr-pm{flex:none}
+/* What was checked, small under a value. Under Your PC the mark stands before the PC's own value: a
+   green tick when it's met, a red cross below the minimum, a yellow triangle below the recommended
+   only, and a grey question mark when the launcher can't tell. */
+.sr-n{display:block;margin-top:3px;font-size:12.5px;font-weight:500;line-height:1.35;color:var(--dim);overflow-wrap:anywhere}
+.sr-n:first-child{margin-top:0}
+.sr-v.you{display:flex;gap:var(--sr-gap,8px)}
+.sr-m{flex:none;display:flex;align-items:center;width:var(--sr-mark,17px);height:1.35em}
+.sr-m svg{flex:none;width:100%;height:auto;color:var(--dim)}
+.sr-m .ok{color:var(--ok,#3ee08f)}
+.sr-m .bad,.sr-n.bad{color:var(--bad)}
+.sr-m .warn,.sr-n.warn{color:var(--warn)}
+.sr-n.bad,.sr-n.warn{font-weight:600}
+.sr-t{flex:1;min-width:0}
 .sr-grid>.you{background:color-mix(in srgb,var(--cyan) 8%,transparent);border-top-color:color-mix(in srgb,var(--cyan) 16%,transparent)}
+.sr-grid>.sr-h.you{padding-inline-start:calc(12px + var(--sr-mark,17px) + var(--sr-gap,8px))}
 .sr-h.you{color:var(--cyan);border-radius:12px 12px 0 0}
 .sr-v.you.end{border-radius:0 0 12px 12px}
 .sr-notes{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--fill);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}

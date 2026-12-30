@@ -7,6 +7,8 @@
 const ACC_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>';
 const CLOUD_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6A3.8 3.8 0 0 1 17.5 18z"/></svg>';
 const SITE = 'https://recomplauncher.com';
+// A game's page on the website.
+const siteGame = (id) => SITE + '/game/' + encodeURIComponent(id);
 S.account = { signedIn: false };
 S.saves = {};
 // The signed-in player's reports (Settings > Reviews > Your Reviews), with developers' answers.
@@ -20,8 +22,8 @@ async function loadAccount(fresh) {
   const was = !!(S.account && S.account.signedIn);
   const sponsWas = typeof sponsAccountOff === 'function' && sponsAccountOff();
   try { S.account = await invoke('account_state', { fresh: !!fresh }); } catch (e) { S.account = S.account || { signedIn: false }; }
-  // Signed in (or out) just now: what each game's Saves tab knew is out of date.
-  if (was !== !!S.account.signedIn) { S.saves = {}; S.savesAll = null; S.myReports = null; forgetSaveStatus(); }
+  // Signed in (or out) just now: what the pages knew of its saves and reviews is out of date.
+  if (was !== !!S.account.signedIn) { forgetSaves(); forgetReports(); }
   // Android's list is for testers only for now: it's asked for again with the new sign-in.
   if (was !== !!S.account.signedIn && S.os === 'android' && S.cat && (S.listGate || was) && typeof loadCatalog === 'function') loadCatalog(true).then(() => { render(true); androidRedraw(); });
   renderAccountBits();
@@ -42,14 +44,24 @@ async function loadAccount(fresh) {
 }
 
 // ---------- your reports ----------
+const reportsAsked = newestAsked();
 async function loadMyReports() {
-  if (!(S.account && S.account.signedIn)) { S.myReports = null; return renderAccountBits(); }
+  if (!(S.account && S.account.signedIn)) { forgetReports(); return renderAccountBits(); }
   if (S.myReports && S.myReports.loading) return;
   const had = (S.myReports && S.myReports.list) || null;
   S.myReports = { list: had, loading: true };
+  const newest = reportsAsked();
+  let got;
   // A review just deleted stays out while the website's list may still have it.
-  try { const r = await invoke('my_reports'); S.myReports = { list: ((r && r.reports) || []).filter((x) => !(window.reviewGone && window.reviewGone(x.app))) }; } catch (e) { S.myReports = { list: had, error: String(e && e.message ? e.message : e) }; }
+  try { const r = await invoke('my_reports'); got = { list: ((r && r.reports) || []).filter((x) => !(window.reviewGone && window.reviewGone(x.app))) }; } catch (e) { got = { list: had, error: String(e && e.message ? e.message : e) }; }
+  if (!newest()) return;
+  S.myReports = got;
   renderAccountBits();
+}
+// An answer still on its way is for the account that left, so it's dropped too.
+function forgetReports() {
+  reportsAsked();
+  S.myReports = S.myRepNew = null;
 }
 window.loadMyReports = loadMyReports;
 // A developer answered and the player hasn't looked yet: the newest developer answer on each report, against what was seen.
@@ -144,15 +156,12 @@ async function signIn(create) {
   SIGN.timer = setTimeout(tick, s.interval * 1000);
 }
 
+// The core says it's done with its `account` event, and loadAccount clears the pages then.
 async function signOut() {
-  try { await invoke('account_signout'); } catch (e) { /* signed out here anyway */ }
-  S.account = { signedIn: false };
-  S.saves = {};
-  forgetSaveStatus();
+  try { await invoke('account_signout'); } catch (e) { return fail(e); }
   // The next sign-in merges this PC's saved list with that account's again.
   saveUi({ lib_synced: null, lib_queue: [] }, true).catch(() => {});
   toast(t('Signed out. Your saves stay on this PC.'));
-  renderAccountBits();
 }
 
 // ---------- Settings > Account ----------
@@ -214,6 +223,19 @@ function deviceNameRow() {
 const MYREP_FIRST = 30;
 // What the search looks in: the project's name, the game's, and the id.
 const myRepText = (r) => { const a = byId(r.app); return fold([r.name, a && a._name, a && a.name, a && a.game, r.app].filter(Boolean).join(' ')); };
+// A review names the project, also one that has left the catalog since.
+const reviewedName = (r) => { const said = r.name || r.app; return byId(r.app) ? reviewName(r.app, { name: said }) : said; };
+// Changing a review asks how the game ran, so it takes an install, and a release: a local build is the player's own.
+const canEditReview = (id) => !!(S.library[id] && !S.library[id].local);
+// Asks, then deletes the player's review of a project. True when it's gone.
+async function askDeleteReview(id) {
+  const name = reviewedName(myReviewOf(id) || { app: id });
+  const text = tf('Your review of {name} comes off its page and out of Your Reviews, with any answers on it. This can\'t be undone.', { name });
+  const yes = await ask(t('Delete your review?'), `<p>${esc(text)}</p>`, [{ label: t('Cancel'), v: false, focus: true }, { label: t('Delete Review'), v: true, main: true, bad: true, last: true }]);
+  if (!yes) return false;
+  try { await deleteReview(id); } catch (e) { fail(e); return false; }
+  return true;
+}
 function myReportsGroup(group, row) {
   const m = S.myReports;
   if (!m || (!m.list && m.loading)) return group(t('Your Reviews'), `<p class="muted" style="margin:0">${esc(t('Loading…'))}</p>`);
@@ -230,7 +252,7 @@ function myReportsGroup(group, row) {
   // Every review is in the page: searching and the answer chips show and hide them in place.
   const item = (r, i) => {
     const a = byId(r.app);
-    const name = a ? reviewName(r.app, { name: r.name || r.app }) : (r.name || r.app);
+    const name = reviewedName(r);
     const own = (k) => (a ? pickArt(a, k, false) : '');
     const cover = media(thumbOf(own('cover'), 160));
     const fresh = isFresh(r);
@@ -238,9 +260,7 @@ function myReportsGroup(group, row) {
     const answer = (r.replies || []).some((x) => x.dev) ? `<div class="myrep-ans"><textarea class="field" rows="2" maxlength="2000" data-myrep="${r.id}" placeholder="${esc(t('Answer the developer'))}" aria-label="${esc(t('Answer the developer'))}"></textarea><button type="button" class="btn sm" data-act="myrep-send" data-id="${r.id}">${esc(t('Send'))}</button></div>` : '';
     const long = !!r.note && [...r.note].length > REP_LONG;
     const note = r.note ? `<p class="rep-note${long ? ' long' : ''}" dir="auto">${esc(r.note)}</p>${long ? `<button type="button" class="linkbtn rep-open" data-act="rep-open">${esc(t('Show more'))}</button>` : ''}` : '';
-    const g = S.library[r.app];
-    const canEdit = !!(g && !g.local);
-    const edit = canEdit ? `<button type="button" class="btn sm" data-act="myrep-edit" data-id="${esc(r.app)}">${esc(t('Edit'))}</button>` : '';
+    const edit = canEditReview(r.app) ? `<button type="button" class="btn sm" data-act="myrep-edit" data-id="${esc(r.app)}">${esc(t('Edit'))}</button>` : '';
     const del = `<button type="button" class="btn sm danger" data-act="myrep-del" data-id="${esc(r.app)}">${esc(t('Delete'))}</button>`;
     const verdict = `<span class="rverdict v-${esc(r.verdict)}"><i aria-hidden="true"></i>${esc(t(RUN_WORD[r.verdict] || ''))}</span>`;
     const meta = `${repSys(r)}${r.version ? `<span class="rep-ver">${esc(r.version)}</span>` : ''}<small>${esc(when(r.when))}</small>`;
@@ -517,6 +537,16 @@ function historyDetails(r) {
   return [played, files, fmtB(r.size)].filter(Boolean).join(' · ');
 }
 
+const RESTORE_HELP = N_('The game goes back to this save. What\'s there now is kept as a copy first, so you can switch back.');
+// Asks, then deletes one cloud save. false: the player said no.
+async function deleteCloudSave(id, v) {
+  const title = t('Delete this save from the cloud?'), text = t('It\'s gone from your account for good. Copies on this PC stay.');
+  const buttons = [{ label: t('Cancel'), icon: 'chevL', v: null, focus: true }, { label: t('Delete'), icon: 'bin', v: 'yes', main: true }];
+  if ((await ask(title, `<p>${esc(text)}</p>`, buttons, false, `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(text)}</p>`)) !== 'yes') return false;
+  try { await invoke('saves_cloud_delete', { id, v }); toast(t('Deleted from the cloud.')); } catch (e) { fail(e); }
+  return true;
+}
+
 function historyRow(id, r, s) {
   const marks = historyMarks(r, s).map((m) => `<span class="svm svm-${m.k}">${MARK_ICONS[m.k]}${esc(m.label)}</span>`).join('');
   // A copy on this PC is restored from here; one only in the cloud comes down first.
@@ -596,21 +626,29 @@ function savesSettingsCard(id) {
 function whereCard(id, s) {
   const changed = overrideOn(s);
   const picked = changed ? 0 : s.spots.filter((p) => p.from === 'player').length;
-  const rows = s.spots.map((p) => spotRow(id, p, s, picked > 1)).join('');
+  const rows = s.spots.map((p) => spotRow(id, p, s)).join('');
   const unused = changed ? namedRow(id, s.override) : '';
   const add = picked ? `<div class="set-row"><div class="k"><b>${esc(t('Saves in more than one folder?'))}</b><span>${esc(t('For a launcher with several games in it, each saving in its own folder. Backups and cloud saves cover every folder.'))}</span></div><span class="acts"><button type="button" class="btn sm" data-act="saves-place-add" data-id="${esc(id)}">${esc(t('Add a Folder'))}</button></span></div>` : '';
   return `<div class="card"><h3 style="margin-bottom:6px">${esc(t('Where it saves'))}</h3>${rows}${unused}${add}</div>`;
 }
 
-function spotRow(id, p, s, many) {
+// What the player can do about a save folder: change one they picked, or any once Easy Setup is
+// skipped. With several of theirs, each comes off the list instead.
+function spotActs(p, s) {
+  const picked = s.override ? 0 : s.spots.filter((x) => x.from === 'player').length;
+  const remove = picked > 1;
+  return { open: p.exists, remove, change: !remove && (p.from === 'player' || !!s.override) };
+}
+
+function spotRow(id, p, s) {
   const from = esc(t(spotFrom(p, s)));
   const notYet = p.exists ? '' : ` · ${esc(t('Not there yet'))}`;
   const said = spotSet(p) ? `<span class="svp-set${p.from === 'catalog' ? ' ours' : ''}">${SET_ICON}${from}</span>${notYet}` : `${from}${notYet}`;
-  const open = p.exists ? `<button type="button" class="btn sm" data-act="saves-open" data-id="${esc(id)}" title="${esc(t('Where the game keeps its saves'))}">${esc(t('Open'))}</button>` : '';
+  const can = spotActs(p, s);
+  const open = can.open ? `<button type="button" class="btn sm" data-act="saves-open" data-id="${esc(id)}" title="${esc(t('Where the game keeps its saves'))}">${esc(t('Open'))}</button>` : '';
   const change = `<button type="button" class="btn sm" data-act="saves-place" data-id="${esc(id)}">${esc(t('Change'))}</button>`;
-  let acts = open;
-  if (many) acts = `<button type="button" class="btn sm" data-act="saves-place-remove" data-id="${esc(id)}" data-t="${esc(p.template)}">${esc(t('Take Off the List'))}</button>`;
-  else if (p.from === 'player' || s.override) acts = `${open}${change}`;
+  const remove = `<button type="button" class="btn sm" data-act="saves-place-remove" data-id="${esc(id)}" data-t="${esc(p.template)}">${esc(t('Take Off the List'))}</button>`;
+  const acts = can.remove ? remove : can.change ? `${open}${change}` : open;
   return `<div class="set-row"><div class="k"><b class="path">${esc(p.path)}</b><span>${said}</span></div><span class="acts">${acts}</span></div>`;
 }
 
@@ -826,8 +864,10 @@ function refreshSavesTab(sid) {
   if (saveIdOf(S.arg) === sid) refreshGame();
 }
 
-// Signed in or out, or the cloud changed: every game's status is asked again.
-function forgetSaveStatus() {
+// Signed in or out, or the cloud changed: every game's saves and their status are asked again.
+function forgetSaves() {
+  S.saves = {};
+  S.savesAll = null;
   S.saveStat = {};
   S.savePhase = {};
   S.saveNext = {};
@@ -960,7 +1000,7 @@ async function setCloudAll(on) {
   for (const g of Object.values(S.library)) g.cloud = null;
   await saveUi({ cloud_all: on }, true);
   // Each game's Saves tab and badge knew the old answer.
-  S.saves = {}; S.savesAll = null; forgetSaveStatus();
+  forgetSaves();
 }
 
 // Waits until nothing else covers the window (setup, signing in, another question).
@@ -1101,8 +1141,7 @@ async function askKeepBoth(id, why, words) {
 // (the one A Better Version Is Out was on); otherwise the one played last. tag: a chosen release.
 async function askSwitch(id, prefer, tag) {
   const a = byId(id);
-  const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
-  const others = a ? otherInstalled(a).sort(lastPlayed) : [];
+  const others = a ? otherInstalled(a).sort((x, y) => lastPlayed(y.id) - lastPlayed(x.id)) : [];
   const old = others.find((v) => v.id === prefer) || others[0];
   if (!old) return true;
   // Two versions of one game: with Show Game Names on, their shown names would read the same.
@@ -1190,8 +1229,6 @@ async function finishSwitch(id) {
   toast(tf('You\'re on {name} now.', words));
   return true;
 }
-// An error as the player reads it: without its code, in their language.
-const errText = (e) => t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, ''));
 async function beforePlay(id) {
   const cloud = await beforeCloudPlay(id);
   if (!cloud) return false;
@@ -1378,15 +1415,7 @@ window.accountAct = async (act, el) => {
     }
     case 'myrep-game': S.tab = 'overview'; return go('game', id);
     case 'myrep-edit': return window.askRun ? window.askRun(id, (S.library[id] || {}).played_secs || 0, true) : null;
-    case 'myrep-del': {
-      const a = byId(id), r = myReviewOf(id);
-      const name = a ? reviewName(id, { name: (r && r.name) || id }) : ((r && r.name) || id);
-      const yes = await ask(t('Delete your review?'), `<p>${esc(tf('Your review of {name} comes off its page and out of Your Reviews, with any answers on it. This can\'t be undone.', { name }))}</p>`,
-        [{ label: t('Cancel'), v: false, focus: true }, { label: t('Delete Review'), v: true, main: true, bad: true, last: true }]);
-      if (!yes) return;
-      try { await deleteReview(id); } catch (e) { return fail(e); }
-      return;
-    }
+    case 'myrep-del': return askDeleteReview(id);
     case 'myrep-send': {
       const ta = $(`textarea[data-myrep="${CSS.escape(String(id))}"]`);
       const text = ta ? ta.value.trim() : '';
@@ -1435,13 +1464,7 @@ window.accountAct = async (act, el) => {
     }
     case 'saves-more': S.savesMore.add(id); return refreshGame();
     case 'saves-less': S.savesMore.delete(id); return refreshGame();
-    case 'saves-cloud-delete': {
-      const v = await ask(t('Delete this save from the cloud?'), `<p>${esc(t('It\'s gone from your account for good. Copies on this PC stay.'))}</p>`,
-        [{ label: t('Cancel'), v: null, focus: true }, { label: t('Delete'), v: 'yes', main: true }]);
-      if (v !== 'yes') return;
-      try { await invoke('saves_cloud_delete', { id, v: el.dataset.v }); toast(t('Deleted from the cloud.')); } catch (e) { fail(e); }
-      return loadSaves(id);
-    }
+    case 'saves-cloud-delete': return (await deleteCloudSave(id, el.dataset.v)) ? loadSaves(id) : null;
     case 'saves-cloud-delete-older': {
       const size = Number(el.dataset.size) || 0;
       const v = await ask(t('Delete older cloud saves?'), `<p>${esc(tf('The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.', { size: fmtB(size) }))}</p>`,
@@ -1474,7 +1497,7 @@ window.accountAct = async (act, el) => {
     }
     case 'saves-place-remove': try { S.library[id] = await invoke('saves_remove_place', { id, template: el.dataset.t || '' }); } catch (e) { return fail(e); } return loadSaves(id);
     case 'saves-restore': {
-      const v = await ask(t('Restore this save?'), `<p>${esc(t('The game goes back to this save. What\'s there now is kept as a copy first, so you can switch back.'))}</p>`,
+      const v = await ask(t('Restore this save?'), `<p>${esc(t(RESTORE_HELP))}</p>`,
         [{ label: t('Cancel'), v: null }, { label: t('Restore'), v: 'yes', main: true }]);
       if (v !== 'yes') return;
       await restoreSave(id, el.dataset.name || null, el.dataset.v || null);
@@ -1484,7 +1507,7 @@ window.accountAct = async (act, el) => {
   return null;
 };
 
-T.event.listen('account', ({ payload }) => { if (payload && payload.signedIn === false) { S.account = { signedIn: false }; S.saves = {}; forgetSaveStatus(); renderAccountBits(); } else loadAccount(true); });
+T.event.listen('account', () => loadAccount(true));
 T.event.listen('saves', ({ payload }) => {
   if (S.view === 'saves') loadSavesAll();
   const sid = payload && idOnPage(payload.id);

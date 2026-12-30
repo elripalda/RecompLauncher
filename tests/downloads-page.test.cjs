@@ -70,15 +70,15 @@ test('a fresh install says the version it installed', () => {
 function tvPage(more = {}) {
   const c = vm.createContext({
     ...helpers, ...tvDownloadsParts, TV: {},
-    S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd: null, version: '0.90.0-beta.67', building: null, buildQ: [], setupJobs: {}, ...more },
+    S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], settings: {}, launcherUpd: null, version: '0.90.0-beta.67', building: null, buildQ: [], setupJobs: {}, ...more },
     verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '',
-    libAppOf: (id) => ({ id, name: id }), SCAN_TIP: '', progress: () => '', cleanMsg: String,
+    byId: (id) => ({ id, name: id }), plugMan: () => null, PUZZLE: '[puzzle]', SCAN_TIP: '', progress: () => '', cleanMsg: String,
     scanPill: () => '', wasFile: (h) => h, haveFile: (g) => g, nextFile: (id, tag, more) => ({ id, tag, ...more }),
     // The Check for Updates line has its own tests in tv-downloads.test.cjs.
     checkAllState: () => ({ look: '', label: '' }), checkedAgo: () => '', checkAllIcon: () => '',
   });
-  vm.runInContext(topFn('buildsNow') + topFn('buildPct') + topFn('setupWaits') + topFn('buildLine') + topFn('buildBar') + tvDownloadsCode, c);
+  vm.runInContext(topFn('buildsNow') + topFn('buildPct') + topFn('setupProg') + topFn('setupLine') + topFn('buildLine') + topFn('buildBar') + tvDownloadsCode, c);
   return c.pageDownloads();
 }
 
@@ -87,9 +87,17 @@ test('Big Picture lists a game installed three times once', () => {
   assert.equal(html.match(/data-key="scan:lostodyssey@v1\.1\.0"/g).length, 1);
 });
 
+test('Big Picture names a plugin\'s download as the desktop does, and opens no game page for it', () => {
+  const jobs = { 'plugin:emu:core': { plug: true, plugin: 'emu', name: 'Hopper Core', phase: 'download' } };
+  const html = tvPage({ jobs });
+  assert.match(html, /<span class="nm">Hopper Core<\/span>/);
+  assert.match(html, /\[puzzle\]/);
+  assert.doesNotMatch(html, /data-go-game="plugin:emu:core"/);
+});
+
 test("Big Picture's Downloads shows a running build with its bar", () => {
-  const html = tvPage({ setupJobs: { banjo: { step: 'extras', pct: 0.42, extras: true } } });
-  assert.match(html, /data-key="b:banjo".*?<span data-build-line="banjo">Building the game · 42%<\/span>/);
+  const html = tvPage({ setupJobs: { banjo: { step: 'extras', pct: 0.42, whole: 66, extras: true } } });
+  assert.match(html, /data-key="b:banjo".*?<span data-build-line="banjo">Building the game · 66%<\/span>/);
 });
 
 test("on Big Picture's Downloads, A on a running build opens its window too", () => {
@@ -117,6 +125,12 @@ test("Big Picture's Downloads leaves out a setup with no build step", () => {
   assert.doesNotMatch(html, /b:banjo/);
 });
 
+test('Update All is there only when two updates or more can start', () => {
+  const two = { library: { odyssey: { tag: 'v1' }, mine: { tag: 'v1' } }, updates: { odyssey: 'v2', mine: 'v2' } };
+  assert.match(desktopPage([], two.library, { updates: two.updates }), /data-act="update-all"/);
+  assert.doesNotMatch(desktopPage([], two.library, { updates: two.updates, running: new Set(['mine']) }), /data-act="update-all"/);
+});
+
 const CATALOG = {
   lostodyssey: { name: 'Lost Odyssey', repo: 'freefrank/LostOdysseyRecomp' },
   odyssey: { name: 'Odyssey Recomp', repo: 'aboood40091/odyssey' },
@@ -127,13 +141,13 @@ const CATALOG = {
 function desktopPage(hist, library, more = {}) {
   const c = vm.createContext({
     ...helpers,
-    S: { jobs: {}, paused: {}, recent: [], updates: {}, library, dlHist: hist, settings: { ui: {} }, launcherUpd: null, building: null, buildQ: [], setupJobs: {}, ...more },
-    fmtB: String, byId: (id) => CATALOG[id], scanPill: (h) => (h.update && h.tag ? `[safe ${h.tag}]` : ''), wasFile: (h) => h, haveFile: (g) => ({ tag: g.tag }), nextFile: (id, tag, more) => ({ id, tag, ...more }), pic: () => '', thumbOf: String, N_: (s) => s,
+    S: { running: new Set(), uninstalling: new Set(), jobs: {}, paused: {}, recent: [], updates: {}, library, dlHist: hist, settings: { ui: {} }, launcherUpd: null, building: null, buildQ: [], setupJobs: {}, ...more },
+    fmtB: String, byId: (id) => CATALOG[id], libApp: (g) => g, scanPill: (h) => (h.update && h.tag ? `[safe ${h.tag}]` : ''), wasFile: (h) => h, haveFile: (g) => ({ tag: g.tag }), nextFile: (id, tag, more) => ({ id, tag, ...more }), pic: () => '', thumbOf: String, N_: (s) => s,
     pct: () => 0, DOWN: '', dlLine: (id) => `line of ${id}`, dlTarget: () => 'Update to v2', buildLine: () => 'Building the game · 3%', buildPct: () => 3,
     updateBuildDue: (id) => (more.due || []).includes(id),
   });
-  const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause'].map(topConst).join('\n');
-  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('pageDownloads');
+  const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause', 'canCancel', 'canSkip', 'failedDownloads', 'canSkipUpdate'].map(topConst).join('\n');
+  const code = consts + topFn('latestPerGame') + topFn('recentDownloads') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('settingUp') + topFn('readyUpdates') + topFn('updatesForAll') + topFn('downloadOf') + topFn('pageDownloads');
   vm.runInContext(code, c);
   return c.pageDownloads();
 }
@@ -244,7 +258,7 @@ test("a first Easy Setup build has no pill: it isn't an update", () => {
   assert.match(html, /<div class="dl-name"><b>Odyssey Recomp<\/b><\/div>/);
 });
 
-test("Finish the Update's build has the pill of the version it builds", () => {
+test("An update's build has the pill of the version it builds", () => {
   const html = desktopPage([], { odyssey: { tag: 'v3' } }, { setupJobs: { odyssey: { step: 'extras', extras: true } }, due: ['odyssey'] });
   assert.match(html, /<div class="dl-name"><b>Odyssey Recomp<\/b>\[safe v3\]<\/div>/);
 });
@@ -274,12 +288,18 @@ test("a game still downloading isn't counted as building", () => {
 // A build row's line, with the real helpers.
 function buildLineOf(ev) {
   const c = vm.createContext({ ...helpers, S: { setupJobs: { g: ev } } });
-  vm.runInContext(topFn('buildPct') + topFn('setupWaits') + topFn('buildLine'), c);
+  vm.runInContext(topFn('buildPct') + topFn('setupProg') + topFn('setupLine') + topFn('buildLine'), c);
   return vm.runInContext("buildLine('g')", c);
 }
 
-test('before its build step, a build says Building the game, with no percentage', () => {
-  assert.equal(buildLineOf({ step: 'verify', pct: 0.4, extras: true }), 'Building the game');
+test('a build that has just started says Building the game, with no percentage', () => {
+  assert.equal(buildLineOf({ step: 'read', whole: 0, extras: true }), 'Building the game');
+});
+
+test('an update held back for a build says so everywhere, a queued download names the download', () => {
+  const label = vm.runInNewContext(`${topFn('progLabel')} progLabel`, { t: (s) => s });
+  assert.equal(label({ phase: 'queued', held: true })[0], 'Waiting for the build before it');
+  assert.equal(label({ phase: 'queued' })[0], 'Waiting for the download before it');
 });
 
 test('a setup with no build step is not on Downloads', () => {
@@ -290,8 +310,8 @@ test('a build after an update counts before its first step comes in', () => {
   assert.deepEqual(buildsNowOf({ building: 'a' }), ['a']);
 });
 
-test("the game's own build step says how far it is", () => {
-  assert.equal(buildLineOf({ step: 'extras', pct: 0.42 }), 'Building the game · 42%');
+test('a build says how far the whole of it is', () => {
+  assert.equal(buildLineOf({ step: 'extras', pct: 0.42, whole: 66, extras: true }), 'Building the game · 66%');
 });
 
 test('the build comes after the downloads that are moving and before the ones waiting', () => {

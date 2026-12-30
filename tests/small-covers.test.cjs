@@ -42,7 +42,7 @@ const game = (cover) => (id) => (id === 'game' ? { id, name: 'Game', cover, repo
 // The adopt window: one row per game found on the PC, its cover 44 px wide.
 function adoptRow(dpr, cover = COVER) {
   const c = context(dpr, { byId: game(cover) });
-  vm.runInContext([line(adopt, /^const FROM_WORD = .*$/m), line(adopt, /^function adoptName\(.*$/m), line(adopt, /^function adoptKey\(.*$/m), fn(adopt, 'adoptRow')].join('\n'), c);
+  vm.runInContext([line(adopt, /^const FROM_WORD = .*$/m), line(adopt, /^function adoptName\(.*$/m), line(adopt, /^function adoptKey\(.*$/m), line(adopt, /^function foundTag\(.*$/m), fn(adopt, 'adoptRow')].join('\n'), c);
   return pictures(c.adoptRow({ id: 'game', path: '/games/game', from: 'launcher', tag: 'v1.0', on: true }, 0));
 }
 
@@ -135,7 +135,7 @@ test('Big Picture profiles show the copy its posters use, for a cover only the w
 // Big Picture's Storage: every installed game, its cover 58 px wide beside its size.
 function storage() {
   const c = context(1, {
-    TV: { sizes: { sizes: { game: 2e9 }, drives: [] }, on: true, view: 'storage' },
+    roomOf: (id, measured) => measured, TV: { sizes: { sizes: { game: 2e9 }, drives: [] }, on: true, view: 'storage' },
     installed: () => [{ a: { id: 'game', name: 'Game', cover: COVER }, g: { id: 'game', path: '/games/game' } }],
     invoke: async () => ({}), fmtB: (n) => `${n} B`, backdrop: () => '', gameBar: () => '', region: (h) => h, pageHead: () => '', hints: () => '', draw() {},
   });
@@ -182,7 +182,7 @@ test('when the full cover cannot be had either, the box goes without a picture, 
 test('a cover that is not on the site and cannot be had is not asked for again', () => {
   const own = 'https://raw.githubusercontent.com/dev/game/main/cover.png';
   const c = context(1, { byId: game(own) });
-  vm.runInContext([line(adopt, /^const FROM_WORD = .*$/m), line(adopt, /^function adoptName\(.*$/m), line(adopt, /^function adoptKey\(.*$/m), fn(adopt, 'adoptRow')].join('\n'), c);
+  vm.runInContext([line(adopt, /^const FROM_WORD = .*$/m), line(adopt, /^function adoptName\(.*$/m), line(adopt, /^function adoptKey\(.*$/m), line(adopt, /^function foundTag\(.*$/m), fn(adopt, 'adoptRow')].join('\n'), c);
   const { img, fail } = failing(attrs(c.adoptRow({ id: 'game', path: '/games/game', from: 'launcher', tag: 'v1.0', on: true }, 0)));
   fail();
   assert.equal(img.getAttribute('src'), own);

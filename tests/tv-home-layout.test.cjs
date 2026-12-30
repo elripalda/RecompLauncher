@@ -56,7 +56,7 @@ test('Without the website\'s list, Big Picture\'s Home keeps its own order', () 
   assert.equal(page(null), '[own][ready][disc][news][upd][new][top]');
 });
 
-test('With your pinned games in the dock, Jump back in is the row of the games you played', () => {
+test('With your pinned games in the dock, Continue Playing is the row of the games you played', () => {
   assert.equal(page(null, 'pinned'), '[cont][own][ready][disc][news][upd][new][top]');
 });
 
@@ -220,7 +220,7 @@ test('The Home Rows list has every row, in the player\'s order, the hidden ones 
   const c = rowSheets({ order: ['news'], hide: ['ready'] });
   c.tvRowsSheet();
   const items = c.sheets[0].items;
-  assert.deepEqual([...items.slice(0, 3).map((x) => x.label)], ['What\'s new for your games', 'Continue playing', 'Favorites']);
+  assert.deepEqual([...items.slice(0, 3).map((x) => x.label)], ['What\'s new for your games', 'Continue Playing', 'Favorites']);
   assert.equal(items.find((x) => x.label === 'Ready to Play').sub, 'Hidden');
   assert.equal(items.at(-1).label, 'Reset to Default');
 });

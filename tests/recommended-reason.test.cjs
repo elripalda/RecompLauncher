@@ -34,7 +34,7 @@ function ctx(os) {
     sheet: (title, items) => sheets.push(items),
     t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
-  const src = [line(app, 'let IDX = '), fn(app, 'index'), app.match(/^const verGroup = [^]*?^};/m)[0], line(app, 'const pickWhy = '), fn(app, 'verRow'), fn(app, 'betterOf'), fn(app, 'betterNote'), tvPickVersion].join('\n');
+  const src = [line(app, 'let IDX = '), fn(app, 'index'), app.match(/^const verGroup = [^]*?^};/m)[0], line(app, 'const pickWhy = '), fn(app, 'verRow'), fn(app, 'betterOf'), fn(app, 'betterNotice'), tvPickVersion].join('\n');
   vm.runInContext(src, c);
   c.byId = (id) => vm.runInContext('index()', c).ids.get(id);
   return c;
@@ -75,7 +75,7 @@ test('desktop: the store\'s own pick shows its reason', () => {
 test('desktop: a better version that is only the fallback isn\'t given the store pick\'s reason', () => {
   const c = ctx('linux');
   c.S.library.old = { id: 'old' };
-  const note = vm.runInContext("betterNote(byId('old'))", c);
+  const note = vm.runInContext("betterNotice(byId('old')).text", c);
   assert.match(note, /Lin Recomp is the version of Zelda most players should use now\./);
   assert.doesNotMatch(note, /Easy Setup/);
 });
@@ -83,5 +83,5 @@ test('desktop: a better version that is only the fallback isn\'t given the store
 test('desktop: a better version that is the store\'s pick says the store\'s reason', () => {
   const c = ctx('windows');
   c.S.library.old = { id: 'old' };
-  assert.match(vm.runInContext("betterNote(byId('old'))", c), new RegExp(WHY));
+  assert.match(vm.runInContext("betterNotice(byId('old')).text", c), new RegExp(WHY));
 });

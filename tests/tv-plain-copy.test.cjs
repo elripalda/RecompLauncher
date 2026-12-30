@@ -13,7 +13,7 @@ const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to))
 const APP = [
   between(app, '// Smart App Control stopped a program', '// The program the player starts the game through'),
   between(app, '// A setup that stopped', '// Steps that finish quickly still show'),
-  fn('verifyLine'), fn('readSetupAfter'),
+  fn('verifyLine'), fn('setupSteps'), fn('readSetupAfter'),
 ].join('\n');
 const SCREEN = between(tv, '  const TS = {', '  async function versionsSheet(');
 const LEAVE = tv.match(/^  async function leave\(\) \{[^]*?^  }/m)[0];
@@ -206,7 +206,7 @@ test('Check What\'s Wrong says it in words too', async () => {
     libApp: (g) => g, byId: (id) => ({ id }), noReports: () => false, $: () => list, modal: () => ({ querySelector: () => ({ classList: { add() {} } }) }),
     invoke: async () => [{ level: 'bad', title: 'Your copy of the game isn\'t the one it reads', detail: REFUSED, fix: 'copy' }],
   });
-  vm.runInContext(`const TS_ICON = {}, TS_FIX = {};\n${fn('troubleshootModal')}\ntroubleshootModal('g');`, c);
+  vm.runInContext(`const TS_ICON = {}, TS_FIX = {};\n${['logSays', 'logChecks', 'troubleshootModal'].map(fn).join('\n')}\n${app.match(/^const gameLines = .*$/m)[0]}\ntroubleshootModal('g');`, c);
   await settle();
   assert.match(list.innerHTML, /That's a compressed \.rvz image/);
   assert.doesNotMatch(list.innerHTML, /CONVERT/);

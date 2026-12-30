@@ -146,7 +146,7 @@ fn package_of(st: &App, id: &str) -> Res<String> {
 }
 
 /// Said when the player said no (or went back) at Android's "Install this app?".
-const INSTALL_CANCELLED: &str = "The install was cancelled. Press Get again to finish installing: the download is kept.";
+const INSTALL_CANCELLED: &str = "The install was cancelled. Start it again to finish: the download is kept.";
 
 /// Said when Android can't read a downloaded app. It gives no reason, and what a release other than
 /// the listed one needs isn't known, so both likely ones are named.
@@ -229,7 +229,7 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     // Allowed to install apps before anything is downloaded (Android's settings open when not).
     let ok: Value = call_async("canInstall", json!({})).await?;
     if !ok.get("ok").and_then(Value::as_bool).unwrap_or(false) {
-        return Err(Error::Msg("Allow RecompLauncher to install apps in the settings that opened, then press Install again.".into()));
+        return Err(Error::Msg("Allow RecompLauncher to install apps in the settings that opened, then start the install again.".into()));
     }
     let cache = apk_cache(st);
     std::fs::create_dir_all(&cache)?;
@@ -397,15 +397,7 @@ pub fn played(st: &App, id: &str, secs: u64) -> Res<()> {
     let now = library::now();
     let mut l = st.lib.lock().unwrap();
     let Some(g) = l.installed.get_mut(id) else { return Ok(()) };
-    g.played_secs += secs;
-    g.last_played = now;
-    if secs >= 10 {
-        g.sessions.push([now.saturating_sub(secs), secs]);
-        let n = g.sessions.len();
-        if n > 500 {
-            g.sessions.drain(..n - 500);
-        }
-    }
+    crate::record_session(g, None, now.saturating_sub(secs), secs, now);
     drop(l);
     st.save();
     Ok(())
@@ -445,7 +437,7 @@ pub async fn copies(st: &App, look: bool) -> Res<Value> {
     };
     let files = tokio::task::spawn_blocking(move || {
         let found = crate::phone_copies::look(&root);
-        crate::phone_copies::copies(&cat, &found, &root, &crate::CopyTypes::new(&installed, proton))
+        crate::phone_copies::copies(&cat, &found, &root, &installed, proton)
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?;

@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const ui = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
 const app = ui('app.js'), tv = ui('tv.js');
 
-const WHY = /Sounds can&#39;t play: GStreamer&#39;s base plugins are missing\./;
+const WHY = /Sounds can&#39;t play: GStreamer&#39;s base or good plugins are missing\./;
 const USUAL = /The start-up sound and a soft click as you move around/;
 
 // What both pages ask for, stood in for.
@@ -34,7 +34,7 @@ function desktopRow(noSound) {
 function tvRow(noSound) {
   const c = vm.createContext({
     ...shared(noSound), backdrop: nothing, bar: nothing, region: (html) => html, pageHead: nothing, svg: nothing,
-    langName: nothing, clockRow: nothing, hideNameItem: nothing, startAtLoginNote: nothing, touchHere: () => false, sponsAccountOff: () => false, hints: nothing, buildsAloneNote: nothing, HEART: '',
+    langName: nothing, clockRow: nothing, hideNameItem: nothing, startAtLoginNote: nothing, touchHere: () => false, sponsAccountOff: () => false, onThis: (pc) => pc, shares: () => false, usageText: () => '', statsText: () => '', hints: nothing, buildsAloneNote: nothing, HEART: '',
   });
   c.window = c;
   c.monitorPicked = () => null;

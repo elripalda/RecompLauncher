@@ -83,3 +83,10 @@ test('Options does not open over another page', async () => {
   await c.pending;
   assert.equal(c.opened.length, 0);
 });
+
+test('the window that asks for the program keeps the order the core gave', () => {
+  const c = vm.createContext({ $$: () => [], esc: String, t: String, tf: String, modal: (html) => { c.html = html; } });
+  vm.runInContext(fnOf('confirmProgram'), c);
+  c.confirmProgram('g', 'Hopper', ['C:\\g\\Dispatch.exe', 'C:\\g\\gfxhost.exe']);
+  assert.match(c.html, /aria-checked="true" data-x="cp" data-i="0"><b>Dispatch\.exe/);
+});

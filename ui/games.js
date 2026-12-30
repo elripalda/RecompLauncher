@@ -9,15 +9,26 @@
 // recomp_games' `editions`). Only the developer's list groups them: the core's list, or for a recomp
 // not installed the catalog's copy of it (setupFileOf). A recomp whose entries are all one
 // game's editions is that game: no games of its own, and it wears the edition played.
+//
+// A program that plays the player's own files (player_games.rs) keeps its own tile beside the games
+// they added, and has games from the first one on.
 
 const GAME_SEP = '--';
 const gameIdOk = (id) => typeof id === 'string' && /^[a-z0-9]{1,16}$/.test(id);
+
+// A field of the wrong type leaves its game out, as games.rs parse does: a game that shows before the
+// install would be gone after it. (Both are tested against src-tauri/src/games_list_cases.json.)
+const GAME_TEXTS = ['title_id', 'console', 'origin', 'edition_of', ...['', 'project_'].flatMap((p) => ['icon', 'cover', 'hero', 'logo', 'grid'].map((k) => p + k))];
+const GAME_LISTS = ['args', 'inputs', 'saves'];
+const isText = (v) => typeof v === 'string';
+const textsOk = (g) => GAME_TEXTS.every((k) => g[k] === undefined || isText(g[k]));
+const listsOk = (g) => GAME_LISTS.every((k) => g[k] === undefined || (Array.isArray(g[k]) && g[k].every(isText)));
 
 // A list as the launcher uses it: bad and repeated ids left out, fewer than two is none.
 function gameList(list) {
   const seen = new Set(), out = [];
   for (const g of Array.isArray(list) ? list : []) {
-    if (!g || !gameIdOk(g.id) || seen.has(g.id) || !String(g.name || '').trim()) continue;
+    if (!g || !gameIdOk(g.id) || seen.has(g.id) || !isText(g.name) || !g.name.trim() || !textsOk(g) || !listsOk(g)) continue;
     seen.add(g.id);
     out.push(g);
   }
@@ -60,8 +71,12 @@ function allGamesOf(rid, entry) {
 // The edition of a game the player plays, by its first entry's id: the core's answer ('' for none yet).
 const shownEditionId = (rid, lead) => (((S.gameSets || {})[rid] || {}).editions || {})[lead] || '';
 
+// Whether the player adds games of their own to it: the core's answer, so only an installed one.
+const takesGames = (rid) => !!((((S.gameSets || {})[rid] || {}).takes || []).length);
+
 // A list's games, one per game whatever its editions: the edition played (else the first), with all
-// of them in `editions` and the first's id in `lead`. Fewer than two games: none.
+// of them in `editions` and the first's id in `lead`. Fewer than two games: none, unless the player
+// adds them.
 function groupGames(rid, all) {
   const out = [];
   for (const g of all) {
@@ -71,7 +86,7 @@ function groupGames(rid, all) {
     const shown = eds.find((x) => x.id === shownEditionId(rid, g.id)) || g;
     out.push(Object.assign({}, shown, { editions: eds, lead: g.id }));
   }
-  return out.length < 2 ? [] : out;
+  return out.length < 2 && !takesGames(rid) ? [] : out;
 }
 
 // A recomp's games: the core's (installed), else the catalog entry's. [] for one that has none, and
@@ -362,7 +377,7 @@ function tileConsoles(a, where = {}) {
 }
 
 // A console's dot; `played`: the edition the player plays, ringed so it reads without its colour.
-const conDot = (o, played = false) => `<i class="con-dot${played ? ' played' : ''}" style="--c:${CONSOLE_COLORS[o] || CONSOLE_COLORS.other}"></i>`;
+const conDot = (o, played = false) => `<i class="con-dot${played ? ' played' : ''}" style="--c:${consoleColor(o)}"></i>`;
 // The dots of several consoles, overlapping a little; `played` as above.
 const conDots = (cons, played = '') => `<span class="con-dots">${cons.map((o) => conDot(o, !!played && o === played)).join('')}</span>`;
 // The most dots a line shows.
@@ -453,23 +468,24 @@ function expandLib() {
   }
 }
 
-// A recomp with several games installed: its games stand in for it in the lists.
-const hasGames = (id) => !!((S.gameSets || {})[id] && gamesOf(id, null).length && S.library[id] && !S.library[id]._sub);
+// A recomp with several games installed: its games stand in for it in the lists. Not for a program
+// the player adds games to: it's opened by itself too.
+const hasGames = (id) => !takesGames(id) && !!((S.gameSets || {})[id] && gamesOf(id, null).length && S.library[id] && !S.library[id]._sub);
 // The Library's records as the lists show them: each game of a recomp, not the recomp itself.
 const libRecs = () => Object.values(S.library).filter((g) => !hasGames(g.id));
 // The game of a recomp the player installed it from (its full id): the one whose setup opens after
-// the download, and the one Jump back in shows of it besides those played.
+// the download, and the one Continue Playing shows of it besides those played.
 const packPick = (rid) => (((S.settings || {}).ui || {}).pack_from || {})[rid] || '';
-// Jump back in and Continue playing: installing a recomp of several games doesn't put all of them
+// Continue Playing: installing a recomp of several games doesn't put all of them
 // there. Its games that were played are, and the one it was installed from (else its first, until
 // one is played).
 function jumpRecs() {
   const recs = libRecs();
-  const played = new Set(recs.filter((g) => g._sub && g.last_played).map((g) => g.parent));
+  const played = new Set(recs.filter((g) => g._sub && lastPlayed(g.id)).map((g) => g.parent));
   const first = {};
   for (const g of recs) if (g._sub && !(g.parent in first)) first[g.parent] = g.id;
   return recs.filter((g) => {
-    if (!g._sub || g.last_played) return true;
+    if (!g._sub || lastPlayed(g.id)) return true;
     const pick = packPick(g.parent);
     if (pick) return g.id === pick;
     return !played.has(g.parent) && g.id === first[g.parent];
@@ -498,6 +514,11 @@ function withAccount(play, cloud) {
 function recompPlaytime(id) {
   return withAccount(localPlaytime(id), S.cloudPlay?.games?.[id]);
 }
+// When a recomp was last played, on any PC of the account (0: never). What every list that starts
+// with the game played last goes by.
+const lastPlayed = (id) => recompPlaytime(id)?.last_played || 0;
+// The order of those lists: the game played last first, then the newest.
+const byPlayed = (x, y) => lastPlayed(y.id) - lastPlayed(x.id) || (y.installed_at || 0) - (x.installed_at || 0);
 
 // One session as [start, secs], both whole seconds above zero; anything else from the website is
 // left out rather than drawn.
@@ -556,7 +577,9 @@ function playtimeRows(a, total) {
 // folder, settings): those get the recomp's id. Playing it, its setup, shortcuts and achievements
 // go by the game's own id, and so do its saves when it keeps its own. A setup run is kept under the
 // id it started with, so stopping it has to send that same id.
-const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder']);
+const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'troubleshoot', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
+// The ones of them that are sent the game's id as `game`.
+const NAMED_GAME = new Set(['ach_report', 'ach_game_web', 'ach_board']);
 const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_cloud', 'saves_info', 'saves_status', 'saves_peek', 'saves_upload_now', 'saves_backup', 'saves_restore', 'saves_cloud_delete', 'saves_cloud_delete_older', 'saves_open', 'saves_open_backups']);
 // Customize's pictures: each game of a pack has its own, kept under its full id. Not among GAME_CMDS,
 // as a recomp that is one game in several editions has one set, under the recomp's id.
@@ -569,19 +592,21 @@ function artId(id) {
   return s && s.game.lead ? s.rid + GAME_SEP + s.game.lead : id;
 }
 function gameArgs(cmd, args) {
-  if (!args || typeof args.id !== 'string') return args;
-  const s = subOf(args.id);
+  const key = NAMED_GAME.has(cmd) ? 'game' : 'id';
+  const id = args && args[key];
+  if (typeof id !== 'string') return args;
+  const s = subOf(id);
   if (!s) {
     // A recomp that is one game in several editions: its game's commands go to the edition played
     // (else its first), as a game of several does.
-    const eds = editionsOf(args.id, typeof byId === 'function' ? byId(args.id) : null);
+    const eds = editionsOf(id, typeof byId === 'function' ? byId(id) : null);
     if (!eds.length) return args;
-    const ed = shownEdition(args.id, typeof byId === 'function' ? byId(args.id) : null) || eds[0];
+    const ed = shownEdition(id, typeof byId === 'function' ? byId(id) : null) || eds[0];
     const own = GAME_CMDS.has(cmd) || (SAVE_CMDS.has(cmd) && Array.isArray(ed.saves) && ed.saves.length);
-    return own ? Object.assign({}, args, { id: args.id + GAME_SEP + ed.id }) : args;
+    return own ? Object.assign({}, args, { [key]: id + GAME_SEP + ed.id }) : args;
   }
   if (GAME_CMDS.has(cmd)) return args;
-  if (ART_CMDS.has(cmd)) return Object.assign({}, args, { id: artId(args.id) });
+  if (ART_CMDS.has(cmd)) return Object.assign({}, args, { id: artId(id) });
   if (SAVE_CMDS.has(cmd) && Array.isArray(s.game.saves) && s.game.saves.length) return args;
   return Object.assign({}, args, { id: s.rid });
 }

@@ -25,7 +25,7 @@ function load(devs = {}) {
   const c = vm.createContext({
     S: { library: {}, updates: {}, running: new Set() }, index: () => ({ devs: new Map(Object.entries(devs)) }),
     esc: (s) => String(s ?? ''), t: (s) => s, tf: fill, htmlFill: fill, htmlIn: fill, shownConsoles: (a) => [a.origin].filter(Boolean),
-    consoleHTML: (a) => (a.origin === 'n64' ? 'Nintendo 64' : ''), logoOf: none, conMark: none, stateOf: none, sizeOf: none, scoreNow: none, ctaHTML: none, failBox: none, playBox: none, GENRES: {}, TICK: none, followBtn: none, SITE: '',
+    consoleHTML: (a) => (a.origin === 'n64' ? 'Nintendo 64' : ''), logoOf: none, conMark: none, stateOf: none, sizeOf: none, scoreNow: none, ctaHTML: none, failBox: none, noticeBox: none, versionOf: none, gamePlaytime: none, playBox: none, GENRES: {}, TICK: none, followBtn: none, SITE: '',
   });
   const names = line(app, 'devOf') + line(app, 'repoOwner') + line(app, 'devPic') + line(app, 'devName');
   vm.runInContext(names + fn(app, 'devLine') + fn(app, 'byLine') + fn(games, 'basedGame') + fn(tv, 'basedLine', '  ') + fn(phone, 'bpInfo', '  ') + 'globalThis.devName = devName;', c);

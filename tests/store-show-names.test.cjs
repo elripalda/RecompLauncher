@@ -15,6 +15,7 @@ const slice = (from, to) => {
 };
 const NAMES = slice('// The pictures Customize changes', '// The developer behind a recomp');
 const STORE = slice('// Discover by game: one tile', 'const RUNS_ICO');
+const SOON_LAST = app.match(/^const soonLast = .*$/m)[0];
 const SAVE = app.match(/^function saveSettings\([^]*?^}/m)[0];
 const GAME = 'The Legend of Zelda: Ocarina of Time';
 
@@ -32,7 +33,7 @@ function load(ui, more = []) {
     applyEasySkip: () => {}, setClock: () => {}, settingsSaving: Promise.resolve(), invoke: async () => {}, fail: () => {}, render: () => {}, renewSupport: async () => {},
     byDlConsolesFirst: () => 0, recompCount: (l) => l.length, oneEach: (l) => l, sideBySide: (l) => l, turnkeyFirst: (l) => l,
   });
-  vm.runInContext(NAMES + STORE + SAVE, ctx);
+  vm.runInContext([NAMES, SOON_LAST, STORE, SAVE].join('\n'), ctx);
   return Object.assign(vm.runInContext('({ S, byId, libApp, byGame, pickDiscView, discoverList, saveSettings })', ctx), { oot });
 }
 const storeNames = (x) => x.discoverList().map((a) => a.name);
@@ -111,7 +112,7 @@ function loadTv(ui) {
   const ctx = vm.createContext({
     S: { settings: { ui }, arts: {}, library: {}, jobs: {} }, TV: { view: 'discover' },
     index: () => ({ ids: new Map([[oot.id, oot]]) }), verGroup: () => null, isPackPage: () => false, artId: (id) => id,
-    status: () => 'get', easyTag: () => false, svg: none, android: () => false, packWall: () => [], packFour: () => '', gridArt: none, wideArt: none,
+    stateBadge: () => '', status: () => 'get', easyTag: () => false, svg: none, android: () => false, packWall: () => [], packFour: () => '', gridArt: none, wideArt: none,
     media: none, thumbOf: none, cssUrl: none, coverLabelPush: none, coverLabel: none, devOf: () => null, TICK: none, fmtNum: String, t: (x) => x,
     esc: (x) => String(x ?? ''), consoleLine: () => '', newConId: () => 'con-1',
   });

@@ -29,7 +29,7 @@ test('Big Picture and installs sent from the website ask where the game goes', (
 });
 
 test('Pause Updates keeps a game on its version: out of Update, Update All and automatic updates', () => {
-  const run = new Function('S', 't', 'tf', `${fn(app, 'heldIds')}; ${fn(app, 'holdUpdates')}; ${fn(app, 'holdItem')}; return { holdUpdates, holdItem };`);
+  const run = new Function('S', 't', 'tf', `const parentId = (id) => id; ${app.match(/^const isHeld = .*$/m)[0]} ${fn(app, 'heldIds')}; ${fn(app, 'holdUpdates')}; ${fn(app, 'holdItem')}; return { holdUpdates, holdItem };`);
   const S = { settings: { ui: { hold_updates: ['hopper'] } }, updates: { hopper: 'v2', skyracer: 'v5' }, library: { hopper: { name: 'Hopper' }, skyracer: { name: 'SkyRacer' }, mine: { local: true } } };
   const { holdUpdates, holdItem } = run(S, (x) => x, (x) => x);
   holdUpdates();
@@ -43,7 +43,6 @@ test('Pause Updates keeps a game on its version: out of Update, Update All and a
   assert.ok(check.indexOf('holdUpdates();') < check.indexOf('const auto = '));
   assert.match(fn(app, 'manageUpdateRows'), /aria-checked="\$\{held\}"[^\n]*data-act="hold-up"/);
   assert.match(app, /case 'hold-up': return toggleHold\(id\);/);
-  assert.match(fn(app, 'badNote'), /gp-note held[^]*data-act="hold-up"/);
   assert.match(tv, /window\.toggleHold\(id\)/);
 });
 

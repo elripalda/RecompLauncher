@@ -67,7 +67,7 @@ test("Discover's lists show each console's dot and each system's icon", () => {
 
 test('a better version of a game is suggested only when the catalog says so, and the player decides', () => {
   const start = app.indexOf('function betterOf(a)');
-  const src = app.slice(start, app.indexOf('function betterNote', start));
+  const src = app.slice(start, app.indexOf('function betterNotice', start));
   const S = { library: { old: { id: 'old' } }, settings: { ui: {} } };
   const g = { suggest: true, pick: 'new', list: [] };
   const ids = { old: { id: 'old' }, new: { id: 'new', name: 'New' } };

@@ -10,7 +10,7 @@ const css = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.css'), 'utf8');
 const box = js.slice(js.indexOf('function playBox(a)'), js.indexOf('function gameAbout('));
 
 test('without a counted session only the time played shows', () => {
-  assert.match(box, /const nums = !count \? \[played\] : \[/);
+  assert.match(box, /const nums = !count \? played : \[/);
 });
 
 test('with sessions it still shows all five numbers', () => {

@@ -39,13 +39,12 @@ function ctx(ui = {}) {
     t: (v) => v, tf, tn: (n, one, many) => tf(n === 1 ? one : many, { n }),
     byId: (id) => apps.get(id), verGroup: (a) => (a._game ? { list: VERSIONS } : null), recompName: (a) => a.name,
     listOf: (w) => w.join(', '), gameTileLine: (a) => `<span>Part of ${a.parentName}</span>`,
-    packWall: () => [], packFour: () => '', media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
+    packWall: () => [], packFour: () => '', media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, stateBadge: () => '', isMissing: () => false, status: () => '', isSaved: () => false,
     poster: () => '<poster>', shortName: (v) => v, osMarks: () => '<span class="osm"></span>', shownName: (a) => a.name,
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '<layers>', DISC_S: '<disc>',
   });
   for (const name of ['esc', 'originName', 'verText', 'showVer']) vm.runInContext(constLine(name), c);
-  const colors = app.indexOf('const CONSOLE_COLORS = ');
-  vm.runInContext(app.slice(colors, app.indexOf('};', colors) + 2), c);
+  vm.runInContext(app.slice(app.indexOf('const CONSOLES = '), app.indexOf('\n// A console\'s name', app.indexOf('const CONSOLES = '))), c);
   vm.runInContext(games, c);
   for (const name of ['isPackPage', 'tileBasedOn', 'tile', 'storeTag', 'storeVersion']) vm.runInContext(fn(app, name), c);
   const disc = app.slice(app.indexOf('const discTile = '), app.indexOf('\n};', app.indexOf('const discTile = ')) + 3);

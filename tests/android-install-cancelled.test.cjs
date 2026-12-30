@@ -1,5 +1,5 @@
 // Android: a game's download is kept from before Android is asked to install it. Saying no at
-// "Install this app?" says how to finish, Get again goes straight back to that question, and an
+// "Install this app?" says how to finish, starting it again goes straight back to that question, and an
 // install Android finished while the launcher was closed is noticed.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -24,10 +24,10 @@ test('a cancelled install keeps its download and says how to finish', () => {
   // An install of the game later on isn't the one that was cancelled.
   assert.match(on, /kept_apk::called_off\(&cache, id\);/);
   assert.match(on, /return Err\(Error::Msg\(INSTALL_CANCELLED\.into\(\)\)\);/);
-  assert.match(android, /Press Get again to finish installing: the download is kept\./);
+  assert.match(android, /Start it again to finish: the download is kept\./);
 });
 
-test('Get again uses the kept download, and a finished install lets go of it', () => {
+test('starting it again uses the kept download, and a finished install lets go of it', () => {
   assert.match(android, /let got = match kept_apk::find\(&cache, id, &asset, &tag\) \{/);
   // Its file whatever Android said, and its note once the Library is saved.
   assert.match(android, /remove_file\(&got\.file\);\r?\n\s*if r\.is_err\(\) \{\r?\n\s*kept_apk::drop\(&cache, id\);/);

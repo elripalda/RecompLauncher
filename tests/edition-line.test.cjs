@@ -42,17 +42,16 @@ function ctx(ui = {}) {
     window: { dropIcon: () => '<drop>' }, invoke: async () => ({}), N_: (v) => v,
     t: (v) => v, tf, tn: (n, one, many) => tf(n === 1 ? one : many, { n }), listOf: (w) => w.join(' and '),
     verGroup: () => null, ownName: () => '', gameTileLine: () => '',
-    media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
+    media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, stateBadge: () => '', isMissing: () => false, status: () => '', isSaved: () => false,
     poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', shownName: (a) => a.name,
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '', CHEV_L: '',
     wantCounts: () => {}, loadMods: () => {}, loadSetup: () => {}, packWall: () => [], pageWall: () => '', packFour: () => '', pic: () => '', tileThumb: () => 0, wallTiles: () => '',
-    gameTitle: () => '', actions: () => '', soonNote: () => '', replacedNote: () => '', betterNote: () => '', badNote: () => '', stateNote: () => '',
+    gameTitle: () => '', actions: () => '', soonNote: () => '', pageNote: () => '',
     includesBox: () => '', gameTabs: () => [], gameBody: () => '',
   });
   c.byId = (id) => c.apps[id];
   for (const name of ['esc', 'originName', 'recompName', 'ART_KINDS', 'GENRES']) vm.runInContext(constLine(name), c);
-  const colors = app.indexOf('const CONSOLE_COLORS = ');
-  vm.runInContext(app.slice(colors, app.indexOf('};', colors) + 2), c);
+  vm.runInContext(app.slice(app.indexOf('const CONSOLES = '), app.indexOf('\n// A console\'s name', app.indexOf('const CONSOLES = '))), c);
   vm.runInContext(fn(app, 'gameArt'), c);
   vm.runInContext(games, c);
   for (const name of ['isPackPage', 'tileBasedOn', 'tile', 'edKick', 'pageGame']) vm.runInContext(fn(app, name), c);
@@ -82,7 +81,7 @@ const rows = (html) => [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<
 test('before an edition is picked, a tile shows every edition\'s dot, none marked, and "2 editions"', () => {
   const c = setUp();
   const line = lineOnly(run(c, 'tile(a, {})'), 'con-line');
-  assert.deepEqual(dots(line), [run(c, 'CONSOLE_COLORS.switch'), run(c, 'CONSOLE_COLORS.ps4')]);
+  assert.deepEqual(dots(line), [run(c, 'consoleColor("switch")'), run(c, 'consoleColor("ps4")')]);
   assert.equal(text(line), '2 editions');
 });
 
@@ -96,7 +95,7 @@ test('before an edition is picked, a tile\'s list names each edition, none as yo
 test('after an edition is picked, a tile shows its console and +1, its dot last (in front) and ringed', () => {
   const c = setUp({ picked: true });
   const line = lineOnly(run(c, 'tile(a, {})'), 'con-line');
-  assert.deepEqual(dots(line), [run(c, 'CONSOLE_COLORS.ps4'), `played ${run(c, 'CONSOLE_COLORS.switch')}`]);
+  assert.deepEqual(dots(line), [run(c, 'consoleColor("ps4")'), `played ${run(c, 'consoleColor("switch")')}`]);
   assert.equal(text(line), 'Nintendo Switch +1');
 });
 
@@ -187,7 +186,7 @@ test('Big Picture\'s cover says "2 editions" and opens no list over the covers n
 test('Big Picture\'s cover rings the edition played, in front', () => {
   const c = tvCtx({ picked: true });
   const html = run(c, 'poster(a, "t:d3", "")');
-  assert.deepEqual(dots(lineOnly(html, 'tv-con')), [run(c, 'CONSOLE_COLORS.ps4'), `played ${run(c, 'CONSOLE_COLORS.switch')}`]);
+  assert.deepEqual(dots(lineOnly(html, 'tv-con')), [run(c, 'consoleColor("ps4")'), `played ${run(c, 'consoleColor("switch")')}`]);
   assert.equal(text(lineOnly(html, 'tv-con')), 'Nintendo Switch +1');
 });
 
@@ -241,7 +240,7 @@ test('after an edition is picked, the bottom bar names it and the others', () =>
   c.el = cover('d3');
   run(c, 'focus(el)');
   assert.equal(text(bar.html), 'Nintendo Switch edition · Also on PlayStation 4');
-  assert.deepEqual(dots(bar.html), [run(c, 'CONSOLE_COLORS.ps4'), `played ${run(c, 'CONSOLE_COLORS.switch')}`]);
+  assert.deepEqual(dots(bar.html), [run(c, 'consoleColor("ps4")'), `played ${run(c, 'consoleColor("switch")')}`]);
 });
 
 test('with Consoles Under Names off, the bottom bar says nothing either', () => {

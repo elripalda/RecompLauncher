@@ -69,7 +69,7 @@ test('reviews: written in the phone\'s own sheet, read on the page, and asked ab
   assert.match(phone, /rvBad\(v\) \? Math\.max\(0, 15 - \[\.\.\.ta\.value\.trim\(\)\]\.length\) : 0/);
   // Android doesn't say when a game closes: coming back to the launcher after 10 minutes or more asks.
   assert.match(app, /if \(S\.os === 'android' && window\.droidPlayed\) window\.droidPlayed\(id\);/);
-  assert.match(more, /if \(secs >= 600 && secs < 86400\) setTimeout\(\(\) => askRun\(p\.id, secs\), 1500\);/);
+  assert.match(more, /if \(secs >= 600\) setTimeout\(\(\) => askRun\(p\.id, secs\), 1500\);/);
   // Reviews from Android say so, and the phone sends what it is instead of a PC's parts.
   assert.match(phone, /android: 'Android'/);
   assert.match(read('src-tauri/src/usage.rs'), /#\[cfg\(target_os = "android"\)\]\nfn read_pc\(\) -> PcInfo \{/);
@@ -86,8 +86,7 @@ test('Settings: Accessibility between Storage and About, Optimization mode, Refr
   assert.match(set, /sw\('revask'/);
 });
 
-test('each game shows once, as on the desktop, and its page lists its other versions', () => {
-  assert.match(phone, /poolMemo = Object\.assign\(k, \{ list: oneEach\(visible\(\)\.filter\(\(a\) => forOS\(a\) && !a\.soon\)\)\.map\(\(a\) => byId\(a\.id\) \|\| a\) \}\);/);
+test('a game\'s page lists its other versions', () => {
   assert.match(phone, /\$\{verPillPh\(a\)\}/);
   assert.match(phone, /case 'vers': return versSheet\(id\);/);
   assert.match(slice(phone, '  function bpGameHTML(a)', '  function bpMenuHTML('), /data-act="vers"/);

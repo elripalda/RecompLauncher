@@ -15,7 +15,7 @@ const tvFn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]
 const UNSIGNED = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// The program the player starts the game through'));
 const SHARED = [
   ...['SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED'].map(line), UNSIGNED,
-  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'verifyLine', 'suPump', 'suDraw', 'suLines', 'suAct', 'suBegin'].map(fn),
+  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'verifyLine', 'suPump', 'suDraw', 'setupSteps', 'suOtherCopy', 'suAct', 'suBegin'].map(fn),
 ].join('\n');
 
 const NO_ROOM = 'Setup needs at least 1 GB free on the game\'s drive. Free some up, or move the game to another drive, then try again.';
@@ -56,7 +56,7 @@ function desktop(invoke) {
 
 function bigPicture(invoke) {
   const { c, el } = page(invoke);
-  vm.runInContext(`${tv.match(/^  const TS_ORDER = .*$/m)[0]}\n${['tsDraw', 'tsLines', 'tsPump', 'tsBegin', 'tsAgain'].map(tvFn).join('\n')}`, c);
+  vm.runInContext(`${tv.match(/^  const TS_ORDER = .*$/m)[0]}\n${['tsDraw', 'tsPump', 'tsBegin', 'tsAgain'].map(tvFn).join('\n')}`, c);
   return {
     html: () => el.innerHTML,
     event: (ev) => { c.TS.q.push(ev); c.tsPump(); },
