@@ -1,9 +1,9 @@
 {
   "version": 1,
   "_comment": [
-    "What the sandboxed RecompLauncher may see. Start from this file:",
-    "  cp sandbox/sandbox.json.example ~/.config/recomplauncher/sandbox.json",
-    "Then edit the lists and run: sandbox/rl-sandbox",
+    "What the sandboxed RecompLauncher may see. Start from sandbox/sandbox.json.example:",
+    "  sandbox/rl-sandbox --init-config    copies it to ~/.config/recomplauncher/sandbox.json",
+    "Then edit the lists in that copy and run: sandbox/rl-sandbox",
     "",
     "input/hidraw: controllers. /dev/input is the event device; /dev/hidraw is how SDL reads an",
     "  Xbox pad (and a Bluetooth DualSense comes through uhid). Turn hidraw off to keep the raw HID",
@@ -19,6 +19,7 @@
     "",
     "read_only  : visible, cannot be written (game folders, disc images, ROM collections).",
     "read_write : visible and writable (where games are installed, save folders).",
+    "'~' and $HOME are expanded in both.",
     "Nothing else exists inside the sandbox: no other home directories, no SSH keys, no browser",
     "profile, no documents. The launcher's own folders are added automatically unless",
     "auto_dirs is false.",

@@ -85,19 +85,24 @@ build that cannot surprise you.
 ## Running it safely
 
 ```sh
-cp sandbox/sandbox.json.example ~/.config/recomplauncher/sandbox.json
+sandbox/rl-sandbox --init-config                  # start with a copy of sandbox.json.example
 $EDITOR ~/.config/recomplauncher/sandbox.json     # list the folders it may touch
 sandbox/rl-sandbox --list                         # check what it will expose
 sandbox/rl-sandbox                                # run the launcher
 ```
 
+* `--init-config` copies `sandbox.json.example` to `~/.config/recomplauncher/sandbox.json` and never
+  overwrites a config that is already there. Copying the example by hand gives you the same file.
+* A key your config leaves out gets the runner's own default. For `read_write` that is only
+  `~/Games/Recomp Library`, not the shortcut folders the example lists as well.
 * `read_write` — folders the launcher may change (where games go).
 * `read_only` — folders it may read (game libraries, disc images, `/run/media`).
 * Nothing else exists inside. `~/.ssh`, other projects, `~/Documents`, `/var`: not there.
 * The home inside is a throwaway tmpfs. A write outside the listed paths succeeds and is gone when
   the launcher exits, so a desktop shortcut, a menu entry, a "Start with your PC" entry or a
   screenshot only lasts if its folder (`~/Desktop`, `~/.local/share/applications`,
-  `~/.config/autostart`, `~/Pictures/RecompLauncher`) is in `read_write`.
+  `~/.config/autostart`, `~/Pictures/RecompLauncher`) is in `read_write`. The example lists the
+  first two.
 * The launcher's own data folder (`~/.local/share/com.recomplauncher.app`, what `app_data_dir()`
   resolves to) is added automatically (`auto_dirs`), and a writable path is created if it is
   missing. The runner's config is deliberately not among them: a sandboxed launcher should not be
