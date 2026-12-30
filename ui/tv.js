@@ -2739,18 +2739,12 @@
     sheet(a.label, items);
   }
   // A slider, one step up or down; written a moment after the last press.
-  const tvSlideWrites = {};
   function stepSlider(el, o, step) {
-    const sl = o.slider, v = slideStep(sl, step > 0);
-    sl.value = v.toFixed(slidePlaces(sl));
     const b = el.querySelector('.tv-cycle b');
-    if (b) { b.textContent = sl.value; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
-    setPanel(el);
-    const id = el.dataset.id, key = id + '|' + o.id;
-    clearTimeout(tvSlideWrites[key]);
-    tvSlideWrites[key] = setTimeout(async () => {
-      try { sl.value = await invoke('set_game_slider', { id, setting: o.id, value: v }); if (b) b.textContent = sl.value; } catch (e) { fail(e); }
-    }, 300);
+    // The panel too, unless the player went on to another setting before the value was saved.
+    const show = (text) => { if (b) b.textContent = text; if (el.classList.contains('f')) setPanel(el); };
+    slideSave(el.dataset.id, o, slideStep(o.slider, step > 0), 300, show);
+    if (b) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
   }
   function pageGameSettings(id) {
     const a = byId(id) || { id, name: (S.library[id] || {}).name || id };

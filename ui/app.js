@@ -6042,21 +6042,32 @@ function sliderOf(el) {
   const su = S.setup[el.dataset.id];
   return su && su !== 'loading' ? (su.settings || []).find((o) => o.id === el.dataset.k && o.slider) : null;
 }
-const slideWrites = {};
+const slideWrites = {}; // the moves the game doesn't have yet, by game and setting
+// Shows a slider's new value at once and writes it: now, or `wait` ms after the last press. A value
+// that can't be saved goes back to the one the game has.
+function slideSave(id, o, v, wait, show) {
+  const sl = o.slider, key = id + '|' + o.id, before = slideWrites[key];
+  const move = slideWrites[key] = { kept: before ? before.kept : sl.value };
+  if (before) clearTimeout(before.timer);
+  sl.value = v.toFixed(slidePlaces(sl));
+  show(sl.value);
+  const write = async () => {
+    try { move.kept = await invoke('set_game_slider', { id, setting: o.id, value: v }); } catch (e) { fail(e); }
+    // Moved again meanwhile: that move shows its own value.
+    const newer = slideWrites[key];
+    if (newer !== move) { if (newer) newer.kept = move.kept; return; }
+    delete slideWrites[key];
+    sl.value = move.kept;
+    show(sl.value);
+  };
+  if (wait) move.timer = setTimeout(write, wait); else write();
+}
 function slideTo(el, v, later) {
   const o = sliderOf(el);
   if (!o) return;
-  const sl = o.slider, out = el.parentNode.querySelector('output');
-  v = slideWithin(sl, v);
-  sl.value = v.toFixed(slidePlaces(sl));
-  el.value = v;
-  if (out) out.textContent = sl.value;
-  const key = el.dataset.id + '|' + el.dataset.k;
-  clearTimeout(slideWrites[key]);
-  const write = async () => {
-    try { const txt = await invoke('set_game_slider', { id: el.dataset.id, setting: el.dataset.k, value: v }); sl.value = txt; if (out) out.textContent = txt; } catch (e) { fail(e); }
-  };
-  if (later) slideWrites[key] = setTimeout(write, 300); else write();
+  const out = el.parentNode.querySelector('output');
+  const show = (text) => { el.value = slideAt(o.slider); if (out) out.textContent = text; };
+  slideSave(el.dataset.id, o, slideWithin(o.slider, v), later ? 300 : 0, show);
 }
 document.addEventListener('input', (e) => {
   const el = e.target.closest && e.target.closest('input[data-gslide]');
