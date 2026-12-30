@@ -430,7 +430,7 @@ fn a_picked_version_the_list_lacks_is_looked_up_by_its_tag() {
 fn linux_build(older: bool) -> Option<bool> {
     let entry = json!({ "id": "game", "assets": { "linux": "*linux*" } });
     let release = |tag: &str, file: &str| json!({ "tag_name": tag, "assets": [{ "name": file, "browser_download_url": "https://example.invalid/x", "size": 1 }] });
-    let first = if older { "game-linux-x64.tar.gz" } else { "game-windows-x64.zip" };
+    let first = if older { "game-linux.tar.gz" } else { "game-windows-x64.zip" };
     let rels: Vec<Release> = serde_json::from_value(json!([release("v2", "game-windows-x64.zip"), release("v1", first)])).unwrap();
     installs_here(&entry, &rels, "linux")
 }
