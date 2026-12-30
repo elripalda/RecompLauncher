@@ -1,4 +1,4 @@
-// The launcher's short messages ("Backed up.", why an install failed) show in the phone layout. They
+// The launcher's short messages ("Backed up.", or why that failed) show in the phone layout. They
 // sit in the same box as the desktop's downloads button, and hiding that box hid them all.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
