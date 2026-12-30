@@ -17,7 +17,7 @@ function banner(state, more = {}) {
     easyNotReady: () => false, isServer: () => false, otherInstalled: () => ['other'],
     startingAttrs: () => '', playInside: (icon, word) => word,
     parentId: same, canCancel: () => true, canProton: () => false,
-    withBuildLine: (a, size, html) => html, canPause: () => true, progress: () => '<div class="prog"></div>',
+    canPause: () => true, progress: () => '<div class="prog"></div>',
     hasWindowsBuild: () => false, OS_NAME: {}, SAVE_ICON: () => '',
     MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '',
     ...more,
