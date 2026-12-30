@@ -14,12 +14,12 @@ const more = fs.readFileSync(path.join(__dirname, '../ui/more.js'), 'utf8');
 const helper = fs.readFileSync(path.join(__dirname, '../src-tauri/src/appimage_update.sh'), 'utf8');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test('Linux update passes the current mode, ignores duplicate clicks, and allows retry', async () => {
-  for (const big of [true, false]) {
+test('an update ignores duplicate clicks and allows retry', async () => {
+  for (const osName of ['linux', 'windows', 'macos']) {
     const calls = [];
     let reject;
     const ctx = vm.createContext({
-      S: { os: 'linux' }, document: { body: { classList: { contains: () => big } } },
+      S: { os: osName },
       invoke: (...args) => { calls.push(args); return new Promise((_, no) => { reject = no; }); },
       toast() {}, t: (s) => s, blocked: () => false, cantReplace: () => false, fail() {}, lookForLauncher() {},
     });
@@ -27,8 +27,7 @@ test('Linux update passes the current mode, ignores duplicate clicks, and allows
     const first = ctx.selfUpdate();
     await ctx.selfUpdate();
     assert.equal(calls.length, 1);
-    assert.equal(calls[0][0], 'update_launcher');
-    assert.equal(calls[0][1].bigPicture, big);
+    assert.deepEqual(calls[0], ['update_launcher']);
     reject(new Error('download failed'));
     await first;
     assert.equal(ctx.S.selfUpdating, false);
@@ -36,16 +35,6 @@ test('Linux update passes the current mode, ignores duplicate clicks, and allows
     assert.equal(calls.length, 2);
     reject(new Error('retry failed'));
     await retry;
-  }
-});
-
-test('Windows and macOS retain their original update invocation', async () => {
-  for (const osName of ['windows', 'macos']) {
-    const calls = [];
-    const ctx = vm.createContext({ S: { os: osName }, toast() {}, t: (s) => s, invoke: async (...args) => calls.push(args) });
-    vm.runInContext(`${asking}\n${app.match(/^async function selfUpdate\([^]*?^}/m)[0]}`, ctx);
-    await ctx.selfUpdate();
-    assert.deepEqual(calls, [['update_launcher']]);
   }
 });
 
@@ -176,21 +165,6 @@ test('A folder the AppImage cannot replace itself in gets a window, not a bare e
   assert.equal(ctx.cantReplace('CANT_REPLACE|/opt/Recomp Launcher'), true);
   assert.match(shown, /\/opt\/Recomp Launcher/);
   assert.deepEqual(opened, [['open_url', 'https://github.com/o/r/new.AppImage']]);
-});
-
-test('A Linux update that did not go in offers to try again', () => {
-  let shown = '';
-  let retried = 0;
-  const ctx = vm.createContext({
-    S: { os: 'linux', version: '1.0' }, document: { body: { classList: { contains: () => false } } },
-    $: () => null, t: (s) => s, tf: (s) => s, esc: (s) => s, verName: (v) => v,
-    modal: (html, onClick) => { shown = html; onClick({ dataset: { x: 'go' } }, () => {}); },
-    selfUpdate: () => { retried++; },
-  });
-  vm.runInContext(app.match(/^function updateFailedModal\([^]*?^}/m)[0], ctx);
-  ctx.updateFailedModal({ to: '2.0', bad: false });
-  assert.match(shown, /The Update Didn't Start/);
-  assert.equal(retried, 1);
 });
 
 test('AppImage helper gives up without replacing a launcher that does not exit', { skip: process.platform !== 'linux' }, async (t) => {

@@ -107,7 +107,7 @@ pub fn tools() -> Value {
             "wait": {"type": "boolean"},
             "timeout_ms": wait_ms,
         }), &["name"]), false),
-        tool("controller_press", "Press a controller button", "Presses a controller button in the launcher's window, as a real controller would (it moves around Big Picture mode and the desktop window's controller highlight).", obj(json!({
+        tool("controller_press", "Press a controller button", "Presses a controller button in the launcher's window, as a real controller would (it moves around Big Picture mode and the desktop window's controller highlight). While the quick menu is up over a game, the press goes to that menu and view closes it; quick_menu_open in the answer says whether it's up.", obj(json!({
             "button": {"type": "string", "enum": PAD_BUTTONS},
             "times": {"type": "integer", "minimum": 1, "maximum": 20, "description": "Presses in a row (1 if not given)"},
             "kind": {"type": "string", "enum": ["xbox", "ps", "nintendo", "steam"], "description": "The controller's kind, for the button pictures (xbox if not given)"},
@@ -283,12 +283,15 @@ async fn press(app: &tauri::AppHandle, args: &Value) -> Result<Value, String> {
         if i > 0 {
             tokio::time::sleep(Duration::from_millis(180)).await;
         }
-        app.emit_to("main", "pad", json!({"b": button, "kind": kind})).map_err(|e| e.to_string())?;
+        if !crate::pads::quick_menu_takes(app, button, kind) {
+            app.emit_to("main", "pad", json!({"b": button, "kind": kind})).map_err(|e| e.to_string())?;
+        }
     }
     // Long enough for the highlight to move and a page to start drawing.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let page = page::run(app, "ping", &json!({}), None, STEP_WAIT).await.ok();
-    Ok(json!({"pressed": button, "times": times, "page": page.and_then(|p| p.get("page").cloned())}))
+    let quick_menu = app.state::<crate::App>().overlay_open.load(std::sync::atomic::Ordering::Relaxed);
+    Ok(json!({"pressed": button, "times": times, "quick_menu_open": quick_menu, "page": page.and_then(|p| p.get("page").cloned())}))
 }
 
 /// The last `n` lines of a log's text.

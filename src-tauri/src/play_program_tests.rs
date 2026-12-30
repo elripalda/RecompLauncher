@@ -524,6 +524,15 @@ fn a_start_with_the_games_options_counts_its_time_for_that_game_too() {
 }
 
 #[test]
+fn a_recomp_and_its_game_get_the_same_session() {
+    let mut g = Installed::default();
+    record_session(&mut g, Some("two"), 1000, 7200, 8200);
+    let game = &g.games["two"];
+    assert_eq!((g.played_secs, g.last_played, g.sessions.as_slice()), (7200, 8200, &[[1000, 7200]][..]));
+    assert_eq!((game.played_secs, game.last_played, game.sessions.as_slice()), (7200, 8200, &[[1000, 7200]][..]));
+}
+
+#[test]
 fn a_session_marks_open_only_the_saves_not_marked_already() {
     let ids = vec!["pack--one".to_string(), "pack--two".to_string(), "pack".to_string()];
     let marks = marks_to_set(&ids, |s| s == "pack--two");
@@ -561,4 +570,32 @@ fn a_new_shortcut_goes_through_the_launcher_by_default() {
 #[test]
 fn a_new_shortcut_starts_the_game_directly_when_the_player_chose_that() {
     assert_eq!(new_shortcut_starts("shortcut-direct", json!({ "shortcut_direct": true })), Some(NATIVE.into()));
+}
+
+/// The program found for a recomp whose own name says nothing about its game, which only the
+/// catalog names. `rules`: the ones that left it without a program.
+fn found_by_its_games_name(tag: &str, rules: u8) -> Option<PathBuf> {
+    let d = folder(tag, &["HarborRacer.exe", "gfxhost.exe"]);
+    std::fs::create_dir_all(d.join("cache")).unwrap();
+    let list = json!({ "apps": [{ "id": "hopper", "name": "Hopper", "repo": "me/hopper", "game": "Harbor Racer" }] });
+    std::fs::write(d.join("cache/pc-catalog.json"), list.to_string()).unwrap();
+    let g = Installed { proton: true, setup_checked: true, exe_rules: rules, ..game(&d, None) };
+    let mut lib = Library::default();
+    lib.installed.insert(g.id.clone(), g.clone());
+    let st = tests::app_in(&d, lib);
+    repick::look_again(&st, "hopper", &g);
+    let found = st.lib.lock().unwrap().installed["hopper"].exe.clone();
+    let _ = std::fs::remove_dir_all(&d);
+    found
+}
+
+/// Install knew the game's name, and so does every look after it.
+#[test]
+fn the_program_named_for_the_game_is_found_after_use_default() {
+    assert_eq!(found_by_its_games_name("game-name", 0), Some(PathBuf::from("HarborRacer.exe")));
+}
+
+#[test]
+fn a_game_the_rules_before_24_left_without_a_program_is_looked_at_again() {
+    assert_eq!(found_by_its_games_name("game-name-23", 23), Some(PathBuf::from("HarborRacer.exe")));
 }

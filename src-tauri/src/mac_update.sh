@@ -7,6 +7,7 @@ failed=$4   # where a new version that failed goes while the previous one is put
 program=$5  # the new version's program inside $app
 open=$6     # /usr/bin/open (the tests pass a stand-in)
 pending=$7  # the failed-update record, which the new version clears during startup
+shift 7     # what's left is what the launcher is started with
 pending_record=$(cat "$pending" 2>/dev/null)
 
 note() { printf '%s UTC  Mac update: %s\n' "$(date -u '+%Y-%m-%d %H:%M:%S')" "$1" >> "${pending%/*}/launcher-trail.log"; }
@@ -23,7 +24,7 @@ restore_record() {
 while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
 
 # Started directly, not with open, so its exit code is known here.
-"$program" </dev/null >/dev/null 2>&1 &
+"$program" "$@" </dev/null >/dev/null 2>&1 &
 child=$!
 
 # Still running after 20 seconds: it started. The previous version isn't needed any more.
@@ -54,4 +55,4 @@ if ! mv "$old" "$app"; then
 fi
 rm -rf "$failed"
 restore_record
-exec "$open" "$app"
+exec "$open" "$app" --args "$@"

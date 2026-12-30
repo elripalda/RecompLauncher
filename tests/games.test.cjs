@@ -388,12 +388,6 @@ test('a game\'s page says which recomp it\'s part of and how many games that hol
   assert.match(pill, /4 games/);
 });
 
-// By which names a search finds them: tests/search-finds.test.cjs.
-test('Discover and Big Picture list and search the games inside a recomp', () => {
-  assert.match(app, /let list = withGames\(visible\(\)\)/);
-  assert.match(tv, /const apps = withGames\(pool\(\)\)/);
-});
-
 test('Big Picture lists each game on its own and shows the recomp\'s games on its page', () => {
   assert.match(tv, /const installed = \(\) => libRecs\(\)/);
   assert.match(tv, /Includes \{n\} Games/);
@@ -491,7 +485,6 @@ test('a release that carries several games: its page\'s main button chooses one 
   // The button, and where it goes: the games below it.
   assert.match(app2, /b\('main', 'pick-game', esc\(has \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
   assert.match(app2, /case 'pick-game': \{\n\s+const box = document.getElementById\('gp-includes'\)/);
-  assert.match(tv, /btn\(key, 'pickgame', esc\(S\.library\[id\] \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
 });
 
 

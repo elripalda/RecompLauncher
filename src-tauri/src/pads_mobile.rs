@@ -38,6 +38,11 @@ pub fn core_reads() -> bool {
     false
 }
 
+/// There's no quick menu over a game here.
+pub fn quick_menu_takes(_app: &AppHandle, _name: &str, _kind: &str) -> bool {
+    false
+}
+
 /// A game just started.
 pub fn game_started() {
     CAME_BACK.store(false, Ordering::Relaxed);
