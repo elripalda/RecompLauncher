@@ -482,6 +482,10 @@ pub fn steam_users(steam: &Path) -> Vec<PathBuf> {
 thread_local! {
     /// Tests say themselves whether Steam is open: it may really be, on the PC they run on.
     pub static STEAM_OPEN: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// The AppImage a test's launcher runs from. None: it isn't one.
+    pub static TEST_APPIMAGE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    /// How often a test's open Steam was asked to add a game. The PC's own Steam never is.
+    pub static STEAM_ASKED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 pub fn steam_running() -> bool {
@@ -680,6 +684,11 @@ fn failed_at_once(after: std::time::Duration) -> bool {
 }
 
 pub async fn close_steam(steam: &Path) -> Result<(), Error> {
+    #[cfg(test)]
+    if STEAM_OPEN.get().is_some() {
+        STEAM_OPEN.set(Some(false));
+        return Ok(());
+    }
     if !steam_running() {
         return Ok(());
     }
@@ -712,6 +721,10 @@ pub async fn close_steam(steam: &Path) -> Result<(), Error> {
 /// Starts Steam, and waits until it counts as open: whoever waits for a turn at its files looks at that
 /// next (steam_sync::Busy), and in the Flatpak it takes Steam some seconds.
 pub async fn start_steam(steam: &Path) {
+    #[cfg(test)]
+    if STEAM_OPEN.get().is_some() {
+        return STEAM_OPEN.set(Some(true));
+    }
     #[cfg(windows)]
     {
         let mut c = std::process::Command::new(steam_exe(steam));
@@ -745,6 +758,10 @@ pub async fn until_steam_is_open() {
 /// launcher to play it. None elsewhere (Windows, a Flatpak, a .deb run): the shortcut starts the
 /// launcher itself.
 fn steam_appimage() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(appimage) = TEST_APPIMAGE.with_borrow(|a| a.clone()) {
+        return Some(appimage);
+    }
     if !cfg!(target_os = "linux") || crate::flatpak::sandboxed() {
         return None;
     }
@@ -807,6 +824,56 @@ pub fn write_steam_script(data: &Path, name: &str, id: &str, appimage: &Path) ->
         fs::set_permissions(&file, fs::Permissions::from_mode(0o755))?;
     }
     Ok(file)
+}
+
+/// The desktop entry an open Steam adds a game from (add_to_open_steam): it reads the name, the program
+/// and the icon out of it. Beside the game's launch script, which it starts.
+fn steam_entry(name: &str, script: &Path, icon: &str) -> String {
+    let line = |s: &str| s.replace(['\n', '\r'], " ");
+    let dir = script.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    format!("[Desktop Entry]\nType=Application\nName={}\nExec=\"{}\"\nPath={dir}\nIcon={}\nCategories=Game;\nTerminal=false\n", line(name), script.display(), line(icon))
+}
+
+/// The link that has an open Steam add the program in a desktop entry as a non-Steam game.
+fn steam_add_link(entry: &Path) -> String {
+    let path: String = entry
+        .to_string_lossy()
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") })
+        .collect();
+    format!("steam://addnonsteamgame/{path}")
+}
+
+/// Can this Steam add a game while it's open (add_to_open_steam)? Only one that starts games through a
+/// launch script (steam_appimage). Steam from Flathub has a /tmp of its own, and may not see the
+/// launcher's folder.
+pub fn open_steam_adds(steam: &Path) -> bool {
+    steam_appimage().is_some() && !steam.to_string_lossy().contains("/.var/app/com.valvesoftware.Steam")
+}
+
+/// Have the open Steam add a game itself, from its launch script: the way SteamOS's own Add to Steam does
+/// it (steamos-add-to-steam), so nothing has to restart and it works in Gaming Mode. Steam answers
+/// nothing: whether it did shows in its shortcuts.vdf. Only for a Steam that can (open_steam_adds).
+#[cfg_attr(windows, allow(unused_variables))]
+pub fn add_to_open_steam(steam: &Path, name: &str, script: &Path, icon: &str) -> std::io::Result<()> {
+    #[cfg(test)]
+    if STEAM_OPEN.get().is_some() {
+        STEAM_ASKED.set(STEAM_ASKED.get() + 1);
+        return Ok(());
+    }
+    let entry = script.with_extension("desktop");
+    fs::write(&entry, steam_entry(name, script, icon))?;
+    // Steam takes the link only from a program on this PC: one that can make this file.
+    fs::OpenOptions::new().create(true).append(true).open("/tmp/addnonsteamgamefile")?.set_modified(std::time::SystemTime::now())?;
+    #[cfg(not(windows))]
+    {
+        let link = steam_add_link(&entry);
+        let mut ch = steam_cmd(steam, &[&link], &link, false).spawn()?;
+        std::thread::spawn(move || {
+            let _ = ch.wait();
+        });
+    }
+    Ok(())
 }
 
 /// RecompLauncher itself in Steam, opening in Big Picture mode (for a Steam Deck's Gaming Mode, or
@@ -1153,6 +1220,21 @@ mod tests {
         assert_eq!(add_hopper(&d).unwrap(), 1);
         assert_eq!(names_in(&list_of(&d, "11")), ["Hopper"]);
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_open_steam_is_told_the_games_name_and_launch_script() {
+        let entry = steam_entry("Hopper\nExec=other", Path::new("/home/me/My Games/steam-launch/hopper.sh"), "/home/me/icon.png");
+        let lines: Vec<&str> = entry.lines().collect();
+        assert!(lines.contains(&"Name=Hopper Exec=other"), "{entry}");
+        assert!(lines.contains(&"Exec=\"/home/me/My Games/steam-launch/hopper.sh\""), "{entry}");
+        assert!(lines.contains(&"Icon=/home/me/icon.png"), "{entry}");
+        assert_eq!(lines.iter().filter(|l| l.starts_with("Exec=")).count(), 1);
+    }
+
+    #[test]
+    fn the_add_link_holds_the_whole_path_as_one_part() {
+        assert_eq!(steam_add_link(Path::new("/home/me/My Games/pok\u{e9}.desktop")), "steam://addnonsteamgame/%2Fhome%2Fme%2FMy%20Games%2Fpok%C3%A9.desktop");
     }
 
     #[test]

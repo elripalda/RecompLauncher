@@ -3807,19 +3807,48 @@ async fn refresh_shortcut_art(st: State<'_, App>) -> Res<usize> {
     Ok(steam_sync::refresh_art(&st).await)
 }
 
-/// Add the game to Steam. If Steam is open and `restart` is false, nothing changes and the answer
-/// is "steam_running", so the window can ask first; with `restart`, Steam is closed, the game
-/// added, and Steam started again.
+/// Add the game to Steam. An open Steam adds it itself where it can (steam_sync::add_while_open),
+/// and the answer is "added_open": its pictures wait for Steam's next start.
+/// Where it can't and `restart` is false, nothing changes and the answer is "steam_running", so the
+/// window can ask first; with `restart`, Steam is closed, the game added, and Steam started again.
 #[tauri::command]
 async fn add_to_steam(st: State<'_, App>, id: String, restart: bool) -> Res<String> {
     let steam = shortcuts::steam_dir().ok_or_else(|| Error::Msg("Steam isn't installed on this PC.".into()))?;
     game_in_steam(&st, &steam, &id, restart).await
 }
 
+/// Add to Steam's answer when the open Steam has the game now. None: it takes a closed Steam. Whether an
+/// open one can is found out before anything is loaded, so the question about the restart comes at once.
+async fn added_by_open_steam(st: &App, busy: &steam_sync::Busy, steam: &Path, id: &str, g: &Installed) -> Option<String> {
+    if !shortcuts::open_steam_adds(steam) {
+        return None;
+    }
+    let name = shown_name(st, id, g).await;
+    let want = steam_sync::want_for(&st.dir, id, &name);
+    match steam_sync::add_while_open(busy, steam, &st.dir, &want, steam_art(st, id, g)).await {
+        Ok(steam_sync::WhileOpen::Add) => {
+            trail::note(format!("Add to Steam ({id}): added by Steam itself"));
+            Some("added_open".into())
+        }
+        Ok(steam_sync::WhileOpen::There) => Some("added:1".into()),
+        Ok(steam_sync::WhileOpen::Close) => None,
+        Err(e) => {
+            trail::note(format!("Add to Steam ({id}), with Steam open: {e}"));
+            None
+        }
+    }
+}
+
 async fn game_in_steam(st: &App, steam: &Path, id: &str, restart: bool) -> Res<String> {
     let g = installed_or_game(st, id)?;
     // Its turn before looking whether Steam is open, as for the launcher itself (launcher_in_steam).
     let busy = steam_sync::Busy::wait().await?;
+    // Not after a yes to the restart: an open Steam had its chance before that question.
+    if !restart && shortcuts::steam_running() {
+        if let Some(answer) = added_by_open_steam(st, &busy, steam, id, &g).await {
+            return Ok(answer);
+        }
+    }
     let was_running = shortcuts::steam_running();
     if was_running {
         if let Some(why) = shortcuts::cant_restart_steam() {

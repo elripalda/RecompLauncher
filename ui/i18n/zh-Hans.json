@@ -1739,6 +1739,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name} 已在你的游戏库中。随时都可以安装。",
  "{name} is in your Start menu.": "{name} 已添加到你的“开始”菜单。",
  "{name} is in your Steam library.": "{name} 已添加到你的 Steam 库中。",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name} 已添加到你的 Steam 库中的“非 Steam”分类下。图片会在下次启动 Steam 时显示。",
  "{name} is in your app menu.": "{name} 已添加到你的应用菜单。",
  "{name} is installed and on.": "{name} 已安装并开启。",
  "{name} is installed. Set it up from its page.": "{name} 已安装。请在其页面上进行配置。",

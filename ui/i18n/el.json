@@ -3743,6 +3743,7 @@
  "{name} is in your Library. Install it whenever you like.": "Το {name} είναι στη Βιβλιοθήκη σου. Εγκατάστησέ το όποτε θέλεις.",
  "{name} is in your Library. Press Play.": "Το {name} είναι στη Βιβλιοθήκη σου. Πάτα Παίξε.",
  "{name} is in your Steam library.": "Το {name} είναι στη βιβλιοθήκη σου στο Steam.",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "Το {name} είναι στη βιβλιοθήκη σου στο Steam, στα παιχνίδια εκτός Steam. Οι εικόνες του θα εμφανιστούν την επόμενη φορά που θα ξεκινήσει το Steam.",
  "{name} is installed and on.": "Το {name} είναι εγκατεστημένο και ενεργό.",
  "{name} is installed. Its {n} games are in your Library.": "Το {name} εγκαταστάθηκε. Τα παιχνίδια του ({n}) είναι στη Βιβλιοθήκη σου.",
  "Change Art": "Αλλαγή Εικόνων",
