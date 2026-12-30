@@ -14,12 +14,12 @@ const rel = (tag_name, more = {}) => ({ tag_name, name: tag_name, prerelease: fa
 const nightly = (n) => rel(`nightly-${n}`, { prerelease: true });
 
 // Big Picture with v1.0 of the game installed. `info`: what update_info says of its releases.
-function bigPicture({ list, info = {}, S = {}, tag = 'v1.0', store = '' }) {
+function bigPicture({ list, error = '', info = {}, S = {}, tag = 'v1.0', store = '' }) {
   const did = [], sheets = [];
   const c = vm.createContext({
     TV: { on: true, view: 'game', arg: 'g' },
     S: { os: 'windows', library: { g: { id: 'g', tag, repo: 'x/g' } }, jobs: {}, updates: {}, running: new Set(), updInfo: {}, settings: { ui: {} }, ...S },
-    t: (s) => s, date: () => '', parentId: (id) => id.split('--')[0], libAppOf: () => ({ id: 'g', repo: 'x/g', tag: store }), relsFor: () => ({ list }), viaPx: () => false,
+    t: (s) => s, date: () => '', parentId: (id) => id.split('--')[0], libAppOf: () => ({ id: 'g', repo: 'x/g', tag: store }), relsFor: () => ({ list, error }), viaPx: () => false,
     scanTag: () => '', haveFile: () => ({}), nextFile: () => ({}), toast: (s) => did.push(s), showTab() {},
     invoke: async () => ({ offered: null, checked: null, builds: list.map((x) => x.tag_name), ...info }),
     saveUi: async (patch) => { Object.assign(c.S.settings.ui, patch); },
@@ -49,7 +49,29 @@ for (const [where, to] of [['another page', { view: 'home', arg: null }], ['anot
     await opening;
     assert.deepEqual([bp.sheets, bp.did], [[], []]);
   });
+
+  test(`so does what went wrong, once the player went to ${where}`, async () => {
+    const bp = bigPicture({ list: [], error: 'No answer' });
+    const opening = bp.open();
+    Object.assign(bp.TV, to);
+    await opening;
+    assert.deepEqual(bp.did, []);
+  });
 }
+
+for (const view of ['home', 'library']) {
+  test(`the list opens on ${view} when it's asked for there`, async () => {
+    const bp = bigPicture({ list: [rel('v1.0'), rel('v0.9')] });
+    Object.assign(bp.TV, { view, arg: null });
+    assert.deepEqual(names(await bp.open()), ['v1.0', 'v0.9']);
+  });
+}
+
+test('a list that didn\'t come says why', async () => {
+  const bp = bigPicture({ list: [], error: 'No answer' });
+  await bp.open();
+  assert.deepEqual(bp.did, ['No answer']);
+});
 
 test('a pre-release says so', async () => {
   const items = await bigPicture({ list: [nightly(2), rel('v1.0')] }).open();
