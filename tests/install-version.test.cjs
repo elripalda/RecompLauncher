@@ -40,8 +40,16 @@ test('an update installs the version on offer by name', () => {
 test('automatic updates, Update All and the Update buttons all go through updateGame', () => {
   assert.match(app, /for \(const id of auto\) updateGame\(id\);/);
   assert.match(app, /for \(const id of ids\) updateGame\(id\);/);
-  assert.match(app, /case 'install': return S\.library\[parentId\(id\)\] && updateOf\(id\) \? updateGame\(id\) : startInstall\(id\);/);
   assert.match(tv, /run: \(\) => updateGame\(id\)/);
+});
+
+test('the Update button updates, and Install installs', async () => {
+  const did = [];
+  const c = context({ updateGame: (id) => did.push('update ' + id), startInstall: (id) => did.push('install ' + id) });
+  Object.assign(c.S, { library: { a: {}, b: {} }, updates: { a: 'v2' } });
+  vm.runInContext(fn('act'), c);
+  for (const id of ['a', 'b', 'c']) await c.act({ dataset: { act: 'install', id } });
+  assert.deepEqual(did, ['update a', 'install b', 'install c']);
 });
 
 test('a version picked in Big Picture is installed by name, the newest too', () => {

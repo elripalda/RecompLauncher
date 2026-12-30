@@ -60,6 +60,14 @@ test('an update\'s scanned file is a Safe Update', async () => {
   assert.match(await c.label(c.run("nextFile('g', 'v2', { update: true })")), /Safe Update/);
 });
 
+test('the update of one game of a pack is asked about as the pack, from the build the pack has', async () => {
+  const c = page(() => ({ check: 'ok', link: '' }), { p: { id: 'p', tag: 'v1', asset: 'p-linux.zip' } });
+  c.S.subs = { 'p--one': { rid: 'p' } };
+  assert.match(await c.label(c.run("nextFile('p--one', 'v2', { update: true })")), /Safe Update/);
+  assert.equal(c.asked[0].id, 'p');
+  assert.equal(c.run("nextFile('p--one', 'v2').had"), 'p-linux.zip');
+});
+
 test('inside a row that is pressed as a whole the label is no button', async () => {
   assert.match(await page(() => ({ check: 'ok', link: REPORT })).label({ id: 'g', tag: 'v1', file: 'g.zip', plain: true }), /^<span class="scan-pill ok"/);
 });

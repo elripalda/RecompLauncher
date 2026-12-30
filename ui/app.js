@@ -6812,8 +6812,9 @@ function wasFile(h) {
   return Object.assign({}, h, { file: g.asset || '', sha256: g.sha256 || '' });
 }
 // The file an install of the release `tag` gets. It's for the system of the build the player has
-// (`had`), so what they have is part of the question.
-const nextFile = (id, tag, more) => Object.assign({ id, tag, next: true, had: (S.library[id] || {}).asset || '' }, more);
+// (`had`), so what they have is part of the question. One game of a pack is asked about as its pack,
+// which the release belongs to: the core knows only that one.
+const nextFile = (id, tag, more) => Object.assign({ id: parentId(id), tag, next: true, had: (S.library[parentId(id)] || {}).asset || '' }, more);
 // The file Install gets for a game that isn't installed: from the release the store let out.
 const relFile = (a, more) => nextFile(a.id, storeTag(a) || a.version || '', more);
 const scanKey = (h) => [h.id + '@' + h.tag, h.next ? 'next' : 'have', h.file || '', h.sha256 || h.had || ''].join('|');
