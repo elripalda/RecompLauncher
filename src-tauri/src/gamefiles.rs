@@ -148,19 +148,8 @@ pub fn open_files(pid: u32) -> Vec<PathBuf> {
 
 #[cfg(target_os = "linux")]
 fn children(pid: u32) -> Vec<u32> {
-    let mut out = vec![];
-    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Ok(c) = e.file_name().to_string_lossy().parse::<u32>() else { continue };
-        if let Ok(stat) = std::fs::read_to_string(format!("/proc/{c}/stat")) {
-            // pid (comm) state ppid ...: comm can hold spaces and parentheses, so after the last ')'.
-            if let Some(rest) = stat.rfind(')').map(|k| &stat[k + 1..]) {
-                if rest.split_whitespace().nth(1).and_then(|x| x.parse::<u32>().ok()) == Some(pid) {
-                    out.push(c);
-                }
-            }
-        }
-    }
-    out
+    let all = crate::game_tree::linux::processes();
+    all.iter().filter(|p| p.parent as u32 == pid).map(|p| p.pid as u32).collect()
 }
 
 #[cfg(target_os = "linux")]

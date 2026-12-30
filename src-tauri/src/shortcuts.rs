@@ -610,12 +610,11 @@ fn started_by_steam(get: &dyn Fn(&str) -> Option<String>, above: fn() -> bool) -
 /// Is one of the processes above this one Steam's?
 #[cfg(target_os = "linux")]
 fn steam_above() -> bool {
-    let mut pid = std::process::id();
+    use crate::game_tree::linux;
+    let mut pid = std::process::id() as i32;
     for _ in 0..30 {
-        let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { break };
-        // pid (comm) state ppid ...: the name can hold spaces, so after the last ')'.
-        let Some(after) = stat.rfind(')').map(|i| &stat[i + 1..]) else { break };
-        let Some(ppid) = after.split_whitespace().nth(1).and_then(|p| p.parse::<u32>().ok()) else { break };
+        let linux::Read::Program(program) = linux::read(pid) else { break };
+        let ppid = program.parent;
         if ppid <= 1 {
             break;
         }
