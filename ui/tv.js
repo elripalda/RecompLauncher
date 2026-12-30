@@ -3214,7 +3214,7 @@
     if (ownApp(id)) {
       return sheet(g.name, [
         { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
-        { label: t('Remove From Library'), sub: t('It comes out of your Library.'), icon: 'bin', cls: 'danger', run: run(false, false) },
+        { label: t('Remove From Library'), sub: t('It comes out of your Library and its files stay'), icon: 'bin', cls: 'danger', run: run(false, false) },
       ]);
     }
     // Android asks its own question, and takes the game's app with everything in it.
