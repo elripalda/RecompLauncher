@@ -1012,6 +1012,10 @@ pub fn set_libraries(libs: Vec<PathBuf>) {
     *LIBRARIES.write().unwrap() = libs;
 }
 
+pub fn libraries() -> Vec<PathBuf> {
+    LIBRARIES.read().unwrap().clone()
+}
+
 /// Tests add their own library: each one's is a folder of its own, so they never clash.
 #[cfg(test)]
 pub fn add_library_for_tests(lib: &Path) {
@@ -2190,6 +2194,13 @@ mod tests {
         assert!(!inside(Path::new("/g/tst"), Path::new("/g/tst")));
         assert!(!inside(Path::new("/g/tst/../x.iso"), Path::new("/g/tst")));
         assert!(!inside(Path::new("/g/tst2/a.iso"), Path::new("/g/tst")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn inside_a_folder_typed_with_forward_slashes() {
+        assert!(inside(Path::new("C:\\Games\\Hopper\\hopper.exe"), Path::new("C:/games")));
+        assert!(!inside(Path::new("C:\\Games2\\hopper.exe"), Path::new("C:/Games")));
     }
 
     #[test]
