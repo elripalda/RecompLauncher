@@ -434,7 +434,7 @@ test('the players\' leaderboard on screen is asked for again', async () => {
   });
   const indented = (name) => ach.match(new RegExp(`^  async function ${name}\\([^]*?^  }`, 'm'))[0];
   const again = ach.match(/^ {2}window\.achStatusAgain = [^]*?(?=^ {2}\/\/)/m)[0];
-  vm.runInContext([ach.match(/^ {2}const pkey = .*$/m)[0], 'const pAsking = new Set();', indented('loadPlayers'), again].join('\n'), c);
+  vm.runInContext([ach.match(/^ {2}const pkey = .*$/m)[0], 'const pAsking = new Set();', indented('loadPlaces'), indented('loadPlayers'), again].join('\n'), c);
   c.window.achStatusAgain();
   await new Promise((ok) => setImmediate(ok));
   assert.deepEqual(asked, ['prof_board']);
@@ -516,7 +516,7 @@ test('F5 while a folder opens in the file browser doesn\'t call it off', async (
 test('F5 while a folder opens in Big Picture\'s file browser doesn\'t call it off', async () => {
   const waiting = [];
   const c = vm.createContext({
-    TB: { el: {}, path: 'old', n: 0, menu: null, busy: '' }, window: {}, focused: () => null, tbDraw() {},
+    TB: { el: {}, path: 'old', n: 0, menu: null, busy: '' }, TB_ROWS: 400, window: {}, focused: () => null, tbDraw() {},
     invoke: (cmd, { path: p }) => new Promise((ok) => waiting.push(() => ok({ path: p, entries: [] }))),
   });
   const part = tv.match(/^ {2}window\.tvBrowseRefresh = [^]*?(?=^ {2}function tbClose)/m)[0];

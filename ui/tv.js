@@ -1871,20 +1871,18 @@
     const AT = window.achTV;
     const d = AT && AT.game(id);
     if (!d || d.allowed === false) return '';
-    const list = d.list && Array.isArray(d.list.achievements) ? d.list.achievements : [];
-    if (!list.length) return '';
+    const { shown, main, bonus, has, got, canHide, hideGot, need, of } = AT.partsOf(d);
+    if (!shown.length) return '';
     const mine = d.mine || {};
-    const have = new Set((d.unlocked || []).map(Number));
-    const main = list.filter((x) => !AT.isBonus(x)), bonus = list.filter(AT.isBonus);
-    const got = main.filter((x) => have.has(Number(x.id))).length;
     const mastered = !!(d.mastered || mine.mastered), beaten = !mastered && !!mine.beaten;
     const TYPE = { win: t('Win'), progression: t('Progression'), missable: t('Missable') };
     const item = (x) => {
-      const on = have.has(Number(x.id)), ty = String(x.type || '').toLowerCase();
-      const rare = mine.rarity ? AT.rarityText(((mine.rarity[x.id] || mine.rarity[Number(x.id)] || {}).rate) || 0) : '';
+      const on = has(x), ty = String(x.type || '').toLowerCase();
+      const rare = AT.rarityOf(mine, x.id);
       return `<div class="tv-ach-row${on ? ' got' : ''}" data-f data-key="ach-a:${esc(x.id)}">${achIcon(x.icon, 56, !on) || `<span class="tv-ach-star${on ? ' on' : ''}">${ACH_STAR}</span>`}<span class="k"><b>${esc(x.title || tf('Achievement {n}', { n: x.id }))}${TYPE[ty] ? `<em class="ty ${ty}">${esc(TYPE[ty])}</em>` : ''}</b><small>${esc(x.description || '')}</small>${ty === 'missable' && !on ? `<small class="miss">${esc(t('Can be missed. Read the description before playing on.'))}</small>` : ''}${rare ? `<small class="rare">${esc(rare)}</small>` : ''}</span><span class="pts">${Number(x.points) ? esc(tf('{n} pts', { n: x.points })) : ''}</span></div>`;
     };
     const banner = mastered || beaten ? `<div class="tv-ach-banner ${mastered ? 'gold' : 'silver'}">${ACH_STAR}<b>${esc(mastered ? t('Mastered') : t('Beaten'))}</b></div>` : '';
+    const hide = canHide ? `<div class="tv-list"><button type="button" class="tv-item" data-f data-key="ach-hide" data-tvact="ach-hide" role="switch" aria-checked="${hideGot}"><span class="k">${esc(t('Hide Unlocked'))}<small>${esc(t('Show only the achievements you still need.'))}</small></span><span class="switch" aria-hidden="true" aria-checked="${hideGot}"></span></button></div>` : '';
     const boards = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : [];
     const web = (AT.A.web[id] || {}).leaderboards || [];
     const me = (S.account && S.account.user && S.account.user.username) || '';
@@ -1894,9 +1892,9 @@
       const top = AT.topOf(w).slice(0, 10);
       return `<div class="tv-ach-board" data-f data-key="ach-b:${i}"><b>${esc(b.title || w.title || t('Leaderboard'))}</b><p class="best"><span>${esc(t('Your Best'))}</span><em>${best ? esc(AT.fmtValue(best.value, fmt)) : '—'}</em></p>${top.length ? `<ol>${top.map((r, j) => `<li class="${AT.nameIn(r) === me ? 'you' : ''}"><span>${esc(String(r.rank || j + 1))}</span><b>${esc(AT.nameIn(r))}</b><em>${esc(r.display || AT.fmtValue(r.value, fmt))}</em></li>`).join('')}</ol>` : `<p class="none">${esc(t('Nobody has an entry yet.'))}</p>`}</div>`;
     });
-    return `<section class="tv-block tv-ach-game"><h3>${esc(t('Achievements'))} <small>${esc(tf('{n} of {total}', { n: got, total: main.length }))}${d.total ? ' · ' + esc(tf('{n} of {total} points', { n: d.points, total: d.total })) : ''}</small></h3>
-      ${banner}${achBar(got, main.length, mastered)}
-      <div class="tv-ach-rows">${main.map(item).join('')}</div>
+    return `<section class="tv-block tv-ach-game"><h3>${esc(t('Achievements'))} <small>${esc(tf('{n} of {total}', { n: got, total: of }))}${d.total ? ' · ' + esc(tf('{n} of {total} points', { n: d.points, total: d.total })) : ''}</small></h3>
+      ${banner}${achBar(got, of, mastered)}
+      ${hide}${need.length || !main.length ? `<div class="tv-ach-rows">${need.map(item).join('')}</div>` : `<p class="tv-note">${esc(t('You have every achievement here. Turn off Hide Unlocked to see them.'))}</p>`}
       ${bonus.length ? `<h4 class="tv-lh">${esc(t('Bonus'))}</h4><p class="tv-note">${esc(t('Bonus achievements don\'t count for Beaten or Mastered.'))}</p><div class="tv-ach-rows">${bonus.map(item).join('')}</div>` : ''}
       ${lb.length ? `<h4 class="tv-lh">${esc(t('Leaderboards'))}</h4><div class="tv-ach-boards">${lb.join('')}</div>` : ''}
       <p class="tv-note">${esc(t('Report problems from the desktop view'))}</p></section>`;
@@ -1988,30 +1986,32 @@
   }
   // What A does for the launcher's own update: where it can't update itself, the browser downloads it.
   const selfGo = () => (S.updatesItself ? t('Update') : t('Download It'));
+  // What A does on a row, as a button drawn at its end.
+  const dlGo = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
   // The updates that are ready, each started with A right here.
   function dlUpdates() {
     const ups = readyUpdates(), lu = S.launcherUpd;
-    const go = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
     const rows = ups.map((id) => {
       const fromTo = withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to');
       const scan = scanTag(nextFile(id, S.updates[id], { update: true }));
-      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + go(t('Update')), more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
+      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + dlGo(t('Update')), more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
     });
     // The launcher's own update is counted in the Downloads badge, so it needs a row here too, or the
     // badge points at a page with nothing to press. Same words and same selfUpdate() as the desktop.
     const selfSub = S.updatesItself ? tf('You have {version}. It updates in a moment and opens again by itself.', { version: verName(S.version) }) : tf('You\'re on {version}.', { version: verName(S.version) });
-    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(selfSub)}</small></span>${go(selfGo())}</button>`);
+    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(selfSub)}</small></span>${dlGo(selfGo())}</button>`);
     // Games only: the launcher's own update closes it, so that one is always pressed by itself.
     const forAll = updatesForAll().length;
     const all = forAll > 1 ? `<button type="button" class="tv-chip tool" data-f data-key="u:@all" data-tvact="dl-update-all">${svg('down', 22)}${esc(tf('Update All {n} Games', { n: forAll }))}</button>` : '';
     return dlPart(t('Updates ready'), rows, all);
   }
+  // Each tried again with A. Skip This Version is in its options (X).
   function dlFailed() {
-    const failed = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error').slice(0, 6);
-    return dlPart(t('Didn\'t finish'), failed.map((r) => dlRow(r.id, 'r:' + r.id, { sub: esc(cleanMsg(r.msg)) })));
+    const row = (r) => dlRow(r.id, 'r:' + r.id, { sub: esc(cleanMsg(r.msg)), end: dlGo(t('Try Again')), more: ` data-tvact="dl-again" data-id="${esc(r.id)}"` });
+    return dlPart(t('Didn\'t finish'), failedDownloads().slice(0, 6).map(row));
   }
   // The history: each game's newest download.
-  const pastOnes = () => latestPerGame((S.dlHist || []).filter((h) => h.tag)).slice(0, 6);
+  const pastOnes = () => latestPerGame(recentDownloads().filter((h) => h.tag)).slice(0, 6);
   const pastKey = (h) => `scan:${h.id}@${h.tag}`;
   // Each with what it did and when. Smaller, without boxes and without the store's mark, so nothing
   // in it looks like an update that's ready.
@@ -2036,7 +2036,7 @@
   }
   // What the buttons do for the row in focus: A updates one, opens another.
   function dlHints(el) {
-    const does = { 'dl-update': t('Update'), selfupdate: selfGo(), 'dl-update-all': t('Update All') };
+    const does = { 'dl-update': t('Update'), 'dl-again': t('Try Again'), selfupdate: selfGo(), 'dl-update-all': t('Update All') };
     const a = (el && does[el.dataset.tvact]) || t('Open');
     const x = el && el.dataset.goGame ? [['X', t('Options')]] : [];
     // A plugin's download has no page to open.
@@ -2288,13 +2288,13 @@
     const side = r.current ? cur : r.incoming ? next : `<span class="tv-pill">${esc(t('Restore'))}</span>`;
     return `<button type="button" class="tv-item${r.current ? ' tv-svh-current' : ''}" data-f data-key="gc:${esc(r.name || r.v)}"${act}><span class="k">${esc(whenText(r.when))}<span class="tv-svh-marks">${marks}</span><small>${esc(historyDetails(r))}</small></span>${side}</button>`;
   }
-  // A save folder. A opens it, or, when the player may change it (Easy Setup skipped), asks
-  // whether to open it or pick another, as the desktop's Open and Change.
+  // A save folder. A opens it, or, when the player can do more with it (spotActs), lists that.
   function savesSpotItem(id, p, i, sv) {
     const from = esc(t(spotFrom(p, sv)));
     const said = spotSet(p) ? `<span class="tv-svp-set${p.from === 'catalog' ? ' ours' : ''}">${SET_ICON}${from}</span>` : from;
-    const act = sv.override ? 'gs-spot' : 'gs-open';
-    return `<button type="button" class="tv-item" data-f data-key="gs:spot:${i}" data-tvact="${act}" data-id="${esc(id)}"${p.exists ? ' data-exists="1"' : ''}>${svg('folder')}<span class="k tv-path">${esc(p.path)}<small>${said}${p.exists ? '' : ' · ' + esc(t('Not there yet'))}</small></span></button>`;
+    const can = spotActs(p, sv);
+    const act = can.change || can.remove ? 'gs-spot' : 'gs-open';
+    return `<button type="button" class="tv-item" data-f data-key="gs:spot:${i}" data-tvact="${act}" data-id="${esc(id)}" data-spot="${i}">${svg('folder')}<span class="k tv-path">${esc(p.path)}<small>${said}${p.exists ? '' : ' · ' + esc(t('Not there yet'))}</small></span></button>`;
   }
   // The folder its developer or RecompLauncher names, while the player's own is used: A goes back to it.
   function savesNamedItem(id, o) {
@@ -2939,12 +2939,14 @@
     // Options goes first instead (as in the desktop's "…" menu), marked while there's a new option.
     const fresh = g && canSetUpAgain(id) ? newPrepOpts(S.setup[id]).length : 0;
     const setupItem = g && canSetUpAgain(id) ? [{ label: t('Setup Options'), sub: t('Your copy and its options'), tag: fresh ? t('New option') : '', icon: 'disc', run: () => { closeSheet(); setTimeout(() => tvSetup(id), 250); } }] : [];
+    const offered = S.updates[id];
     const items = [
       ...mainActs(a).filter((m, i) => m.act && !m.page && !(m.play && i === 0)).map((m) => actItem(a, m)),
       ...setupItem,
       // Start With at the top, as in the desktop's "…" menu (a game with Setup Options never has it):
       // only with two or more programs to pick.
       ...(startWithList(id).length ? [{ label: t('Start With'), sub: t('Pick which of its programs starts this time'), icon: 'play', run: () => { closeSheet(); setTimeout(() => window.startWith(id), 250); } }] : []),
+      ...(canSkipUpdate(id) ? [{ label: t('Skip This Version'), sub: offered, icon: 'chevR', run: () => skipUpdate(id, offered) }] : []),
       ...(g && changeEditionOk(id) ? [{ label: t('Change Edition…'), sub: t('Play another edition of it'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => { const ed = editionsFor(id); if (ed) tvEdition(id, ed, true); }, 250); } }] : []),
       ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: a.game ? tf('Based on {game}', { game: a.game }) : '', icon: 'page', run: () => go('game', id) }] : []),
       { label: pinned ? t('Unpin from Home') : t('Pin to Home'), sub: pinned ? t('It comes off your Home row') : t('Keep it on Home, in the order you like'), icon: 'pin', run: () => togglePin(id) },
@@ -3196,8 +3198,18 @@
     TV.focusKey = 'c:' + s0.id;
     draw(true);
   }
+  // A game no catalog knows has no page once it's gone: the Library is there instead, as on the desktop.
+  function leaveGone(id) {
+    TV.back = TV.back.filter((b) => b.arg !== id);
+    if (!GAMEVIEWS.includes(TV.view) || TV.arg !== id) return draw(true);
+    // Opened from the Library, B would go from the Library to the Library.
+    if (TV.back.length && TV.back[TV.back.length - 1].view === 'library') TV.back.pop();
+    Object.assign(TV, { view: 'library', arg: null, enter: 'back', scrollY: 0 });
+    draw();
+  }
   // Uninstall, from a controller: the same choices as on the desktop.
   async function tvUninstall(id) {
+    id = parentId(id);
     const g = S.library[id];
     // Already on its way out: a second press would only fail once the first one is done.
     if (!g || S.uninstalling.has(id)) return;
@@ -3205,21 +3217,21 @@
     // keep: a copy of its saves first, as the desktop's tick does (on unless the player picks the
     // item that deletes them too).
     const run = (del, keep = true) => async () => {
-      if (S.uninstalling.has(id)) return;
-      S.uninstalling.add(id);
+      const going = uninstallNow(id, del, keep);
       draw(true);
-      let r = {};
-      try { r = (await invoke('uninstall', { id, deleteFiles: del, keepSaves: keep })) || {}; } catch (e) { S.uninstalling.delete(id); await refreshState(); draw(true); return fail(e); }
-      S.uninstalling.delete(id);
-      if (window.usageUninstall) window.usageUninstall(id);
-      if (window.keepOut) await window.keepOut(id);
-      delete S.updates[id];
-      if (TV.sizes && TV.sizes.sizes) delete TV.sizes.sizes[id];
-      await refreshState();
-      render(true);
-      sayUninstalled(g, r, del);
+      const gone = await going;
+      if (gone && TV.sizes && TV.sizes.sizes) delete TV.sizes.sizes[id];
+      if (gone && g.added_by) return leaveGone(id);
       draw(true);
     };
+    if (ownApp(id)) {
+      return sheet(g.name, [
+        { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
+        { label: t('Remove From Library'), sub: t('It comes out of your Library and its files stay'), icon: 'bin', cls: 'danger', run: run(false, false) },
+      ]);
+    }
+    // Android asks its own question, and takes the game's app with everything in it.
+    if (S.os === 'android') return run(false, false)();
     const picks = await folderPicks(g);
     const own = !!picks || ownFolder(g);
     // Nobody has said where it saves: no copy can be made, so only deleting them too is offered.
@@ -3228,7 +3240,8 @@
     if (!TV.on || TV.sheet || !S.library[id] || S.uninstalling.has(id)) return;
     const title = tf('Uninstall {name}?', { name: g.name });
     const keepFolder = { label: t('Uninstall, keep its folder'), sub: staysInLibrary(id) ? t('Its files stay, and it stays in your Library under Not Installed') : t('It comes out of your Library and its files stay'), icon: 'folder', run: run(false) };
-    const said = [can ? '' : `<p class="tv-sh-p ed-warn"><b>${esc(savesNotKept()[0])}</b> ${esc(savesNotKept()[1])}</p>`, picksGoToo(picks) ? `<p class="tv-sh-p">${esc(picksGoToo(picks))}</p>` : ''].join('');
+    const pack = gamesGoToo(id);
+    const said = [pack ? `<p class="tv-sh-p">${esc(pack)}</p>` : '', can ? '' : `<p class="tv-sh-p ed-warn"><b>${esc(savesNotKept()[0])}</b> ${esc(savesNotKept()[1])}</p>`, picksGoToo(picks) ? `<p class="tv-sh-p">${esc(picksGoToo(picks))}</p>` : ''].join('');
     sheet(title, [
       { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
       // A plugin's game keeps its folder unless the player picks otherwise, so that comes first.
@@ -3352,6 +3365,8 @@
   // picks, B goes up a folder (and leaves at the top), X uses the open folder, Y opens Options: copy
   // or cut what's focused, paste it into the open folder, or jump to places.
   const TB = { el: null };
+  // A long folder is drawn this many rows at a time: every move of the focus measures all of them.
+  const TB_ROWS = 400;
   window.tvBrowse = async (opts) => {
     let places;
     try { places = await invoke('fs_places'); } catch (e) { return null; }
@@ -3360,7 +3375,7 @@
       const el = document.createElement('div');
       el.className = 'tv-sheet tv-browse';
       stage().append(el);
-      Object.assign(TB, { el, opts, places, path: '', list: null, games: {}, resolve, prevSheet: TV.sheet, prevKey: (focused() || {}).dataset?.key, n: 0, menu: null, busy: '' });
+      Object.assign(TB, { el, opts, places, path: '', list: null, games: {}, rows: TB_ROWS, resolve, prevSheet: TV.sheet, prevKey: (focused() || {}).dataset?.key, n: 0, menu: null, busy: '' });
       sfx('open');
       tbGo(fbStart(opts, places));
     });
@@ -3395,6 +3410,7 @@
     TB.opening = false;
     if (!v) v = { path, parent: null, entries: [], denied: true, games: {} };
     const from = TB.path;
+    if (from !== v.path) TB.rows = TB_ROWS;
     Object.assign(TB, { list: v, games: v.games || {}, path: v.path });
     tbDraw(keepKey || (from && from.startsWith(v.path) && from !== v.path ? 'tb:e:' + from : null));
   }
@@ -3413,15 +3429,25 @@
     const pins = fbPins().map((p) => ({ path: p, name: p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p, kind: 'folder' }));
     const side = sec(t('Pinned'), pins) + sec(t('Your game folders'), P.games) + sec(t('Quick access'), P.quick) + sec(t('Drives'), P.drives) + sec(t('Game library'), P.library);
     const L = TB.list || { entries: [] };
-    const rows = L.entries.filter((e) => fbTakes(o, e));
+    const rows = L.entries.filter((e) => fbAccepts(o, e));
+    // Far enough down for the row the focus goes to.
+    const at = rows.findIndex((e) => 'tb:e:' + e.path === focusKey);
+    if (at >= TB.rows) TB.rows = Math.ceil((at + 1) / TB_ROWS) * TB_ROWS;
+    const cut = L.more && rows.length <= TB.rows ? `<p class="tv-empty">${esc(t('Only the first 2,000 items are shown.'))}</p>` : '';
     const list = L.denied ? `<p class="tv-empty">${esc(t('This folder can\'t be opened.'))}</p>`
       : !rows.length ? `<p class="tv-empty">${esc(o.directory ? t('No folders in here. Use this one, or go up.') : t('Nothing you can pick in here.'))}</p>`
-        : rows.slice(0, 400).map((e) => {
+        : rows.slice(0, TB.rows).map((e) => {
           const g = TB.games[e.path];
           const icon = e.dir ? (e.kind === 'game' ? 'disc' : 'folder') : g || e.kind === 'disc' ? 'disc' : 'file';
           const folder = e.dir && !fbProgramBundle(o, e);
-          return item('tb:e:' + e.path, `${svg(icon, 24)}<span class="k">${esc(e.name)}${g ? `<small class="tb-game">${esc(g.name)}</small>` : !e.dir && e.size ? `<small>${esc(fmtB(e.size))}</small>` : ''}</span>${folder ? svg('chevR', 22) : ''}`, () => (folder ? tbGo(e.path) : tbPick(e.path)), g ? 'has' : '');
-        }).join('');
+          const unpacks = fbArchive(e) && !fbTakes(o, e);
+          const open = () => (folder ? tbGo(e.path) : unpacks ? tbExtract(e.path) : tbPick(e.path));
+          const size = !e.dir && e.size ? fmtB(e.size) : '';
+          const sub = [size, unpacks ? t('Extract here') : ''].filter(Boolean).join(' · ');
+          return item('tb:e:' + e.path, `${svg(icon, 24)}<span class="k">${esc(e.name)}${g ? `<small class="tb-game">${esc(g.name)}</small>` : sub ? `<small>${esc(sub)}</small>` : ''}</span>${folder ? svg('chevR', 22) : ''}`, open, g ? 'has' : '');
+        }).join('') + (rows.length > TB.rows
+          ? item('tb:more', `<span class="k">${esc(t('Show More'))}<small>${esc(tf('{a} of {b}', { a: TB.rows, b: rows.length }))}</small></span>`, () => tbMore(rows))
+          : '');
     const refresh = item('tb:refresh', `${svg('refresh', 24)}<span class="k">${esc(t('Refresh'))}</span>`, () => tbAgain('tb:refresh'));
     const useHere = o.directory ? item('tb:use', `<span class="k">${esc(t('Use this folder'))}<small>${esc(TB.path)}</small></span>`, () => tbPick(TB.path), 'main') : '';
     // Options (Y) on what's focused: copy or cut it, paste what was copied into this folder.
@@ -3435,6 +3461,7 @@
       // since that pulls Steam out from under itself, and Steam's folder isn't copied whole.
       const entry = M.path ? L.entries.find((e) => e.path === M.path) : null;
       menu = `<div class="tb-menu"><h3>${esc(t('Options'))}</h3>${name ? `<p>${esc(name)}</p>` : ''}${[
+        entry && fbArchive(entry) ? mi('extract', t('Extract here'), '', () => tbExtract(M.path)) : '',
         entry && entry.copy ? mi('copy', t('Copy'), t('Then paste it into another folder'), () => { TB.clip = { path: M.path, cut: false, name }; tbMenuClose(); toast(tf('{name} copied. Open a folder and press Y to paste it.', { name })); }) : '',
         entry && entry.cut ? mi('cut', t('Cut'), t('Move it to another folder'), () => { TB.clip = { path: M.path, cut: true, name }; tbMenuClose(); toast(tf('{name} cut. Open a folder and press Y to paste it.', { name })); }) : '',
         TB.clip && !L.denied ? mi('paste', TB.clip.cut ? t('Move Here') : t('Paste Here'), tf('{name} into {folder}', { name: TB.clip.name, folder: into }), () => tbPaste()) : '',
@@ -3444,7 +3471,7 @@
     // Redrawn in place (the Options menu, a paste): both lists stay where they were scrolled to.
     const keep = TB.path === TB.drawn ? [$('.tb-side', el), $('.tb-list', el)].map((x) => (x ? x.scrollTop : 0)) : null;
     TB.drawn = TB.path;
-    el.innerHTML = `<div class="tb-in"><aside class="tb-side">${side}</aside><section class="tb-main"><div class="tb-head"><h2>${esc(o.title || t('Choose'))}</h2><p class="${TB.busy ? 'tb-busy' : ''}">${esc(TB.busy || TB.path)}</p></div>${useHere}${refresh}<div class="tb-list">${list}</div></section></div>${menu}
+    el.innerHTML = `<div class="tb-in"><aside class="tb-side">${side}</aside><section class="tb-main"><div class="tb-head"><h2>${esc(o.title || t('Choose'))}</h2><p class="${TB.busy ? 'tb-busy' : ''}">${esc(TB.busy || TB.path)}</p></div>${useHere}${refresh}<div class="tb-list">${list}${cut}</div></section></div>${menu}
       ${hints(M ? [['A', t('Select')], ['B', t('Back')]] : [['A', t('Open')], ['B', L.parent ? t('Up a folder') : t('Back')]].concat(o.directory ? [['X', t('Use this folder')]] : [], [['Y', t('Options')]]))}`;
     TV.sheet = {
       items, keep: true, browse: true, prev: TB.prevKey,
@@ -3481,9 +3508,40 @@
     sfx('back');
     tbDraw(back);
   }
+  function tbMore(rows) {
+    const next = rows[TB.rows];
+    TB.rows += TB_ROWS;
+    tbDraw('tb:e:' + next.path);
+  }
+  // Unpacks an archive next to itself and opens what came out, unless the player went on meanwhile
+  // (also to a folder that's still opening).
+  async function tbExtract(path) {
+    if (TB.busy) return;
+    const { el, path: dir } = TB, key = 'tb:e:' + path;
+    TB.menu = null;
+    TB.busy = t('Extracting…');
+    tbDraw(key);
+    try {
+      const to = await invoke('fs_extract', { path });
+      toast(t('Extracted.'));
+      if (TB.el !== el) return;
+      TB.busy = '';
+      if (TB.path === dir && !TB.opening) {
+        // The Options menu is about a row of the folder that's left now.
+        TB.menu = null;
+        tbDraw(key);
+        return tbGo(to);
+      }
+    } catch (e) {
+      fail(e);
+      if (TB.el !== el) return;
+      TB.busy = '';
+    }
+    tbDraw((focused() || {}).dataset?.key);
+  }
   // Paste what was copied or cut into the open folder; a big disc image takes a while.
   async function tbPaste() {
-    const c = TB.clip, dir = TB.path;
+    const c = TB.clip, { el, path: dir } = TB;
     if (!c || !dir) return;
     TB.menu = null;
     TB.busy = c.cut ? tf('Moving {name}…', { name: c.name }) : tf('Copying {name}…', { name: c.name });
@@ -3491,13 +3549,15 @@
     try {
       const to = await invoke('fs_paste', { from: c.path, toDir: dir, cut: c.cut });
       if (c.cut) TB.clip = null;
-      TB.busy = '';
       toast(c.cut ? tf('Moved {name} here.', { name: c.name }) : tf('Copied {name} here.', { name: c.name }));
-      if (TB.el) tbGo(TB.path, 'tb:e:' + to);
-    } catch (e) {
+      if (TB.el !== el) return;
       TB.busy = '';
+      tbAgain('tb:e:' + to);
+    } catch (e) {
       fail(e);
-      if (TB.el) tbDraw();
+      if (TB.el !== el) return;
+      TB.busy = '';
+      tbDraw();
     }
   }
 
@@ -3576,7 +3636,7 @@
   function tsDraw() {
     const st = stage();
     if (!st || !TS.id) return;
-    if (TS.stage !== 'run') { clearInterval(TS.tick); TS.tick = 0; }
+    if (TS.stage !== 'run') { clearInterval(TS.tick); TS.tick = 0; TS.asks = false; }
     const id = TS.id, a = byId(id) || { name: (S.library[id] || {}).name || id }, su = S.setup[id] || {};
     let el = $('.tv-setup:not(.out)', st);
     const prevKey = (focused() || {}).dataset?.key;
@@ -3600,27 +3660,36 @@
       const weight = { read: 5, verify: TS.extras ? 70 : 80, extras: 15, setup: 10 };
       let tot = 0, have = 0;
       order.forEach((k, i) => { tot += weight[k]; have += weight[k] * fill(k, i) / 100; });
-      if (el.dataset.stage === 'run' && el.dataset.step === TS.step + order.length && $('.track', el)) {
+      const drawn = TS.step + order.length + (TS.asks ? ' asks' : '');
+      if (el.dataset.stage === 'run' && el.dataset.step === drawn && $('.track', el)) {
         $('.pct', el).textContent = tf('{pct}%', { pct: Math.floor((have / tot) * 100) });
         $$('.tk', el).forEach((tk, i) => { $('u', tk).style.width = fill(order[i], i) + '%'; $('span', tk).textContent = sub[order[i]]; });
         return;
       }
-      el.dataset.step = TS.step + order.length;
+      el.dataset.step = drawn;
+      const two = (key, first, second) => `<div class="two" style="margin-top:20px"><button type="button" class="tv-btn" data-f data-key="${key}:0" data-sheet="0"><span>${esc(first)}</span></button><button type="button" class="tv-btn" data-f data-key="${key}:1" data-sheet="1"><span>${esc(second)}</span></button></div>`;
+      // Asked right here: the build goes on meanwhile, and may end before the answer.
+      const sure = () => `<div class="tt"><h2>${esc(tf('Cancel setup for {name}?', { name: a.name }))}</h2><p>${esc(t(CANCEL_LOSES))}</p></div>${two('tc', t('No'), t('Yes'))}`;
       body = `${med(cur <= 0 ? 'is-in' : 'is-busy')}<div class="tt"><div class="pct">${esc(tf('{pct}%', { pct: Math.floor((have / tot) * 100) }))}</div><p>${esc(tf('Setting up {name}', { name: a.name }))}</p></div>
         <div class="track" style="grid-template-columns:repeat(${order.length},minmax(0,1fr))">${order.map((k, i) => `<div class="tk${i > cur ? ' w' : i === cur ? ' now' : ''}"><i><u style="width:${fill(k, i)}%"></u></i><b>${esc(t(names[k]))}</b><span>${esc(sub[k])}</span></div>`).join('')}</div>
-        <div class="two" style="margin-top:20px"><button type="button" class="tv-btn" data-f data-key="ts:0" data-sheet="0"><span>${esc(t('Run in Background'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Cancel Setup'))}</span></button></div>`;
-      items = [
+        ${TS.asks ? sure() : two('ts', t('Run in Background'), t('Cancel Setup'))}`;
+      const showAsk = (on) => { TS.asks = on; tsDraw(); };
+      items = TS.asks ? [
+        { run: () => showAsk(false) },
         { run: () => {
-          TS.stage = 'bg';
-          closeSheet();
-          toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
-        } },
-        { run: () => {
+          if (setupOver(TS)) return showAsk(false);
           TS.stage = 'cancelled';
           closeSheet();
           cancelSetup(id);
           toast(tf('Setup for {name} was cancelled.', { name: a.name }));
         } }
+      ] : [
+        { run: () => {
+          TS.stage = 'bg';
+          closeSheet();
+          toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
+        } },
+        { run: () => showAsk(true) }
       ];
     } else if (TS.stage === 'ready' && TS.upd) {
       // The update's build is done: the game starts, as Play asked.
@@ -3708,6 +3777,7 @@
       keep: TS.stage !== 'ready',
       prev: TV.sheet ? TV.sheet.prev : prevKey,
       back: () => {
+        if (TS.asks) { TS.asks = false; sfx('back'); tsDraw(); return true; }
         if (TS.stage !== 'steps' || !(TS.named.at > 0)) return false;
         TS.named.at -= 1;
         sfx('back');
@@ -3724,11 +3794,12 @@
         if (!['run', 'bg', 'cancelled'].includes(TS.stage)) readSetupAfter(id, TS.stage);
         TS.id = null;
         TS.upd = false;
+        TS.asks = false;
         clearInterval(TS.tick); TS.tick = 0;
       }
     };
     // The same control again after a redraw; on a new step, its main button (Next or Set Up).
-    const same = TS.stage === 'steps' && prevKey ? $$('[data-sheet]', el).find((x) => x.dataset.key === prevKey) : null;
+    const same = (TS.stage === 'steps' || TS.asks) && prevKey ? $$('[data-sheet]', el).find((x) => x.dataset.key === prevKey) : null;
     const main = TS.stage === 'steps' ? $('.ss-foot .btn.main[data-sheet]', el) : null;
     // A failed setup: its main button, not the log's Copy above it.
     const retry = TS.stage === 'error' ? $('[data-key="ts:0"]', el) : null;
@@ -3866,16 +3937,37 @@
   window.tvSetupId = () => (TV.on ? TS.id : null);
   window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run' } : null);
 
-  // The list can take a while: once the player is on another page, it and its messages stay away.
+  // Older Releases: the desktop's Updates tab as a sheet. Releases with no build for this PC are left
+  // out before the newest few are taken, so the ones there can all be picked. The list can take a while:
+  // once the player is on another page, it and its messages stay away.
   async function versionsSheet(id) {
     const { view, arg } = TV, left = () => !TV.on || TV.view !== view || TV.arg !== arg;
-    let list = [];
-    try { list = await invoke('versions', { id }); } catch (e) { return left() ? undefined : fail(e); }
+    const g = S.library[id], a = libAppOf(id);
+    if (relBusy(id)) return toast(t('Close the game and wait for its downloads first.'), true);
+    await relsFor(a.repo).wait;
+    if (!(S.updInfo || {})[id]) await askUpdInfo(id);
+    // A newer release list that comes in meanwhile drops the answer: asked again, about that one.
+    while (S.updInfo[id] == null && !left()) await askUpdInfo(id);
     if (left()) return;
-    const g = S.library[id];
-    // By name, the newest too: with no version the install goes to the one the store let out (#393).
-    const items = list.slice(0, 8).map((v) => ({ label: v.name || v.tag, sub: [v.tag, v.newest ? t('the newest') : '', g && g.tag === v.tag ? t('installed') : '', date(v.date)].filter(Boolean).join(' · '), pill: scanTag(g && !g.local && g.tag === v.tag ? haveFile(g) : nextFile(id, v.tag)), run: () => (g && g.tag === v.tag ? null : startInstall(id, undefined, v.tag)) }));
-    if (!items.length) return toast(t('No other versions for this PC.'));
+    const r = relsFor(a.repo);
+    const list = r.list.filter((x) => relOffer(id, g, r.list, x).why !== 'nobuild');
+    if (!list.length) return toast(r.error ? t(r.error) : t('No other versions for this PC.'), !!r.error);
+    const on = relPickOn(id, list), latest = latestRel(a, list, g);
+    const item = (x, i) => {
+      const o = relOffer(id, g, r.list, x), have = o.why === 'have', name = x.name || x.tag_name;
+      const words = [name === x.tag_name ? '' : x.tag_name, x.tag_name === latest ? t('Latest version') : '', x.prerelease ? t('Pre-release') : '', have ? t('Installed') : '', o.why === 'checking' ? t('Still being checked') : '', date(x.published_at)];
+      return { label: name, sub: words.filter(Boolean).join(' · '), focus: i === 0, pill: scanTag(have && !g.local ? haveFile(g) : nextFile(id, x.tag_name)), run: () => {
+        if (have) return null;
+        // A download can have started since the sheet opened.
+        if (relBusy(id)) return toast(t('Close the game and wait for its downloads first.'), true);
+        // So can a newer update have come: this row still installs the release it names.
+        const offered = o.why === 'update' && S.updates[parentId(id)] === x.tag_name;
+        return offered ? updateGame(id) : startInstall(id, undefined, x.tag_name);
+      } };
+    };
+    const items = shownRels(list, 10, g.tag, on).map(item);
+    // The same pick as the desktop's chips, drawn as what choosing it shows.
+    if (relChipsNeeded(list)) items.unshift({ label: on ? t('All Versions') : t('Stable Only'), icon: 'filter', run: () => setStableOnly(id, !on).then(() => versionsSheet(id)) });
     sheet(t('Other versions'), items);
   }
 
@@ -4697,6 +4789,11 @@
     return loadGameSaves(id);
   }
 
+  async function dropSavesFolder(id, template) {
+    try { S.library[id] = await invoke('saves_remove_place', { id, template }); } catch (e) { return fail(e); }
+    return loadGameSaves(id);
+  }
+
   async function activate(el) {
     if (!el || el.disabled) return;
     // With a sheet open, only what's on it can be picked.
@@ -4739,11 +4836,13 @@
     switch (act) {
       case 'selfupdate': sfx('select'); return selfUpdate();
       case 'dl-update': sfx('select'); return updateGame(id).then(() => draw(true));
+      case 'dl-again': sfx('select'); return downloadAgain(id).then(() => draw(true));
       case 'dl-update-all': sfx('select'); updateAllGames(); return draw(true);
       case 'page': return go('game', id);
       case 'player': if (window.achTV && window.achTV.isMine(id)) return go('achievements'); return go('player', id);
       case 'pv-report': sfx('open'); return reportPlayerTV(id);
       case 'pv-again': window.achTV.again(id); return draw(true);
+      case 'ach-hide': sfx('select'); return window.achTV.hideUnlocked(el.getAttribute('aria-checked') !== 'true');
       case 'back': return back();
       case 'leave': return leave();
       // Android: over to the Big Picture made for phones (phone.js), kept as the player's pick.
@@ -4876,7 +4975,9 @@
         sfx('open');
         const open = { label: t('Open'), sub: t('Where the game keeps its saves'), icon: 'folder', run: () => invoke('saves_open', { id }).catch(fail) };
         const change = { label: t('Change'), sub: t('The folder where the game keeps its saves'), icon: 'folder', run: () => pickSavesFolder(id) };
-        return sheet(t('Where it saves'), el.dataset.exists ? [open, change] : [change]);
+        const spot = TV.saves[id].spots[Number(el.dataset.spot)], can = spotActs(spot, TV.saves[id]);
+        const off = { label: t('Take Off the List'), icon: 'bin', run: () => dropSavesFolder(id, spot.template) };
+        return sheet(t('Where it saves'), [can.open && open, can.change && change, can.remove && off].filter(Boolean));
       }
       case 'gs-named': {
         sfx('select');
@@ -4887,12 +4988,13 @@
       case 'gs-restore': {
         sfx('open');
         const name = el.dataset.name || null, v = el.dataset.v || null, cv = el.dataset.cv || null;
-        const del = { label: t('Delete from the cloud'), sub: t('Gone from your account for good. Copies on this PC stay.'), icon: 'bin', cls: 'danger', run: async () => { try { await invoke('saves_cloud_delete', { id, v: cv }); toast(t('Deleted from the cloud.')); } catch (e) { fail(e); } loadGameSaves(id); } };
-        return sheet(t('Restore this save?'), [
+        const del = { label: t('Delete from the cloud'), sub: t('Gone from your account for good. Copies on this PC stay.'), icon: 'bin', cls: 'danger', run: async () => { if (await deleteCloudSave(id, cv)) loadGameSaves(id); } };
+        const head = `<h3>${esc(t('Restore this save?'))}</h3><p class="tv-sreq-p">${esc(t(RESTORE_HELP))}</p>`;
+        return sheet('', [
           { label: t('Keep what\'s there'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
-          { label: t('Restore it'), sub: t('It takes the place of the game\'s saves on this PC'), icon: 'history', run: async () => { await restoreSave(id, name, v); loadGameSaves(id); } },
+          { label: t('Restore it'), icon: 'history', run: async () => { await restoreSave(id, name, v); loadGameSaves(id); } },
           ...(cv ? [del] : []),
-        ]);
+        ], 'sreq', head);
       }
     }
     if (el.dataset.goGame) {

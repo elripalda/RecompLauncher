@@ -70,7 +70,7 @@ test('a fresh install says the version it installed', () => {
 function tvPage(more = {}) {
   const c = vm.createContext({
     ...helpers, ...tvDownloadsParts, TV: {},
-    S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd: null, version: '0.90.0-beta.67', building: null, buildQ: [], setupJobs: {}, ...more },
+    S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], settings: {}, launcherUpd: null, version: '0.90.0-beta.67', building: null, buildQ: [], setupJobs: {}, ...more },
     verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '',
     byId: (id) => ({ id, name: id }), plugMan: () => null, PUZZLE: '[puzzle]', SCAN_TIP: '', progress: () => '', cleanMsg: String,
@@ -146,8 +146,8 @@ function desktopPage(hist, library, more = {}) {
     pct: () => 0, DOWN: '', dlLine: (id) => `line of ${id}`, dlTarget: () => 'Update to v2', buildLine: () => 'Building the game · 3%', buildPct: () => 3,
     updateBuildDue: (id) => (more.due || []).includes(id),
   });
-  const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause', 'canCancel', 'canSkip'].map(topConst).join('\n');
-  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('settingUp') + topFn('readyUpdates') + topFn('updatesForAll') + topFn('downloadOf') + topFn('pageDownloads');
+  const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause', 'canCancel', 'canSkip', 'failedDownloads', 'canSkipUpdate'].map(topConst).join('\n');
+  const code = consts + topFn('latestPerGame') + topFn('recentDownloads') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('settingUp') + topFn('readyUpdates') + topFn('updatesForAll') + topFn('downloadOf') + topFn('pageDownloads');
   vm.runInContext(code, c);
   return c.pageDownloads();
 }
