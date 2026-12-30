@@ -23,7 +23,7 @@ function library(updates = {}) {
     byId: () => null, libConsoles: () => [], originName: (o) => o, devOn: () => false, libraryGrid: () => '',
     libWide: () => false, libTile: () => 168, fmtNum: String, SEARCH: '', BRANCH_S: '', STAR: '',
     esc: String, t: (s) => s, tn: (n, one, many) => (n === 1 ? one : many), tf: (s, v) => s.replace('{n}', v.n) });
-  vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), fn('libCountLine'), fn('libChips'), fn('pageLibrary')].join('\n'), c);
+  vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), fn('plugRecs'), fn('libCountLine'), fn('libChips'), fn('pageLibrary')].join('\n'), c);
   return vm.runInContext('pageLibrary()', c);
 }
 

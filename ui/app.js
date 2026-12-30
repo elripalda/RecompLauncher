@@ -3193,6 +3193,11 @@ function readyGames() {
   const recs = tabRecs(), ready = recs.filter(readyToPlay);
   return ready.length < recs.length ? ready : [];
 }
+// The From Plugins filter's, by the same rule: none while everything in the open tab is from one.
+function plugRecs() {
+  const recs = tabRecs(), plug = recs.filter((g) => g.added_by);
+  return plug.length < recs.length + tabSaved().length ? plug : [];
+}
 
 // A Library filter whose games are all gone (the last update installed, the last copy set up,
 // the last favorite removed): back to All, since its chip isn't there to switch back with.
@@ -3202,7 +3207,7 @@ function libFilterOk() {
   const any = f === 'update' ? tabUpdates().length > 0
     : f === 'setup' ? tabRecs().some(needsCopySetup)
       : f === 'ready' ? readyGames().length > 0
-      : f === 'plug' ? tabRecs().some((g) => g.added_by)
+      : f === 'plug' ? plugRecs().length > 0
       : f === 'fav' ? favs().some((id) => inLibTab(id, S.lib.tab)) : f === 'saved' || f === 'inst' ? tabSaved().length > 0 : true;
   if (!any) S.lib.filter = 'all';
   if (S.lib.origin && !libConsoles().includes(S.lib.origin)) S.lib.origin = '';
@@ -3321,7 +3326,7 @@ function libChips() {
     chip('setup', esc(t('Needs your copy')), recs.filter(needsCopySetup).length),
     chip('fav', STAR + esc(t('Favorites')), favs().filter((id) => inLibTab(id, S.lib.tab)).length),
     chip('saved', esc(t('Not Installed')), nsaved),
-    chip('plug', esc(t('From Plugins')), recs.filter((g) => g.added_by).length),
+    chip('plug', esc(t('From Plugins')), plugRecs().length),
     updates > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n: updates }))}</button>` : ''].join('');
 }
 function pageLibrary() {

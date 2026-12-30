@@ -25,7 +25,7 @@ function launcher(games = ALL, { tab = 'all', filter = 'all', updates = [], favs
     needsCopySetup: (g) => !!g.setup, readyToPlay: (g) => !g.setup, index: () => ({ titles: new Map() }), updateLibrary: () => {},
     media: (u) => u, backdrop: () => '', bar: () => '', hints: () => '', region: String, libView: (list) => list.map((a) => `<i data-game="${a.id}"></i>`).join('') });
   vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), line(app, 'PUZZLE'), line(app, 'plugMarkSay'),
-    ...['plugMark', 'gameCount', 'readyGames', 'libFilterOk', 'sortLib', 'libList', 'libCountLine', 'libChips'].map((n) => fn(app, n)),
+    ...['plugMark', 'gameCount', 'readyGames', 'plugRecs', 'libFilterOk', 'sortLib', 'libList', 'libCountLine', 'libChips'].map((n) => fn(app, n)),
     line(tv, 'installed'), line(tv, 'plugIcon'), fn(tv, 'libTabRow'), fn(tv, 'pageLibrary')].join('\n'), c);
   c.libFilterOk();
   return c;
@@ -72,7 +72,7 @@ test('a filter counts what is in the open tab and goes when that is nothing', ()
   const more = { updates: ['hopper', 'tundra'], favs: ['hopper', 'own-emu'] };
   assert.deepEqual(filters(launcher(ALL, more)), ['Update ready 2', 'Favorites 2', 'From Plugins 2']);
   assert.deepEqual(filters(launcher(ALL, { ...more, tab: 'games' })), ['Update ready 2', 'Favorites 1', 'From Plugins 1']);
-  assert.deepEqual(filters(launcher(ALL, { ...more, tab: 'emus' })), ['Favorites 1', 'From Plugins 1']);
+  assert.deepEqual(filters(launcher(ALL, { ...more, tab: 'emus' })), ['Favorites 1']);
 });
 
 test('Update All means every update, whatever tab is open', () => {
@@ -82,6 +82,11 @@ test('Update All means every update, whatever tab is open', () => {
 test('From Plugins comes last, also after Not Installed', () => {
   const c = launcher([HOPPER, EMBER], { favs: ['hopper'], saved: ['later'] });
   assert.deepEqual(filters(c), ['All 3', 'Installed 2', 'Favorites 1', 'Not Installed 1', 'From Plugins 1']);
+});
+
+test('From Plugins is left out where everything is from a plugin', () => {
+  assert.deepEqual(filters(launcher(ALL, { tab: 'emus' })), []);
+  assert.equal(launcher(ALL, { tab: 'emus', filter: 'plug' }).S.lib.filter, 'all');
 });
 
 test('an update of the emulator is not one of each game added to it', () => {
