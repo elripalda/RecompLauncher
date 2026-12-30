@@ -112,6 +112,33 @@ test('an older release installs by its name, and the update on offer goes as an 
   assert.deepEqual(bp.did, [['update', 'g'], ['install', 'g', 'v0.9']]);
 });
 
+test('a row still installs the release it names when a newer update came in meanwhile', async () => {
+  const bp = bigPicture({ list: [rel('v1.1'), rel('v1.0')], S: { updates: { g: 'v1.1' } }, info: { offered: 'v1.1' } });
+  const items = await bp.open();
+  bp.S.updates.g = 'v1.2';
+  items[0].run();
+  assert.deepEqual(bp.did, [['install', 'g', 'v1.1']]);
+});
+
+test('a release with no build stays out when a newer list comes in while the first is asked about', async () => {
+  const bp = bigPicture({ list: [rel('v1.1'), rel('v1.0'), rel('v0.9')], info: { builds: ['v1.0', 'v0.9'] } });
+  const opening = bp.open();
+  // The sheet waits for the list first, then asks.
+  await null;
+  await null;
+  bp.S.updInfo = {};
+  assert.deepEqual(names(await opening), ['v1.0', 'v0.9']);
+});
+
+test('while one game of a pack runs the others can\'t pick a release', async () => {
+  const pack = { id: 'pack', tag: 'v1.0', repo: 'x/g' };
+  // As the core tells it: the pack and the game that was started.
+  const S = { library: { pack, 'pack--b': { ...pack, id: 'pack--b' } }, running: new Set(['pack', 'pack--a']) };
+  const bp = bigPicture({ list: [rel('v1.0'), rel('v0.9')], S });
+  await bp.open('pack--b');
+  assert.deepEqual([bp.sheets, bp.did], [[], ['Close the game and wait for its downloads first.']]);
+});
+
 test('one game of a pack shows the pack\'s version as installed, and offers the pack\'s update', async () => {
   const pack = { id: 'pack', tag: 'v1.0', repo: 'x/g' };
   const S = { library: { pack, 'pack--a': { ...pack, id: 'pack--a' } }, updates: { pack: 'v1.1' } };

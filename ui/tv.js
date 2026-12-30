@@ -3865,9 +3865,11 @@
     const g = S.library[id], a = libAppOf(id);
     if (relBusy(id)) return toast(t('Close the game and wait for its downloads first.'), true);
     await relsFor(a.repo).wait;
-    const r = relsFor(a.repo);
     if (!(S.updInfo || {})[id]) await askUpdInfo(id);
+    // A newer release list that comes in meanwhile drops the answer: asked again, about that one.
+    while (S.updInfo[id] == null && !left()) await askUpdInfo(id);
     if (left()) return;
+    const r = relsFor(a.repo);
     const list = r.list.filter((x) => relOffer(id, g, r.list, x).why !== 'nobuild');
     if (!list.length) return toast(r.error ? t(r.error) : t('No other versions for this PC.'), !!r.error);
     const on = relPickOn(id, list), latest = latestRel(a, list, g);
@@ -3878,7 +3880,9 @@
         if (have) return null;
         // A download can have started since the sheet opened.
         if (relBusy(id)) return toast(t('Close the game and wait for its downloads first.'), true);
-        return o.why === 'update' ? updateGame(id) : startInstall(id, undefined, x.tag_name);
+        // So can a newer update have come: this row still installs the release it names.
+        const offered = o.why === 'update' && S.updates[parentId(id)] === x.tag_name;
+        return offered ? updateGame(id) : startInstall(id, undefined, x.tag_name);
       } };
     };
     const items = shownRels(list, 10, g.tag, on).map(item);

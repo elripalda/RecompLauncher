@@ -4251,7 +4251,7 @@ function relOffer(id, inst, list, x) {
   return { why: '', label: li < ii ? t('Update') : t('Downgrade') };
 }
 // No other release goes in while one downloads or the game runs.
-const relBusy = (id) => !!S.jobs[parentId(id)] || S.running.has(id);
+const relBusy = (id) => !!S.jobs[parentId(id)] || S.running.has(parentId(id));
 // The offer in the Updates tab: the tab takes the player to the page's own Update button, so an
 // update always starts one way (asked about a crashing release, waiting for another build).
 function relState(id, inst, list, x) {
@@ -4266,16 +4266,17 @@ function relState(id, inst, list, x) {
   return `${checking}${pill}<button type="button" class="btn sm${o.main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(o.label)}</button>`;
 }
 // Android puts an older version of an app on only after the newer one is uninstalled: asked, and
-// uninstalled. False when the player keeps the newer one. True anywhere else, and when `tag` isn't
-// older than the version installed.
+// uninstalled. False when the player keeps the newer one. True anywhere else, and when `tag` (the
+// store's release without one, as leaving a beta asks for) isn't older than the version installed.
 async function clearNewerApk(id, tag) {
   const g = S.library[id];
-  if (S.os !== 'android' || !g || !g.tag || !tag) return true;
+  const to = tag || storeTag(byId(id), g);
+  if (S.os !== 'android' || !g || !g.tag || !to) return true;
   const repo = (byId(id) || g).repo;
   await relsFor(repo).wait;
   const at = (v) => relsFor(repo).list.findIndex((x) => relKey(x.tag_name) === relKey(v));
-  if (at(g.tag) < 0 || at(tag) <= at(g.tag)) return true;
-  const title = tf('Go back to {v}?', { v: tag });
+  if (at(g.tag) < 0 || at(to) <= at(g.tag)) return true;
+  const title = tf('Go back to {v}?', { v: to });
   const why = esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'));
   const v = await ask(title, `<p>${why}</p>`, [{ label: t('Cancel'), icon: 'chevL', v: null, main: true }, { label: t('Uninstall, then install'), icon: 'down', v: 'go' }], false, `<h3>${esc(title)}</h3><p class="tv-sreq-p">${why}</p>`);
   if (v !== 'go') return false;
