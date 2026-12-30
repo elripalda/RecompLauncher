@@ -470,7 +470,7 @@ function stateRead() {
     invoke: () => new Promise((ok) => answers.push((theme) => ok({ settings: { theme } }))),
     ...Object.fromEntries(names.map((n) => [n, () => {}])),
   });
-  vm.runInContext(fn('refreshState'), c);
+  vm.runInContext(fn('setupJobsRead') + fn('refreshState'), c);
   return { c, S: c.S, answers };
 }
 

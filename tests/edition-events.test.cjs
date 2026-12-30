@@ -119,10 +119,10 @@ test('one game of a pack failing behind another game of it is said', () => {
 });
 
 test('a setup still running when the page reads the state again stays with its game', () => {
-  const line = read('app.js').match(/^ {2}S\.setupJobs = .*st\.setupJobs.*$/m)[0];
-  const c = page({ st: { setupJobs: { 'solo--ps': { step: 'extras' }, 'pack--one': { step: 'read' } } } });
-  vm.runInContext(line, c);
-  assert.deepEqual(Object.keys(c.S.setupJobs), ['solo', 'pack--one']);
+  const c = page();
+  vm.runInContext(read('app.js').match(/^function setupJobsRead\([^]*?^}/m)[0], c);
+  const jobs = c.setupJobsRead({ 'solo--ps': { step: 'extras' }, 'pack--one': { step: 'read' } });
+  assert.deepEqual(Object.keys(jobs), ['solo', 'pack--one']);
 });
 
 test("an edition's own saves: their sync and their new copies show on the game's page", () => {
