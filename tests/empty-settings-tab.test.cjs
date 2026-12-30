@@ -50,7 +50,7 @@ function settingsPage(looks, failed = false) {
   const env = {
     S: { os: 'windows', setup: { g: { ...EMPTY, actions: [] } }, looks: { g: looks }, library: {} }, Looks, window: { Looks }, looksHere: () => true,
     byId: () => ({ id: 'g', name: 'G' }), loadSetup() {}, loadLooks() {}, tvSettingRows: () => [], t: String, tf: String, esc: String, svg: () => '',
-    backdrop: () => '', gameBar: () => '', region: String, pageHead: () => '', hints: () => '',
+    backdrop: () => '', gameBar: () => '', region: String, pageHead: (title, sub) => sub, hints: () => '',
   };
   return new Function(...Object.keys(env), `${src}\nreturn pageGameSettings('g');`)(...Object.values(env));
 }
@@ -83,3 +83,8 @@ for (const [name, condition] of [['button', button], ['Options entry', entry]]) 
     assert.equal(shows(condition, EMPTY, true), true);
   });
 }
+
+test('a page without shaders to pick doesn\'t say how to fine-tune one', () => {
+  assert.match(settingsPage({ ok: true, look: '', amount: 50 }), /Press Home while you play/);
+  assert.doesNotMatch(settingsPage({ ok: false, why: 'This game draws with Metal.' }), /Press Home while you play/);
+});
