@@ -511,63 +511,55 @@ pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
     with_known_project_status(dir, cat)
 }
 
-/// owner/repo from a GitHub link (or "owner/repo" itself), or gitlab:group/project from a GitLab
-/// one (with or without /-/releases, a trailing .git, subgroups too).
-pub fn repo_from_link(s: &str) -> Option<String> {
-    let s = s.trim().trim_end_matches('/');
-    let s = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://")).unwrap_or(s);
-    let s = s.strip_prefix("www.").unwrap_or(s);
-    // sourceforge.net/projects/<name>/... or sourceforge.net/p/<name>/...
-    if let Some(rest) = s.strip_prefix("sourceforge.net/projects/").or_else(|| s.strip_prefix("sourceforge.net/p/")) {
-        let name = rest.split(['/', '?', '#']).next().unwrap_or("").to_ascii_lowercase();
-        let repo = format!("sourceforge:{name}");
-        return repo_ok(&repo).then_some(repo);
-    }
-    if let Some(n) = s.strip_prefix("sourceforge:") {
-        let repo = format!("sourceforge:{n}");
-        return repo_ok(&repo).then_some(repo);
-    }
-    if let Some(rest) = s.strip_prefix("gitlab.com/") {
-        let rest = rest.split(['?', '#']).next().unwrap_or("");
-        let rest = rest.split("/-/").next().unwrap_or("").trim_end_matches('/');
-        let rest = rest.strip_suffix(".git").unwrap_or(rest);
-        let repo = format!("gitlab:{rest}");
-        return repo_ok(&repo).then_some(repo);
-    }
-    // Only GitHub: another site's link (its host has a dot) isn't one.
-    let rest = match s.strip_prefix("github.com/") {
-        Some(r) => r,
-        None if s.split('/').next().map(|h| h.contains('.')).unwrap_or(false) => return None,
-        None => s,
-    };
-    let mut parts = rest.split(['/', '?', '#']).filter(|p| !p.is_empty());
-    let (o, r) = (parts.next()?, parts.next()?);
-    let r = r.strip_suffix(".git").unwrap_or(r);
-    let repo = format!("{o}/{r}");
+/// The project a link points to, as the catalog names it: owner/repo on GitHub, gitlab:group/project,
+/// sourceforge:name, or forgejo:server/owner/repo for any other server. However it was typed: with or
+/// without https://, in any letter case, a page inside the project (/releases) or its .git address. A
+/// project's name as the catalog writes it is one too. Whether another server is a Forgejo or Gitea
+/// one only the server can say (forgejo_server).
+pub fn project_of(link: &str) -> Option<String> {
+    let link = link.trim();
+    let named = ["gitlab:", "sourceforge:", "forgejo:"].iter().any(|host| link.starts_with(host));
+    let repo = if named { link.to_string() } else { project_in(link)? };
     repo_ok(&repo).then_some(repo)
 }
 
-/// A link to a project on some other server, as host, owner and name: https://<host>/<owner>/<name>
-/// and anything after it (/releases, /src/branch/main). Whether that server is a Forgejo or Gitea
-/// one only the server can say (forgejo_server).
-pub fn forgejo_from_link(s: &str) -> Option<(String, String, String)> {
-    let s = s.trim().trim_end_matches('/');
-    let s = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://"))?;
-    let mut parts = s.split(['/', '?', '#']);
-    let host = parts.next()?.to_ascii_lowercase();
-    let owner = parts.next()?.to_string();
-    let name = parts.next()?;
-    let name = name.strip_suffix(".git").unwrap_or(name).to_string();
-    let known = ["github.com", "www.github.com", "gitlab.com", "www.gitlab.com", "sourceforge.net", "www.sourceforge.net"];
-    if known.contains(&host.as_str()) || !server_ok(&host) || !part_ok(&owner) || !part_ok(&name) {
-        return None;
+fn project_in(link: &str) -> Option<String> {
+    let address = match link.split_once("://") {
+        Some((scheme, rest)) => ["https", "http"].iter().any(|s| scheme.eq_ignore_ascii_case(s)).then_some(rest)?,
+        None => link,
+    };
+    let mut parts = address.split(['?', '#']).next()?.split('/').filter(|p| !p.is_empty());
+    let first = parts.next()?;
+    let path: Vec<&str> = parts.map(|p| p.strip_suffix(".git").unwrap_or(p)).collect();
+    // No server in it: owner/repo, which is on GitHub.
+    if !first.contains('.') && address == link {
+        return Some(format!("{first}/{}", path.first()?));
     }
-    Some((host, owner, name))
+    let server = first.to_ascii_lowercase();
+    match (server.strip_prefix("www.").unwrap_or(&server), path.as_slice()) {
+        ("github.com", [owner, name, ..]) => Some(format!("{owner}/{name}")),
+        ("gitlab.com", groups) => {
+            let project: Vec<&str> = groups.iter().take_while(|p| **p != "-").copied().collect();
+            Some(format!("gitlab:{}", project.join("/")))
+        }
+        ("sourceforge.net", ["projects" | "p", name, ..]) => Some(format!("sourceforge:{}", name.to_ascii_lowercase())),
+        ("github.com" | "sourceforge.net", _) => None,
+        (_, [owner, name, ..]) => Some(format!("forgejo:{server}/{owner}/{name}")),
+        _ => None,
+    }
 }
 
 /// Servers that answered as Forgejo or Gitea since the launcher opened: a second link to one is
 /// taken at once.
 static FORGEJO_SERVERS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The project a pasted link is: GitHub, GitLab or SourceForge by its address; any other server
+/// only when it answers as a Forgejo or Gitea server does (their addresses are their own).
+pub async fn project_there(http: &reqwest::Client, link: &str) -> Option<String> {
+    let repo = project_of(link)?;
+    let Some((host, ..)) = forgejo_parts(&repo) else { return Some(repo) };
+    forgejo_server(http, host).await.then_some(repo)
+}
 
 /// Whether `host` is a Forgejo or Gitea server: both answer /api/v1/version with {"version": ...}.
 /// Only a public host name is asked, briefly, with nothing of the player's.
@@ -1385,7 +1377,7 @@ pub fn mark_hosts(cat: &mut Value) {
         let Some(r) = a.get("repo").and_then(Value::as_str).map(str::to_string) else { continue };
         if host == "sourceforge" && !is_sourceforge(&r) {
             // The project's short name, or a link to it (any page of the project).
-            let repo = repo_from_link(&r).filter(|x| is_sourceforge(x)).unwrap_or_else(|| format!("sourceforge:{}", r.trim().trim_end_matches('/').to_ascii_lowercase()));
+            let repo = project_of(&r).filter(|x| is_sourceforge(x)).unwrap_or_else(|| format!("sourceforge:{}", r.trim().trim_end_matches('/').to_ascii_lowercase()));
             a["repo"] = Value::String(repo);
             continue;
         }
@@ -1796,12 +1788,12 @@ mod tests {
 
     #[test]
     fn gitlab_projects() {
-        assert_eq!(super::repo_from_link("https://gitlab.com/a/b").as_deref(), Some("gitlab:a/b"));
-        assert_eq!(super::repo_from_link("https://gitlab.com/a/b/c.git").as_deref(), Some("gitlab:a/b/c"));
-        assert_eq!(super::repo_from_link("gitlab.com/a/b/-/releases").as_deref(), Some("gitlab:a/b"));
-        assert_eq!(super::repo_from_link("https://gitlab.com/a/b/-/releases/v1?x=1").as_deref(), Some("gitlab:a/b"));
-        assert_eq!(super::repo_from_link("https://gitlab.com/a"), None);
-        assert_eq!(super::repo_from_link("https://gitlab.com/a/../b"), None);
+        assert_eq!(super::project_of("https://gitlab.com/a/b").as_deref(), Some("gitlab:a/b"));
+        assert_eq!(super::project_of("https://gitlab.com/a/b/c.git").as_deref(), Some("gitlab:a/b/c"));
+        assert_eq!(super::project_of("gitlab.com/a/b/-/releases").as_deref(), Some("gitlab:a/b"));
+        assert_eq!(super::project_of("https://gitlab.com/a/b/-/releases/v1?x=1").as_deref(), Some("gitlab:a/b"));
+        assert_eq!(super::project_of("https://gitlab.com/a"), None);
+        assert_eq!(super::project_of("https://gitlab.com/a/../b"), None);
         // Releases through the site's gl.php, cached apart from GitHub's.
         assert!(super::releases_url("gitlab:a/b/c").ends_with("/api/gl.php?repo=a%2Fb%2Fc"));
         assert!(super::releases_url("a/b").ends_with("/api/gh.php?repo=a/b"));
@@ -1827,10 +1819,10 @@ mod tests {
         assert!(!super::own_download("sourceforge:cogbox", "https://evil.example/projects/cogbox/files/x.7z", None));
         assert!(!super::own_download("sourceforge:cogbox", "https://sourceforge.net/projects/cogbox/files/../../athelas/files/x.7z", None));
         assert!(!super::own_download("sourceforge:cogbox", "https://cogbox.dl.sourceforge.net/project/cogbox/x.7z", None));
-        assert_eq!(super::repo_from_link("https://sourceforge.net/projects/cogbox/").as_deref(), Some("sourceforge:cogbox"));
-        assert_eq!(super::repo_from_link("sourceforge.net/projects/cogbox/files/0.4.8/").as_deref(), Some("sourceforge:cogbox"));
-        assert_eq!(super::repo_from_link("https://sourceforge.net/p/athelas/wiki/Home/").as_deref(), Some("sourceforge:athelas"));
-        assert_eq!(super::repo_from_link("https://sourceforge.net/projects/x/"), None);
+        assert_eq!(super::project_of("https://sourceforge.net/projects/cogbox/").as_deref(), Some("sourceforge:cogbox"));
+        assert_eq!(super::project_of("sourceforge.net/projects/cogbox/files/0.4.8/").as_deref(), Some("sourceforge:cogbox"));
+        assert_eq!(super::project_of("https://sourceforge.net/p/athelas/wiki/Home/").as_deref(), Some("sourceforge:athelas"));
+        assert_eq!(super::project_of("https://sourceforge.net/projects/x/"), None);
         assert!(super::releases_url("sourceforge:cogbox").ends_with("/api/sf.php?repo=cogbox"));
         assert!(super::releases_file(std::path::Path::new("d"), "sourceforge:cogbox").ends_with("sourceforge_cogbox.json"));
         assert!(super::repo_ok("sourceforge:co-gbox2") && !super::repo_ok("sourceforge:CogBox") && !super::repo_ok("sourceforge:a/b") && !super::repo_ok("sourceforge:a"));
@@ -1905,12 +1897,11 @@ mod tests {
 
     #[test]
     fn github_links() {
-        assert_eq!(super::repo_from_link("https://github.com/danielgomesvieira2000/burnout3-pc").as_deref(), Some("danielgomesvieira2000/burnout3-pc"));
-        assert_eq!(super::repo_from_link("github.com/a/b.git").as_deref(), Some("a/b"));
-        assert_eq!(super::repo_from_link("https://github.com/a/b/releases/tag/v1").as_deref(), Some("a/b"));
-        assert_eq!(super::repo_from_link("a/b").as_deref(), Some("a/b"));
-        assert_eq!(super::repo_from_link("https://gitlab.com/a/b").as_deref(), Some("gitlab:a/b"));
-        assert_eq!(super::repo_from_link("https://codeberg.org/a/b"), None);
+        assert_eq!(super::project_of("https://github.com/danielgomesvieira2000/burnout3-pc").as_deref(), Some("danielgomesvieira2000/burnout3-pc"));
+        assert_eq!(super::project_of("github.com/a/b.git").as_deref(), Some("a/b"));
+        assert_eq!(super::project_of("https://github.com/a/b/releases/tag/v1").as_deref(), Some("a/b"));
+        assert_eq!(super::project_of("a/b").as_deref(), Some("a/b"));
+        assert_eq!(super::project_of("https://gitlab.com/a/b").as_deref(), Some("gitlab:a/b"));
         assert_eq!(super::name_from_repo("x/burnout3-pc"), "Burnout3 PC");
         assert_eq!(super::name_from_repo("x/gt3_revisited"), "Gt3 Revisited");
     }
@@ -2103,19 +2094,26 @@ mod tests {
 
     #[test]
     fn a_link_to_another_server_is_read_as_host_owner_and_name() {
-        let got = |s: &str| forgejo_from_link(s).map(|(h, o, n)| format!("{h} {o} {n}"));
-        assert_eq!(got("https://Git.Example.dev/Studio/Hopper").as_deref(), Some("git.example.dev Studio Hopper"));
-        assert_eq!(got("https://git.example.dev/Studio/Hopper/releases").as_deref(), Some("git.example.dev Studio Hopper"));
-        assert_eq!(got("https://git.example.dev/Studio/Hopper.git/").as_deref(), Some("git.example.dev Studio Hopper"));
-        assert_eq!(got("http://git.example.dev/Studio/Hopper?tab=readme").as_deref(), Some("git.example.dev Studio Hopper"));
-        // Not one: no project in it, GitHub's or GitLab's, a machine on the local network, no scheme.
-        assert_eq!(got("https://www.example.com"), None);
-        assert_eq!(got("https://example.com/news"), None);
-        assert_eq!(got("https://github.com/Studio/Hopper"), None);
-        assert_eq!(got("https://gitlab.com/Studio/Hopper"), None);
-        assert_eq!(got("https://192.168.1.20/Studio/Hopper"), None);
-        assert_eq!(got("https://localhost/Studio/Hopper"), None);
-        assert_eq!(got("git.example.dev/Studio/Hopper"), None);
+        let hopper = Some("forgejo:git.example.dev/Studio/Hopper".to_string());
+        for link in ["https://Git.Example.dev/Studio/Hopper", "https://git.example.dev/Studio/Hopper/releases", "https://git.example.dev/Studio/Hopper.git/",
+            "http://git.example.dev/Studio/Hopper?tab=readme", "git.example.dev/Studio/Hopper", "forgejo:git.example.dev/Studio/Hopper"] {
+            assert_eq!(project_of(link), hopper, "{link}");
+        }
+    }
+
+    #[test]
+    fn a_link_with_no_project_in_it_is_none() {
+        for link in ["", "not a link", "https://github.com/", "https://github.com/owner", "https://www.example.com", "https://example.com/news", "https://192.168.1.20/Studio/Hopper",
+            "https://localhost/Studio/Hopper", "localhost/", "ftp://example.com/a/b", "https://user:pass@github.com/owner/repo"] {
+            assert_eq!(project_of(link), None, "{link}");
+        }
+    }
+
+    #[test]
+    fn a_github_link_is_read_however_it_was_typed() {
+        for link in ["Github.com/owner/repo", "HTTPS://GitHub.com/owner/repo.git/", "www.github.com/owner/repo/releases", "https://github.com/owner/repo.git#readme"] {
+            assert_eq!(project_of(link).as_deref(), Some("owner/repo"), "{link}");
+        }
     }
 
     #[test]
