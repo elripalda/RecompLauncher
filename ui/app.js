@@ -8854,10 +8854,8 @@ const fbIcon = (k, size = 20) => `<svg width="${size}" height="${size}" viewBox=
 // The files a picker wants: by extension, or anything when it says '*'.
 // Archives show in every picker, to be extracted on the spot.
 const FB_ARCHIVE = /\.(zip|7z|rar)$/i;
-function fbAccepts(opts, e) {
-  if (!e.dir && FB_ARCHIVE.test(e.name)) return true;
-  return fbTakes(opts, e);
-}
+const fbArchive = (e) => !e.dir && FB_ARCHIVE.test(e.name);
+const fbAccepts = (opts, e) => fbArchive(e) || fbTakes(opts, e);
 // What can be picked (an archive only when the picker asks for one).
 function fbTakes(opts, e) {
   if (e.dir) return true;
@@ -9069,7 +9067,7 @@ function fbActivate() {
   const e = fbRows()[FB.sel];
   if (!e) return;
   if (e.dir && !fbProgramBundle(FB.opts, e)) return fbGo(e.path);
-  if (!fbTakes(FB.opts, e) && FB_ARCHIVE.test(e.name)) return fbExtract();
+  if (!fbTakes(FB.opts, e) && fbArchive(e)) return fbExtract();
   fbPick();
 }
 // The file that's selected, or for a folder picker the selected folder (or the one that's open).
@@ -9092,7 +9090,7 @@ function fbFoot() {
   $('.fb-pick', foot).disabled = !p;
   const sel = fbRows()[FB.sel];
   const x = $('.fb-x', foot);
-  if (x) { x.hidden = !(sel && !sel.dir && /\.(zip|7z|rar)$/i.test(sel.name)); x.disabled = !!FB.extracting; }
+  if (x) { x.hidden = !(sel && fbArchive(sel)); x.disabled = !!FB.extracting; }
 }
 // Pinned folders, at the top of the side: kept with the launcher's settings.
 const fbPins = () => ((S.settings.ui || {}).fb_pins || []).filter((p) => typeof p === 'string');

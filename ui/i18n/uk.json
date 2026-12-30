@@ -4468,6 +4468,7 @@
  "Move Right": "Праворуч",
  "Nothing to paste.": "Немає чого вставляти.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json від {plugin} не можна використати, тому нічого не завантажено: {why}",
+ "Only the first 2,000 items are shown.": "Показано лише перші 2000 елементів.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "«Безпека Windows» заблокувала {file}: файл здався їй шкідливим.",
  "RecompLauncher keeps going in the tray": "RecompLauncher і далі працює в треї",
  "{name} is still setting up.": "{name}: налаштування ще триває.",
