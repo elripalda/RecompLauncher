@@ -449,26 +449,28 @@ const siteOf = (p) => tf('{name} {v} ({size}) from {site}', { name: p.name, v: p
 const isPlugOn = (id) => plugOn().some((p) => p.manifest.id === id);
 
 // The program (of the list, or of a file) that comes along when the plugin is installed or updated.
-// None on an update when the program isn't in the Library, or is this one already: only the plugin
-// goes in then. None either while the plugin is off.
+// None when it's in the Library already, from before the plugin was uninstalled for example, and on
+// an update when the player took it out: only the plugin goes in then. None either while the plugin
+// is off.
 function programWith(id, program, update) {
   if (!program) return null;
-  if (!update) return S.plugins.all_off ? null : program;
   const have = programOf(id);
-  return have && have.sha256 !== program.sha256 && isPlugOn(id) ? program : null;
+  if (have && have.sha256 === program.sha256) return null;
+  if (update) return have && isPlugOn(id) ? program : null;
+  return S.plugins.all_off ? null : program;
 }
 // What the player is told about it before the press.
 function programLine(id, program, update) {
   const comes = programWith(id, program, update);
   if (comes) return tf('Also downloads {program}.', { program: siteOf(comes) });
-  if (program && !update) return tf('{name} isn\'t downloaded while every plugin is turned off.', { name: program.name });
+  if (program && !update && !programOf(id)) return tf('{name} isn\'t downloaded while every plugin is turned off.', { name: program.name });
   return '';
 }
 const programNote = (id, program, update) => { const line = programLine(id, program, update); return line ? `<span class="plug-brings">${esc(line)}</span>` : ''; };
 
 // The program's folder in an install window, with the button to pick another. `where.dir` has the pick.
 function programFolder(id, program, where) {
-  if (!programWith(id, program, false)) return '';
+  if (programOf(id) || !programWith(id, program, false)) return '';
   where.dir = where.dir || S.settings.library_dir || '';
   return `<div class="plug-dl"><span data-prog-dir>${esc(tf('Downloads go to {folder}', { folder: where.dir }))}</span><button type="button" class="btn sm" data-x="where">${esc(t('Change…'))}</button></div>`;
 }

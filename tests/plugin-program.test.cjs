@@ -176,3 +176,16 @@ test('another download of a plugin has no tile', () => {
 test('a plugin with only a program has no question to turn off', () => {
   assert.doesNotMatch(launcher().run('installedCard(S.plugins.plugins[0])'), /plug-ask/);
 });
+
+test('a plugin put back finds its program in the Library and downloads nothing', async () => {
+  const l = launcher({ library: inLibrary(NEW) });
+  assert.equal(l.run('programLine("emu-plugin", S.plugCat.plugins[0].program, false)'), '');
+  await l.ctx.window.plugGetListed('emu-plugin', false, async () => true);
+  assert.deepEqual(l.asked(), []);
+});
+
+test('a plugin put back with a newer program updates it where it is, with no folder to pick', () => {
+  const l = launcher({ library: inLibrary(OLD) });
+  assert.equal(l.run('programLine("emu-plugin", S.plugCat.plugins[0].program, false)'), LINE);
+  assert.equal(l.run('programFolder("emu-plugin", S.plugCat.plugins[0].program, {})'), '');
+});

@@ -4065,7 +4065,7 @@
     const on = S.plugins.all_off ? t('Every plugin is turned off now, so it stays off until you turn them back on.') : t('It\'s turned on once it\'s installed.');
     const intro = update ? tf('Version {v} also wants to:', { v: e.version }) : t('It can:');
     const brings = window.programLine(e.id, r.program, update);
-    const folder = !update && window.programWith(e.id, r.program, false);
+    const folder = !update && !programOf(e.id) && window.programWith(e.id, r.program, false);
     if (folder) where.dir = where.dir || S.settings.library_dir || '';
     const comes = brings ? `<p class="tv-sh-p"><b>${esc(brings)}</b></p>` : '';
     const foot = update ? '' : `<p class="tv-sh-p">${esc(window.plugWho(e.version, e.by, r.ours, true))}</p><p class="tv-sh-p">${esc(on)}</p>`;
