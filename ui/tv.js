@@ -697,9 +697,7 @@
     }
   }
 
-  // A paused update is listed with the downloads, so it isn't one that's ready.
-  const upsReady = () => Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id] && !(S.paused || {})[id]);
-  const updatesReady = () => upsReady().length + (S.launcherUpd ? 1 : 0);
+  const updatesReady = () => readyUpdates().length + (S.launcherUpd ? 1 : 0);
   // Settings, or its Customization page: the same rows and the same panel beside them.
   const setView = () => TV.view === 'settings' || TV.view === 'custom';
   const tabOf = () => (['about', 'saves', 'storage', 'custom', 'plugins'].includes(TV.view) ? 'settings' : TV.view === 'player' ? 'achievements' : GAMEVIEWS.includes(TV.view) ? TV.from || 'home' : TV.view);
@@ -1887,10 +1885,10 @@
     const found = q ? sideBySide(each) : oneEach(each, srt === 'new');
     // "Hide ended" doesn't lose them: they wait in a closed box under the list, greyed out.
     const gone = TV.dended ? (q ? sideBySide : (l) => oneEach(l, srt === 'new'))(byOrder(chain(true))) : [];
-    // Discover's own order (no sort picked): Easy Setup recomps first.
-    // On a handheld, the games handheld players say run well come first.
+    // Discover's own order (no sort picked): Easy Setup recomps first, and on a handheld the games
+    // handheld players say run well before those.
     const hhFirst = (l) => (S.handheld ? [...l].sort((x, y) => (window.greatHandheld(y) ? 1 : 0) - (window.greatHandheld(x) ? 1 : 0)) : l);
-    const list = hhFirst(TV.dsort ? found : turnkeyFirst(found));
+    const list = TV.dsort ? found : hhFirst(turnkeyFirst(found));
     return { apps, each, list, gone };
   }
   function pageDiscover() {
@@ -1954,7 +1952,7 @@
   const selfGo = () => (S.updatesItself ? t('Update') : t('Download It'));
   // The updates that are ready, each started with A right here.
   function dlUpdates() {
-    const ups = upsReady(), lu = S.launcherUpd;
+    const ups = readyUpdates(), lu = S.launcherUpd;
     const go = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
     const rows = ups.map((id) => {
       const fromTo = withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to');
@@ -2188,7 +2186,7 @@
     const games = o ? (o.games || []).map((x) => ({ ...x, g: S.library[x.id] || {}, a: byId(x.id) })).filter((x) => x.g.name || x.a) : [];
     const withSaves = games.filter((x) => x.copies).sort((p, q) => ((q.newest || {}).when || 0) - ((p.newest || {}).when || 0));
     const none = games.length - withSaves.length;
-    const items = withSaves.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="tv-item tv-stor" data-f data-key="sv:${esc(x.id)}" data-tvact="gsaves" data-id="${esc(x.id)}">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${esc(tf('Last saved {when}', { when: ago(x.newest.when) }))}${x.cloudOn === true ? ' · ' + esc(t('In the cloud')) : ''}</small></span><span class="tv-stor-r"><b>${esc(tn(x.copies, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(x.size))}</small></span></button>`; }).join('');
+    const items = withSaves.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="tv-item tv-stor" data-f data-key="sv:${esc(x.id)}" data-tvact="gsaves" data-id="${esc(x.id)}">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${esc(tf('Last saved {when}', { when: ago(x.newest.when) }))}${x.cloudOn === true ? ' · ' + esc(savePlace(x).label) : ''}</small></span><span class="tv-stor-r"><b>${esc(tn(x.copies, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(x.size))}</small></span></button>`; }).join('');
     return `${backdrop(null)}${gameBar()}
       ${region(`${pageHead(t('Saves'), t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}
         ${o && o.error ? `<p class="tv-empty">${esc(t(o.error))}</p>` : ''}
@@ -3503,7 +3501,7 @@
     if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
     if (TV.sheet) closeSheet();
     // The same steps as the desktop window (setup-steps.js), as items for the controller.
-    Object.assign(TS, { id, stage: 'steps', named: { at: 0 }, step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', upd: false });
+    Object.assign(TS, { id, stage: 'steps', named: { at: 0, error: takeSetupNote(id) }, step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', upd: false });
     tsDraw();
     sfx('open');
   }
@@ -3620,9 +3618,9 @@
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         } },
         { run: () => {
-          cancelSetup(id);
           TS.stage = 'cancelled';
           closeSheet();
+          cancelSetup(id);
           toast(tf('Setup for {name} was cancelled.', { name: a.name }));
         } }
       ];
@@ -3723,8 +3721,9 @@
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         }
         if (TS.stage === 'convert') invoke('convert_cancel').catch(() => {});
-        if (TS.stage === 'ready') { forgetSetup(id); loadSetup(id); }
         setupClosed(id);
+        // In the background it goes on, and a cancelled one is read again once it stopped (cancelSetup).
+        if (!['run', 'bg', 'cancelled'].includes(TS.stage)) readSetupAfter(id, TS.stage);
         TS.id = null;
         TS.upd = false;
         clearInterval(TS.tick); TS.tick = 0;
@@ -3863,9 +3862,9 @@
     }
     tsDraw();
   }
-  T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && idOnPage(p.id) === TS.id && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
+  T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && setupShows(p.id) && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
   window.tvSetup = tvSetup;
-  window.tvSetupBusy = () => !!(TV.on && TS.id);
+  window.tvSetupId = () => (TV.on ? TS.id : null);
 
   async function versionsSheet(id) {
     let list = [];

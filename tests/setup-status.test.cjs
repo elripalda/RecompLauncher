@@ -46,8 +46,8 @@ test('Easy Setup tells the core when its window opens and closes, in both modes'
   // Closed: as it closes, sent to the background, or cancelled.
   assert.match(app, /SU\.el = null;\r?\n\s*setupClosed\(closingId\);/);
   assert.match(app, /function suBackground\(\) \{\r?\n\s*suDrive\.stop\(\); suTickStop\(\);(?:\r?\n[^\n]*){1,4}\r?\n\s*setupClosed\(id\);/);
-  assert.match(app, /cancelSetup\(id\);\r?\n\s*setupClosed\(id\);/);
-  assert.match(tv, /setupClosed\(id\);\r?\n\s*TS\.id = null;/);
+  assert.match(app, /setupClosed\(id\);\r?\n[^\n]*SU\.el = null;[^\n]*\n\s*cancelSetup\(id\);/);
+  assert.match(tv, /setupClosed\(id\);(?:\r?\n[^\n]*){1,3}\r?\n\s*TS\.id = null;/);
 });
 
 test('a game built from a copy that is gone says it plays without it, instead of asking', () => {
