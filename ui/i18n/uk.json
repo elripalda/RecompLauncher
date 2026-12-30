@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Вибери зображення: PNG, JPG, WebP, GIF або BMP.",
  "Pick the game's folder.": "Вибери папку гри.",
  "Play the game once first: it makes its settings file then.": "Спершу зіграй один раз: тоді гра створить свій файл налаштувань.",
- "Plugins can install .zip, .7z and .rar files only.": "Плагіни можуть встановлювати лише файли .zip, .7z і .rar.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Плагіни можуть встановлювати файли .zip, .7z і .rar, а в Linux — і AppImage як окрему програму.",
  "Remove shared keys from the shared-key controls.": "Видаляй спільні ключі в керуванні спільними ключами.",
  "Close to tray": "Закривати в трей",
  "Start with your PC": "Запускати разом із ПК",
@@ -3153,7 +3153,7 @@
  "Stars on {host}": "Зірки на {host}",
  "The RecompLauncher update is too large. Try again later.": "Оновлення RecompLauncher завелике. Спробуй пізніше.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Для цього оновлення для Linux немає надійного завантаження AppImage через HTTPS. Спробуй пізніше.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Для цього оновлення для Linux ще не опубліковано правильну контрольну суму. Спробуй пізніше.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Для цього оновлення ще не опубліковано правильну контрольну суму. Спробуй пізніше.",
  "View on {host}": "Відкрити на {host}",
  "Add a Recomp": "Додати рекомп",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "Не вдалося прочитати цей проєкт. Перевір посилання або переконайся, що в ньому є реліз зі збірками для тебе.",
@@ -4471,5 +4471,6 @@
  "Caps": "Caps",
  "Move Left": "Ліворуч",
  "Move Right": "Праворуч",
- "Nothing to paste.": "Немає чого вставляти."
+ "Nothing to paste.": "Немає чого вставляти.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json від {plugin} не можна використати, тому нічого не завантажено: {why}"
 }
