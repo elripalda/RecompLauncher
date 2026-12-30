@@ -3818,20 +3818,13 @@ async fn game_in_steam(st: &App, steam: &Path, id: &str, restart: bool) -> Res<S
     let g = installed_or_game(st, id)?;
     // Its turn before looking whether Steam is open, as for the launcher itself (launcher_in_steam).
     let busy = steam_sync::Busy::wait().await?;
-    let was_running = shortcuts::steam_running();
-    if was_running {
-        if let Some(why) = shortcuts::cant_restart_steam() {
-            return Err(Error::Msg(why.into()));
-        }
-    }
-    if was_running && !restart {
+    let steam_now = shortcuts::steam_now(restart)?;
+    if steam_now == shortcuts::SteamNow::Ask {
         return Ok("steam_running".into());
     }
+    let was_running = steam_now == shortcuts::SteamNow::Restart;
     let (art, icon) = steam_art(st, id, &g).await;
     if was_running {
-        if let Some(why) = shortcuts::cant_restart_steam() {
-            return Err(Error::Msg(why.into()));
-        }
         trail::note(format!("Add to Steam ({id}): closing Steam"));
         shortcuts::close_steam(steam).await.inspect_err(|e| trail::note(format!("Add to Steam: {e}")))?;
     }
@@ -3857,15 +3850,11 @@ async fn launcher_in_steam(steam: &Path, restart: bool) -> Res<String> {
     // Kept until it's written, and taken before looking whether Steam is open: a sync may be about to
     // open it again.
     let _busy = steam_sync::Busy::wait().await?;
-    let was_running = shortcuts::steam_running();
-    if was_running {
-        if let Some(why) = shortcuts::cant_restart_steam() {
-            return Err(Error::Msg(why.into()));
-        }
-    }
-    if was_running && !restart {
+    let steam_now = shortcuts::steam_now(restart)?;
+    if steam_now == shortcuts::SteamNow::Ask {
         return Ok("steam_running".into());
     }
+    let was_running = steam_now == shortcuts::SteamNow::Restart;
     // Its own art in Steam's library: poster, banner, wide header and logo.
     let art = vec![
         ("p", include_bytes!("../steam-art/poster.jpg").to_vec(), "jpg"),
@@ -3874,9 +3863,6 @@ async fn launcher_in_steam(steam: &Path, restart: bool) -> Res<String> {
         ("_logo", include_bytes!("../steam-art/logo.png").to_vec(), "png"),
     ];
     if was_running {
-        if let Some(why) = shortcuts::cant_restart_steam() {
-            return Err(Error::Msg(why.into()));
-        }
         trail::note("Add to Steam (launcher): closing Steam");
         shortcuts::close_steam(steam).await.inspect_err(|e| trail::note(format!("Add to Steam: {e}")))?;
     }
