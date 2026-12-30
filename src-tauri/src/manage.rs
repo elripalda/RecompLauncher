@@ -55,6 +55,22 @@ pub(crate) fn mount_point(p: &Path) -> Option<PathBuf> {
     Some(here)
 }
 
+/// The drives these folders are on and the room on each, every drive once. A folder that isn't there
+/// (its drive is unplugged) is left out.
+pub fn drives_of<'a>(folders: impl Iterator<Item = &'a Path>) -> Vec<(String, u64)> {
+    let mut drives: Vec<(String, u64)> = vec![];
+    for p in folders.filter(|p| p.is_dir()) {
+        let drive = drive_of(p);
+        if drives.iter().any(|(d, _)| *d == drive) {
+            continue;
+        }
+        if let Some(free) = free_space(p) {
+            drives.push((drive, free));
+        }
+    }
+    drives
+}
+
 /// Size of everything under a folder.
 pub fn dir_size(p: &Path) -> u64 {
     let mut total = 0;
@@ -538,6 +554,20 @@ mod tests {
         assert!(!mount.is_empty());
         assert!(d.starts_with(&mount), "{mount}");
         assert_eq!(drive_of(Path::new("/")), "/");
+    }
+
+    // /dev/shm is a drive of its own on every Linux PC.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn games_on_two_drives_name_each_drive_once() {
+        let here = tmp("two-drives");
+        let (one, two) = (here.join("one"), here.join("two"));
+        fs::create_dir_all(&one).unwrap();
+        fs::create_dir_all(&two).unwrap();
+        let gone = here.join("gone");
+        let folders = [one.as_path(), Path::new("/dev/shm"), &two, &gone];
+        let drives: Vec<String> = drives_of(folders.into_iter()).into_iter().map(|(d, _)| d).collect();
+        assert_eq!(drives, vec![drive_of(&here), "/dev/shm".to_string()]);
     }
 
     #[test]

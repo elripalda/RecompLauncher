@@ -886,6 +886,10 @@
           "items": {
             "type": "string"
           },
+          "contains": {
+            "type": "string",
+            "pattern": "\\{game\\}"
+          },
           "description": "Added after start.args when one of these games is played. {game} is the player's file (one argument has to hold it) and {game_id} the game's id. The other paths work too."
         },
         "saves": {

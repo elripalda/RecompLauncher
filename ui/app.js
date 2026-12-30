@@ -116,18 +116,59 @@ const date = (s) => {
 };
 const catIcon = (k) => (GENRES[k] ? `<i class="cat-ico" style="--m:url(img/cat/${k}.png)" aria-hidden="true"></i>` : '');
 const osIcon = (k) => `<i class="os-ico" style="--m:url(img/${k}.svg)" title="${OS_NAME[k] || k}" aria-hidden="true"></i>`;
-const originName = (id) => ((S.cat && S.cat.origins) || []).find((o) => o.id === id)?.name || id || '';
+// Every console by the catalog's id: its name, and its colour (the website's) for its dot in lists.
+// The core keeps the rest (consoles.rs), and a test there holds the two to the same consoles.
+const CONSOLES = {
+  n64: ['Nintendo 64', '#e2453c'],
+  x360: ['Xbox 360', '#5dc21e'],
+  xbox: ['Xbox', '#2fa84f'],
+  xseries: ['Xbox Series X|S', '#107c10'],
+  xone: ['Xbox One', '#0b8f52'],
+  ps1: ['PlayStation', '#9aa4b2'],
+  ps2: ['PlayStation 2', '#3d7dd8'],
+  ps3: ['PlayStation 3', '#7b8794'],
+  ps4: ['PlayStation 4', '#2f6fe0'],
+  ps5: ['PlayStation 5', '#e8edf3'],
+  psp: ['PSP', '#5b6b8c'],
+  vita: ['PS Vita', '#5c8de6'],
+  gc: ['GameCube', '#8a6cf0'],
+  wii: ['Wii', '#4fc3f7'],
+  wiiu: ['Wii U', '#00a2c7'],
+  switch: ['Nintendo Switch', '#e60012'],
+  switch2: ['Nintendo Switch 2', '#ff3b47'],
+  '3ds': ['Nintendo 3DS', '#d6262d'],
+  ds: ['Nintendo DS', '#aab4c2'],
+  vb: ['Virtual Boy', '#c4121b'],
+  gba: ['Game Boy Advance', '#6c63ff'],
+  gbc: ['Game Boy Color', '#f2c12e'],
+  gb: ['Game Boy', '#9bbc0f'],
+  snes: ['Super Nintendo', '#b38cf2'],
+  nes: ['NES', '#c8102e'],
+  genesis: ['Genesis', '#1f6fd1'],
+  s32x: ['32X', '#d4a017'],
+  gg: ['Game Gear', '#3b82c4'],
+  sms: ['Master System'],
+  saturn: ['Saturn', '#4f7cff'],
+  dc: ['Dreamcast', '#ff8a3d'],
+  pce: ['TurboGrafx-16', '#c25bd6'],
+  atari2600: ['Atari 2600', '#d36b2c'],
+  amiga: ['Amiga', '#e5762b'],
+  cdi: ['CD-i', '#2bb3a3'],
+  arcade: ['Arcade', '#ff5fa2'],
+  mobile: ['Mobile', '#7dd3a8'],
+  pc: ['PC'],
+  other: ['Other', '#a7b3c4'],
+};
+const consoleColor = (id) => (CONSOLES[id] || [])[1] || CONSOLES.other[1];
+// A console's name: the catalog's, else (offline, or before it comes) the launcher's own.
+const originName = (id) => ((S.cat && S.cat.origins) || []).find((o) => o.id === id)?.name || (CONSOLES[id] || [])[0] || id || '';
 // The catalog's consoles A to Z for the pickers: the catalog keeps its own order, which reads as random.
 const originsAZ = () => [...((S.cat && S.cat.origins) || [])].sort((x, y) => x.name.localeCompare(y.name));
-// Each console's own colour (the website's), for its dot in lists.
-const CONSOLE_COLORS = { n64: '#e2453c', x360: '#5dc21e', xbox: '#2fa84f', xseries: '#107c10', xone: '#0b8f52', vita: '#5c8de6', pce: '#c25bd6', mobile: '#7dd3a8', ps1: '#9aa4b2', ps2: '#3d7dd8', ps3: '#7b8794', ps4: '#2f6fe0', gc: '#8a6cf0',
-  wii: '#4fc3f7', wiiu: '#00a2c7', snes: '#b38cf2', gba: '#6c63ff', gb: '#9bbc0f', ds: '#aab4c2', dc: '#ff8a3d', saturn: '#4f7cff', psp: '#5b6b8c', switch: '#e60012', switch2: '#ff3b47',
-  nes: '#c8102e', gbc: '#f2c12e', '3ds': '#d6262d', vb: '#c4121b', atari2600: '#d36b2c', ps5: '#e8edf3', genesis: '#1f6fd1', s32x: '#d4a017', gg: '#3b82c4', arcade: '#ff5fa2', cdi: '#2bb3a3', amiga: '#e5762b', other: '#a7b3c4' };
 // An icon for a list's choice (drops.js asks for it by the option's data-ico): "c:ps2" a console's
 // dot, "os:linux" a system's icon.
 window.dropIcon = (k) => {
   const [kind, v] = String(k || '').split(':');
-  if (kind === 'c') return `<span class="c-dot" style="--c:${CONSOLE_COLORS[v] || CONSOLE_COLORS.other}"></span>`;
+  if (kind === 'c') return `<span class="c-dot" style="--c:${consoleColor(v)}"></span>`;
   if (kind === 'os' && ['windows', 'linux', 'macos', 'android'].includes(v)) return osIcon(v);
   return '';
 };
@@ -595,11 +636,10 @@ async function makeConsoleFolders() {
 // what this shows is what it follows.
 async function consoleFolderNames() {
   const list = (await invoke('console_folder_names').catch(fail)) || [];
-  const byConsole = new Map(), names = {};
-  for (const f of list) { byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]); names[f.console] = f.label; }
-  // "playstation" is the one name that fits two consoles. The catalog's names first, as everywhere
-  // else; the core's when it isn't loaded (offline, or before it comes).
-  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c) !== c ? originName(c) : names[c] || c);
+  const byConsole = new Map();
+  for (const f of list) byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]);
+  // "playstation" is the one name that fits two consoles.
+  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c));
   const rows = [...byConsole].map(([c, names]) => `<li><b>${esc(label(c))}</b> <span class="muted">${esc(names.join(', '))}</span></li>`).join('');
   const how = t('The launcher reads what a file is from the file itself. A folder\'s name only decides for a disc it can\'t read inside (like a .chd), for a disc two consoles share (Xbox and Xbox 360, PlayStation and PlayStation 2), for arcade sets, and for an Atari 2600 .bin or .rom and a Genesis / Mega Drive .bin. Any part of a folder\'s name can say it, in any case; a Switch folder has to be named exactly.');
   const carts = t('Other cartridge games are known by their file type, so their folders can have any name.');
@@ -1647,12 +1687,12 @@ function progLabel(j) {
   if (j.phase === 'clone') return [t('Getting its project files'), ''];
   return [tf('{done} of {total}', { done: fmtB(j.done), total: fmtB(j.total) }), j.speed ? tf('{speed}/s', { speed: fmtB(j.speed) }) : ''];
 }
-function progress(id) {
+// `bare`: with no Skip in it, for Big Picture, where the whole bar is one button.
+function progress(id, bare = false) {
   const j = S.jobs[id] || (S.paused || {})[id];
   const [l, r] = progLabel(j);
   const busy = !j || (j.phase !== 'download' && j.phase !== 'paused') || !j.total;
-  // A backup that takes too long can be skipped: the update goes on without it.
-  const right = j && j.phase === 'backup' ? `<button type="button" class="link-btn" data-act="skip-backup">${esc(t('Skip'))}</button>` : esc(r);
+  const right = canSkip(id) && !bare ? `<button type="button" class="link-btn" data-act="skip-backup">${esc(t('Skip'))}</button>` : esc(r);
   return `<div class="prog" data-prog="${esc(id)}"><div class="track${busy ? ' busy' : ''}"><i style="width:${pct(j)}%"></i></div><div class="lbl"><span>${esc(l)}</span><span>${right}</span></div></div>`;
 }
 
@@ -1713,6 +1753,13 @@ const PAUSE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColo
 const XS = '<svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m1.5 1.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.6"/></svg>';
 // Only a game's own download can pause (and carry on later): not unpacking, setting up or a plugin.
 const canPause = (id) => { const j = S.jobs[id]; return !!j && !j.plug && !j.held && (j.phase === 'download' || j.phase === 'queued'); };
+// Cancel only stops a download up to the end of its check: what comes after goes on to its end
+// (cancel_stops in unfinished.rs).
+const canCancel = (id) => ['prepare', 'queued', 'download', 'verify'].includes((S.jobs[id] || {}).phase);
+// A backup that takes too long can be skipped: the update goes on without it.
+const canSkip = (id) => (S.jobs[id] || {}).phase === 'backup';
+// No Linux build, but a Windows one that Proton can play.
+const canProton = (a) => S.os === 'linux' && hasWindowsBuild(a);
 
 // A release's own page when it carries several games: its games stand in for it (see actions()).
 function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && !takesGames(a.id) && gamesOf(a.id, a).length >= 2; }
@@ -1787,7 +1834,8 @@ const PICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" s
 // Installed, the "…" menu, the other-version arrow on Play, Close Game, Pause and Cancel) stays on
 // the game's page.
 function actions(a, size = 'big', { want = false, lone = false } = {}) {
-  const st = status(a), id = esc(a.id), sq = size === 'big' ? 'btn sq glass' : 'btn sq sm';
+  // A game of a pack downloads as its recomp.
+  const st = status(a), id = esc(a.id), rid = parentId(a.id), sq = size === 'big' ? 'btn sq glass' : 'btn sq sm';
   const extra = (html) => (lone ? '' : html);
   // Asked for only when one of those buttons shows, and never for a game added by its link (the
   // website doesn't list it).
@@ -1831,12 +1879,12 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
       }
       return `<button type="button" class="btn ${size}" disabled>${esc(t('Its setup is open'))}</button>` + more;
     }
-    case 'busy': return progress(a.id) + extra((canPause(a.id) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${id}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + `<button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`);
-    case 'paused': return progress(a.id) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${id}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
+    case 'busy': return progress(rid) + extra((canPause(rid) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${esc(rid)}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + (canCancel(rid) ? `<button type="button" class="${sq}" data-act="cancel" data-id="${esc(rid)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>` : ''));
+    case 'paused': return progress(rid) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${esc(rid)}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${esc(rid)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
     case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(play('', t('Play'))) + add + more;
     case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${play('main', t('Play'))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + add + more : play('main', t('Play')) + add + more;
     case 'soon': return (a.custom ? `<button type="button" class="btn ${size}" disabled>${esc(t('Coming soon'))}</button>` : isSaved(a.id) ? b('save-on', 'unsave', esc(t('Saved')), SAVE_ICON(18, true), wants()) : b('main', 'addlib', esc(t('Save')), SAVE_ICON(18), wants())) + more;
-    case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
+    case 'nobuild': return canProton(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
     // Easy Setup games say so: one press installs it and asks for the player's copy. The size is
     // on the game page (Size), not on the button. Locate Installed is a square button like "…",
     // its name in the tooltip.
@@ -6988,8 +7036,8 @@ function pageDownloads() {
     return a.hero ? pic(thumbOf(a.hero, w), 'cap') : a.cover ? `<span class="cap cov">${pic(thumbOf(a.cover, 160))}</span>` : '<span class="cap ph"></span>'; };
   // Downloading: one list. What's moving comes first (downloads, then a build right after an
   // update), then everything waiting its turn as a quiet row. Cancel is the ✕ on each row.
-  const xBtn = (id, act = 'cancel') => { const j = S.jobs[id] || {};
-    return `<button type="button" class="btn sm sq" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}"${j.phase === 'unpack' ? ' disabled' : ''}>${XS}</button>`; };
+  const xBtn = (id, act = 'cancel') => { const late = act === 'cancel' && S.jobs[id] && !canCancel(id);
+    return `<button type="button" class="btn sm sq" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}"${late ? ' disabled' : ''}>${XS}</button>`; };
   // The store's check of the version a row is getting (an update's new one; a build's, the one it
   // just downloaded), as on Updates ready. A first install doesn't know its version here yet.
   const pillOf = (id, tag) => scanPill(nextFile(id, tag, { update: true }));
@@ -11875,12 +11923,13 @@ function githubModal() {
   f.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-x="yes"]', m).click(); });
 }
 
-// Consoles to pick from: the catalog's, then the usual ones.
-const MORE_CONSOLES = [['n64', 'Nintendo 64'], ['x360', 'Xbox 360'], ['xbox', 'Xbox'], ['xseries', 'Xbox Series X|S'], ['xone', 'Xbox One'], ['ps1', 'PlayStation'], ['ps2', 'PlayStation 2'], ['ps3', 'PlayStation 3'], ['ps4', 'PlayStation 4'], ['ps5', 'PlayStation 5'], ['psp', 'PSP'], ['vita', 'PS Vita'], ['gc', 'GameCube'], ['wii', 'Wii'], ['wiiu', 'Wii U'], ['switch2', 'Nintendo Switch 2'], ['switch', 'Nintendo Switch'], ['3ds', 'Nintendo 3DS'], ['ds', 'Nintendo DS'], ['gba', 'Game Boy Advance'], ['gb', 'Game Boy'], ['snes', 'Super Nintendo'], ['nes', 'NES'], ['genesis', 'Sega Genesis'], ['saturn', 'Sega Saturn'], ['dc', 'Dreamcast'], ['pce', 'TurboGrafx-16'], ['mobile', 'Mobile'], ['pc', 'PC']];
+// Consoles to pick from: the catalog's, then the ones it doesn't have.
 function consoleList() {
   const seen = new Set(), out = [];
-  for (const o of (S.cat && S.cat.origins) || []) if (!seen.has(o.name.toLowerCase())) { seen.add(o.name.toLowerCase()); seen.add(o.id); out.push([o.id, o.name]); }
-  for (const [id, n] of MORE_CONSOLES) if (!seen.has(id) && !seen.has(n.toLowerCase())) { seen.add(id); out.push([id, n]); }
+  // The names that are words, not brands, are in the player's language.
+  const words = { arcade: t('Arcade'), mobile: t('Mobile'), other: t('Other') };
+  for (const o of (S.cat && S.cat.origins) || []) if (!seen.has(o.name.toLowerCase())) { seen.add(o.name.toLowerCase()); seen.add(o.id); out.push([o.id, words[o.id] || o.name]); }
+  for (const [id, [n]] of Object.entries(CONSOLES)) if (!seen.has(id) && !seen.has(n.toLowerCase())) { seen.add(id); out.push([id, words[id] || n]); }
   return out.sort((a, b) => a[1].localeCompare(b[1]));
 }
 function consoleOptions(cur) {
