@@ -2051,6 +2051,9 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
                 }
             }
         }
+        // A game the player added stays where it is (a .cue or .m3u needs the files beside it), so
+        // the folder stays with it.
+        let ok = ok && !holds_players_game(&g);
         if ok && !keep_failed {
             let prof = profile_of(st, &id, &g);
             for (input, c) in &g.setup_inputs {
@@ -2200,6 +2203,12 @@ fn same_file(p: &Path) -> PathBuf {
 fn players_own_inside(p: Option<&profile::Profile>, g: &Installed, input: &str, pick: &Path) -> bool {
     let there = (pick.is_file() || pick.is_dir()) && !pick.is_symlink();
     there && library::inside(&same_file(pick), &same_file(&g.path)) && !unpacked_by_launcher(p, g, input, pick)
+}
+
+/// Whether the file of a game the player added (player_games.rs) is inside the program's own folder.
+fn holds_players_game(g: &Installed) -> bool {
+    let folder = same_file(&g.path);
+    g.player_games.iter().any(|x| x.file.is_file() && library::inside(&same_file(&x.file), &folder))
 }
 
 /// A folder the launcher unpacked a disc image to (unpack_picked). Without the game's profile it
@@ -8533,7 +8542,8 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
         return None;
     }
     let used_elsewhere = others.iter().filter(|o| o.id != g.id).any(|o| o.setup_inputs.values().chain(o.unpacked_from.values()).chain(std::iter::once(&o.path)).any(|x| ours(x)));
-    if used_elsewhere {
+    let played = others.iter().flat_map(|o| &o.player_games).any(|x| ours(&x.file));
+    if used_elsewhere || played {
         return None;
     }
     let file_size = |f: &PathBuf| std::fs::metadata(f).ok().filter(|m| m.is_file()).map(|m| m.len());
@@ -22076,6 +22086,10 @@ mod beta54_tests {
         let mut other = Installed { id: "skyracer".into(), path: d.join("games/skyracer"), ..Default::default() };
         other.setup_inputs.insert("game".into(), iso.clone());
         assert!(spare_copy(&g, &p, &[g.clone(), other]).is_none());
+        // So does a program the player added it to as a game.
+        let added = player_games::PlayerGame { id: "hopper".into(), name: "Hopper".into(), file: iso.clone(), console: String::new() };
+        let player = Installed { id: "emu".into(), path: d.join("games/emu"), player_games: vec![added], ..Default::default() };
+        assert!(spare_copy(&g, &p, &[g.clone(), player]).is_none());
         // Not unpacked (its files aren't in the game's folder): the game still reads the image.
         std::fs::remove_file(install.join("data/default.xex")).unwrap();
         assert!(spare_copy(&g, &p, std::slice::from_ref(&g)).is_none());
