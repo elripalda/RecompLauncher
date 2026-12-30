@@ -1331,18 +1331,28 @@ async fn install_zip(
     std::fs::create_dir_all(&lib_dir)?;
     let mut target = lib_dir.join(crate::library::folder_name(name));
     let mut n = 2;
-    while target.exists() {
+    // Made in the same step that finds it free, so two downloads of one name never share a folder.
+    while let Err(e) = std::fs::create_dir(&target) {
+        if e.kind() != std::io::ErrorKind::AlreadyExists {
+            return Err(e.into());
+        }
         target = lib_dir.join(format!("{}-{n}", crate::library::folder_name(name)));
         n += 1;
     }
     let t2 = target.clone();
-    let unpacked = tokio::task::spawn_blocking(move || crate::install::unpack(&file, &t2, &staging)).await.map_err(|e| Error::Msg(e.to_string()))?;
-    let mut files = unpacked.map_err(plain_unpack_error)?;
-    if let Some(Err(e)) = manifest.as_deref().map(|bytes| put_manifest(&target, bytes, &mut files)) {
-        // Without it the program can't be set up or played, so the folder made for it goes again.
-        let _ = std::fs::remove_dir_all(&target);
-        return Err(e.into());
-    }
+    let unpacked = tokio::task::spawn_blocking(move || {
+        let put = |mut files: Vec<PathBuf>| match &manifest {
+            Some(bytes) => put_manifest(&t2, bytes, &mut files).map(|()| files).map_err(Error::from),
+            None => Ok(files),
+        };
+        let done = crate::install::unpack(&file, &t2, &staging).and_then(put);
+        if done.is_err() {
+            // Without all of it the program can't be played, so the folder made for it goes again.
+            let _ = std::fs::remove_dir_all(&t2);
+        }
+        done
+    });
+    let files = unpacked.await.map_err(|e| Error::Msg(e.to_string()))?.map_err(plain_unpack_error)?;
     crate::plugin_games::add_download(st, m, &target, name, files, got.sha256)
 }
 
@@ -2652,6 +2662,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_file_that_cant_be_unpacked_leaves_no_folder_behind() {
+        let (d, app) = launcher("broken-folder");
+        assert!(install(&app, site_with("toolkit", b"not a zip".to_vec()), None, None).await.is_err());
+        assert_eq!(std::fs::read_dir(d.join("games")).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn two_downloads_of_one_name_get_a_folder_each() {
+        let (d, app) = launcher("same-name");
+        let get = |says: &str, job: &'static str| {
+            let (app, url) = (&app, site_with("toolkit", zip_with("tool.txt", says)));
+            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            async move { install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, None, false, job, cancel, &|_, _, _, _, _| {}).await.unwrap() }
+        };
+        let (one, two) = tokio::join!(get("one", "plugin-a-toolkit"), get("two", "plugin-b-toolkit"));
+        assert_ne!(one.path, two.path);
+        assert_eq!(std::fs::read_to_string(one.path.join("tool.txt")).unwrap(), "one");
+        assert_eq!(std::fs::read_to_string(two.path.join("tool.txt")).unwrap(), "two");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
     async fn a_file_that_cant_be_unpacked_into_a_game_leaves_no_download_behind() {
         let (d, app) = launcher("broken-game");
         let url = site_with("toolkit", b"not a zip".to_vec());
@@ -2696,6 +2729,9 @@ mod tests {
         let folder = root(&d).join("example-tools");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("good.json"), BROUGHT).unwrap();
+        // A key written twice: the launcher reads such a file, so a plugin may bring one.
+        std::fs::write(folder.join("twice.json"), r#"{"format":1,"format":1}"#).unwrap();
+        assert!(brought_manifest(&d, &m(), "twice.json").is_ok());
         std::fs::write(folder.join("later.json"), r#"{"format":2}"#).unwrap();
         std::fs::write(root(&d).join("outside.json"), BROUGHT).unwrap();
         assert_eq!(brought_manifest(&d, &m(), "good.json").unwrap(), BROUGHT.as_bytes());

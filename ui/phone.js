@@ -2192,9 +2192,9 @@
   }
   async function resetGo(setup) {
     try {
-      S.settings = await invoke('reset_settings', { what: setup ? 'setup' : 'settings' });
+      await resetSettings(setup ? 'setup' : 'settings');
     } catch (e) { return fail(e); }
-    if (setup) return location.reload();
+    if (setup) return;
     poolMemo = null;
     paintTheme();
     applyLook();
