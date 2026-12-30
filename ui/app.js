@@ -3235,7 +3235,7 @@ const tabSaved = () => savedItems().filter((x) => inLibTab(x.a.id, S.lib.tab));
 // The updates that are ready in it, and whose update a game goes by: a game added to an emulator
 // has none, the emulator's is its own.
 const tabUpdates = () => readyUpdates().filter((id) => inLibTab(id, S.lib.tab));
-const updateOf = (id) => (takesGames(parentId(id)) ? id : parentId(id));
+const updateIdOf = (id) => (takesGames(parentId(id)) ? id : parentId(id));
 // The Ready to play filter's games. None while every installed game is ready: it would show the same
 // games as without it.
 function readyGames() {
@@ -3327,7 +3327,7 @@ function libList() {
   if (S.lib.filter === 'inst') list = list.filter((x) => !x.saved);
   if (S.lib.filter === 'update') {
     const ready = tabUpdates();
-    list = list.filter((x) => ready.includes(updateOf(x.g.id)));
+    list = list.filter((x) => ready.includes(updateIdOf(x.g.id)));
   }
   // Installed games still waiting for the player's copy (as its count says); saved ones are under Not Installed.
   if (S.lib.filter === 'setup') list = list.filter((x) => !x.saved && needsCopySetup(x.g));
