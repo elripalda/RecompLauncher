@@ -31,6 +31,7 @@ function page(extra = {}) {
   }, extra));
   for (const name of ['noteBuilt', 'buildLeft', 'nextInLine', 'onSetupFinished', 'paintSetupProgress', 'paintBuildRow', 'buildsChanged', 'suPump', 'loadSaveStatus', 'loadSaves', 'loadSavesAll', 'paintSaveBadges', 'refreshSavesTab', 'load', 'tsPump']) c[name] = say(name);
   c.modsFreeAgain = () => {};
+  c.QUIET = new Map();
   vm.runInContext(read('games.js'), c);
   const line = (file, start) => read(file).split(/\r?\n/).find((l) => l.trim().startsWith(start));
   vm.runInContext([line('app.js', 'const setupShownId ='), line('app.js', 'const setupShows ='), line('tv.js', 'window.tvSetupId =')].join('\n'), c);

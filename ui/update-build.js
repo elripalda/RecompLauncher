@@ -1,43 +1,155 @@
-// Finishing an update that needs a new build: a game set up on an older release builds again (the
-// setup status's `changed`), so it's built again before it plays. Play stays
-// Play: its first press opens this small window instead of Easy Setup, which is for setting a game
-// up, not for updating one that's set up. It runs the same setup as Easy Setup (suBegin and the
-// `setup` events in app.js) and only draws it smaller: the build, then the game starts.
+// Play after an update. The new release's setup step runs again before the game plays (the setup
+// status's `changed`), and only that step knows if there's anything to build. So Play runs it with no
+// window, its button on "Starting…" (finishUpdate). Nothing to build: the game starts. A real build, or
+// one that failed: this window, small, on the same setup as Easy Setup (the `setup` events in app.js),
+// and the game starts when it's done.
 //
-// SU.upd marks Easy Setup's state as this window's. Stages: 'confirm' (what happens, any option the
-// update added, Build Now), then Easy Setup's own 'run', 'error' and 'ready'. Any other stage of Easy
-// Setup is about choosing a file: this window grows into Easy Setup's for it (updDraws).
+// SU.upd marks Easy Setup's state as this window's. Stages: Easy Setup's own 'run', 'error' and
+// 'ready'. Any other stage is about choosing a file: this window grows into Easy Setup's for it
+// (updDraws).
 
-// The words for what it's built from: what the setup step kept (prepare.keeps_copy), or the copy.
-function updLead(a, su, g) {
-  const ver = verText(g.tag);
-  const needs = tf('{name} {version} needs a new build of the game.', { name: a.name, version: ver });
-  return `${needs} ${su.kept ? t('Your copy isn\'t needed: it\'s built again from what it kept last time.') : t('It\'s built again from your copy.')}`;
+// No window before this: most steps have said there's nothing to build by then.
+const QUIET_FOR = 1000;
+// A step that hasn't shown what it's doing by now gets the window anyway: a build that prints no
+// progress, or a check so slow that the player should see something.
+const QUIET_AT_MOST = 5000;
+
+// The setup that's on screen, the desktop's window or Big Picture's: { id, runs }, or null.
+function setupOnScreen() {
+  if (inTV()) return window.tvSetupShown();
+  return SU.el ? { id: SU.id, runs: SU.stage === 'run' } : null;
 }
 
-// The options its update added (Setup Options' new ones), answered here, as their developer set them.
-function updOptRows(id, su) {
-  return newPrepOpts(su).map((o) => {
-    const on = !!SU.updOpts[o.id];
-    const link = o.license && o.license.url ? `<a href="#" data-url="${esc(o.license.url)}">${esc(o.license.name || o.license.url)}</a>` : '';
-    const sub = [o.note ? esc(o.note) : '', link ? htmlFill(t('Turning it on accepts the {license}.'), { license: link }) : ''].filter(Boolean).join(' ');
-    return `<div class="upd-opt"><div class="k"><b>${esc(o.label)}</b><span class="upd-new">${esc(t('New'))}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`
-      + `<button type="button" class="switch" role="switch" aria-checked="${on}" aria-label="${esc(o.label)}" data-up="opt" data-opt="${esc(o.id)}"></button></div>`;
-  }).join('');
+// Before an updated game starts, on the desktop and in Big Picture alike. True: it can start now.
+// False: something is on screen for the player instead (a question they closed, a build, Easy Setup).
+// built: its setup step ran for this press already. One that's due again after that would only run
+// over and over, so the player gets the window with an error instead.
+async function finishUpdate(id, built) {
+  await rereadSetup(id);
+  if (built && updateBuildDue(id)) return notFinished(id);
+  // Its build runs already (minimized, or started another way): that one, not a second one.
+  const run = setupRunOf(id);
+  if ((S.setupJobs || {})[run]) {
+    // The whole pack is building: its window leaves the choice of a game to the player at the end.
+    if (run !== id) { setupModal(id); return false; }
+    if (setupOnScreen()?.id === id) return false;
+    setupOpened(id);
+    updWindow(id);
+    return false;
+  }
+  const shown = setupOnScreen();
+  if (shown && shown.id === id) return false;
+  if (shown && shown.runs) { toast(t('Finish the setup that\'s running first.')); return false; }
+  if (updateNext(id) === 'ask') {
+    const su = S.setup[id];
+    const fresh = newPrepOpts(su);
+    const asked = su.prepare_options.filter((o) => fresh.includes(o) || (o.required && !o.on));
+    if (!(await askOpts(id, asked, true))) return false;
+    if (prepBlocked(S.setup[id])) { toast(prepReq()); return false; }
+  }
+  const next = updateNext(id);
+  if (next === 'easy') { setupModal(id); return false; }
+  if (next !== 'quiet') return true;
+  return (await quietBuild(id)) && (!updateBuildDue(id) || notFinished(id));
 }
 
-// Build Again After Updates, the same switch as the game's settings: on, the next update builds
-// right after it downloads, so Play doesn't stop here again.
-function updAutoRow(id, su) {
-  if (!su.rebuilds) return '';
-  const on = buildsAfterUpdate(id);
-  const label = t('Build Again After Updates');
-  return `<div class="upd-opt upd-auto"><div class="k"><b>${esc(label)}</b><span class="sub">${esc(t('Next time, it builds in the background right after the update downloads.'))}</span></div>`
-    + `<button type="button" class="switch" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-up="auto"></button></div>`;
+function notFinished(id) {
+  setupOpened(id);
+  updShow(id, { step: 'error', text: 'Setup didn\'t finish.' });
+  return false;
 }
 
-// The run, as Easy Setup counts it (the same steps and weights), with only the steps it has.
-function updRun(a, su) {
+// Its setup step, run with no window. Resolves true once it's set up, false once its window opened.
+function quietBuild(id) {
+  // The core counts it as Easy Setup's window from here on, as it does the window that may open.
+  setupOpened(id);
+  return new Promise((over) => {
+    const run = { over, seen: new Set(), builds: false, waited: false };
+    QUIET.set(id, run);
+    run.first = setTimeout(() => { run.waited = true; if (run.builds) quietShow(id); }, QUIET_FOR);
+    // Counted from when the core took it. Small ones are over by then.
+    const goesOn = () => QUIET.get(id) === run;
+    const started = () => {
+      if (!goesOn()) return;
+      if (run.asked) return quietShow(id);
+      run.last = setTimeout(() => quietShow(id), QUIET_AT_MOST);
+    };
+    // Refused before it started (its copy is gone, the game is still open): said as any error is,
+    // unless the player cancelled it meanwhile.
+    const refused = (e) => { if (goesOn()) quietShow(id, { step: 'error', text: String((e && e.message) || e), bad_copy: !!(e && e.bad_copy) }); };
+    setupClosing.then(() => (goesOn() ? buildAgain(id) : null)).then(started, refused);
+  });
+}
+
+// A step that only checks stays on one number ("progress 0.01 Checking your disc image") until it
+// says 1; one that builds, a copy read whole or a disc unpacked moves on to another. Waiting for
+// another build takes as long as that one.
+function quietHeard(ev) {
+  const run = QUIET.get(ev.id);
+  if (ev.pct > 0 && ev.pct < 1) run.seen.add(ev.pct);
+  run.builds = run.builds || run.seen.size > 1 || ev.step === 'queued';
+  if (run.builds && run.waited) quietShow(ev.id);
+}
+
+function quietEnd(id) {
+  const run = QUIET.get(id);
+  clearTimeout(run.first);
+  clearTimeout(run.last);
+  QUIET.delete(id);
+  return run;
+}
+
+// The player opened the game's setup (Change, Setup Options) meanwhile: it's this run's own window they
+// get, which starts the game at the end. Not before the core took it: it may still refuse.
+function quietAsked(id) {
+  const run = QUIET.get(id);
+  run.asked = true;
+  if (run.last) quietShow(id);
+}
+
+// Set up, and the player saw no window: the game starts once its new status is in.
+function quietDone(id) {
+  const run = quietEnd(id);
+  setupClosed(id);
+  loadSetup(id).finally(() => run.over(true));
+}
+
+// Cancelled before it had a window (from the game's page or Downloads): none opens any more, and Play
+// is Play again.
+function quietCancelled(id) {
+  if (!QUIET.has(id)) return;
+  const run = quietEnd(id);
+  setupClosed(id);
+  run.over(false);
+}
+
+// The quiet run gets its window, and is a running setup like any other from here on. error: how it
+// ended, or the core's reason not to start it.
+function quietShow(id, error) {
+  const run = quietEnd(id);
+  const job = (S.setupJobs || {})[id];
+  if (job && !error) job.quiet = false;
+  updShow(id, error);
+  buildsChanged();
+  run.over(false);
+}
+
+// Its window, or a message when another setup's window came up meanwhile: this one then goes on as if
+// it was minimized, and its page shows that. Behind its own window the page stays as it was.
+function updShow(id, error) {
+  const shown = setupOnScreen();
+  if (!shown || !shown.runs) return updWindow(id, error);
+  const name = (byId(id) || S.library[id] || {}).name || id;
+  setupClosed(id);
+  toast(error ? setupFailShort(error.text || 'Setup didn\'t finish.') : tf('{name} keeps building in the background.', { name }), !!error);
+  render(true);
+  if (S.view === 'game') refreshGame();
+}
+
+// The run, as Easy Setup counts it (the same steps and weights), with only the steps it has. from: the
+// step the window shows already, '' when it shows none. The same step again only moves its words and
+// numbers and gives '': drawn whole, the ticks and the ring would start over with every line it prints.
+function updRun(from) {
   const order = (SU.kept ? [] : ['read', 'verify']).concat(SU.extras ? ['extras'] : [], ['setup']);
   const st = SU.steps;
   // (the setup events' "extras" is the game's own setup step, which builds it; "setup" the launcher's
@@ -60,10 +172,19 @@ function updRun(a, su) {
     have += i < cur || (s && s.over) ? weight[k] : i === cur ? weight[k] * Math.min(1, (s && s.pct) || 0) : 0;
   }
   const pc = Math.round((have / total) * 100);
+  const line = (k) => sub[k] || (order.indexOf(k) > Math.max(cur, 0) ? t('Next') : '');
+  if (from && from === SU.step && $$('.step', SU.el).length === order.length) {
+    $$('.step .k span', SU.el).forEach((el, i) => { el.textContent = line(order[i]); });
+    $('.su-bar i', SU.el).style.width = pc + '%';
+    $('.upd-prog span', SU.el).textContent = pc + '%';
+    return '';
+  }
+  // Only a step that has just finished pops its tick in.
+  const before = from ? order.indexOf(from) : cur;
   const rows = order.map((k, i) => {
     const done = i < cur, now = i === cur || (cur < 0 && i === 0);
-    const icon = done ? `<span class="ok">${CHECK}</span>` : now ? '<span class="spinr"></span>' : '<span class="todo"></span>';
-    return `<div class="step${!done && !now ? ' wait' : ''}">${icon}<div class="k"><b>${esc(names[k])}</b><span>${esc(sub[k] || (!done && !now ? t('Next') : ''))}</span></div></div>`;
+    const icon = done ? `<span class="ok${i < before ? ' was' : ''}">${CHECK}</span>` : now ? '<span class="spinr"></span>' : '<span class="todo"></span>';
+    return `<div class="step${!done && !now ? ' wait' : ''}">${icon}<div class="k"><b>${esc(names[k])}</b><span>${esc(line(k))}</span></div></div>`;
   }).join('');
   return `<div class="steps">${rows}</div><div class="su-bar"><i style="width:${pc}%"></i></div><div class="upd-prog"><span>${pc}%</span></div>`;
 }
@@ -73,7 +194,7 @@ function updRun(a, su) {
 // Big Picture. The build after it is this window's again.
 function updDraws() {
   if (SU.stage === 'error') return !/^CONVERT\|/.test(SU.err || '');
-  return ['confirm', 'run', 'ready'].includes(SU.stage);
+  return ['run', 'ready'].includes(SU.stage);
 }
 
 // This window's Copy and Open Full Log.
@@ -98,15 +219,17 @@ function updFailBtn() {
 function updDraw() {
   if (!SU.el || !SU.upd) return;
   const id = SU.id, box = $('.modal', SU.el);
+  const from = box.classList.contains('upd') ? box.dataset.run || '' : '';
   // Small again after one of Easy Setup's screens, which then draws itself whole the next time.
   box.classList.remove('su', 'ss-modal');
   box.classList.add('upd');
   box.dataset.stage = '';
+  box.dataset.run = SU.stage === 'run' ? SU.step : '';
   const a = byId(id) || { name: (S.library[id] || {}).name || id };
   const g = S.library[id] || {};
   const su = S.setup[id] || {};
   // Built: the game starts, as Play asked.
-  if (SU.stage === 'ready') { closeSetup(true); return playGame(id); }
+  if (SU.stage === 'ready') { closeSetup(true); return playGame(id, undefined, true); }
   const busy = SU.stage === 'run';
   const ver = busy || !g.prev_tag ? verText(g.tag) : `${verText(g.prev_tag)} → ${verText(g.tag)}`;
   // While it builds: Minimize beside the X, and the X asks to cancel.
@@ -114,18 +237,11 @@ function updDraw() {
   const min = busy ? `<button type="button" class="su-x su-min" data-up="hide" aria-label="${esc(t('Minimize'))}" title="${esc(t('Minimize'))}">${MINMARK}</button>` : '';
   const head = `${min}<button type="button" class="su-x" data-up="close" aria-label="${esc(xLabel)}" title="${esc(xLabel)}">${XMARK}</button>
     <div class="upd-head${busy ? ' has-min' : ''}"><div class="upd-art">${gameMediaHtml(a, busy ? 'is-busy' : '')}</div><div><span class="kick">${esc(t('Update'))} · ${esc(a.name)}</span>`
-    + `<h2>${esc(busy ? tf('Updating {name}', { name: a.name }) : SU.stage === 'error' ? t('The Update Didn\'t Finish') : t('Finish the Update'))}</h2><span class="upd-ver">${esc(ver)}</span></div></div>`;
+    + `<h2>${esc(busy ? tf('Updating {name}', { name: a.name }) : t('The Update Didn\'t Finish'))}</h2><span class="upd-ver">${esc(ver)}</span></div></div>`;
   let body = '', foot = '';
-  if (SU.stage === 'confirm') {
-    const opts = updOptRows(id, su);
-    const blocked = prepBlocked(su);
-    body = `<p>${esc(updLead(a, su, g))}${opts ? ` ${esc(t('Your other choices stay as they were.'))}` : ''}</p>`
-      + (opts || `<div class="upd-note">${esc(t('Your saves and settings stay as they are.'))}</div>`)
-      + updAutoRow(id, su);
-    foot = `<div class="upd-foot"><span class="why">${blocked ? esc(prepReq()) : `${CHECK}${esc(t('Ready to build.'))}`}</span>`
-      + `<button type="button" class="btn main big" data-up="build"${blocked ? ' disabled' : ''}>${esc(t('Build Now'))}</button></div>`;
-  } else if (busy) {
-    body = updRun(a, su);
+  if (busy) {
+    body = updRun(from);
+    if (!body) return;
     foot = `<div class="upd-foot"><span class="why">${esc(t('The game starts when it\'s done.'))}</span></div>`;
   } else {
     body = `<div class="upd-fail" role="alert">${updRefused(su)}${setupFailHtml(SU.err || 'Setup didn\'t finish.', UPD_FAIL)}</div>`;
@@ -141,66 +257,34 @@ async function updAct(b) {
     case 'hide': return suBackground();
     case 'fail-copy': return setupFailAct('copy', id, SU.err);
     case 'fail-open': return setupFailAct('open', id, SU.err);
-    // A refused file, or a copy picked here since: back to the steps, where the picks are. Build Now
-    // builds from the copy it was set up with.
+    // A refused file, or a copy picked here since: back to the steps, where the picks are. So is a
+    // build from what it kept, which the player's copy can build instead. Else it builds again.
     case 'again': {
-      const picks = stepsWrong(SU.err) || SU.named.copy;
-      SU.stage = picks ? 'steps' : 'confirm';
+      const picks = stepsWrong(SU.err) || SU.named.copy || (su.kept && !su.copy);
+      if (!picks) return suBegin(su.copy || '', true);
+      SU.stage = 'steps';
       SU.err = '';
       return suDraw();
-    }
-    case 'auto': await toggleRebuildAfterUpdate(parentId(id)); return updDraw();
-    case 'opt': {
-      const o = (su.prepare_options || []).find((x) => x.id === b.dataset.opt);
-      if (!o) return;
-      SU.updOpts[o.id] = !SU.updOpts[o.id];
-      o.on = SU.updOpts[o.id];
-      return updDraw();
-    }
-    case 'build': {
-      if (prepBlocked(su)) return;
-      // The options it added are answered now (as the switches show), so Play doesn't ask again.
-      const answers = Object.fromEntries(newPrepOpts(su).map((o) => [o.id, !!SU.updOpts[o.id]]));
-      if (Object.keys(answers).length) {
-        SU.optsSaving = invoke('set_prepare_opts', { id, opts: answers }).catch(fail);
-        for (const o of su.prepare_options || []) if (o.id in answers) { o.on = answers[o.id]; o.new = false; }
-      }
-      // Built from what it kept (no copy to read or check), or from the copy it was set up with.
-      return suBegin(su.kept ? '' : (su.copy || ''), true);
     }
   }
 }
 
-// Play's first press after such an update: this window, on the same setup as Easy Setup.
-async function updateBuildModal(id) {
-  if (document.body.classList.contains('tv-on') && window.tvUpdateBuild) return window.tvUpdateBuild(id);
-  // The whole pack is building: its window, which leaves the choice of a game to the player at the end.
-  if (setupRunOf(id) !== id) return setupModal(id);
-  if (SU.el && SU.id === id) return;
-  if (SU.el && SU.stage === 'run') return toast(t('Finish the setup that\'s running first.'));
-  let su = S.setup[id];
-  if (su === undefined || su === 'loading') {
-    await loadSetup(id);
-    su = S.setup[id];
-    if (SETUP_ERRORS[id]) return fail(SETUP_ERRORS[id]);
-  }
+// The window for an update's build that's running, or that ended with an error: Big Picture's setup
+// screen there, the small window on the desktop.
+function updWindow(id, error) {
+  const job = (S.setupJobs || {})[id] || {};
+  const step = job.step || 'read';
+  const steps = jobSteps(Object.assign({}, job, { step }));
+  const run = { id, upd: true, stage: 'run', named: { at: 0 }, step, steps, ev: job, q: error ? [error] : [], at: Date.now(), path: job.copy || '', kept: stepsFromKept(id, job.copy), extras: !!job.extras, result: null, err: '', note: '' };
+  if (inTV()) return window.tvUpdateRun(run);
   closeSetup(true);
-  // The options its update added start as their developer set them (on, unless they say otherwise
-  // or have a license to accept), as in Easy Setup.
-  const updOpts = Object.fromEntries(newPrepOpts(su).map((o) => [o.id, !!o.on]));
-  Object.assign(SU, { id, upd: true, updOpts, stage: 'confirm', named: {}, step: '', ev: {}, steps: {}, q: [], at: 0, path: '', kept: !!su.kept, extras: false, result: null, err: '', note: '' });
-  // Its build still running in the background (it was hidden): that build, not a second one.
-  const job = S.setupJobs && S.setupJobs[id];
-  if (job) {
-    const step = job.step || 'setup';
-    Object.assign(SU, { stage: 'run', step, steps: jobSteps(Object.assign({}, job, { step })), ev: job, at: Date.now(), extras: !!job.extras, path: job.copy || '', kept: stepsFromKept(id, job.copy) });
-  }
+  Object.assign(SU, run);
   const s = document.createElement('div');
   s.className = 'scrim';
-  s.innerHTML = `<div class="modal upd" role="dialog" aria-modal="true" aria-label="${esc(t('Finish the Update'))}"></div>`;
+  const name = (byId(id) || S.library[id] || {}).name || id;
+  s.innerHTML = `<div class="modal upd" role="dialog" aria-modal="true" aria-label="${esc(tf('Updating {name}', { name }))}"></div>`;
   document.body.append(s);
   SU.el = s;
-  setupOpened(id);
   s.addEventListener('click', (e) => {
     // A click beside it minimizes it while it builds (it goes on), and closes it before then.
     if (e.target === s) return suDismiss();
@@ -217,8 +301,7 @@ async function updateBuildModal(id) {
   s.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); suDismiss(); }
   });
-  updDraw();
-  const first = $('[data-up="build"], .su-x', s);
+  suPump();
+  const first = $('.su-x', s);
   if (first) first.focus();
 }
-window.updateBuildModal = updateBuildModal;

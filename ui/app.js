@@ -116,18 +116,59 @@ const date = (s) => {
 };
 const catIcon = (k) => (GENRES[k] ? `<i class="cat-ico" style="--m:url(img/cat/${k}.png)" aria-hidden="true"></i>` : '');
 const osIcon = (k) => `<i class="os-ico" style="--m:url(img/${k}.svg)" title="${OS_NAME[k] || k}" aria-hidden="true"></i>`;
-const originName = (id) => ((S.cat && S.cat.origins) || []).find((o) => o.id === id)?.name || id || '';
+// Every console by the catalog's id: its name, and its colour (the website's) for its dot in lists.
+// The core keeps the rest (consoles.rs), and a test there holds the two to the same consoles.
+const CONSOLES = {
+  n64: ['Nintendo 64', '#e2453c'],
+  x360: ['Xbox 360', '#5dc21e'],
+  xbox: ['Xbox', '#2fa84f'],
+  xseries: ['Xbox Series X|S', '#107c10'],
+  xone: ['Xbox One', '#0b8f52'],
+  ps1: ['PlayStation', '#9aa4b2'],
+  ps2: ['PlayStation 2', '#3d7dd8'],
+  ps3: ['PlayStation 3', '#7b8794'],
+  ps4: ['PlayStation 4', '#2f6fe0'],
+  ps5: ['PlayStation 5', '#e8edf3'],
+  psp: ['PSP', '#5b6b8c'],
+  vita: ['PS Vita', '#5c8de6'],
+  gc: ['GameCube', '#8a6cf0'],
+  wii: ['Wii', '#4fc3f7'],
+  wiiu: ['Wii U', '#00a2c7'],
+  switch: ['Nintendo Switch', '#e60012'],
+  switch2: ['Nintendo Switch 2', '#ff3b47'],
+  '3ds': ['Nintendo 3DS', '#d6262d'],
+  ds: ['Nintendo DS', '#aab4c2'],
+  vb: ['Virtual Boy', '#c4121b'],
+  gba: ['Game Boy Advance', '#6c63ff'],
+  gbc: ['Game Boy Color', '#f2c12e'],
+  gb: ['Game Boy', '#9bbc0f'],
+  snes: ['Super Nintendo', '#b38cf2'],
+  nes: ['NES', '#c8102e'],
+  genesis: ['Genesis', '#1f6fd1'],
+  s32x: ['32X', '#d4a017'],
+  gg: ['Game Gear', '#3b82c4'],
+  sms: ['Master System'],
+  saturn: ['Saturn', '#4f7cff'],
+  dc: ['Dreamcast', '#ff8a3d'],
+  pce: ['TurboGrafx-16', '#c25bd6'],
+  atari2600: ['Atari 2600', '#d36b2c'],
+  amiga: ['Amiga', '#e5762b'],
+  cdi: ['CD-i', '#2bb3a3'],
+  arcade: ['Arcade', '#ff5fa2'],
+  mobile: ['Mobile', '#7dd3a8'],
+  pc: ['PC'],
+  other: ['Other', '#a7b3c4'],
+};
+const consoleColor = (id) => (CONSOLES[id] || [])[1] || CONSOLES.other[1];
+// A console's name: the catalog's, else (offline, or before it comes) the launcher's own.
+const originName = (id) => ((S.cat && S.cat.origins) || []).find((o) => o.id === id)?.name || (CONSOLES[id] || [])[0] || id || '';
 // The catalog's consoles A to Z for the pickers: the catalog keeps its own order, which reads as random.
 const originsAZ = () => [...((S.cat && S.cat.origins) || [])].sort((x, y) => x.name.localeCompare(y.name));
-// Each console's own colour (the website's), for its dot in lists.
-const CONSOLE_COLORS = { n64: '#e2453c', x360: '#5dc21e', xbox: '#2fa84f', xseries: '#107c10', xone: '#0b8f52', vita: '#5c8de6', pce: '#c25bd6', mobile: '#7dd3a8', ps1: '#9aa4b2', ps2: '#3d7dd8', ps3: '#7b8794', ps4: '#2f6fe0', gc: '#8a6cf0',
-  wii: '#4fc3f7', wiiu: '#00a2c7', snes: '#b38cf2', gba: '#6c63ff', gb: '#9bbc0f', ds: '#aab4c2', dc: '#ff8a3d', saturn: '#4f7cff', psp: '#5b6b8c', switch: '#e60012', switch2: '#ff3b47',
-  nes: '#c8102e', gbc: '#f2c12e', '3ds': '#d6262d', vb: '#c4121b', atari2600: '#d36b2c', ps5: '#e8edf3', genesis: '#1f6fd1', s32x: '#d4a017', gg: '#3b82c4', arcade: '#ff5fa2', cdi: '#2bb3a3', amiga: '#e5762b', other: '#a7b3c4' };
 // An icon for a list's choice (drops.js asks for it by the option's data-ico): "c:ps2" a console's
 // dot, "os:linux" a system's icon.
 window.dropIcon = (k) => {
   const [kind, v] = String(k || '').split(':');
-  if (kind === 'c') return `<span class="c-dot" style="--c:${CONSOLE_COLORS[v] || CONSOLE_COLORS.other}"></span>`;
+  if (kind === 'c') return `<span class="c-dot" style="--c:${consoleColor(v)}"></span>`;
   if (kind === 'os' && ['windows', 'linux', 'macos', 'android'].includes(v)) return osIcon(v);
   return '';
 };
@@ -278,8 +319,9 @@ const hasSettings = (id) => { const su = S.setup[id]; return !!su && su !== 'loa
 // An Easy Setup game that isn't set up: its main button is Set up instead of Play.
 // One game of several is set up as its recomp is (feedsCopy), with its own status.
 const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(parentId(id)) && !!st && !st.ready && !st.changed; };
-// Its update changed how it's built (prepare.version): it's set up, and needs a new build to finish
-// the update. Play stays Play, with a line under it, and opens the update window (update-build.js).
+// A new release came in since it was set up: its setup step runs again before it plays, and only that
+// step knows if there's anything to build. Play stays Play, and runs the step on the way (finishUpdate,
+// update-build.js).
 // The core's status alone says it: a game the player sets up their own way is never `changed`.
 const updateBuildDue = (id) => { const st = setupStatus(id); return !!st && !st.ready && !!st.changed; };
 // Built from the player's copy, which isn't where it was anymore: the core says the game plays
@@ -594,11 +636,10 @@ async function makeConsoleFolders() {
 // what this shows is what it follows.
 async function consoleFolderNames() {
   const list = (await invoke('console_folder_names').catch(fail)) || [];
-  const byConsole = new Map(), names = {};
-  for (const f of list) { byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]); names[f.console] = f.label; }
-  // "playstation" is the one name that fits two consoles. The catalog's names first, as everywhere
-  // else; the core's when it isn't loaded (offline, or before it comes).
-  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c) !== c ? originName(c) : names[c] || c);
+  const byConsole = new Map();
+  for (const f of list) byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]);
+  // "playstation" is the one name that fits two consoles.
+  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c));
   const rows = [...byConsole].map(([c, names]) => `<li><b>${esc(label(c))}</b> <span class="muted">${esc(names.join(', '))}</span></li>`).join('');
   const how = t('The launcher reads what a file is from the file itself. A folder\'s name only decides for a disc it can\'t read inside (like a .chd), for a disc two consoles share (Xbox and Xbox 360, PlayStation and PlayStation 2), for arcade sets, and for an Atari 2600 .bin or .rom and a Genesis / Mega Drive .bin. Any part of a folder\'s name can say it, in any case; a Switch folder has to be named exactly.');
   const carts = t('Other cartridge games are known by their file type, so their folders can have any name.');
@@ -1103,8 +1144,10 @@ function applyCover(a, id) {
   return a;
 }
 const byId = (id) => applyCover(index().ids.get(id), id);
+// What the website said about a plugin's game (plugin_info.rs), where the catalog's games have theirs.
+const plugInfo = (g) => (g.added_by && g.added_by.info ? { about: g.added_by.info, origin: g.added_by.info.origin || '' } : {});
 // A game in the Library the catalog doesn't have (added by the player, a local build).
-const libApp = (g) => byId(g.id) || { id: g.id, name: ((S.settings.ui || {}).names || {})[g.id] || ((S.settings.ui || {}).game_names && g.game) || g.name, _name: g.name, game: g.game || '', repo: g.repo, systems: [S.os], cover: g.cover_file ? 'local:' + g.cover_file : '', hero: g.hero_file ? 'local:' + g.hero_file : '', logo: g.logo_file ? 'local:' + g.logo_file : '', icon: g.icon_file ? 'local:' + g.icon_file : '', grid: g.grid_file ? 'local:' + g.grid_file : '' };
+const libApp = (g) => byId(g.id) || { id: g.id, name: ((S.settings.ui || {}).names || {})[g.id] || ((S.settings.ui || {}).game_names && g.game) || g.name, _name: g.name, game: g.game || '', repo: g.repo, systems: [S.os], cover: g.cover_file ? 'local:' + g.cover_file : '', hero: g.hero_file ? 'local:' + g.hero_file : '', logo: g.logo_file ? 'local:' + g.logo_file : '', icon: g.icon_file ? 'local:' + g.icon_file : '', grid: g.grid_file ? 'local:' + g.grid_file : '', ...plugInfo(g) };
 // The developer behind a recomp, when they have an account: { slug, name, verified, avatar }.
 const devOf = (a) => (a && a.dev ? index().devs.get(a.dev) || null : null);
 // The signed-in account's developer page, when it's a verified developer. The website can say so
@@ -1320,7 +1363,8 @@ function status(a) {
   const id = a.id, rid = parentId(id), job = S.jobs[rid], inst = S.library[id];
   if (S.running.has(id)) return 'running';
   if (S.uninstalling.has(rid)) return 'uninstalling';
-  if (S.setupJobs && (S.setupJobs[id] || S.setupJobs[rid])) return 'settingup';
+  const setup = S.setupJobs && (S.setupJobs[id] || S.setupJobs[rid]);
+  if (setup && !setup.quiet) return 'settingup';
   if (job) return 'busy';
   if ((S.paused || {})[rid]) return 'paused';
   if (inst && S.updates[rid]) return 'update';
@@ -1640,12 +1684,12 @@ function progLabel(j) {
   if (j.phase === 'clone') return [t('Getting its project files'), ''];
   return [tf('{done} of {total}', { done: fmtB(j.done), total: fmtB(j.total) }), j.speed ? tf('{speed}/s', { speed: fmtB(j.speed) }) : ''];
 }
-function progress(id) {
+// `bare`: with no Skip in it, for Big Picture, where the whole bar is one button.
+function progress(id, bare = false) {
   const j = S.jobs[id] || (S.paused || {})[id];
   const [l, r] = progLabel(j);
   const busy = !j || (j.phase !== 'download' && j.phase !== 'paused') || !j.total;
-  // A backup that takes too long can be skipped: the update goes on without it.
-  const right = j && j.phase === 'backup' ? `<button type="button" class="link-btn" data-act="skip-backup">${esc(t('Skip'))}</button>` : esc(r);
+  const right = canSkip(id) && !bare ? `<button type="button" class="link-btn" data-act="skip-backup">${esc(t('Skip'))}</button>` : esc(r);
   return `<div class="prog" data-prog="${esc(id)}"><div class="track${busy ? ' busy' : ''}"><i style="width:${pct(j)}%"></i></div><div class="lbl"><span>${esc(l)}</span><span>${right}</span></div></div>`;
 }
 
@@ -1706,11 +1750,13 @@ const PAUSE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColo
 const XS = '<svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m1.5 1.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.6"/></svg>';
 // Only a game's own download can pause (and carry on later): not unpacking, setting up or a plugin.
 const canPause = (id) => { const j = S.jobs[id]; return !!j && !j.plug && !j.held && (j.phase === 'download' || j.phase === 'queued'); };
-
-// Play on the game's page, with the line of an update still to build hung under it: it takes no
-// room, so the buttons stay where they are (updateBuildDue).
-const withBuildLine = (a, size, html) => (size === 'big' && updateBuildDue(a.id)
-  ? `<span class="play-wrap">${html}<span class="play-line">${esc(t('Needs a new build after the update'))}</span></span>` : html);
+// Cancel only stops a download up to the end of its check: what comes after goes on to its end
+// (cancel_stops in unfinished.rs).
+const canCancel = (id) => ['prepare', 'queued', 'download', 'verify'].includes((S.jobs[id] || {}).phase);
+// A backup that takes too long can be skipped: the update goes on without it.
+const canSkip = (id) => (S.jobs[id] || {}).phase === 'backup';
+// No Linux build, but a Windows one that Proton can play.
+const canProton = (a) => S.os === 'linux' && hasWindowsBuild(a);
 
 // A release's own page when it carries several games: its games stand in for it (see actions()).
 function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2; }
@@ -1785,7 +1831,8 @@ const PICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" s
 // Installed, the "…" menu, the other-version arrow on Play, Close Game, Pause and Cancel) stays on
 // the game's page.
 function actions(a, size = 'big', { want = false, lone = false } = {}) {
-  const st = status(a), id = esc(a.id), sq = size === 'big' ? 'btn sq glass' : 'btn sq sm';
+  // A game of a pack downloads as its recomp.
+  const st = status(a), id = esc(a.id), rid = parentId(a.id), sq = size === 'big' ? 'btn sq glass' : 'btn sq sm';
   const extra = (html) => (lone ? '' : html);
   // Asked for only when one of those buttons shows, and never for a game added by its link (the
   // website doesn't list it).
@@ -1827,12 +1874,12 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
       }
       return `<button type="button" class="btn ${size}" disabled>${esc(t('Its setup is open'))}</button>` + more;
     }
-    case 'busy': return progress(a.id) + extra((canPause(a.id) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${id}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + `<button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`);
-    case 'paused': return progress(a.id) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${id}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
+    case 'busy': return progress(rid) + extra((canPause(rid) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${esc(rid)}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + (canCancel(rid) ? `<button type="button" class="${sq}" data-act="cancel" data-id="${esc(rid)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>` : ''));
+    case 'paused': return progress(rid) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${esc(rid)}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${esc(rid)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
     case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(play('', t('Play'))) + more;
-    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, play('main', t('Play')))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, play('main', t('Play'))) + more;
+    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${play('main', t('Play'))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : play('main', t('Play')) + more;
     case 'soon': return (a.custom ? `<button type="button" class="btn ${size}" disabled>${esc(t('Coming soon'))}</button>` : isSaved(a.id) ? b('save-on', 'unsave', esc(t('Saved')), SAVE_ICON(18, true), wants()) : b('main', 'addlib', esc(t('Save')), SAVE_ICON(18), wants())) + more;
-    case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
+    case 'nobuild': return canProton(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
     // Easy Setup games say so: one press installs it and asks for the player's copy. The size is
     // on the game page (Size), not on the button. Locate Installed is a square button like "…",
     // its name in the tooltip.
@@ -4600,6 +4647,8 @@ function needsCopySetup(g) {
 }
 // ---------- setting a game up with the player's copy ----------
 const SU = { id: null, el: null, stage: 'steps', step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '' };
+// The setups Play runs with no window yet, by game (quietBuild in update-build.js).
+const QUIET = new Map();
 const suDrive = createSetupDriveLight();
 // Easy Setup's window opened or closed: while it's open the core keeps how the game was set up, and
 // puts that back when it closes without a setup that worked (picks made in it, a run that failed).
@@ -4697,6 +4746,7 @@ async function setupModal(id) {
     return;
   }
   if (SU.el && SU.stage === 'run' && SU.id !== id) return toast(t('Finish the setup that\'s running first.'));
+  if (QUIET.has(id)) return quietAsked(id);
   const activeJob = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
   if (activeJob) {
     closeSetup(true);
@@ -4845,7 +4895,7 @@ async function closeSetup(quiet) {
   const upd = SU.upd;
   SU.upd = false;
   // The update window closed while another file was chosen: that pick is dropped (setup_end), so the
-  // setup is read again after it, and the next Play has the window as it was.
+  // setup is read again after it, and the next Play starts from how it was.
   if (!quiet && upd && closingStage === 'steps') setupClosing.then(() => { forgetSetup(closingId); loadSetup(closingId); });
   if (!quiet && closingId) readSetupAfter(closingId, closingStage);
 }
@@ -4954,6 +5004,35 @@ function canSetUpAgain(id) {
   const su = S.setup[id];
   return S.easy.has(id) && !!su && su !== 'loading' && !!su.needs && !!(su.copy || su.inputs_ready);
 }
+// Asks about each of these options, on the desktop and in Big Picture, and keeps the answers: { id: on },
+// or null when the player closed the question. building: its setup step runs right after, whatever
+// the answers are, so turning one on costs no extra setup.
+async function askOpts(id, list, building) {
+  const name = (byId(id) || S.library[id] || {}).name || id;
+  const again = building ? '' : `<p class="muted">${esc(t('Turning it on sets the game up again from your copy.'))}</p>`;
+  const answers = {};
+  for (const o of list) {
+    const link = o.license && o.license.url ? `<a href="#" data-url="${esc(o.license.url)}">${esc(o.license.name || o.license.url)}</a>` : '';
+    const accepts = link ? `<p>${htmlFill(t('Turning it on accepts the {license}.'), { license: link })}</p>` : '';
+    const text = `${o.note ? `<p>${esc(o.note)}</p>` : ''}${accepts}${o.required ? `<p>${esc(prepReq())}</p>` : ''}${again}`;
+    const licensed = o.license && o.license.name ? tf('Accepts the {license}', { license: o.license.name }) : '';
+    const off = { label: t('Not now'), sub: building ? '' : t('Play as it is'), icon: 'play', v: 'off', focus: !o.on };
+    const on = { label: t('Turn on'), sub: licensed || (building ? '' : t('Sets the game up again from your copy')), icon: 'check', v: 'on', main: true, focus: !!o.on };
+    // The option's name is in the title: Big Picture shows the title and the buttons only.
+    const v = await ask(tf('New in {name}: {option}', { name, option: o.label }), text, [off, on]);
+    if (v === null) return null;
+    answers[o.id] = v === 'on';
+  }
+  try { await invoke('set_prepare_opts', { id, opts: answers }); } catch (e) { fail(e); return null; }
+  for (const o of (S.setup[id] || {}).prepare_options || []) {
+    if (!(o.id in answers)) continue;
+    o.on = answers[o.id];
+    o.new = false;
+  }
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+  return answers;
+}
 // Before it plays: each new option is asked about once. Turn on keeps the tick and opens Set Up
 // Again; Not now keeps it off and the game starts as it is. True when it shouldn't start now.
 async function askNewOpts(id) {
@@ -4964,29 +5043,12 @@ async function askNewOpts(id) {
     su = S.setup[id];
     if (SETUP_ERRORS[id]) return false;
   }
-  // A new build is due anyway: the update window asks about them with it.
+  // Its setup step runs again anyway: finishUpdate asks about them before it does.
   if (updateBuildDue(id)) return false;
   const list = newPrepOpts(su);
   if (!list.length) return false;
-  const name = (S.library[id] || {}).name || id;
-  const answers = {};
-  for (const o of list) {
-    const link = o.license && o.license.url ? `<a href="#" data-url="${esc(o.license.url)}">${esc(o.license.name || o.license.url)}</a>` : '';
-    const text = `${o.note ? `<p>${esc(o.note)}</p>` : ''}${link ? `<p>${htmlFill(t('Turning it on accepts the {license}.'), { license: link })}</p>` : ''}<p class="muted">${esc(t('Turning it on sets the game up again from your copy.'))}</p>`;
-    const sub = o.license && o.license.name ? tf('Accepts the {license}', { license: o.license.name }) : t('Sets the game up again from your copy');
-    // The option's name is in the title: Big Picture shows the title and the buttons only.
-    const v = await ask(tf('New in {name}: {option}', { name, option: o.label }), text, [{ label: t('Not now'), sub: t('Play as it is'), icon: 'play', v: 'off', focus: true }, { label: t('Turn on'), sub, icon: 'check', v: 'on', main: true }]);
-    if (v === null) return true;
-    answers[o.id] = v === 'on';
-  }
-  try { await invoke('set_prepare_opts', { id, opts: answers }); } catch (e) { fail(e); return true; }
-  for (const o of su.prepare_options) {
-    if (!(o.id in answers)) continue;
-    o.on = answers[o.id];
-    o.new = false;
-  }
-  render(true);
-  if (window.tvRefresh) window.tvRefresh();
+  const answers = await askOpts(id, list);
+  if (!answers) return true;
   if (!Object.values(answers).some(Boolean)) return false;
   setupModal(id);
   return true;
@@ -5056,8 +5118,8 @@ async function suBegin(path, anyway) {
 // Builds after an update: a game whose new release builds again. Each one waits in a queue and
 // builds in the background, one at a time (two builds at once would fight over the drive and the
 // processor), when nothing has to be asked: its files are still there (or it builds from what it
-// kept), and the update added no option to answer. Any other game builds on the next Play, in its
-// Finish the Update window.
+// kept), and the update added no option to answer. Any other game builds on the next Play
+// (finishUpdate).
 S.buildQ = [];
 S.building = null;
 // Their downloads take turns the same way: the next such update starts downloading only once the
@@ -5132,12 +5194,23 @@ function cancelDownload(id) {
   if ((S.paused || {})[id]) { delete S.paused[id]; render(true); }
   return invoke('cancel', { id });
 }
-// Built in the background as it is: nothing to ask the player first.
-function buildsQuietly(id) {
+// What comes next for a game that was updated, for Play (finishUpdate, on the desktop and in Big
+// Picture) and for the builds in the background: '' (nothing is due), 'ask' (options only the
+// player can answer), 'easy' (Easy Setup: a file is missing) or 'quiet' (its setup step runs as it is).
+function updateNext(id) {
   const su = S.setup[id];
-  if (!su || su === 'loading' || !updateBuildDue(id) || prepBlocked(su) || newPrepOpts(su).length) return false;
+  if (!su || su === 'loading' || !updateBuildDue(id)) return '';
+  if (prepBlocked(su) || newPrepOpts(su).length) return 'ask';
   const missing = (su.inputs || []).some((r) => r.active && !r.optional && !r.runtime && !r.path && !r.included);
-  return !missing && !!(su.kept || su.copy);
+  return !missing && (su.kept || su.copy) ? 'quiet' : 'easy';
+}
+// Built in the background as it is: nothing to ask the player first.
+const buildsQuietly = (id) => updateNext(id) === 'quiet';
+// Runs its setup again from the files it was set up with, or from what it kept.
+function buildAgain(id) {
+  const su = S.setup[id];
+  const named = (su.inputs || []).length > 0;
+  return named ? invoke('setup_inputs_run', { id, copy: null }) : invoke('setup_copy', { id, path: su.kept ? '' : su.copy });
 }
 // A build after an update finished: remembered per game with the version it built, so its row
 // in Recent says Built.
@@ -5162,7 +5235,7 @@ function buildLeft(id) {
 const buildWaits = (id) => S.building === id || S.buildQ.includes(id);
 function queueBuild(id) {
   if (buildWaits(id)) return;
-  // Its build already started another way (Finish the Update, Build Now on its page): that one is
+  // Its build already started another way (Play, Easy Setup): that one is
   // the build after the update, shown building on Downloads, not queued behind itself.
   if ((S.setupJobs || {})[id]) {
     if (!S.building) S.building = id;
@@ -5191,10 +5264,7 @@ async function startNextBuild() {
     if (S.running.has(id) || !buildsQuietly(id)) continue;
     S.building = id;
     if (S.view === 'downloads') render(true);
-    const su = S.setup[id];
-    const named = (su.inputs || []).length > 0;
-    const run = named ? invoke('setup_inputs_run', { id, copy: null }) : invoke('setup_copy', { id, path: su.kept ? '' : su.copy });
-    try { await run; } catch (e) {
+    try { await buildAgain(id); } catch (e) {
       S.building = null;
       toast(tf('{name}: {msg}', { name: (byId(id) || { name: id }).name, msg: cleanMsg(String(e && e.message ? e.message : e)) }), true);
       continue;
@@ -5234,7 +5304,9 @@ async function cancelSetup(id) {
     if (S.view === 'game') refreshGame();
   };
   showGone();
-  await invoke('setup_cancel', { id }).catch(() => {});
+  const stopped = invoke('setup_cancel', { id }).catch(() => {});
+  quietCancelled(id);
+  await stopped;
   // A line on its way when it was pressed put the setup back, and no other would take it away.
   if (S.setupJobs && S.setupJobs[id]) showGone();
   // The steps that ran may have left something behind, or taken it away.
@@ -5416,7 +5488,8 @@ function suPump() {
     }
     const cur = SU_ORDER.indexOf(SU.step), next = SU_ORDER.indexOf(ev.step);
     if (next > cur) {
-      const wait = 700 - (Date.now() - SU.at);
+      // Not after an update: that window only starts the game, which would wait for every step.
+      const wait = SU.upd ? 0 : 700 - (Date.now() - SU.at);
       if (wait > 0) { SU.timer = setTimeout(suPump, wait); return; }
       // `over`, not `done`: a read's events carry `done`, the bytes read so far, which isn't "finished".
       SU.steps[SU.step] = Object.assign({}, SU.steps[SU.step], { over: true });
@@ -5430,7 +5503,8 @@ function suPump() {
   suDraw();
 }
 T.event.listen('setup', ({ payload }) => {
-  const p = Object.assign({}, payload, { id: idOnPage(payload.id) });
+  const id = idOnPage(payload.id), quiet = QUIET.has(id);
+  const p = Object.assign({}, payload, { id, quiet });
   if (!S.setupJobs) S.setupJobs = {};
   if (p.step === 'done') {
     // A build after an update: building in the background, or one that was due (its setup isn't
@@ -5440,14 +5514,17 @@ T.event.listen('setup', ({ payload }) => {
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
-    onSetupFinished(p.id, setupShows(p.id));
+    onSetupFinished(p.id, quiet || setupShows(p.id));
+    if (quiet) quietDone(p.id);
   } else if (p.step === 'error') {
+    // Its window opens with the error, which says enough: no message beside it.
+    if (quiet) quietShow(p.id, p);
     delete S.setupJobs[p.id];
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
     // An open setup shows the failure itself.
-    if (!setupShows(p.id)) {
+    if (!quiet && !setupShows(p.id)) {
       toast(p.text ? setupFailShort(p.text) : t("Setup didn't finish."), true);
       render(true);
       if (S.view === 'game') refreshGame();
@@ -5458,7 +5535,8 @@ T.event.listen('setup', ({ payload }) => {
     paintSetupProgress(p.id);
     paintBuildRow(p.id);
     // A new build: a row on Downloads and one more in the sidebar's count.
-    if (started) buildsChanged();
+    if (started && !quiet) buildsChanged();
+    if (quiet) quietHeard(p);
   }
   if (SU.el && setupShows(p.id) && SU.stage === 'run') {
     SU.q.push(p);
@@ -6723,14 +6801,15 @@ function buildPct(id) {
   return ev.step === 'extras' ? Math.round((ev.pct || 0) * 100) : 0;
 }
 // Every build running now: the one after an update, and any started from a game's page (Easy
-// Setup's Set Up, Finish the Update's Build Now), watched in its window or hidden. Downloads lists
+// Setup's Set Up, Play after an update), watched in its window or hidden. Downloads lists
 // them and the sidebar counts them. A game still downloading shows as its download.
 function buildsNow() {
   const jobs = S.setupJobs || {};
   // Downloads shows downloads and builds only: a setup with no build step of its own (it reads and
   // checks the copy, and sets the game up) stays off it. A build after an update that hasn't sent
   // its first step yet counts.
-  const isBuild = (id) => !jobs[id] || !!jobs[id].extras;
+  // Nor one that only looks if there's anything to build, on the way from Play (quietBuild).
+  const isBuild = (id) => !jobs[id] || (!!jobs[id].extras && !jobs[id].quiet);
   const ids = [S.building, ...Object.keys(jobs)];
   return [...new Set(ids)].filter((id) => id && !S.jobs[id] && isBuild(id));
 }
@@ -6871,8 +6950,8 @@ function scanPill(h) {
 }
 // A Completed row's way to its patch notes: a quiet "i", so the list stays calm.
 const INFO_I = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
-// Recent's Built pill: the build after that update finished (Build Again After Updates, or Finish
-// the Update). Its own colour, apart from the store's Safe pill.
+// Recent's Built pill: the build after that update finished (Build Again After Updates, or the next
+// Play). Its own colour, apart from the store's Safe pill.
 const BUILT_I = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
 const BUILT_TIP = N_("Built again after this update, so it's ready to play.");
 // A building row's Open: its game's page, with the build's window on top.
@@ -6979,8 +7058,8 @@ function pageDownloads() {
     return a.hero ? pic(thumbOf(a.hero, w), 'cap') : a.cover ? `<span class="cap cov">${pic(thumbOf(a.cover, 160))}</span>` : '<span class="cap ph"></span>'; };
   // Downloading: one list. What's moving comes first (downloads, then a build right after an
   // update), then everything waiting its turn as a quiet row. Cancel is the ✕ on each row.
-  const xBtn = (id, act = 'cancel') => { const j = S.jobs[id] || {};
-    return `<button type="button" class="btn sm sq" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}"${j.phase === 'unpack' ? ' disabled' : ''}>${XS}</button>`; };
+  const xBtn = (id, act = 'cancel') => { const late = act === 'cancel' && S.jobs[id] && !canCancel(id);
+    return `<button type="button" class="btn sm sq" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}"${late ? ' disabled' : ''}>${XS}</button>`; };
   // The store's check of the version a row is getting (an update's new one; a build's, the one it
   // just downloaded), as on Updates ready. A first install doesn't know its version here yet.
   const pillOf = (id, tag) => scanPill(nextFile(id, tag, { update: true }));
@@ -8191,7 +8270,7 @@ async function refreshState() {
   for (const id of Object.keys(S.jobs)) if (!live.has(id) && !S.jobs[id].held && now - (S.jobs[id].at || 0) > 5000) delete S.jobs[id];
   for (const id of live) if (!S.jobs[id] && !(now - (ENDED[id] || 0) < 5000)) S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: now };
   // Setups running in the background come with the state, so this is one call, not two.
-  S.setupJobs = Object.fromEntries(Object.entries(st.setupJobs || {}).map(([id, ev]) => [idOnPage(id), ev]));
+  S.setupJobs = Object.fromEntries(Object.entries(st.setupJobs || {}).map(([id, ev]) => [idOnPage(id), Object.assign({}, ev, { quiet: QUIET.has(idOnPage(id)) })]));
   await renewSupport();
 }
 const ENDED = {};
@@ -9993,25 +10072,29 @@ function askData() {
 window.askData = askData;
 
 // Play, closing another game first if one is running (after asking).
-async function playGame(id, program) {
+// built: its update's setup step has just run for this same press (updDraw, and tsDraw in Big Picture).
+async function playGame(id, program, built) {
   // Its files are being deleted: starting it now would fail halfway.
   if (S.uninstalling.has(parentId(id))) return;
   if (S.missing && S.missing.has(parentId(id))) return missingModal(parentId(id));
   // Another game of the same recomp is running: one at a time, since they share one install.
   if (subOf(id) && S.running.has(parentId(id)) && !S.running.has(id)) return toast(tf('{name} is running. Close it first to play another of its games.', { name: (S.library[parentId(id)] || {}).name || '' }), true);
-  // Its update needs a new build first: the update window builds it, then starts the game.
-  if (updateBuildDue(id)) return updateBuildModal(id);
   // A second press while this one is still on its way (saving a look, the cloud check, ReShade)
   // does nothing.
   if (STARTING.has(id) || S.running.has(id)) return;
   return whileStarting(id, async () => {
+    // It was updated: its setup step runs again first, and may have something to build.
+    if (updateBuildDue(id)) {
+      if (!(await finishUpdate(id, built))) return;
+      built = true;
+    }
     // New setup options its project added: asked first, so Not now can still play right away.
     if (await askNewOpts(id)) return;
-    await playGame2(id, program);
+    await playGame2(id, program, built);
   });
 }
 window.playGame = playGame;
-async function playGame2(id, program) {
+async function playGame2(id, program, built) {
   // A look just picked in TV mode is saved before the game starts with it.
   if (window.tvFlushLooks) await window.tvFlushLooks();
   // Cloud saves: asked once per game, and a newer save from another PC put in place first.
@@ -10031,11 +10114,15 @@ async function playGame2(id, program) {
       if (gone) S.setupNote = { id, text: tf(BUILD_GONE, { folder: gone[1] }) };
       // Its developer changed how it's built (prepare.version) since it was set up: built again.
       const rebuild = /^NEED_REBUILD\|/.test(String(err && err.message ? err.message : err));
-      // An update did that: the update window, not Easy Setup (its status may not have been read yet).
+      // An update did that (its status wasn't read yet when Play was pressed): as playGame does.
       if (rebuild) {
         forgetSetup(id);
         await loadSetup(id);
-        if (updateBuildDue(id)) return updateBuildModal(id);
+        if (updateBuildDue(id)) {
+          if (!(await finishUpdate(id, built))) return;
+          built = true;
+          return go2(replace);
+        }
       }
       if (rebuild) S.setupNote = { id, text: t(SETUP_CHANGED) };
       // Its last build was stopped partway (Cancel, the launcher closing, a crash): said as that.
@@ -11849,12 +11936,13 @@ function githubModal() {
   f.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-x="yes"]', m).click(); });
 }
 
-// Consoles to pick from: the catalog's, then the usual ones.
-const MORE_CONSOLES = [['n64', 'Nintendo 64'], ['x360', 'Xbox 360'], ['xbox', 'Xbox'], ['xseries', 'Xbox Series X|S'], ['xone', 'Xbox One'], ['ps1', 'PlayStation'], ['ps2', 'PlayStation 2'], ['ps3', 'PlayStation 3'], ['ps4', 'PlayStation 4'], ['ps5', 'PlayStation 5'], ['psp', 'PSP'], ['vita', 'PS Vita'], ['gc', 'GameCube'], ['wii', 'Wii'], ['wiiu', 'Wii U'], ['switch2', 'Nintendo Switch 2'], ['switch', 'Nintendo Switch'], ['3ds', 'Nintendo 3DS'], ['ds', 'Nintendo DS'], ['gba', 'Game Boy Advance'], ['gb', 'Game Boy'], ['snes', 'Super Nintendo'], ['nes', 'NES'], ['genesis', 'Sega Genesis'], ['saturn', 'Sega Saturn'], ['dc', 'Dreamcast'], ['pce', 'TurboGrafx-16'], ['mobile', 'Mobile'], ['pc', 'PC']];
+// Consoles to pick from: the catalog's, then the ones it doesn't have.
 function consoleList() {
   const seen = new Set(), out = [];
-  for (const o of (S.cat && S.cat.origins) || []) if (!seen.has(o.name.toLowerCase())) { seen.add(o.name.toLowerCase()); seen.add(o.id); out.push([o.id, o.name]); }
-  for (const [id, n] of MORE_CONSOLES) if (!seen.has(id) && !seen.has(n.toLowerCase())) { seen.add(id); out.push([id, n]); }
+  // The names that are words, not brands, are in the player's language.
+  const words = { arcade: t('Arcade'), mobile: t('Mobile'), other: t('Other') };
+  for (const o of (S.cat && S.cat.origins) || []) if (!seen.has(o.name.toLowerCase())) { seen.add(o.name.toLowerCase()); seen.add(o.id); out.push([o.id, words[o.id] || o.name]); }
+  for (const [id, [n]] of Object.entries(CONSOLES)) if (!seen.has(id) && !seen.has(n.toLowerCase())) { seen.add(id); out.push([id, words[id] || n]); }
   return out.sort((a, b) => a[1].localeCompare(b[1]));
 }
 function consoleOptions(cur) {
@@ -13731,6 +13819,15 @@ function unpackedText(b) {
     : tf('{name} is unpacked into your Recomp Library. Your AppImage stays where it is.', { name: b.name });
   return b.own ? `${where} ${t('To update it, bring in its newer AppImage the same way.')}` : where;
 }
+// The name and cover of a plugin's game came (plugin_info.rs).
+T.event.listen('plugin-game-info', async ({ payload }) => {
+  try { await refreshState(); } catch (e) { return; }
+  // Its open page is drawn whole: refreshGame leaves the name and the art at the top as they were.
+  const page = $('.gp');
+  if (page && page.dataset.gp === payload) page.dataset.gp = '';
+  render(true);
+  if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
+});
 T.event.listen('unpacked', async ({ payload }) => {
   toast(unpackedText(payload || {}), false, null, 12000);
   // It plays from its new folder: the page shows that one.
@@ -13741,8 +13838,8 @@ T.event.listen('unpacked', async ({ payload }) => {
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
 });
 // A shortcut asked to play a game that isn't set up, whose project added setup options, or whose
-// switch from another version waits for its first start: its page, then Play (which opens Easy Setup
-// or Finish the Update, asks, or switches).
+// switch from another version waits for its first start: its page, then Play (which opens Easy Setup,
+// builds, asks, or switches).
 function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   // Big Picture still starting up draws its first page over anything opened before it.

@@ -14,6 +14,7 @@ const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const installHandler = app.match(/^onInstall\(\(\{ payload: p \}\) => \{[^]*?^\}\);/m)[0];
 // Big Picture's main button, and the same thing in its Options sheet.
 const tvMain = tv.match(/^ {2}function mainButton\([^]*?^ {2}\}/m)[0];
+const tvActs = tv.match(/^ {2}function mainActs\([^]*?^ {2}\}/m)[0] + '\n' + ['playButton', 'actItem'].map((n) => tv.match(new RegExp(`^  const ${n} = .*$`, 'm'))[0]).join('\n');
 const tvItem = tv.match(/^ {2}function mainItem\([^]*?^ {2}\}/m)[0];
 
 const EASY = { from: 'folder', easy: true, tag: true };
@@ -49,14 +50,14 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
     onInstall: (f) => { installed = f; }, toast: (m) => did.toasts.push(m), setupModal: (id) => { did.opened.push(id); },
     render: () => {}, renewOwned: () => {}, refreshGame: () => {}, setClock: () => {}, libraryUnsaved: () => {}, loadNews: () => {}, loadDlHist: () => {}, byId: (id) => ({ id, name: id }),
     // What actions() and Big Picture's buttons ask about the game, apart from Easy Setup.
-    wantTag: () => '', wantCount: () => 0, isPackPage: () => false, isServer: () => false, otherInstalled: () => [], canSetUpAgain: () => false, withBuildLine: (a, size, x) => x,
+    wantTag: () => '', wantCount: () => 0, isPackPage: () => false, isServer: () => false, otherInstalled: () => [], canSetUpAgain: () => false,
     startingAttrs: () => '', playInside: (icon, word) => word, glyph: () => '',
     MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {}, modsFreeAgain: () => {},
   });
   vm.runInContext(games, c);
   vm.runInContext([line('autoInstall'), line('rebuildAll'), line('rebuildSkipped'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), line('setupShownId'), line('setupOpen'), 'let SUPPORT_READS = 0;',
     ...['applyEasySkip', 'copyKeys', 'gameSetKey', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'refreshState', 'status', 'actions', 'settingUp', 'updateChainBusy', 'pumpUpdates', 'buildsAfterUpdate', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
-    'const buildsQuietly = () => true; const queueBuild = (id) => { S.building = id; };', tvMain, tvItem, installHandler].join('\n'), c);
+    'const buildsQuietly = () => true; const queueBuild = (id) => { S.building = id; };', tvActs, tvMain, tvItem, installHandler].join('\n'), c);
   const run = (code) => vm.runInContext(code, c);
   await run('refreshState()');
   await run('loadEasy(true)');
