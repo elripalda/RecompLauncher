@@ -23,7 +23,7 @@ function bigPicture() {
     $: (sel) => (sel.startsWith('.tv-setup') || sel === '.ss-scroll' ? el : null), $$: () => [], stage: () => el,
     setupRunOf: (id) => id, parentId: (id) => id, idOnPage: (id) => id, byId: (id) => ({ id, name: id }), editionsFor: () => null,
     document: { body: { classList: { contains: () => true } } },
-    TS: { id: null }, TV: { on: true, sheet: null }, SU: {},
+    QUIET: new Map(), TS: { id: null }, TV: { on: true, sheet: null }, SU: {},
     focused: () => null, focus: nothing, sfx: nothing, draw: nothing, clearInterval: nothing, setTimeout: nothing, closeSheet: nothing, runtimeFetch: nothing,
     setupOpened: nothing, setupClosed: nothing, noteBuilt: nothing, updateBuildDue: () => false, buildLeft: nothing, nextInLine: nothing, modsFreeAgain: nothing, render: nothing,
     onSetupFinished: (id, watching) => did.push(['finished', id, watching]), setupFailShort: String, toast: (text) => did.push(['toast', text]),

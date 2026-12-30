@@ -1670,10 +1670,21 @@ picked as in [`start`](#start): the first one made for the player's system.
   copy, see `keeps_copy` below.
 - **Every new release builds again.** When a player installs a new release of your game (or goes
   back to an older one), the step runs again before it plays: you have nothing to bump. The game's
-  page keeps its Play button, with "Needs a new build after the update" under it, and the next Play
-  opens a small Finish the Update window: Build Now builds it again (from what the step kept, with
-  `keeps_copy`, or from the player's files), asks about any option the update added, and starts the
-  game when it's done. Players can turn on Build Again After Updates in the game's Manage tab to
+  page keeps its Play button. The next Play says "Starting…" and runs your step (from what the step
+  kept, with `keeps_copy`, or from the player's files) without asking anything. When there's
+  nothing to build and your step says so within a few seconds, the game starts and the player saw no
+  window. When it's a real build, a window with its progress opens by itself, with Cancel and
+  Minimize, and the game starts when it's done.
+  An option the update added (`prepare.options`) is asked about first, and a step that fails opens
+  the window with your reason.
+  How the launcher tells a check from a build: a check stays on one number, like
+  `progress 0.01 Checking your copy`, and then says `progress 1 Already built`. Once your step has
+  printed two different numbers between 0 and 1, it counts as building, and the window opens. So
+  don't move the number while you only check, and move it as soon as you build. The window never
+  opens in the first second, so a build that's done by then shows none. It always opens after 5
+  seconds, also for a check that takes that long. It opens after the first second too when the
+  launcher reads the player's whole copy first, or when another game's build has to finish.
+  Players can turn on Build Again After Updates in the game's Manage tab to
   have it built in the background right after the update downloads. Build All Games Again After
   Updates in Settings does that for every game Easy Setup sets up, except the ones turned off in
   their Manage tab. With Update All Games Automatically on too, a big build can start by itself while

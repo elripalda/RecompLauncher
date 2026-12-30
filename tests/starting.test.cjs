@@ -43,12 +43,12 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     invoke: async (cmd, args) => { seen.calls.push(cmd); return core[cmd] ? core[cmd](args) : null; },
     t: (s) => s, esc: String, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]),
     render: () => { seen.draws++; }, toast: (m) => seen.toasts.push(m), fail: (e) => seen.toasts.push(e.message), go: stub, blocked: () => false,
-    setupModal: async (id) => { seen.opened.push(`setup ${id}`); }, updateBuildModal: async (id) => { seen.opened.push(`update ${id}`); }, missingModal: stub,
+    setupModal: async (id) => { seen.opened.push(`setup ${id}`); }, missingModal: stub,
     modal: (html, onClick) => { seen.windows.push((x) => onClick({ dataset: { x } }, stub)); },
     askNewOpts: async () => false, updateBuildDue: () => false, forgetSetup: stub, loadSetup: async () => null, askProgram: stub,
     parentId: (id) => id, subOf: () => '', byId: (id) => ({ id, name: id }), libAppOf: (id) => ({ id, name: id }),
     COPY_LACKS: '', BUILD_GONE: '', SETUP_CHANGED: '', BUILD_CUT: '', NO_PYTHON: '',
-    canSetUpAgain: () => false, isPackPage: () => false, isServer: () => false, easyNotReady: () => false, otherInstalled: () => [], withBuildLine: (a, size, x) => x,
+    canSetUpAgain: () => false, isPackPage: () => false, isServer: () => false, easyNotReady: () => false, otherInstalled: () => [],
     MORE: '', PLAY: '', glyph: stub, titleOf: stub, consoleHTML: stub, shownConsoles: () => [], gamePlaytime: () => null, fmtN: String, bannerWords: stub, btn: (key, act) => `btn:${act}`,
     // Only what a cover on the desktop draws around its Play button.
     cssUrl: String, media: String, thumbOf: String, shownName: (a) => a.name, shortName: String, packWall: () => [], newConId: stub, consoleLine: stub, tileBasedOn: stub, gameTileLine: stub, devOf: () => null, isSaved: () => false, poster: stub, osMarks: stub,
@@ -184,11 +184,16 @@ test('a game that opens Easy Setup instead goes back to Play', async () => {
   assert.equal(l.says(), 'Play');
 });
 
-test('a game whose update has to be finished first never says it', async () => {
-  const l = launcher({ more: { updateBuildDue: () => true } });
-  await l.play();
-  assert.deepEqual(l.seen.opened, ['update g']);
-  assert.equal(l.seen.timer, null);
+test('an updated game says it while its setup step runs, and goes back to Play when a window opened', async () => {
+  const step = held();
+  const l = launcher({ more: { updateBuildDue: () => true, finishUpdate: step.answer } });
+  const done = l.play();
+  l.waited();
+  assert.equal(l.says(), 'Starting…');
+  step.ok(false);
+  await done;
+  assert.equal(l.says(), 'Play');
+  assert.deepEqual(l.seen.calls, []);
 });
 
 test('new options closed without an answer go back to Play', async () => {
