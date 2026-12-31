@@ -1116,8 +1116,8 @@ than 0.95 Beta 2 show each edition as a game of its own.
 
 ### `player_games`: files the player adds
 
-For a program that plays files of the player's own, like an emulator. The player adds their files,
-and each one becomes a game with its own tile, play time and saves. Your program keeps its own tile
+For a program that plays files of the player's own, like an emulator. The player adds their files with
+Add Games on its page, and each one becomes a game with its own tile, play time and saves. Your program keeps its own tile
 beside them. The launcher never moves, copies or deletes the player's files.
 
 ```json
@@ -1132,8 +1132,11 @@ beside them. The launcher never moves, copies or deletes the player's files.
 - `types`: the file types your program opens.
 - `args`: added after `start.args` when one of these games is played. One of them has to hold
   `{game}`, the player's file. When your program is opened by itself, none of them are added.
+  A player who skips Easy Setup gets them too, but not `start.args` or `config`: `args` alone should be
+  enough to start the game.
 - `saves`: where each game keeps its own saves, as [`saves`](#saves) but with `{game_id}` in the path.
-  A slash at the end means the same there. Without it the games share your program's `saves`.
+  A slash at the end means the same there. Without `saves` here, the games share your program's
+  `saves`.
 
 `{game_id}` is 1 to 16 of `a-z` and `0-9`: the ID on the disc or cartridge when the launcher can read
 it, else one made from the file's name. It's the same on every PC and when the player adds the game

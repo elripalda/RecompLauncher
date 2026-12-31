@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const ADDED = require('./added-games.cjs');
 const read = (name) => fs.readFileSync(path.join(__dirname, '../ui', name), 'utf8').replace(/\r\n/g, '\n');
 const app = read('app.js'), tv = read('tv.js');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
@@ -20,7 +21,7 @@ function game(S = {}, a = {}, more = {}) {
     S: { running: new Set(), uninstalling: new Set(), library: {}, updates: {}, jobs: {}, paused: {}, setup: {}, os: 'windows', ...S },
     a: { id: 'g', name: 'Game', ...a }, TV: {}, window: { haveIt: (id) => did.push(`haveIt ${id}`) },
     t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), esc: String, fmtB: (n) => `${n} B`,
-    parentId: (id) => id.split('--')[0], updateOf: (id) => c.S.updates[id.split('--')[0]], byId: () => c.a, forOS: () => true, isSaved: () => false, turnkey: () => false,
+    parentId: (id) => id.split('--')[0], subOf: () => null, updateOf: (id) => c.S.updates[id.split('--')[0]], byId: () => c.a, forOS: () => true, isSaved: () => false, turnkey: () => false,
     isPackPage: () => false, isServer: () => false, easyNotReady: () => false, noBuildText: () => 'No Linux build yet',
     otherInstalled: () => [], canSetUpAgain: () => false, wantTag: () => '', wantCount: () => 0,
     startingAttrs: () => '', playInside: (icon, word) => word, glyph: () => '', svg: () => '', draw() {}, fail(e) { throw e; }, go: (view, id) => did.push(`${view} ${id}`),
@@ -28,7 +29,7 @@ function game(S = {}, a = {}, more = {}) {
     invoke: async (cmd, args) => { did.push(args ? `${cmd} ${args.id}` : cmd); }, useProton: async (id) => { did.push(`useProton ${id}`); }, playGame: (id) => did.push(`playGame ${id}`),
     MORE: '', PLAY: '', DOWN: '', PLUS: '', XS: '', PAUSE: '', FOLDER_OPEN: '', DISC_S: '', ...more,
   });
-  vm.runInContext([
+  vm.runInContext([ADDED,
     ...['status', 'unpackStep', 'progLabel', 'progress', 'cancelDownload', 'actions'].map(fn), ...['pct', 'canPause', 'canCancel', 'canSkip', 'hasWindowsBuild', 'canProton'].map(line),
     ...['mainActs', 'mainButton', 'sideButtons', 'mainItem', 'mainWords'].map(tvFn), ...['btn', 'playButton', 'actItem'].map(tvLine), tv.match(/^  const MAIN_DO = \{[^]*?^  };/m)[0],
   ].join('\n'), c);
@@ -121,6 +122,15 @@ test('Play plays, and Locate Installed asks where the game is', async () => {
   await have.press();
   await not.press(1);
   assert.deepEqual([have.did, not.did], [['playGame g'], ['haveIt g']]);
+});
+
+test('a program that plays the player\'s files has Add Games beside Play, as on the desktop', async () => {
+  const g = game({ library: { g: {} }, gameSets: { g: { takes: ['iso'], games: [] } } });
+  g.c.window.addPlayerGames = (id) => g.did.push(`addPlayerGames ${id}`);
+  assert.deepEqual(g.buttons(), ['play', 'add-games']);
+  assert.ok(g.desktop().includes('add-games'));
+  await g.press(1);
+  assert.deepEqual(g.did, ['addPlayerGames g']);
 });
 
 test('Easy Setup is green, before the install and after it', () => {
