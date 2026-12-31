@@ -78,9 +78,9 @@ pub fn read(v: &Value) -> Result<Takes, String> {
     if takes.types.is_empty() {
         return Err("\"types\" has to name the file types your program opens, like [\"iso\"].".into());
     }
-    // Without it every tile would start the program with no game.
-    if !takes.args.iter().any(|a| a.contains(GAME)) {
-        return Err(format!("One of its \"args\" has to hold {GAME}, the player's file."));
+    // Without one of them every tile would start the program with no game.
+    if !takes.args.iter().any(|a| a.contains(GAME) || a.contains(GAME_ID)) {
+        return Err(format!("One of its \"args\" has to hold {GAME}, the player's file, or {GAME_ID}, the game's id."));
     }
     Ok(takes)
 }
@@ -305,8 +305,33 @@ mod tests {
     }
 
     #[test]
-    fn its_args_have_to_hold_the_file() {
+    fn its_args_have_to_hold_the_file_or_the_id() {
         assert!(read(&json!({ "types": ["iso"], "args": ["-b"] })).unwrap_err().contains("{game}"));
+    }
+
+    /// Of a program that installs its games and starts them by their ID.
+    fn by_id() -> Takes {
+        read(&json!({ "types": ["eboot.bin"], "args": ["-r", "{game_id}"] })).unwrap()
+    }
+
+    #[test]
+    fn a_ps_vita_game_can_start_by_its_id_alone() {
+        let d = folder("vita");
+        crate::roms::tests::vita_folder(&d.join("PCSE00001"), "Koi Pond", "PCSE00001", "gd");
+        let mut list = vec![];
+        add(&mut list, &[], &by_id(), &d.join("PCSE00001/eboot.bin"), "");
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!((list[0].name.as_str(), list[0].console.as_str()), ("Koi Pond", "vita"));
+        assert_eq!(as_games(&by_id(), &list, &[])[0].args, ["-r", "pcse00001"]);
+    }
+
+    #[test]
+    fn a_game_that_says_no_id_starts_with_the_one_made_from_its_name() {
+        let d = folder("no-id");
+        let mut list = vec![];
+        add(&mut list, &[], &by_id(), &plain_game(&d.join("Koi Pond")), "");
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(as_games(&by_id(), &list, &[])[0].args, ["-r", &hash_id("koi pond")]);
     }
 
     #[test]
@@ -477,6 +502,16 @@ mod tests {
         std::fs::create_dir_all(folder).unwrap();
         std::fs::write(folder.join("eboot.bin"), b"nothing").unwrap();
         folder.join("eboot.bin")
+    }
+
+    #[test]
+    fn a_ps_vita_update_beside_its_game_is_left_out() {
+        let d = folder("vita-update");
+        crate::roms::tests::vita_folder(&d.join("app/PCSE00001"), "Koi Pond", "PCSE00001", "gd");
+        crate::roms::tests::vita_folder(&d.join("patch/PCSE00001"), "Koi Pond", "PCSE00001", "gp");
+        let files = files_in(&d, &by_name()).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(files, [d.join("app/PCSE00001/eboot.bin")]);
     }
 
     #[test]
