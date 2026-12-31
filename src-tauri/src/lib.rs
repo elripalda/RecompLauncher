@@ -1123,9 +1123,12 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     if let Some(p) = prev.as_ref().filter(|_| gone > 0) {
         trail::note(format!("Install {id}: {gone} files of {} that {tag_got} no longer has, taken away", p.tag));
     }
+    // The new version's setup file, for a Windows build with its user folders in the prefix.
+    let proton = os == "windows" && assets::os_now() == "linux";
+    let new_profile = || profile::find(&target, &tag_got, &entry, os).map(|p| p.kept_in(proton));
     if !kept.is_empty() {
         report(Progress::step(id, "settings"));
-        if let Some(prof) = profile::find(&target, &tag_got, &entry, os) {
+        if let Some(prof) = new_profile() {
             prof.restore(&target, &kept);
         }
     }
@@ -1134,7 +1137,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
 
     // What was set up, and on which release, stays through an update: a new release is told apart
     // from the one it was set up on, and builds again on the next Play.
-    let new_profile = profile::find(&target, &tag_got, &entry, os);
+    let new_profile = new_profile();
     let set_up = prev.as_ref().map(|p| setup_state::set_up_after_update(p, new_profile.as_ref())).unwrap_or_default();
     let file_sha = got.sha256.clone();
     let mut rec = Installed {
@@ -1174,7 +1177,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         freed_inputs: prev.as_ref().map(|p| p.freed_inputs.clone()).unwrap_or_default(),
         input_staged: prev.as_ref().map(|p| p.input_staged.clone()).unwrap_or_default(),
         input_stamps: prev.as_ref().map(|p| p.input_stamps.clone()).unwrap_or_default(),
-        proton: os == "windows" && assets::os_now() == "linux",
+        proton,
         picks: prev.as_ref().map(|p| p.picks.clone()).unwrap_or_default(),
         screen_fit: prev.as_ref().map(|p| p.screen_fit.clone()).unwrap_or_default(),
         screen_size: prev.as_ref().map(|p| p.screen_size.clone()).unwrap_or_default(),
@@ -6565,7 +6568,7 @@ fn kept_failed(said: &str) -> String {
 fn prepare_args(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, extra: &[String]) -> Vec<String> {
     let all = pr.args.iter().chain(extra.iter());
     let named = all.filter(|a| copy.is_some() || !a.contains("{game}"));
-    named.map(|a| profile::fill(a, install, copy)).collect()
+    named.map(|a| profile::fill(a, install, copy, pr.in_prefix)).collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -10363,7 +10366,7 @@ fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Pr
     // {game} in its options is the player's copy, as in start.args.
     let copy = game.file.clone().or_else(|| prof.and_then(|p| p.handed(inputs::main_path(p, g).as_deref())));
     let mut args = vec![];
-    games::add_args(&mut args, game, &g.path, copy.as_deref(), paths, wine);
+    games::add_args(&mut args, game, g, copy.as_deref(), paths, wine);
     args
 }
 
@@ -21420,6 +21423,7 @@ mod tests {
             env: BTreeMap::new(),
             keeps_copy: false,
             windows_build: None,
+            in_prefix: false,
         };
 
         let generated_file = dir.join("generated.txt");
@@ -21506,7 +21510,7 @@ mod prepare_env_tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None }
+        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None, in_prefix: false }
     }
 
     fn run_step(dir: &Path, pr: &profile::Prepare) -> Result<(), String> {

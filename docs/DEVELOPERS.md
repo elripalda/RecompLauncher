@@ -812,6 +812,10 @@ but it writes only in `{install}` and `{data}` ([Where your game writes](#where-
 A path to one of them in `saves`, `config`, `folders`, `start`, `prepare.args`, `prepare.env` or
 `prepare.done` is an error in the Developer tab.
 
+A Windows build played through Proton or Wine on Linux gets the folders Windows has there, inside the
+prefix, not Linux's own. In an argument, a variable or a settings value it gets them as Windows names
+them: `{local}/MyRecomp` becomes `C:\users\steamuser\AppData\Local/MyRecomp`.
+
 Where a file can be in more than one place, write a list. The first entry whose `if` exists is
 used, and an entry without `if` is the fallback. Here the Windows build names its settings file
 differently from the Linux one:

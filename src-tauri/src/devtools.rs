@@ -421,7 +421,7 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                     if error.is_empty() {
                         match read_profile(&v, &dir) {
                             Err(e) => error = e,
-                            Ok(p) => prof = Some(p),
+                            Ok(p) => prof = Some(p.kept_in(crate::saves::in_prefix(&g))),
                         }
                     }
                 }
@@ -700,7 +700,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         }
         ids.insert(c.id.clone());
         items.extend(bad_values(p, c));
-        match profile::place(&c.file, dir) {
+        match profile::place(&c.file, dir, p.in_prefix) {
             Some(f) if f.is_file() => items.push(ok(format!("Settings file \"{}\": {}", c.id, f.display()))),
             Some(f) if !c.new.is_empty() => items.push(ok(format!("Settings file \"{}\": made on the first start, at {}", c.id, f.display()))),
             Some(f) => items.push(warn(format!("Settings file \"{}\" isn't there yet: {}", c.id, f.display()), "Start the game once so it writes it, or give \"new\" defaults.")),
@@ -1143,6 +1143,19 @@ mod tests {
         let dump = |crc: &str| serde_json::json!([{ "id": "game", "label": "Your disc", "formats": [{ "type": "file", "extensions": ["iso"] }], "dumps": [{ "name": "USA", "crc32": crc }] }]);
         assert!(!said_with_inputs(dump("1a2b3c4d")).iter().any(|s| s.contains("dump needs")));
         assert!(said_with_inputs(dump("")).iter().any(|s| s.contains("dump needs a \"crc32\"")));
+    }
+
+    #[test]
+    fn a_windows_games_settings_file_is_checked_in_the_prefix() {
+        let user = std::path::Path::new("/launcher/pfx/drive_c/users/steamuser");
+        let _u = crate::proton::TestUser::new(user);
+        let d = std::env::temp_dir();
+        let file = serde_json::json!({ "format": 1, "config": [{ "id": "main", "file": [{ "path": "{documents}/Hopper/hopper.ini" }], "format": "ini" }] });
+        let p = super::read_profile(&file, &d).unwrap().kept_in(true);
+        let mut items = vec![];
+        super::check_profile(&p, &d, &Installed { path: d.clone(), ..Default::default() }, &mut items);
+        let shown = user.join("Documents/Hopper/hopper.ini").display().to_string();
+        assert!(items.iter().any(|i| i.text.replace('\\', "/").contains(&shown.replace('\\', "/"))));
     }
 
     #[test]
@@ -1785,7 +1798,7 @@ mod tests {
     #[test]
     fn every_field_a_developer_writes_is_in_the_schema() {
         // Read from profile.rs itself, so a new field can't be added without one or the other.
-        const INTERNAL: [&str; 6] = ["input_paths", "skipped_inputs", "windows_build", "origin", "ours_parts", "slider_vals"];
+        const INTERNAL: [&str; 7] = ["input_paths", "skipped_inputs", "windows_build", "in_prefix", "origin", "ours_parts", "slider_vals"];
         // A Windows checkout has CRLF line endings.
         let src = include_str!("profile.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub struct Profile {").unwrap() + "pub struct Profile {".len()..];

@@ -163,14 +163,14 @@ fn fill_storage(t: &str, root: Option<&Path>) -> String {
     }
 }
 
-/// A template on this PC.
-pub fn resolve(template: &str, install: &Path) -> PathBuf {
+/// A template on this PC, for a game in `install` (`in_prefix`: see there).
+pub fn resolve(template: &str, install: &Path, in_prefix: bool) -> PathBuf {
     if let Some(rest) = template.strip_prefix("{door}") {
         return door_copy(install, rest);
     }
     let t = fill_storage(template, storage().as_deref());
-    let t = crate::profile::fill(&t, install, None);
-    PathBuf::from(if cfg!(windows) { t.replace('/', "\\") } else { t })
+    let p = crate::profile::path_in(&t, install, in_prefix);
+    if cfg!(windows) { PathBuf::from(p.to_string_lossy().replace('/', "\\")) } else { p }
 }
 
 /// Where the launcher keeps its copy of a game's saves that it reaches through the game's save door
@@ -184,61 +184,51 @@ fn door_copy(install: &Path, rest: &str) -> PathBuf {
 }
 
 /// A Windows game on Linux, started through Proton (or Wine): its AppData and Documents are the
-/// prefix's, not Linux's.
-fn windows_user(g: &Installed) -> Option<PathBuf> {
-    if cfg!(windows) {
-        return None;
-    }
-    let exe = g.exe.as_ref().and_then(|e| e.extension()).map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    if !(g.proton || matches!(exe.as_str(), "exe" | "bat" | "cmd")) {
-        return None;
-    }
-    crate::proton::windows_user()
+/// prefix's, not Linux's. The one answer for everything of a game: its saves, settings, logs and mods.
+pub fn in_prefix(g: &Installed) -> bool {
+    let windows_program = g.exe.as_deref().is_some_and(crate::proton::needed_for);
+    !cfg!(windows) && (g.proton || windows_program)
 }
 
-/// Windows' own folders, as they are under a Windows user folder.
-const WIN_PLACES: [(&str, &str); 5] = [("{appdata}", "AppData/Roaming"), ("{local}", "AppData/Local"), ("{config}", "AppData/Roaming"), ("{documents}", "Documents"), ("{home}", "")];
+/// Windows' own folders, as they are under a Windows user folder. Documents written the long way
+/// comes before {home}: a new Wine prefix has it somewhere else (proton::documents_in).
+const WIN_PLACES: [(&str, &str); 6] = [("{appdata}", "AppData/Roaming"), ("{local}", "AppData/Local"), ("{config}", "AppData/Roaming"), ("{documents}", "Documents"), ("{home}/Documents", "Documents"), ("{home}", "")];
 
-fn in_user(t: &str, user: &Path) -> Option<PathBuf> {
-    for (k, sub) in WIN_PLACES {
-        let Some(rest) = t.strip_prefix(k) else { continue };
-        if !(rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\')) {
-            continue;
-        }
-        let base = if sub.is_empty() { user.to_path_buf() } else { user.join(sub) };
-        let rest = rest.trim_start_matches(['/', '\\']);
-        return Some(if rest.is_empty() { base } else { base.join(rest) });
-    }
-    None
+/// Whether a template names one of them.
+pub fn names_user_folder(t: &str) -> bool {
+    WIN_PLACES.iter().any(|(k, _)| t.contains(k))
+}
+
+/// Each of them in the prefix's Windows user folder (`user`).
+pub fn prefix_folders(user: &Path) -> [(&'static str, PathBuf); 6] {
+    let at = |sub: &str| match sub {
+        "" => user.to_path_buf(),
+        "Documents" => crate::proton::documents_in(user, crate::profile::documents()),
+        _ => user.join(sub),
+    };
+    WIN_PLACES.map(|(k, sub)| (k, at(sub)))
 }
 
 /// A template on this PC, for this game: the same place on Windows and in the Proton prefix on
 /// Linux for a Windows game, so cloud saves go between a Windows PC and a Linux handheld.
 pub fn resolve_for(template: &str, g: &Installed) -> PathBuf {
-    if let Some(p) = windows_user(g).and_then(|u| in_user(template, &u)) {
-        return p;
-    }
-    resolve(template, &g.path)
+    resolve(template, &g.path, in_prefix(g))
 }
 
 /// This PC's path as a template, for this game (see `resolve_for`).
 pub fn templatize_for(p: &Path, g: &Installed) -> String {
-    if let Some(user) = windows_user(g) {
-        if !p.starts_with(&g.path) {
-            for (k, sub) in WIN_PLACES {
-                let base = if sub.is_empty() { user.clone() } else { user.join(sub) };
-                if let Ok(rest) = p.strip_prefix(&base) {
-                    let r = rest.to_string_lossy().replace('\\', "/");
-                    return if r.is_empty() { k.to_string() } else { format!("{k}/{r}") };
-                }
-            }
-        }
-    }
-    templatize(p, &g.path)
+    templatize(p, &g.path, in_prefix(g))
 }
 
 /// This PC's path as a template that works on any PC: `C:\Users\Ruben\AppData\Local\X` -> `{local}/X`.
-pub fn templatize(p: &Path, install: &Path) -> String {
+pub fn templatize(p: &Path, install: &Path, in_prefix: bool) -> String {
+    let user = if in_prefix && !p.starts_with(install) { crate::proton::windows_user() } else { None };
+    for (k, base) in user.iter().flat_map(|u| prefix_folders(u)) {
+        if let Ok(rest) = p.strip_prefix(&base) {
+            let r = rest.to_string_lossy().replace('\\', "/");
+            return if r.is_empty() { k.to_string() } else { format!("{k}/{r}") };
+        }
+    }
     // `{data}` before `{install}`: it's inside it, and the narrower name is the one the game uses.
     let bases: Vec<(&str, Option<PathBuf>)> = vec![
         // Android only: a game's folder in the phone's shared storage.
@@ -247,7 +237,7 @@ pub fn templatize(p: &Path, install: &Path) -> String {
         ("{install}", Some(install.to_path_buf())),
         ("{local}", dirs::data_local_dir()),
         ("{config}", dirs::config_dir()),
-        ("{documents}", dirs::document_dir().or_else(|| dirs::home_dir().map(|h| h.join("Documents")))),
+        ("{documents}", crate::profile::documents()),
         ("{home}", dirs::home_dir()),
     ];
     for (name, base) in bases {
@@ -2223,9 +2213,9 @@ pub(crate) mod tests {
     #[test]
     fn a_folder_in_data_is_named_by_data() {
         let d = tmp("data-name");
-        assert_eq!(templatize(&d.join("recompdata").join("saves"), &d), "{data}/saves");
-        assert_eq!(templatize(&d.join("recompdata"), &d), "{data}");
-        assert_eq!(templatize(&d.join("save"), &d), "{install}/save");
+        assert_eq!(templatize(&d.join("recompdata").join("saves"), &d, false), "{data}/saves");
+        assert_eq!(templatize(&d.join("recompdata"), &d, false), "{data}");
+        assert_eq!(templatize(&d.join("save"), &d, false), "{install}/save");
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -4379,22 +4369,54 @@ pub(crate) mod tests {
     #[test]
     fn windows_places_inside_a_prefix() {
         let u = PathBuf::from("/data/proton/pfx/drive_c/users/steamuser");
-        assert_eq!(in_user("{local}/Game/saves", &u), Some(u.join("AppData/Local").join("Game/saves")));
-        assert_eq!(in_user("{config}/Game", &u), Some(u.join("AppData/Roaming").join("Game")));
-        assert_eq!(in_user("{documents}/My Games/X", &u), Some(u.join("Documents").join("My Games/X")));
-        assert_eq!(in_user("{home}", &u), Some(u.clone()));
-        assert_eq!(in_user("{install}/save", &u), None);
-        assert_eq!(in_user("{localx}/a", &u), None);
+        let _u = crate::proton::TestUser::new(&u);
+        let inst = Path::new("/games/x");
+        let at = |t: &str| resolve(t, inst, true);
+        assert_eq!(at("{local}/Game/saves"), u.join("AppData/Local").join("Game/saves"));
+        assert_eq!(at(r"{local}\Game\saves"), u.join("AppData/Local").join("Game/saves"));
+        assert_eq!(at("{config}/Game"), u.join("AppData/Roaming").join("Game"));
+        assert_eq!(at("{appdata}/Game"), u.join("AppData/Roaming").join("Game"));
+        assert_eq!(at("{documents}/My Games/X"), u.join("Documents").join("My Games/X"));
+        assert_eq!(at("{home}"), u);
+        assert_eq!(at("{install}/save"), inst.join("save"));
+    }
+
+    /// Wine links Documents to the player's own on its first start: saves put back before it go there.
+    #[test]
+    fn saves_put_back_before_wines_first_start_go_to_the_players_documents() {
+        let Some(own) = crate::profile::documents().filter(|d| d.is_dir()) else { return };
+        let _u = crate::proton::TestUser::new(&tmp("wine-first").join("wine/drive_c/users/player"));
+        let at = |t: &str| resolve(t, Path::new("/games/x"), true);
+        assert_eq!(at("{documents}/Game"), own.join("Game"));
+        assert_eq!(at("{home}/Documents/Game"), own.join("Game"));
+        assert_eq!(templatize(&own.join("Game"), Path::new("/games/x"), true), "{documents}/Game");
+    }
+
+    #[test]
+    fn a_folder_in_the_prefix_is_named_as_on_windows() {
+        let u = PathBuf::from("/data/proton/pfx/drive_c/users/steamuser");
+        let _u = crate::proton::TestUser::new(&u);
+        assert_eq!(templatize(&u.join("AppData/Local/Game/mods"), Path::new("/games/x"), true), "{local}/Game/mods");
+    }
+
+    #[test]
+    fn only_a_windows_game_on_linux_keeps_its_files_in_the_prefix() {
+        let kept = |proton: bool, exe: &str| in_prefix(&Installed { proton, exe: Some(exe.into()), ..Default::default() });
+        let on_linux = !cfg!(windows);
+        assert_eq!(kept(true, "Game.exe"), on_linux);
+        assert_eq!(kept(false, "Play.bat"), on_linux);
+        assert!(!kept(false, "Game.AppImage"));
+        assert!(!kept(false, "game"));
     }
 
     #[test]
     fn templates_round_trip() {
         let inst = PathBuf::from("/games/x");
-        assert_eq!(templatize(&inst.join("save"), &inst), "{install}/save");
+        assert_eq!(templatize(&inst.join("save"), &inst, false), "{install}/save");
         if let Some(h) = dirs::home_dir() {
-            let t = templatize(&h.join("Some Game"), &inst);
+            let t = templatize(&h.join("Some Game"), &inst, false);
             assert!(t.starts_with('{'), "{t}");
-            assert_eq!(resolve(&t, &inst), h.join("Some Game"));
+            assert_eq!(resolve(&t, &inst, false), h.join("Some Game"));
         }
     }
 

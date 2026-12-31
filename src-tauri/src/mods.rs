@@ -213,7 +213,7 @@ impl ModRec {
         if self.place.is_empty() {
             return now.to_path_buf();
         }
-        crate::saves::resolve(&self.place, install)
+        crate::saves::resolve(&self.place, install, false)
     }
 
     /// `folder`, for a game whose file may no longer say where its mods go. None: nothing says.
@@ -255,7 +255,7 @@ fn has_name(list: &[String], name: &str, any_case: bool) -> bool {
 /// A mods folder as a record keeps it. Empty when it's under none of the known places: a full path
 /// would point at the wrong folder after a move.
 pub fn place_of(dir: &Path, install: &Path) -> String {
-    let t = crate::saves::templatize(dir, install);
+    let t = crate::saves::templatize(dir, install, false);
     if t.starts_with('{') { t } else { String::new() }
 }
 

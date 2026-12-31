@@ -29,6 +29,10 @@ pub struct Profile {
     /// The installed build's platform preference, supplied by the launcher, never a manifest.
     #[serde(skip)]
     pub windows_build: Option<bool>,
+    /// The installed game keeps its user files in the Proton or Wine prefix (saves::in_prefix),
+    /// supplied by the launcher, never a manifest.
+    #[serde(skip)]
+    pub in_prefix: bool,
     #[serde(default)]
     pub format: u32,
     /// GitHub repo this built-in profile is for.
@@ -130,6 +134,9 @@ pub struct Prepare {
     /// picks the same kind of program Play starts. Supplied by the launcher, never a manifest.
     #[serde(skip)]
     pub windows_build: Option<bool>,
+    /// The game's folders are in the prefix, as the profile's own `in_prefix`.
+    #[serde(skip)]
+    pub in_prefix: bool,
 }
 
 /// A path or a list of them; anything else is nothing.
@@ -213,7 +220,7 @@ impl Prepare {
 
     /// Its finished files (`done`), filled in.
     pub fn done_paths(&self, install: &Path) -> Vec<PathBuf> {
-        self.done.iter().map(|d| PathBuf::from(fill(d, install, None))).collect()
+        self.done.iter().map(|d| path_in(d, install, self.in_prefix)).collect()
     }
 
     /// The options this PC is offered.
@@ -245,7 +252,7 @@ impl Prepare {
             if copy.is_none() && v.contains("{game}") {
                 continue;
             }
-            let value = fill(v, install, copy);
+            let value = fill(v, install, copy, self.in_prefix);
             if value.contains("{input:") {
                 continue;
             }
@@ -1033,7 +1040,7 @@ pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile>
     let file = kept_file(g, build_os).filter(|_| !same_release(&file_release(entry, build_os), &g.tag));
     let ours = g.ours_file.as_ref().filter(|_| !same_release(listed_release(entry), &g.tag));
     if g.tag.is_empty() || (file.is_none() && ours.is_none()) {
-        return find(&g.path, &g.tag, entry, build_os);
+        return Some(find(&g.path, &g.tag, entry, build_os)?.kept_in(crate::saves::in_prefix(g)));
     }
     let mut kept = entry.clone();
     kept["tag"] = Value::String(g.tag.clone());
@@ -1048,7 +1055,7 @@ pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile>
     if let Some(o) = ours {
         kept["ours"] = with_current_mods(o, entry);
     }
-    find(&g.path, &g.tag, &kept, build_os)
+    Some(find(&g.path, &g.tag, &kept, build_os)?.kept_in(crate::saves::in_prefix(g)))
 }
 
 /// A release file an install kept, back in the entry where it came from: `launcher`, or its system's
@@ -1747,7 +1754,8 @@ pub fn env_name_ok(k: &str) -> bool {
 
 thread_local! {
     /// Filling in for a Windows program that runs through Proton or Wine on Linux: the player's copy
-    /// is given the way Windows programs name it there (Z:\run\media\...).
+    /// is given the way Windows programs name it there (Z:\run\media\...), and so are the prefix's
+    /// own folders (C:\users\...).
     static WINE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -1773,7 +1781,6 @@ impl Drop for WineFill {
     }
 }
 
-/// Fills in {install}, {documents}, {local}, {config}, {home}, {game} and {pad}.
 /// `{appdata}`: where this system keeps programs' own data, the folder SDL-based games save in
 /// (AppData\\Roaming on Windows, Application Support on a Mac, ~/.local/share on Linux). One word
 /// for all three, so a save copied on one system lands in the right place on another.
@@ -1804,20 +1811,51 @@ pub fn climbs(t: &str) -> bool {
     t.split(['/', '\\']).any(|part| part == "..")
 }
 
-pub fn fill(t: &str, install: &Path, game: Option<&Path>) -> String {
+/// Fills in {install}, {data}, {documents}, {appdata}, {local}, {config}, {home}, {game} and {pad}.
+/// `in_prefix` (saves::in_prefix): a Windows game on Linux, whose user folders are the prefix's.
+pub fn fill(t: &str, install: &Path, game: Option<&Path>, in_prefix: bool) -> String {
     if !t.contains('{') {
         return t.to_string();
     }
-    let s = |p: Option<PathBuf>| p.map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
-    t.replace("{pad}", &PAD.read().unwrap())
+    let own = t
+        .replace("{pad}", &PAD.read().unwrap())
         .replace("{data}", &data_dir(install).to_string_lossy())
-        .replace("{install}", &install.to_string_lossy())
-        .replace("{documents}", &s(dirs::document_dir().or_else(|| dirs::home_dir().map(|h| h.join("Documents")))))
-        .replace("{appdata}", &s(app_data()))
-        .replace("{local}", &s(dirs::data_local_dir()))
-        .replace("{config}", &s(dirs::config_dir()))
-        .replace("{home}", &s(dirs::home_dir()))
-        .replace("{game}", &game.map(|g| { let s = g.to_string_lossy().to_string(); if WINE.with(|w| w.get()) { wine_path(&s) } else { s } }).unwrap_or_default())
+        .replace("{install}", &install.to_string_lossy());
+    let folders = if crate::saves::names_user_folder(&own) { user_folders(in_prefix) } else { vec![] };
+    let filled = folders.iter().fold(own, |t, (name, dir)| t.replace(name, dir));
+    let copy = |g: &Path| if WINE.get() { wine_path(&g.to_string_lossy()) } else { g.to_string_lossy().to_string() };
+    filled.replace("{game}", &game.map(copy).unwrap_or_default())
+}
+
+/// The user folders a setup file can name, where they are for one game: this PC's own, or the
+/// prefix's. Those the way a Windows program names them while filling in is for one (WineFill).
+fn user_folders(in_prefix: bool) -> Vec<(&'static str, String)> {
+    if let Some(user) = in_prefix.then(crate::proton::windows_user).flatten() {
+        let named = |p: PathBuf| if WINE.get() { crate::proton::windows_path(&p) } else { p.to_string_lossy().to_string() };
+        return crate::saves::prefix_folders(&user).into_iter().map(|(name, dir)| (name, named(dir))).collect();
+    }
+    let s = |p: Option<PathBuf>| p.map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    vec![
+        ("{documents}", s(documents())),
+        ("{appdata}", s(app_data())),
+        ("{local}", s(dirs::data_local_dir())),
+        ("{config}", s(dirs::config_dir())),
+        ("{home}", s(dirs::home_dir())),
+    ]
+}
+
+/// The player's own Documents, by whatever name this PC gives it.
+pub fn documents() -> Option<PathBuf> {
+    dirs::document_dir().or_else(|| dirs::home_dir().map(|h| h.join("Documents")))
+}
+
+/// A path a setup file names, where it is on this PC: always as this PC names it, also while
+/// filling in is for a Windows program.
+pub fn path_in(t: &str, install: &Path, in_prefix: bool) -> PathBuf {
+    let _w = WineFill::new(false);
+    // A Windows game's file can have Windows' own separators, which are part of a name on Linux.
+    let t = if in_prefix { t.replace('\\', "/") } else { t.to_string() };
+    PathBuf::from(fill(&t, install, None, in_prefix))
 }
 
 /// A settings file that isn't where the profile says, found beside it: the same name in other
@@ -1869,23 +1907,23 @@ fn copy_checked(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// The first place that applies: the first whose `if` exists, else the one without `if`. The entry
 /// as written, its path not filled in.
-fn applying<'a>(list: &'a [Place], install: &Path) -> Option<&'a Place> {
-    list.iter().find(|p| p.when.is_empty() || Path::new(&fill(&p.when, install, None)).exists())
+fn applying<'a>(list: &'a [Place], install: &Path, in_prefix: bool) -> Option<&'a Place> {
+    list.iter().find(|p| p.when.is_empty() || path_in(&p.when, install, in_prefix).exists())
 }
 
 /// A `folders.game` entry as the folder a setup step builds into: not the player's copy, nor the
 /// game's own folder. (One inside the game's own counts: a build from before the setup moved there
 /// can still stand in for it.)
-fn build_folder(entry: &Place, install: &Path) -> Option<PathBuf> {
+fn build_folder(entry: &Place, install: &Path, in_prefix: bool) -> Option<PathBuf> {
     if entry.path.contains("{game}") {
         return None;
     }
-    let dir = PathBuf::from(fill(&entry.path, install, None));
+    let dir = path_in(&entry.path, install, in_prefix);
     (dir.is_absolute() && dir != install).then_some(dir)
 }
 
-pub fn place(list: &[Place], install: &Path) -> Option<PathBuf> {
-    applying(list, install).map(|p| PathBuf::from(fill(&p.path, install, None)))
+pub fn place(list: &[Place], install: &Path, in_prefix: bool) -> Option<PathBuf> {
+    applying(list, install, in_prefix).map(|p| path_in(&p.path, install, in_prefix))
 }
 
 // ---------- settings files ----------
@@ -2125,6 +2163,15 @@ pub fn in_place(g: &GameCopy, install: &Path) -> Option<PathBuf> {
 }
 
 impl Profile {
+    /// The same profile for a game that keeps its user files in the prefix (saves::in_prefix), or not.
+    pub fn kept_in(mut self, in_prefix: bool) -> Profile {
+        self.in_prefix = in_prefix;
+        if let Some(pr) = self.prepare.as_mut() {
+            pr.in_prefix = in_prefix;
+        }
+        self
+    }
+
     /// `game` (and its `update`) as named inputs, first in the list: `game` and `update`, with every
     /// rule they had. Named inputs are the one way to ask for files; a manifest written with `game`
     /// reads the same as one written with inputs. `{game}` keeps filling in with the main input.
@@ -2169,8 +2216,8 @@ impl Profile {
 
     /// A settings file as it is, also when the game wrote it under another name (near_config).
     fn open_config(&self, c: &Config, install: &Path) -> Option<File> {
-        let path = place(&c.file, install)?;
-        let others: Vec<PathBuf> = self.config.iter().filter_map(|o| place(&o.file, install)).filter(|o| *o != path).collect();
+        let path = place(&c.file, install, self.in_prefix)?;
+        let others: Vec<PathBuf> = self.config.iter().filter_map(|o| place(&o.file, install, self.in_prefix)).filter(|o| *o != path).collect();
         let path = if path.exists() { path } else { near_config(&path, &others).unwrap_or(path) };
         Some(File::open(path, &c.format))
     }
@@ -2358,7 +2405,7 @@ impl Profile {
     pub fn build_home(&self, install: &Path) -> Option<PathBuf> {
         self.prepare.as_ref()?;
         self.start.as_ref()?;
-        build_folder(applying(self.folders.get("game")?, install)?, install)
+        build_folder(applying(self.folders.get("game")?, install, self.in_prefix)?, install, self.in_prefix)
     }
 
     /// Whether build_home can ever give a folder. An entry whose `if` isn't there now still counts:
@@ -2370,7 +2417,7 @@ impl Profile {
         }
         let list = self.folders.get("game").map(Vec::as_slice).unwrap_or_default();
         let last = list.iter().position(|p| p.when.is_empty()).map_or(list.len(), |i| i + 1);
-        list[..last].iter().any(|p| build_folder(p, install).is_some())
+        list[..last].iter().any(|p| build_folder(p, install, self.in_prefix).is_some())
     }
 
     /// What a step that keeps the copy (`prepare.keeps_copy`) kept from it: its build folder, when
@@ -2401,7 +2448,7 @@ impl Profile {
     /// A value with everything filled in, also the files the player picked (`{input:disc}`). None
     /// while one of those isn't there.
     fn filled(&self, v: &str, install: &Path, game: Option<&Path>, through_proton: bool) -> Option<String> {
-        let value = crate::inputs::expand(&fill(v, install, game), &self.input_paths, through_proton);
+        let value = crate::inputs::expand(&fill(v, install, game, self.in_prefix), &self.input_paths, through_proton);
         (!value.contains("{input:")).then_some(value)
     }
 
@@ -2426,7 +2473,7 @@ impl Profile {
         let home_inside = self.build_home(install).filter(|h| h.starts_with(install));
         let outside = ["{home}/", "{documents}/", "{local}/", "{config}/", "{appdata}/"];
         s.args.iter().find_map(|a| {
-            let p = PathBuf::from(fill(a, install, None));
+            let p = path_in(a, install, self.in_prefix);
             let built_outside = outside.iter().any(|r| a.starts_with(r));
             let built_inside = a.starts_with("{install}/") && home_inside.as_ref().is_some_and(|h| p.starts_with(h));
             let ours = built_outside || built_inside;
@@ -2492,12 +2539,12 @@ impl Profile {
         let game = handed.as_deref();
         let _w = WineFill::new(through_proton);
         let Some(s) = self.start.as_ref() else { return vec![] };
-        let mut args: Vec<String> = s.args.iter().map(|a| fill(a, install, game)).collect();
+        let mut args: Vec<String> = s.args.iter().map(|a| fill(a, install, game, self.in_prefix)).collect();
         for st in self.settings.iter().filter(|s| s.target == "args") {
             if let Some(c) = picks.get(&st.id).and_then(|i| st.choices.get(*i)) {
-                args.extend(c.args.iter().map(|a| fill(a, install, game)));
+                args.extend(c.args.iter().map(|a| fill(a, install, game, self.in_prefix)));
             }
-            args.extend(self.slider_args(st).into_iter().map(|a| fill(&a, install, game)));
+            args.extend(self.slider_args(st).into_iter().map(|a| fill(&a, install, game, self.in_prefix)));
         }
         crate::inputs::arguments(&args, &self.input_paths, through_proton)
     }
@@ -2683,9 +2730,9 @@ impl Profile {
         let mut args = vec![];
         for st in self.settings.iter().filter(|s| s.target == "args") {
             if let Some(c) = picks.get(&st.id).and_then(|i| st.choices.get(*i)) {
-                args.extend(c.args.iter().map(|a| fill(a, install, None)));
+                args.extend(c.args.iter().map(|a| fill(a, install, None, self.in_prefix)));
             }
-            args.extend(self.slider_args(st).into_iter().map(|a| fill(&a, install, None)));
+            args.extend(self.slider_args(st).into_iter().map(|a| fill(&a, install, None, self.in_prefix)));
         }
         args
     }
@@ -2753,7 +2800,7 @@ impl Profile {
     }
 
     pub fn folder(&self, name: &str, install: &Path) -> Option<PathBuf> {
-        place(self.folders.get(name)?, install)
+        place(self.folders.get(name)?, install, self.in_prefix)
     }
 }
 
@@ -3747,7 +3794,7 @@ mod tests {
         let install = std::env::temp_dir().join(format!("rl-built-inside-{}", std::process::id()));
         std::fs::create_dir_all(&install).unwrap();
         let p = builds_into_install(r#""--play","{install}/Game""#);
-        let game = std::path::PathBuf::from(super::fill("{install}/Game", &install, None));
+        let game = std::path::PathBuf::from(super::fill("{install}/Game", &install, None, false));
         assert_eq!(p.built_folder_missing(&install), Some(game));
         std::fs::create_dir_all(install.join("Game")).unwrap();
         assert_eq!(p.built_folder_missing(&install), None);
@@ -3771,7 +3818,7 @@ mod tests {
         let mut p = builds_into_install(r#""--play","{install}/Game""#);
         let listed = serde_json::json!([{ "path": "{install}/Other", "if": "{install}/use-other" }, { "path": "{install}/Game" }]);
         p.folders.insert("game".into(), serde_json::from_value(listed).unwrap());
-        let filled = |s: &str| std::path::PathBuf::from(super::fill(s, &install, None));
+        let filled = |s: &str| std::path::PathBuf::from(super::fill(s, &install, None, false));
         assert_eq!(p.build_home(&install), Some(filled("{install}/Game")));
         std::fs::write(install.join("use-other"), b"").unwrap();
         assert_eq!(p.build_home(&install), Some(filled("{install}/Other")));
@@ -3785,7 +3832,7 @@ mod tests {
         let mut p = builds_into_install(r#""--play","{install}/Game""#);
         let listed = serde_json::json!([{ "path": "{install}/Other", "if": "{install}/use-other" }, { "path": "{install}/Game" }]);
         p.folders.insert("game".into(), serde_json::from_value(listed).unwrap());
-        let agree = |p: &Profile| assert_eq!(p.build_home(&install), super::place(&p.folders["game"], &install));
+        let agree = |p: &Profile| assert_eq!(p.build_home(&install), super::place(&p.folders["game"], &install, false));
         agree(&p);
         std::fs::write(install.join("use-other"), b"").unwrap();
         agree(&p);
@@ -6128,8 +6175,8 @@ mod tests {
     #[test]
     fn data_fills_in_as_the_recompdata_folder_in_the_game() {
         let install = Path::new("/games/x");
-        assert_eq!(PathBuf::from(fill("{data}", install, None)), install.join("recompdata"));
-        assert_eq!(PathBuf::from(fill("{data}/cache", install, None)), install.join("recompdata").join("cache"));
+        assert_eq!(path_in("{data}", install, false), install.join("recompdata"));
+        assert_eq!(path_in("{data}/cache", install, false), install.join("recompdata").join("cache"));
     }
 
     #[test]
@@ -6548,5 +6595,137 @@ mod listed_program_tests {
         let p: Profile = serde_json::from_str(r#"{"format":1}"#).unwrap();
         assert!(!p.handles_discord_presence);
         assert!(serde_json::to_value(&p).unwrap().get("handles_discord_presence").is_none());
+    }
+
+    /// A Windows game on Linux: its folder, the prefix's Windows user folder (the launcher's own
+    /// while the guard lives) and its setup file, as the launcher reads it for that game.
+    #[cfg(not(windows))]
+    fn windows_game(name: &str, file: serde_json::Value) -> (PathBuf, PathBuf, crate::proton::TestUser, Profile) {
+        let root = folder(name, &[]);
+        let (install, user) = (root.join("game"), root.join("pfx/drive_c/users/steamuser"));
+        std::fs::create_dir_all(&install).unwrap();
+        std::fs::write(install.join("Hopper.exe"), b"MZ").unwrap();
+        let guard = crate::proton::TestUser::new(&user);
+        let p: Profile = serde_json::from_value(file).unwrap();
+        (install, user, guard, p.kept_in(true))
+    }
+
+    /// A setup file with one setting, kept in `file`.
+    #[cfg(not(windows))]
+    fn one_setting(file: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({ "format": 1, "start": { "program": ["Hopper.exe"] },
+            "config": [{ "id": "main", "file": file, "format": "ini", "new": { "Video/quality": "low" } }],
+            "settings": [{ "id": "quality", "label": "Quality", "in": "main",
+                "choices": [{ "label": "Low", "set": { "Video/quality": "low" } }, { "label": "High", "set": { "Video/quality": "high" } }] }] })
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_windows_games_setting_goes_to_the_file_it_reads_in_the_prefix() {
+        let (install, user, _u, p) = windows_game("prefix-setting", one_setting(serde_json::json!([{ "path": "{documents}/Hopper/hopper.ini" }])));
+        p.pick(&install, "quality", 1).unwrap();
+        let written = std::fs::read_to_string(user.join("Documents/Hopper/hopper.ini")).unwrap();
+        assert!(written.contains("quality=high"), "{written}");
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_windows_games_file_is_looked_for_in_the_prefix() {
+        let list = serde_json::json!([{ "path": "{local}/Hopper/hopper.ini", "if": "{local}/Hopper" }, { "path": "{install}/hopper.ini" }]);
+        let (install, user, _u, p) = windows_game("prefix-if", one_setting(list));
+        assert_eq!(place(&p.config[0].file, &install, p.in_prefix), Some(install.join("hopper.ini")));
+        std::fs::create_dir_all(user.join("AppData/Local/Hopper")).unwrap();
+        assert_eq!(place(&p.config[0].file, &install, p.in_prefix), Some(user.join("AppData/Local/Hopper/hopper.ini")));
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_windows_games_settings_come_back_to_the_prefix_after_an_update() {
+        let (install, user, _u, p) = windows_game("prefix-kept", one_setting(serde_json::json!([{ "path": "{config}/Hopper/hopper.ini" }])));
+        p.pick(&install, "quality", 1).unwrap();
+        let kept = p.kept(&install);
+        let file = user.join("AppData/Roaming/Hopper/hopper.ini");
+        std::fs::write(&file, "[Video]\nquality=low\n").unwrap();
+        p.restore(&install, &kept);
+        assert!(std::fs::read_to_string(&file).unwrap().contains("quality=high"));
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_windows_games_folders_are_the_prefixs() {
+        let file = serde_json::json!({ "format": 1, "folders": { "logs": [{ "path": "{local}/Hopper/logs" }] } });
+        let (install, user, _u, p) = windows_game("prefix-folder", file);
+        assert_eq!(p.folder("logs", &install), Some(user.join("AppData/Local/Hopper/logs")));
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_windows_game_is_given_the_prefixs_folders_as_windows_names_them() {
+        let file = serde_json::json!({ "format": 1,
+            "start": { "program": ["Hopper.exe"], "args": ["--user-dir={local}/Hopper"], "env": { "HOPPER_HOME": "{documents}/Hopper" } } });
+        let (install, _, _u, p) = windows_game("prefix-args", file);
+        assert_eq!(p.args_for(&install, None, &BTreeMap::new()), [r"--user-dir=C:\users\steamuser\AppData\Local/Hopper"]);
+        assert_eq!(p.env_vars(&install, None), [("HOPPER_HOME".to_string(), r"C:\users\steamuser\Documents/Hopper".to_string())]);
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_path_written_in_a_windows_games_json_file_has_forward_slashes() {
+        let file = serde_json::json!({ "format": 1, "start": { "program": ["Hopper.exe"] },
+            "config": [{ "id": "main", "file": [{ "path": "{install}/hopper.json" }], "format": "json", "always": { "code": "{local}/Hopper/code" } }] });
+        let (install, _, _u, p) = windows_game("prefix-json", file);
+        p.prepare(&install, None).unwrap();
+        let written: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(install.join("hopper.json")).unwrap()).unwrap();
+        assert_eq!(written["code"], "C:/users/steamuser/AppData/Local/Hopper/code");
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_windows_games_setup_step_is_done_when_its_file_is_in_the_prefix() {
+        let file = serde_json::json!({ "format": 1, "prepare": { "program": ["Hopper.exe"], "done": ["{config}/Hopper/game.dll"] } });
+        let (install, user, _u, p) = windows_game("prefix-done", file);
+        assert_eq!(p.build_done(&install), Some(false));
+        std::fs::create_dir_all(user.join("AppData/Roaming/Hopper")).unwrap();
+        std::fs::write(user.join("AppData/Roaming/Hopper/game.dll"), b"x").unwrap();
+        assert_eq!(p.build_done(&install), Some(true));
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_folder_a_windows_game_was_built_into_is_looked_for_in_the_prefix() {
+        let file = serde_json::json!({ "format": 1, "prepare": { "program": ["Hopper.exe"] },
+            "start": { "program": ["Hopper.exe"], "args": ["--play", "{local}/Hopper"] } });
+        let (install, user, _u, p) = windows_game("prefix-built", file);
+        let built = user.join("AppData/Local/Hopper");
+        assert_eq!(p.built_folder_missing(&install), Some(built.clone()));
+        std::fs::create_dir_all(&built).unwrap();
+        assert_eq!(p.built_folder_missing(&install), None);
+    }
+
+    #[test]
+    fn a_game_made_for_this_pc_keeps_this_pcs_own_folders() {
+        let _u = crate::proton::TestUser::new(Path::new("/launcher/pfx/drive_c/users/steamuser"));
+        let at = |t: &str| path_in(t, Path::new("/games/hopper"), false);
+        assert_eq!(at("{home}/Hopper"), dirs::home_dir().unwrap().join("Hopper"));
+        assert_eq!(at("{local}/Hopper"), dirs::data_local_dir().unwrap().join("Hopper"));
+        assert_eq!(at("{config}/Hopper"), dirs::config_dir().unwrap().join("Hopper"));
+        assert_eq!(at("{appdata}/Hopper"), app_data().unwrap().join("Hopper"));
+        assert_eq!(at("{documents}/Hopper"), documents().unwrap().join("Hopper"));
+    }
+
+    #[test]
+    fn the_launcher_reads_a_games_setup_file_for_the_build_thats_installed() {
+        let d = folder("prefix-build", &["Hopper.exe"]);
+        std::fs::write(d.join("recomplauncher.json"), r#"{ "format": 1, "prepare": { "program": ["Hopper.exe"] } }"#).unwrap();
+        let read = |proton: bool, exe: &str| {
+            let g = crate::library::Installed { path: d.clone(), proton, exe: Some(exe.into()), ..Default::default() };
+            let p = find_for(&g, &serde_json::Value::Null).unwrap();
+            (p.in_prefix, p.prepare.unwrap().in_prefix)
+        };
+        let on_linux = !cfg!(windows);
+        assert_eq!(read(true, "Hopper.exe"), (on_linux, on_linux));
+        // Changed to the Linux build: Linux's own folders again.
+        assert_eq!(read(false, "hopper"), (false, false));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
