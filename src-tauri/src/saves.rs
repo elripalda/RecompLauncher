@@ -186,7 +186,7 @@ fn door_copy(install: &Path, rest: &str) -> PathBuf {
 /// A Windows game on Linux, started through Proton (or Wine): its AppData and Documents are the
 /// prefix's, not Linux's. The one answer for everything of a game: its saves, settings, logs and mods.
 fn in_prefix(g: &Installed) -> bool {
-    let windows_program = g.exe.as_deref().is_some_and(crate::proton::needed_for);
+    let windows_program = g.exe.as_ref().is_some_and(|e| crate::profile::plays_through_proton(&g.path.join(e)));
     !cfg!(windows) && (g.proton || windows_program)
 }
 
@@ -4433,6 +4433,18 @@ pub(crate) mod tests {
         assert_eq!(kept(false, "Play.bat"), on_linux);
         assert!(!kept(false, "Game.AppImage"));
         assert!(!kept(false, "game"));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_windows_script_with_a_linux_one_beside_it_keeps_its_files_on_this_pc() {
+        let path = tmp("script-twin");
+        fs::write(path.join("Launcher.cmd"), "").unwrap();
+        let g = Installed { path: path.clone(), exe: Some("Launcher.cmd".into()), ..Default::default() };
+        assert!(in_prefix(&g));
+        fs::write(path.join("launcher.sh"), "#!/bin/sh\n").unwrap();
+        fs::copy("/proc/self/exe", path.join("game")).unwrap();
+        assert!(!in_prefix(&g));
     }
 
     #[test]

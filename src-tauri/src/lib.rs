@@ -3599,7 +3599,11 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
             }
             p.command_for(&g.path, copy.as_deref(), &g.picks, is_windows_build(g))?
         }
-        Some(p) => (g.path.join(g.exe.as_ref()?), p.setting_args(&g.path, &g.picks)),
+        Some(p) => {
+            let program = g.path.join(g.exe.as_ref()?);
+            let args = p.setting_args(&g.path, &program, &g.picks);
+            (program, args)
+        }
         None => (g.path.join(g.exe.as_ref()?), vec![]),
     };
     if !exe.is_file() {
@@ -4778,7 +4782,8 @@ fn start_game_with_monitor_context(
         // Settings only: the program starts as usual, with the settings on the command line.
         Some(p) => {
             p.prepare(&g.path, None).map_err(|e| Error::Msg(format!("Couldn't write its settings: {e}")))?;
-            args = p.setting_args(&g.path, &g.picks);
+            // No program to start is said below, where it's chosen.
+            args = own_program(&g).map(|e| p.setting_args(&g.path, &g.path.join(e), &g.picks)).unwrap_or_default();
             None
         }
         _ => None,

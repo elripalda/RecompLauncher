@@ -1878,7 +1878,7 @@ fn near_config(path: &Path, others: &[PathBuf]) -> Option<PathBuf> {
 }
 
 /// Whether Play starts this program through Proton: not a Windows script with a Linux one beside it.
-fn plays_through_proton(exe: &Path) -> bool {
+pub(crate) fn plays_through_proton(exe: &Path) -> bool {
     crate::proton::needed_for(&crate::for_this_system(exe.to_path_buf()))
 }
 
@@ -2725,8 +2725,9 @@ impl Profile {
     }
 
     /// The arguments the settings on the command line add (for a profile that doesn't say how the
-    /// game starts: the launcher starts the program as usual, with these).
-    pub fn setting_args(&self, install: &Path, picks: &BTreeMap<String, usize>) -> Vec<String> {
+    /// game starts: the launcher starts `program` as usual, with these).
+    pub fn setting_args(&self, install: &Path, program: &Path, picks: &BTreeMap<String, usize>) -> Vec<String> {
+        let _w = WineFill::new(plays_through_proton(program));
         let mut args = vec![];
         for st in self.settings.iter().filter(|s| s.target == "args") {
             if let Some(c) = picks.get(&st.id).and_then(|i| st.choices.get(*i)) {
@@ -5211,10 +5212,10 @@ mod tests {
         assert!(p.settings[1].choices.is_empty() && p.settings[1].slider.is_some());
         // A command-line slider: nothing until the player moves it, then its number in {value}.
         let mut p = p;
-        assert!(p.setting_args(Path::new("/x"), &BTreeMap::new()).is_empty());
+        assert!(p.setting_args(Path::new("/x"), Path::new("/x/game"), &BTreeMap::new()).is_empty());
         assert_eq!(p.set_slider(Path::new("/x"), "fov", 93.0).unwrap(), "95");
         p.slider_vals.insert("fov".into(), "95".into());
-        assert_eq!(p.setting_args(Path::new("/x"), &BTreeMap::new()), vec!["--fov", "95"]);
+        assert_eq!(p.setting_args(Path::new("/x"), Path::new("/x/game"), &BTreeMap::new()), vec!["--fov", "95"]);
     }
 
     #[test]
@@ -5707,7 +5708,7 @@ mod tests {
         assert!(same("1.0", "1") && same("\"4x MSAA\"", "\"4x msaa\"") && !same("2", "1"));
         let mut picks = BTreeMap::new();
         picks.insert("w".to_string(), 1usize);
-        assert_eq!(p.setting_args(&d, &picks), vec!["--windowed"]);
+        assert_eq!(p.setting_args(&d, &d.join("game"), &picks), vec!["--windowed"]);
         // An update's file comes with its defaults; the pick goes back in.
         let kept = p.kept(&d);
         std::fs::write(d.join("game.toml"), "fullscreen = false\nlog = 1\nnew = 2\n").unwrap();
@@ -6665,6 +6666,16 @@ mod listed_program_tests {
         let (install, _, p) = windows_game("prefix-args", file);
         assert_eq!(p.args_for(&install, None, &BTreeMap::new()), [r"--user-dir=C:\users\steamuser\AppData\Local/Hopper"]);
         assert_eq!(p.env_vars(&install, None), [("HOPPER_HOME".to_string(), r"C:\users\steamuser\Documents/Hopper".to_string())]);
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_windows_game_without_a_start_is_given_windows_paths_too() {
+        let file = serde_json::json!({ "format": 1,
+            "settings": [{ "id": "where", "label": "Folder", "in": "args", "choices": [{ "label": "Local", "args": ["--data={local}/Hopper"] }] }] });
+        let (install, _, p) = windows_game("prefix-setting-args", file);
+        let picks = BTreeMap::from([("where".to_string(), 0)]);
+        assert_eq!(p.setting_args(&install, &install.join("Hopper.exe"), &picks), [r"--data=C:\users\steamuser\AppData\Local/Hopper"]);
     }
 
     #[test]
