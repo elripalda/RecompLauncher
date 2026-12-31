@@ -147,14 +147,14 @@ pub fn check(app: &Value, p: &Path) -> std::io::Result<Checked> {
             }
             names.extend(need.dumps.iter().map(|d| d.name.clone()).filter(|n| !n.is_empty() && !names.contains(n)).collect::<Vec<_>>());
             other = true;
-        } else if let Some(why) = refused {
+        } else if refused.is_some() {
             // A compressed image this one doesn't read isn't the wrong game.
-            if why.starts_with("CONVERT|") {
+            if profile::wants_plain(need, p) {
                 doubt = true;
             } else {
                 other = true;
             }
-        } else if says_its_the_game(need, p) {
+        } else if need.proves(p) {
             game = true;
         }
     }
@@ -173,13 +173,6 @@ pub fn check(app: &Value, p: &Path) -> std::io::Result<Checked> {
 fn copy_boxes(app: &Value) -> Vec<GameCopy> {
     let Some(prof) = profile::listed(app) else { return vec![] };
     prof.inputs.iter().filter(|i| i.picked() && (i.role == "game" || i.role == "disc")).map(|i| i.as_copy()).collect()
-}
-
-/// Whether a file that passed `check_copy` was really told apart by something: one whose ID can't be
-/// read isn't refused there, and that says nothing about it.
-fn says_its_the_game(need: &GameCopy, p: &Path) -> bool {
-    let c = &need.check;
-    (!c.ids.is_empty() && roms::copy_id(p).is_some()) || need.identifies_copy(p, false)
 }
 
 /// The size and CRC32 of a copy's data, read whole. An N64 ROM in another byte order is the same
@@ -354,6 +347,30 @@ mod tests {
         // An ID that can't be read says nothing, and is never called right.
         fs::write(d.join("a.sfc"), vec![0u8; 0x8000]).unwrap();
         assert_eq!(check(&ids("NBKE"), &d.join("a.sfc")).unwrap(), Checked::Unsure);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// What only this game has says it's the game. A file every game of the console has, a region or
+    /// a build that can't be read doesn't.
+    #[test]
+    fn a_file_is_called_the_game_only_by_what_only_the_game_has() {
+        let d = tmp("told-apart");
+        let mut b = rom("BANJO");
+        b[0x3B..0x3F].copy_from_slice(b"NBKE");
+        fs::write(d.join("a.z64"), &b).unwrap();
+        fs::write(d.join("a.iso"), roms::tests::x360_iso(&roms::tests::xex_disc_of(0x4D53_07E6, 1, 1))).unwrap();
+        fs::write(d.join("a.nsp"), [0u8; 0x200]).unwrap();
+        fs::write(d.join("a.pkg"), b"a package").unwrap();
+        let says = |check: Value, file: &str| {
+            let input = serde_json::json!({ "id": "game", "label": "Your copy", "formats": [{ "type": "file" }, { "type": "folder" }], "check": check });
+            super::check(&app(input), &d.join(file)).unwrap()
+        };
+        assert_eq!(says(serde_json::json!({ "n64_id": "BK" }), "a.z64"), Checked::Game);
+        assert_eq!(says(serde_json::json!({ "n64_region": "E" }), "a.z64"), Checked::Unsure);
+        assert_eq!(says(serde_json::json!({ "ids": ["4D5307E6"] }), "a.iso"), Checked::Game);
+        assert_eq!(says(serde_json::json!({ "xdvdfs": "default.xex" }), "a.iso"), Checked::Unsure);
+        assert_eq!(says(serde_json::json!({ "nup_build_id": "e0f3ccfa" }), "a.nsp"), Checked::Unsure);
+        assert_eq!(says(serde_json::json!({ "file": "hopper.dat" }), "a.pkg"), Checked::Unsure);
         let _ = fs::remove_dir_all(&d);
     }
 

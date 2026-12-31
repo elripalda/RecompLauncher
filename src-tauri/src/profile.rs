@@ -137,6 +137,10 @@ pub struct Prepare {
     /// The profile's own `prefix_user`.
     #[serde(skip)]
     pub prefix_user: Option<PathBuf>,
+    /// The link its AppImage is told as its folder, when it needs one (see appdir_link). Never in
+    /// recomplauncher.json: the launcher fills it.
+    #[serde(skip)]
+    pub appdir: Option<PathBuf>,
 }
 
 /// A path or a list of them; anything else is nothing.
@@ -3190,6 +3194,22 @@ impl GameCopy {
         self.identifies_as(folder, folder || !crate::roms::is_switch_dump(p) || nup::is_package(p))
     }
 
+    /// Whether this copy is proven to be the game: something only the game has was read in it.
+    /// `check_copy` alone says nothing speaks against it, and lets one whose ID can't be read through.
+    /// A folder's `check.file` counts too when no IDs are listed, also a name every game of the
+    /// console has: then it's all there is to go by.
+    pub fn proves(&self, p: &Path) -> bool {
+        if check_copy(self, p).is_err() {
+            return false;
+        }
+        let folder = p.is_dir();
+        let c = &self.check;
+        // An ID that isn't one of the game's was refused above.
+        let id_read = !c.ids.is_empty() && crate::roms::copy_id(p).is_some();
+        let file_there = folder && c.ids.is_empty() && !c.file.is_empty();
+        id_read || file_there || self.identifies_copy(p, folder)
+    }
+
     fn identifies_as(&self, folder: bool, build: bool) -> bool {
         let c = &self.check;
         let own = |f: &str| !f.is_empty() && !COMMON_FILES.iter().any(|x| f.eq_ignore_ascii_case(x));
@@ -3283,9 +3303,8 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     if PROGRAMS.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) {
         return Err("That's a program, not your copy of the game. Pick the game file itself.".into());
     }
-    if always_made_plain(&ext) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!("{ext} ")) {
-        // The launcher can make the plain copy itself (convert.rs): the setup offers to.
-        return Err(convert_offer(&ext));
+    if wants_plain(g, p) {
+        return Err(reads_plain_said(&ext));
     }
     // A .cue, .gdi or .m3u: what's on the disc is in its data tracks, so those are what's checked.
     // A sheet whose tracks aren't beside it is said now, rather than read as the wrong game.
@@ -3361,9 +3380,24 @@ fn check_nup_build(want: &str, have: Result<String, String>) -> Result<(), Strin
 const PROGRAMS: [&str; 9] = ["exe", "dll", "so", "appimage", "msi", "bat", "cmd", "sh", "pyd"];
 const NOT_A_GAME: [&str; 24] = ["jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "avif", "tif", "tiff", "ico", "txt", "pdf", "doc", "docx", "rtf", "html", "htm", "url", "lnk", "mp4", "mkv", "avi", "mov"];
 
-/// Said for a compressed image the launcher can make a plain copy of: the setup offers to.
-pub(crate) fn convert_offer(ext: &str) -> String {
-    format!("CONVERT|That's a compressed .{ext} image, and this recomp reads plain .iso files.")
+/// Why a compressed image is turned away.
+fn reads_plain_said(ext: &str) -> String {
+    format!("That's a compressed .{ext} image, and this recomp reads plain .iso files.")
+}
+
+/// The same, with the offer to make a plain copy of it (convert.rs). Only take_pick makes it, for
+/// the game's main file: that file's screen has the button.
+pub(crate) fn convert_offer(p: &Path) -> String {
+    format!("CONVERT|{}", reads_plain_said(&image_kind(p)))
+}
+
+/// A compressed image for a copy that has to be a plain one: its label doesn't name that kind.
+pub(crate) fn wants_plain(g: &GameCopy, p: &Path) -> bool {
+    if g.kind == "folder" || p.is_dir() {
+        return false;
+    }
+    let (ext, label) = (image_kind(p), g.label.to_lowercase());
+    always_made_plain(&ext) && !label.contains(&format!(".{ext}")) && !label.contains(&format!("{ext} "))
 }
 
 /// A compressed image a recomp only reads when its label names the type. A .ciso or .tgc isn't one:
@@ -5981,6 +6015,7 @@ mod tests {
             ..Default::default()
         };
         assert!(check_copy(&g("e0f3ccfa"), &d.join("dump")).is_ok());
+        assert!(g("e0f3ccfa").proves(&d.join("dump")) && !g("11223344").proves(&d.join("dump")));
         let e = check_copy(&g("11223344"), &d.join("dump")).unwrap_err();
         assert!(e.contains("e0f3ccfa") && e.contains("11223344"), "{e}");
         // The folder around it: the one inside that has exefs is named.

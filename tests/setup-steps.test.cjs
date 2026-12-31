@@ -51,6 +51,20 @@ test('the copy box is titled with the game it is based on', () => {
   assert.match(html, /<div class="k"><b>Game<\/b><span title="Your disc">Your disc<\/span>/);
 });
 
+test('the copy box shows its project\'s help line, before and after a file is in', () => {
+  const c = context();
+  const help = 'The package is the file with a long name in 58410989/000D0000.';
+  const page = (ns) => c.stepsView('g', copy({ help }), ns, { name: 'Recomp', game: 'Game' });
+  const said = /<span class="ss-help">The package is the file with a long name in 58410989\/000D0000\.<\/span>/;
+  assert.match(page({}), said);
+  assert.match(page({ copy: '/roms/Game.iso' }), said);
+});
+
+test('a copy box with no help line has no empty one', () => {
+  const c = context();
+  assert.doesNotMatch(c.stepsView('g', copy({ help: '' }), {}, { name: 'Recomp', game: 'Game' }), /ss-help/);
+});
+
 test('a single named input\'s label is said once in its box, under the game\'s name', () => {
   const c = context();
   const jar = { id: 'jar', label: 'Your copy: Game.jar', role: 'game', file: true, active: true, path: null, extensions: ['jar'] };
@@ -295,4 +309,29 @@ test('the other files of a game that builds without its copy are still counted',
 test('a copy given again to a game that builds without it is counted', () => {
   const su = Object.assign(keptGame(), { copy: '/d/game.iso' });
   assert.match(extras(su), /<span>Game files<\/span><b>1 of 1 ready<\/b>/);
+});
+
+// A new release takes other file types than the copy the player has: the core gives no copy then,
+// whatever the game was set up with.
+const newTypes = (x) => copy(Object.assign({ needs: 'Your game: a folder or a .nup', copy_extensions: ['nup'] }, x));
+const NUP_TYPES = { copyFormats: () => ({ type: 'file', exts: ['nup'], folder: true }) };
+
+test('a copy of a type the game no longer takes leaves its box empty, asking for the new types', async () => {
+  const c = context({}, NUP_TYPES);
+  c.S.setup.g = newTypes();
+  c.S.library.g = { setup_inputs: { game: '/mine/Old Game.nsp' } };
+  const html = c.stepsView('g', c.S.setup.g, {}, { name: 'Recomp', game: 'Game' });
+  assert.doesNotMatch(html, /Old Game/);
+  assert.match(html, /Your game: a folder or a \.nup/);
+  assert.match(html, /Choose 1 more file to go on\./);
+  assert.deepEqual([...c.stepsModel('g', c.S.setup.g, {}).own[0].extensions], ['nup']);
+  assert.equal(await c.stepsRun('g', {}), null, 'nothing starts without a copy');
+});
+
+test('the same with what it kept still there builds again without a copy', async () => {
+  const c = context({}, NUP_TYPES);
+  c.S.setup.g = newTypes({ kept: true });
+  const html = c.stepsView('g', c.S.setup.g, {}, { name: 'Recomp', game: 'Game' });
+  assert.match(html, /Build It Again/);
+  assert.deepEqual({ ...(await c.stepsRun('g', {})) }, { kept: true });
 });

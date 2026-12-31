@@ -230,5 +230,25 @@ test('the setup window has no Use Them Again line', () => {
 
 test('the setup window starts with last time\'s copy in the game\'s box', () => {
   const inputs = fs.readFileSync(path.join(__dirname, '../ui/setup-inputs.js'), 'utf8');
-  assert.match(inputs, /if \(su\.kind\) rows\.unshift\(\{ id: 'game', legacy: true, label: su\.needs, role: 'game', path: su\.copy,/);
+  assert.match(inputs, /if \(su\.kind\) rows\.unshift\(\{ id: 'game', legacy: true, label: su\.needs, help: su\.help, role: 'game', path: su\.copy,/);
+});
+
+// The Your Copy row of the Starting the Game card. The core says which copy the game has (su.copy).
+const copyRow = (su, inst) => {
+  const run = new Function('S', 't', 'esc', 'easyRow', 'programRow', `${fn(app, 'manageStartRows')}; return manageStartRows;`);
+  const rows = run({ easy: new Set(['g']), setup: { g: su } }, same, same, () => '', () => '')('g', inst);
+  return rows.find((r) => r.includes('Your Copy'));
+};
+const SET_UP_WITH = { setup_inputs: { game: '/mine/Old Game.nsp' } };
+
+test('Your Copy names the copy the game has', () => {
+  const row = copyRow({ copy: '/mine/Game.nup' }, SET_UP_WITH);
+  assert.match(row, /\/mine\/Game\.nup/);
+  assert.match(row, />Change</);
+});
+
+test('Your Copy doesn\'t name a file the game no longer takes', () => {
+  const row = copyRow({ copy: null }, SET_UP_WITH);
+  assert.doesNotMatch(row, /Old Game/);
+  assert.match(row, />Add</);
 });
