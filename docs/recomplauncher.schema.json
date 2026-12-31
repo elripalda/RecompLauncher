@@ -929,9 +929,9 @@
           },
           "contains": {
             "type": "string",
-            "pattern": "\\{game\\}"
+            "pattern": "\\{game(_id)?\\}"
           },
-          "description": "Added after start.args when one of these games is played. {game} is the player's file (one argument has to hold it) and {game_id} the game's id. The other paths work too."
+          "description": "Added after start.args when one of these games is played. {game} is the player's file and {game_id} the game's id: one argument has to hold one of them. The other paths work too. RecompLauncher 0.95 Beta 4 and later."
         },
         "saves": {
           "type": "array",

@@ -612,6 +612,7 @@ For an installed Mac application, use the exact, case-sensitive `check.mac_bundl
 | PS3 | The title ID (`BL…`/`BC…` for discs, `NP…` for PSN games) | `"BLUS30443"` | `PARAM.SFO` in the game folder, usually also the folder's name |
 | PS4 | Every region's title ID | `"CUSA00242"` | `sce_sys/param.sfo`, usually also the folder's name |
 | PS5 | The title ID | `"PPSA21559"` | `sce_sys/param.json` |
+| PS Vita | Every region's title ID | `"PCSE00001"` | `sce_sys/param.sfo`, usually also the folder's name |
 | Xbox 360 | The title ID (8 hex digits) | `"4D5307FA"` | The header of the `default.xex` on the disc or in the folder |
 
 Not read yet: original Xbox, NES, SNES, Genesis and the other cartridge consoles in
@@ -1138,7 +1139,8 @@ beside them. The launcher never moves, copies or deletes the player's files.
   file inside that starts one: `["iso", "eboot.bin"]` takes every `.iso` and only the `.bin` files called
   `eboot.bin`, in any letter case. Such a game goes by its folder, and `{game}` is still the file.
 - `args`: added after `start.args` when one of these games is played. One of them has to hold
-  `{game}`, the player's file. When your program is opened by itself, none of them are added.
+  `{game}`, the player's file, or `{game_id}`, for a program that starts its installed games by their
+  ID: `["--run", "{game_id}"]`. When your program is opened by itself, none of them are added.
   A player who skips Easy Setup gets them too, but not `start.args` or `config`: `args` alone should be
   enough to start the game.
 - `saves`: where each game keeps its own saves, as [`saves`](#saves) but with `{game_id}` in the path.
@@ -1148,7 +1150,10 @@ beside them. The launcher never moves, copies or deletes the player's files.
 `{game_id}` is 1 to 16 of `a-z` and `0-9`: the ID on the disc or cartridge when the launcher can read
 it, else one made from the file's name. It's the same on every PC and when the player adds the game
 again, so their saves are found. Two files with the same ID can't both have it: the one added second
-goes by its file's name.
+goes by its file's name. A program that gets only `{game_id}` can be given such a made-up one: have it
+say that it doesn't know the game.
+
+`player_games` needs RecompLauncher 0.95 Beta 4 or later, `{game_id}` in `args` included.
 
 A program that takes the save place from its settings file gets it in [`config`](#config-your-settings-files).
 A value with `{game_id}` is written when one of these games starts, and left as it is when your
