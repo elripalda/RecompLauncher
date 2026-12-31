@@ -34,13 +34,13 @@ test('a checksum that came out empty is still sent, so the core refuses it', () 
 });
 
 // plugins.js's own answer to install.zip, for a plugin that may install without asking.
-async function installed(args) {
+async function installed(args, library = {}) {
   const calls = [];
   const never = new Promise(() => {});
   const invoke = (cmd, a) => { calls.push([cmd, a]); return cmd === 'plugins' || cmd === 'plugin_list' ? never : Promise.resolve({ id: 'own-toolkit', name: 'Toolkit' }); };
-  const S = { os: 'linux', library: {}, settings: { ui: { plug_noask: { tools: true } }, library_dir: '/games' } };
+  const S = { os: 'linux', library, settings: { ui: { plug_noask: { tools: true } }, library_dir: '/games' } };
   const doc = { addEventListener() {}, getElementsByClassName: () => [] };
-  const ctx = vm.createContext({ S, window: {}, t: String, tf: String, esc: String, N_: String, invoke, URL, document: doc, toast() {}, refreshState: async () => {}, T: { event: { listen() {} } }, addEventListener() {}, MutationObserver: class { observe() {} } });
+  const ctx = vm.createContext({ S, window: {}, t: String, tf: String, esc: String, N_: String, libApp: () => null, invoke, URL, document: doc, toast() {}, refreshState: async () => {}, T: { event: { listen() {} } }, addEventListener() {}, MutationObserver: class { observe() {} } });
   vm.runInContext(read('ui/plugins.js'), ctx);
   const manifest = { id: 'tools', name: 'Tools', permissions: ['install'], sites: ['example.com'] };
   await vm.runInContext('PLUG_CALLS', ctx)['install.zip'](manifest, Object.assign({ url: 'https://example.com/a.zip', name: 'Toolkit' }, args));
@@ -68,4 +68,16 @@ test('the player reads about the wrong file in their language', async () => {
   vm.runInNewContext(read('ui/i18n.js'), { window, navigator: { languages: ['en-US'] }, document: { documentElement: {} }, fetch });
   await window.loadLang('de');
   assert.equal(window.t('engine.zip isn\'t the file PS2 Engine expected, so nothing was installed.'), 'engine.zip ist nicht die Datei, die PS2 Engine erwartet hat, deshalb wurde nichts installiert.');
+});
+
+test('an update goes from the SDK through the window to the core, with the program it is for', async () => {
+  assert.deepEqual([sent({ game: 'own-toolkit', update: true }).update, sent().update], [true, false]);
+  const library = { 'own-toolkit': { id: 'own-toolkit', name: 'Toolkit' } };
+  const args = await installed({ game: 'own-toolkit', update: true }, library);
+  assert.deepEqual([args.game, args.update, args.dir], ['own-toolkit', true, null]);
+});
+
+test('an update of something that isn\'t in the Library never downloads', async () => {
+  await assert.rejects(installed({ game: 'own-toolkit', update: true }), /That game isn't installed\./);
+  await assert.rejects(installed({ update: true }), /That game isn't installed\./);
 });

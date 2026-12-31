@@ -904,13 +904,24 @@
     let info;
     try { info = await invoke('saves_info', { id }); } catch (e) { closeSheet(); return fail(e); }
     if (P.copies !== id || !P.sheet) return;
-    const line = (c, cloud) => `<button type="button" class="ph-step ph-press" data-act="restore" data-id="${esc(id)}" ${cloud ? `data-v="${esc(c.v)}"` : `data-name="${esc(c.name)}"`}>${ic(cloud ? 'cloud' : 'saves', 's')}<span class="ph-col ph-grow" style="gap:2px"><b>${esc(agoCap(cloud ? c.made : c.when))}</b><small class="ph-mut">${esc([c.device, fmtB(c.size)].filter(Boolean).join(' · '))}</small></span><span class="ph-mut" style="font-size:12.5px">${esc(t('Restore'))}</span></button>`;
-    const local = info.local || [], cloud = (info.cloud || []).filter(() => (S.account || {}).signedIn);
+    // The same rows as the desktop's Saves tab (saveHistory): a save on this phone and in the cloud is
+    // one row, and the one in the game now has nothing to put back.
+    const rows = saveHistory({ ...info, cloud: (S.account || {}).signedIn ? info.cloud : [] });
+    const local = rows.filter((r) => r.name), cloud = rows.filter((r) => !r.name);
+    const line = (r) => {
+      const small = [r.device, fmtB(r.size), r.name && r.v ? t('In the cloud') : ''].filter(Boolean).join(' · ');
+      const inner = (word) => `${ic(r.name ? 'saves' : 'cloud', 's')}<span class="ph-col ph-grow" style="gap:2px"><b>${esc(agoCap(r.when))}</b><small class="ph-mut">${esc(small)}</small></span><span class="ph-mut" style="font-size:12.5px">${esc(word)}</span>`;
+      // Drawn over the Loading row, whose padding would stay on it (morphNode keeps inline styles).
+      const still = (word) => `<div class="ph-step ph-clstep" style="padding:0">${inner(word)}</div>`;
+      if (r.current) return still(t('In the game now'));
+      if (r.incoming) return still(t(SYNCS_ON_PLAY));
+      return `<button type="button" class="ph-step ph-press" data-act="restore" data-id="${esc(id)}" ${r.name ? `data-name="${esc(r.name)}"` : `data-v="${esc(r.v)}"`}>${inner(t('Restore'))}</button>`;
+    };
     // Without a word, a cloud that couldn't be asked looks like one without copies.
     const away = info.offline ? `<p class="ph-mut" style="margin-top:14px">${esc(t('Cloud saves can\'t be reached right now.'))}</p>` : '';
     const said = (info.problem || {}).kind === 'too-big-folder' || bigSave(info) ? `<p class="ph-svwhy" role="status">${esc(t(info.problem.text))}</p>` : '';
-    const body = said + (local.length ? `<p class="ph-eyebrow">${esc(t('On This Phone'))}</p>${local.map((c) => line(c, false)).join('')}` : '')
-      + (cloud.length ? `<p class="ph-eyebrow" style="margin-top:14px">${esc(t('Cloud Saves'))}</p>${cloud.map((c) => line(c, true)).join('')}` : '')
+    const body = said + (local.length ? `<p class="ph-eyebrow">${esc(t('On This Phone'))}</p>${local.map(line).join('')}` : '')
+      + (cloud.length ? `<p class="ph-eyebrow" style="margin-top:14px">${esc(t('Cloud Saves'))}</p>${cloud.map(line).join('')}` : '')
       + away + (!local.length && !cloud.length && !away ? `<p class="ph-mut">${esc(bigSave(info) ? t('No backups yet.') : t('No copies yet. One is made after you play.'))}</p>` : '');
     paint(el.sheet, '<div class="ph-grab"></div>' + sheetHead(a) + body);
   }
@@ -2154,11 +2165,11 @@
     P.myRevs = 0;
     const list = m.list || [];
     const item = (r) => {
-      const a = appOf(r.app), name = (a && a.name) || r.name || r.app;
+      const a = appOf(r.app), name = reviewedName(r);
       const dev = (r.replies || []).filter((x) => x.dev).map((x) => `<div class="dev"><b>${esc(x.name || t('Developer'))}</b><span class="ph-tag">${esc(t('Developer'))}</span><p dir="auto">${esc(x.text)}</p></div>`).join('');
       const when = r.when ? ago(Date.parse(r.when) / 1000 || r.when) : '';
       return `<div class="ph-revi ph-myrev"><button type="button" class="ph-lmain ph-press" ${a ? `data-close="1" data-open="${esc(a.id)}"` : 'disabled'}>${a ? coverBox(a) : ''}<span class="ph-col ph-grow"><b class="ph-gname">${esc(name)}</b><span class="top">${rvPill(r.verdict)}<small>${esc([r.version || '', when].filter(Boolean).join(' · '))}</small></span></span></button>${r.note ? `<p dir="auto">${esc(r.note)}</p>` : ''}${dev}
-        ${S.library[r.app] ? `<div class="ph-row acts"><button type="button" class="ph-btn sec sm ph-press" data-close="1" data-act="rev-say" data-id="${esc(r.app)}">${ic('pen', 's')}${esc(t('Edit'))}</button></div>` : ''}</div>`;
+        <div class="ph-row acts">${canEditReview(r.app) ? `<button type="button" class="ph-btn sec sm ph-press" data-close="1" data-act="rev-say" data-id="${esc(r.app)}">${ic('pen', 's')}${esc(t('Edit'))}</button>` : ''}<button type="button" class="ph-btn sec sm ph-press" data-act="rev-del" data-id="${esc(r.app)}">${ic('trash', 's')}${esc(t('Delete'))}</button></div></div>`;
     };
     sheet(`<p class="ph-eyebrow">${esc(tn(list.length, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(t('Your Reviews'))}</h2>
       ${m.error && !list.length ? `<p class="ph-mut">${esc(t('Your reviews couldn\'t be loaded'))}</p>` : !list.length ? `<p class="ph-mut" style="line-height:1.5">${esc(t('When you review a project, it shows here with any answer from its developer.'))}</p>` : `<div class="ph-revl">${list.map(item).join('')}</div>`}`);
@@ -2677,8 +2688,7 @@
       case 'cancel': await cancelDownload(id); return soon();
       case 'resume': resumeDl(id); return refresh();
       case 'uninstall':
-        try { await invoke('uninstall', { id, deleteFiles: false }); } catch (err) { return fail(err); }
-        try { await refreshState(); } catch (err) { /* the next look */ }
+        await uninstallNow(id, false, false);
         return refresh();
       case 'save': buzz(); if (isSaved(id)) await removeFromLibrary(id); else await addToLibrary(id); return refresh();
       case 'project': { const a = appOf(id); return a && a.repo ? invoke('open_url', { url: repoHome(a.repo) }).catch(fail) : null; }
@@ -2767,6 +2777,7 @@
       case 'notes': return notesSheet(id);
       case 'vers': return versSheet(id);
       case 'rels': return relsSheet(id);
+      case 'rev-del': buzz(); if (await askDeleteReview(id)) myRevsSheet(); return;
       case 'rev-say': buzz(); return window.askRun && window.askRun(id, (S.library[id] || {}).played_secs || 0, true);
       case 'rev-all': return revAllSheet(id);
       case 'rev-v': { const y = el.sheet.scrollTop; revAllSheet(id, b.dataset.v, P.rvAll && P.rvAll.everyone); el.sheet.scrollTop = y; return; }
@@ -3339,7 +3350,7 @@
         <div class="ph-bpchips2" data-key="cons"><button type="button" class="ph-chip ph-press ph-bpsort" data-bp="sort" data-key="sort" aria-label="${esc(tf('Sort: {how}', { how: sortName() }))}">${ic('sort', 's')}${esc(sortName())}</button><span class="ph-bpbar"></span>${chip('', t('All'))}${cons.map((c) => chip(c.k, c.name)).join('')}</div>`;
     }
     const none = lib ? t('Your games show up here once you install one.') : pool().length ? t('Nothing matches that.') : t('Loading…');
-    const saved = lib ? savedItems().map((x) => x.a).filter((a) => a && forOS(a) && !a.soon) : [];
+    const saved = lib ? savedHere() : [];
     const later = saved.length ? `<div class="ph-bphead" data-key="sv"><h2>${esc(t('Saved for Later'))}</h2></div><div class="ph-bpgrid" data-key="svg">${saved.map((a) => bpCover(a, 'sv:' + a.id, listLine(a))).join('')}</div>` : '';
     const wide = lib && bpView() === 'wide';
     return `<div class="ph-bpscroll" data-key="grid:${bp.tab}">${head}${shown.length ? `<div class="ph-bpgrid${wide ? ' wide' : ''}" data-key="gg">${shown.map((a) => bpCover(a, 'g:' + a.id, lib ? libLine(a) : listLine(a), wide)).join('')}</div>${shown.length < list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : ''}` : `<div class="ph-bpnone">${esc(none)}</div>`}${later}</div>`;

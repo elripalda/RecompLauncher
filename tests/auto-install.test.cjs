@@ -16,7 +16,7 @@ const rebuildAllSrc = [/^const rebuildAll = .*$/m, /^function buildsAloneNote\([
 const doneHandler = app.slice(app.indexOf("onInstall(({ payload: p })"), app.indexOf("T.event.listen('game'"));
 
 function settingsContext(settings, setTab = 'updates') {
-  const c = vm.createContext({ sponsAccountOff: () => false,
+  const c = vm.createContext({ sponsAccountOff: () => false, onThis: (pc) => pc, shares: () => false, usageText: () => '', statsText: () => '',
     S: {
       os: 'windows', settings, libs: [], library: {}, owned: {},
       ids: { usage: 'usage-id', stats: 'stats-id' }, setTab, view: 'settings',

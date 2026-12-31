@@ -221,6 +221,19 @@ function deviceNameRow() {
 const MYREP_FIRST = 30;
 // What the search looks in: the project's name, the game's, and the id.
 const myRepText = (r) => { const a = byId(r.app); return fold([r.name, a && a._name, a && a.name, a && a.game, r.app].filter(Boolean).join(' ')); };
+// A review names the project, also one that has left the catalog since.
+const reviewedName = (r) => { const said = r.name || r.app; return byId(r.app) ? reviewName(r.app, { name: said }) : said; };
+// Changing a review asks how the game ran, so it takes an install, and a release: a local build is the player's own.
+const canEditReview = (id) => !!(S.library[id] && !S.library[id].local);
+// Asks, then deletes the player's review of a project. True when it's gone.
+async function askDeleteReview(id) {
+  const name = reviewedName(myReviewOf(id) || { app: id });
+  const text = tf('Your review of {name} comes off its page and out of Your Reviews, with any answers on it. This can\'t be undone.', { name });
+  const yes = await ask(t('Delete your review?'), `<p>${esc(text)}</p>`, [{ label: t('Cancel'), v: false, focus: true }, { label: t('Delete Review'), v: true, main: true, bad: true, last: true }]);
+  if (!yes) return false;
+  try { await deleteReview(id); } catch (e) { fail(e); return false; }
+  return true;
+}
 function myReportsGroup(group, row) {
   const m = S.myReports;
   if (!m || (!m.list && m.loading)) return group(t('Your Reviews'), `<p class="muted" style="margin:0">${esc(t('Loading…'))}</p>`);
@@ -237,7 +250,7 @@ function myReportsGroup(group, row) {
   // Every review is in the page: searching and the answer chips show and hide them in place.
   const item = (r, i) => {
     const a = byId(r.app);
-    const name = a ? reviewName(r.app, { name: r.name || r.app }) : (r.name || r.app);
+    const name = reviewedName(r);
     const own = (k) => (a ? pickArt(a, k, false) : '');
     const cover = media(thumbOf(own('cover'), 160));
     const fresh = isFresh(r);
@@ -245,9 +258,7 @@ function myReportsGroup(group, row) {
     const answer = (r.replies || []).some((x) => x.dev) ? `<div class="myrep-ans"><textarea class="field" rows="2" maxlength="2000" data-myrep="${r.id}" placeholder="${esc(t('Answer the developer'))}" aria-label="${esc(t('Answer the developer'))}"></textarea><button type="button" class="btn sm" data-act="myrep-send" data-id="${r.id}">${esc(t('Send'))}</button></div>` : '';
     const long = !!r.note && [...r.note].length > REP_LONG;
     const note = r.note ? `<p class="rep-note${long ? ' long' : ''}" dir="auto">${esc(r.note)}</p>${long ? `<button type="button" class="linkbtn rep-open" data-act="rep-open">${esc(t('Show more'))}</button>` : ''}` : '';
-    const g = S.library[r.app];
-    const canEdit = !!(g && !g.local);
-    const edit = canEdit ? `<button type="button" class="btn sm" data-act="myrep-edit" data-id="${esc(r.app)}">${esc(t('Edit'))}</button>` : '';
+    const edit = canEditReview(r.app) ? `<button type="button" class="btn sm" data-act="myrep-edit" data-id="${esc(r.app)}">${esc(t('Edit'))}</button>` : '';
     const del = `<button type="button" class="btn sm danger" data-act="myrep-del" data-id="${esc(r.app)}">${esc(t('Delete'))}</button>`;
     const verdict = `<span class="rverdict v-${esc(r.verdict)}"><i aria-hidden="true"></i>${esc(t(RUN_WORD[r.verdict] || ''))}</span>`;
     const meta = `${repSys(r)}${r.version ? `<span class="rep-ver">${esc(r.version)}</span>` : ''}<small>${esc(when(r.when))}</small>`;
@@ -1413,15 +1424,7 @@ window.accountAct = async (act, el) => {
     }
     case 'myrep-game': S.tab = 'overview'; return go('game', id);
     case 'myrep-edit': return window.askRun ? window.askRun(id, (S.library[id] || {}).played_secs || 0, true) : null;
-    case 'myrep-del': {
-      const a = byId(id), r = myReviewOf(id);
-      const name = a ? reviewName(id, { name: (r && r.name) || id }) : ((r && r.name) || id);
-      const yes = await ask(t('Delete your review?'), `<p>${esc(tf('Your review of {name} comes off its page and out of Your Reviews, with any answers on it. This can\'t be undone.', { name }))}</p>`,
-        [{ label: t('Cancel'), v: false, focus: true }, { label: t('Delete Review'), v: true, main: true, bad: true, last: true }]);
-      if (!yes) return;
-      try { await deleteReview(id); } catch (e) { return fail(e); }
-      return;
-    }
+    case 'myrep-del': return askDeleteReview(id);
     case 'myrep-send': {
       const ta = $(`textarea[data-myrep="${CSS.escape(String(id))}"]`);
       const text = ta ? ta.value.trim() : '';

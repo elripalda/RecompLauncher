@@ -1243,6 +1243,8 @@
  "Take it off this PC": "Quitarlo de esta PC",
  "Taken before every update: the saves in its folder.": "Se hacen antes de cada actualización: las partidas de su carpeta.",
  "Taken out of your Library. Your folder is still there.": "Se quitó de tu biblioteca. Tu carpeta sigue ahí.",
+
+ "{name} is out of your Library. The app itself stays.": "{name} ya no está en tu biblioteca. La aplicación en sí se queda.",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "Toma un minuto en tu navegador. Es la misma cuenta que en recompstore.com.",
  "Takes it out of your Library. You choose whether its folder goes too.": "Lo quita de tu biblioteca. Tú decides si también se borra su carpeta.",
  "Talk about the beta with the other testers and see what's coming next.": "Habla de la beta con los demás testers y mira lo que viene.",
@@ -1799,6 +1801,8 @@
  "{plugin} wants to download {file} from {site} and add it to your Library.": "{plugin} quiere descargar {file} de {site} y ponerlo en tu biblioteca.",
  "{plugin} wants to download {file} from {site} and add it to {game}'s folder.": "{plugin} quiere descargar {file} de {site} y ponerlo en la carpeta de {game}.",
  "{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.": "{plugin} quiere descargar {file} de {site} y agregarlo a {game}, en su carpeta {folder}.",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} quiere descargar {file} de {site} y ponerlo en lugar de la versión que tienes.",
+ "A plugin can only update a program it installed itself.": "Un plugin solo puede actualizar un programa que haya instalado él mismo.",
  "{plugin} wants to download {file} from {site} and put it in your Library as a game.": "{plugin} quiere descargar {file} de {site} y ponerlo en tu biblioteca como juego.",
  "{speed}/s": "{speed}/s",
  "{time} played": "{time} de juego",
