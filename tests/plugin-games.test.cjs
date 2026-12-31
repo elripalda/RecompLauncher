@@ -72,7 +72,7 @@ test('with no game from a plugin the filter isn\'t there, and one left on goes b
 function manage(g) {
   const none = () => [];
   const c = vm.createContext({
-    S: { library: { [g.id]: g }, shots: { [g.id]: [] }, uninstalling: new Set(), os: 'linux' }, t: (s) => s, tf: say, esc, loadBuilds() {}, loadShots() {}, staysInLibrary: () => false,
+    S: { library: { [g.id]: g }, shots: { [g.id]: [] }, jobs: {}, uninstalling: new Set(), os: 'linux' }, t: (s) => s, tf: say, esc, loadBuilds() {}, loadShots() {}, staysInLibrary: () => false,
     canUninstall: () => true, manageStartRows: none, manageFileRows: none, hostName: () => 'GitHub',
   });
   vm.runInContext([line('madeForPlugin'), fn('manageUpdateRows'), fn('manageTab')].join('\n'), c);
@@ -99,7 +99,7 @@ async function desktop(core) {
   const parts = { '#u-keep': box(true) };
   const win = { set innerHTML(x) { html = x; if (/id="u-del"/.test(x)) parts['#u-del'] = box(/id="u-del" checked/.test(x)); }, addEventListener() {} };
   const c = vm.createContext({
-    S: { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, uninstalling: new Set() }, parentId: (x) => x, hasGames: () => false, staysInLibrary: () => false, ownFolder: () => false,
+    S: { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, jobs: {}, uninstalling: new Set() }, parentId: (x) => x, hasGames: () => false, staysInLibrary: () => false, ownFolder: () => false,
     t: (s) => s, tf: say, esc, $: (q) => parts[q] || (q.startsWith('#u-') ? null : box()), document: { createElement: () => win, body: { append() {} } }, invoke: async (cmd) => (cmd === 'plugin_game_folder' ? core : true),
   });
   vm.runInContext([ADDED, TEXTS, fn('gamesGoToo'), fn('confirmUninstall'), fn('askUninstall')].join('\n'), c);
@@ -126,7 +126,7 @@ test('a folder the core won\'t delete isn\'t offered', async () => {
 async function bigPicture(core) {
   let shown;
   const c = vm.createContext({
-    ownApp: () => false, TV: { on: true, sheet: null }, S: { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, uninstalling: new Set(), running: new Set() }, parentId: (x) => x, hasGames: () => false, ownFolder: () => false, staysInLibrary: () => false,
+    ownApp: () => false, TV: { on: true, sheet: null }, S: { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, jobs: {}, uninstalling: new Set(), running: new Set() }, parentId: (x) => x, hasGames: () => false, ownFolder: () => false, staysInLibrary: () => false,
     t: (s) => s, tf: say, esc, invoke: async (cmd) => (cmd === 'plugin_game_folder' ? core : true), sheet: (_, items, cls, head) => { shown = { labels: Array.from(items, (x) => x.label), head }; },
   });
   vm.runInContext([ADDED, TEXTS, fn('gamesGoToo'), fn('tvUninstall', tv)].join('\n'), c);
@@ -146,7 +146,7 @@ test('Big Picture offers no deleting for a folder the core won\'t delete', async
 
 // What Big Picture says after `pick` is chosen, with the core's answer to the uninstall.
 async function bigPictureSays(pick, answer) {
-  const toasts = [], S = { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, uninstalling: new Set(), running: new Set(), updates: {} };
+  const toasts = [], S = { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, jobs: {}, uninstalling: new Set(), running: new Set(), updates: {} };
   let items;
   const core = { plugin_game_folder: [], uninstall_keeps_saves: true, uninstall: answer };
   const c = vm.createContext({

@@ -73,7 +73,7 @@ function tvPage(more = {}) {
     S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], settings: {}, launcherUpd: null, version: '0.90.0-beta.67', building: null, buildQ: [], setupJobs: {}, ...more },
     verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '',
-    byId: (id) => ({ id, name: id }), plugMan: () => null, PUZZLE: '[puzzle]', SCAN_TIP: '', progress: () => '', cleanMsg: String,
+    byId: (id) => ({ id, name: id }), plugMan: () => null, PUZZLE: '[puzzle]', progress: () => '', cleanMsg: String,
     scanPill: () => '', wasFile: (h) => h, haveFile: (g) => g, nextFile: (id, tag, more) => ({ id, tag, ...more }),
     // The Check for Updates line has its own tests in tv-downloads.test.cjs.
     checkAllState: () => ({ look: '', label: '' }), checkedAgo: () => '', checkAllIcon: () => '',

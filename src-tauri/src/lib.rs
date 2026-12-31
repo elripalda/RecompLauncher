@@ -167,6 +167,9 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Net(String),
+    /// The site answered that it doesn't have this (404).
+    #[error("{0}")]
+    NotThere(String),
     #[error("{0}")]
     Json(#[from] serde_json::Error),
 }
@@ -1438,23 +1441,28 @@ async fn ig_view(st: State<'_, App>, id: String, variant: String, round: u64) ->
     Ok(())
 }
 
-/// How the store checked one exact file of a release: `{check, link}` (see scans.rs), for the label
-/// beside it everywhere. `file` and `sha256`: the file the player has, as its record says. With
-/// `next`, the file an install of that release would get (or `file`, the Linux or the Windows build
-/// to choose from), looked up in the release itself. An error when it can't be told (offline with nothing
-/// kept): the window shows no label then.
+/// How the store checked one exact file of a release: `{check, link, file}` (see scans.rs), for the
+/// label beside it everywhere, with the name of the file it's about. `file` and `sha256`: the file
+/// the player has, as its record says. With `next`, the file an install of that release would get (or
+/// `file`, the Linux or the Windows build to choose from), looked up in the release itself. None when
+/// the store doesn't have the recomp (any more): the window shows no label then, whatever it said
+/// before. An error when it can't be told (offline with nothing kept): the window leaves the label as
+/// it was.
 #[tauri::command]
-async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<String>, sha256: Option<String>, next: Option<bool>, force: Option<bool>) -> Res<Value> {
-    let said = |v: scans::Verdict, link: String| json!({ "check": v.word(), "link": link });
+async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<String>, sha256: Option<String>, next: Option<bool>, force: Option<bool>) -> Res<Option<Value>> {
+    let said = |v: scans::Verdict, link: String, file: String| Ok(Some(json!({ "check": v.word(), "link": link, "file": file })));
     // Off the async side: the first look after a new list reads the whole file.
     let (dir, wanted) = (st.dir.clone(), id.clone());
     let entry = tokio::task::spawn_blocking(move || cached_entry(&dir, &wanted)).await.unwrap_or_default();
+    if catalog::taken_down(&entry) {
+        return Ok(None);
+    }
+    let (mut name, mut sha) = (file.unwrap_or_default(), sha256.unwrap_or_default());
     // Added by the player from a link: the store doesn't know it, so there's nothing to ask.
     if entry.get("custom").and_then(Value::as_bool).unwrap_or(false) {
-        return Ok(said(scans::Verdict::None, String::new()));
+        return said(scans::Verdict::None, String::new(), name);
     }
-    let scan = catalog::scan(&st.http, &st.dir, &id, &tag, force.unwrap_or(false)).await?.data;
-    let (mut name, mut sha) = (file.unwrap_or_default(), sha256.unwrap_or_default());
+    let Some(scan) = catalog::scan(&st.http, &st.dir, &id, &tag, force.unwrap_or(false)).await? else { return Ok(None) };
     if next.unwrap_or(false) {
         let named = Some(name.as_str()).filter(|n| !n.is_empty());
         let coming = next_file(&st, &entry, &id, &tag, named).await;
@@ -1468,7 +1476,7 @@ async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<Str
     // The list's `files` are its own release's.
     let listed = entry.get("files").filter(|_| catalog_tag(&entry).is_some_and(|t| same_tag(&t, &tag)));
     let (verdict, link) = scans::check(&scan, listed, &name, &sha);
-    Ok(said(verdict, link))
+    said(verdict, link, name)
 }
 
 /// The file an install of the release `tag` would download, or the one named `file` in it. Read
@@ -1482,10 +1490,8 @@ async fn next_file(st: &App, entry: &Value, id: &str, tag: &str, file: Option<&s
             let f = catalog::releases(&st.http, &st.dir, repo, false).await?;
             let offline = f.offline;
             let mut rels = serde_json::from_value(f.data)?;
-            // The store's release can be older than the list, as for an install.
-            if let Some(t) = catalog_tag_for(entry, os_for(st, entry, id)).filter(|t| same_tag(t, tag)) {
-                catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, offline, false).await?;
-            }
+            // It can be older than the list, as for an install (Go Back, or the store's own release).
+            catalog::find_release(&st.http, &st.dir, repo, &mut rels, tag, offline, false).await?;
             rels
         }
     };

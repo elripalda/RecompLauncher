@@ -314,6 +314,8 @@ body.cpu-draw .tv-dlrow .tv-dlpic .soft{display:none}
 .tv-stage .scan-pill i{width:24px;height:24px;font-size:13px}
 .tv-stage .scan-pill.ok{padding-left:12px}
 .tv-stage .scan-pill i svg{width:20px;height:20px}
+/* On the light sheet's grey rows the label's own faint ground was too low in contrast to read. */
+body.light .tv-stage .scan-pill{background:var(--card)}
 
 /* the sheet: a short list from the side */
 .tv-sheet{position:absolute;inset:0;z-index:20;background:rgba(2,4,8,.55);display:flex;justify-content:flex-end;animation:tv-fade .2s ease both}

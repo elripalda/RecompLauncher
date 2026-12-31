@@ -136,7 +136,7 @@ test('a plugin\'s hidden page can\'t open a game', () => {
 async function uninstallBehind(bigPictureOn) {
   const opened = [];
   const c = vm.createContext({
-    S: { view: 'game', arg: 'mine', library: { mine: { id: 'mine', added_by: 'me' } }, uninstalling: new Set(), updates: {} },
+    S: { view: 'game', arg: 'mine', library: { mine: { id: 'mine', added_by: 'me' } }, jobs: {}, uninstalling: new Set(), updates: {} },
     window: {}, ownApp: () => false, inTV: () => bigPictureOn, go: (view) => opened.push(view), render: () => {}, invoke: async () => ({}),
     keepOut: async () => {}, refreshState: async () => {}, sayUninstalled: () => {},
   });
