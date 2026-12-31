@@ -1106,7 +1106,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     let kept_program = prev.as_ref().and_then(|p| program_to_keep(p, os));
     let picked = kept_program.is_some() && prev.as_ref().is_some_and(|p| p.exe_rules == u8::MAX);
     let exe = install::kept_exe(kept_program, &target, os, &dropped, picked, &names);
-    let (exe, replaced) = install::updated_exe(id, &target, exe, &files, picked);
+    let brought = prev.as_ref().map(|p| install::dropped(&target, &p.files, &files, p.updated_at, None)).unwrap_or_default();
+    let (exe, replaced) = install::updated_exe(id, &target, exe, &files, &brought, picked);
     dropped.extend(replaced);
 
     // All of the new release in, or none of it (see swap). An update the launcher was closed in the
@@ -20941,9 +20942,10 @@ mod tests {
         let program = super::program_to_keep(&g, os);
         let gone = install::dropped(&d, &paths(old), &paths(new), now() + 60, super::program_that_stays(&g, os).as_deref());
         let kept = install::kept_exe(program, &d, os, &gone, picked, &["Sky Racer"]);
-        let (exe, _) = install::updated_exe("g", &d, kept, &paths(new), picked);
+        let brought = install::dropped(&d, &paths(old), &paths(new), now() + 60, None);
+        let (exe, replaced) = install::updated_exe("g", &d, kept, &paths(new), &brought, picked);
         let _ = std::fs::remove_dir_all(&d);
-        (exe, gone)
+        (exe, gone.into_iter().chain(replaced).collect())
     }
 
     #[test]
@@ -20987,6 +20989,28 @@ mod tests {
     fn an_appimage_gives_way_to_the_new_releases_own() {
         let (exe, _) = after_update("appimage", starting("SkyRacer-1.0.AppImage", false), &["SkyRacer-1.0.AppImage"], &["SkyRacer-1.1.AppImage"]);
         assert_eq!(exe, Some(PathBuf::from("SkyRacer-1.1.AppImage")));
+    }
+
+    fn picked_by_hand(exe: &str) -> Installed {
+        Installed { exe_rules: u8::MAX, ..starting(exe, false) }
+    }
+
+    #[test]
+    fn a_flatpak_gives_way_to_the_new_releases_own() {
+        let (exe, gone) = after_update("flatpak", picked_by_hand("game-1.flatpak"), &["game-1.flatpak"], &["game-2.flatpak"]);
+        assert_eq!((exe, gone), (Some(PathBuf::from("game-2.flatpak")), vec![PathBuf::from("game-1.flatpak")]));
+    }
+
+    #[test]
+    fn a_flatpak_the_player_put_there_stays_their_pick() {
+        let (exe, gone) = after_update("own-flatpak", picked_by_hand("mine.flatpak"), &["game-1.flatpak"], &["game-2.flatpak"]);
+        assert_eq!((exe, gone), (Some(PathBuf::from("mine.flatpak")), vec![PathBuf::from("game-1.flatpak")]));
+    }
+
+    #[test]
+    fn a_new_release_with_two_flatpaks_doesnt_take_the_picked_ones_place() {
+        let (exe, gone) = after_update("two-flatpaks", picked_by_hand("game-1.flatpak"), &["game-1.flatpak"], &["game-2.flatpak", "editor-2.flatpak"]);
+        assert_eq!((exe, gone), (Some(PathBuf::from("game-1.flatpak")), vec![]));
     }
 
     /// What an install falls back on when the AppImage of a release with `names` won't unpack.
