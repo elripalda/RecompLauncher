@@ -338,9 +338,10 @@ pub fn scope(p: &mut crate::profile::Profile, game: &Game, all: &[Game]) {
 /// and settings). The player's own launch options still come last. Filled in as `start.args` are:
 /// its paths ({install}, {data} and the rest, {game} from the player's `copy`), and its
 /// {input:...} placeholders from the player's files; one with no file is left out.
-pub fn add_args(args: &mut Vec<String>, game: &Game, install: &std::path::Path, copy: Option<&std::path::Path>, paths: &BTreeMap<String, std::path::PathBuf>, wine: bool) {
+pub fn add_args(args: &mut Vec<String>, game: &Game, g: &crate::library::Installed, copy: Option<&std::path::Path>, paths: &BTreeMap<String, std::path::PathBuf>, wine: bool) {
     let _w = crate::profile::WineFill::new(wine);
-    let filled: Vec<String> = game.args.iter().map(|a| crate::profile::fill(a, install, copy)).collect();
+    let user = crate::saves::prefix_user(g);
+    let filled: Vec<String> = game.args.iter().map(|a| crate::profile::fill(a, &g.path, copy, user.as_deref())).collect();
     args.extend(crate::inputs::arguments(&filled, paths, wine));
 }
 
@@ -664,12 +665,16 @@ mod tests {
         })).unwrap();
         let all = of(p.games.as_ref(), &Value::Null);
         let mut args = p.start.as_ref().unwrap().args.clone();
-        add_args(&mut args, &all[1], Path::new("/games/cogbox"), None, &BTreeMap::new(), false);
+        add_args(&mut args, &all[1], &at("/games/cogbox"), None, &BTreeMap::new(), false);
         assert_eq!(args, ["--fullscreen", "--game=gow3"]);
         // No options of its own: Play opens the recomp's menu, as it starts.
         let mut plain = p.start.as_ref().unwrap().args.clone();
-        add_args(&mut plain, &Game { id: "gowj".into(), name: "Judgment".into(), ..Default::default() }, Path::new("/games/cogbox"), None, &BTreeMap::new(), false);
+        add_args(&mut plain, &Game { id: "gowj".into(), name: "Judgment".into(), ..Default::default() }, &at("/games/cogbox"), None, &BTreeMap::new(), false);
         assert_eq!(plain, ["--fullscreen"]);
+    }
+
+    fn at(folder: &str) -> crate::library::Installed {
+        crate::library::Installed { path: folder.into(), ..Default::default() }
     }
 
     fn with_rom_arg() -> Game {
@@ -680,14 +685,14 @@ mod tests {
     fn a_games_own_args_get_its_files() {
         let paths = BTreeMap::from([("rom-blue".to_string(), std::path::PathBuf::from("/roms/blue.gb"))]);
         let mut args = vec![];
-        add_args(&mut args, &with_rom_arg(), Path::new("/games/blue"), None, &paths, false);
+        add_args(&mut args, &with_rom_arg(), &at("/games/blue"), None, &paths, false);
         assert_eq!(args, ["--game=blue", "--rom=/roms/blue.gb"]);
     }
 
     #[test]
     fn a_games_arg_without_its_file_is_left_out() {
         let mut args = vec![];
-        add_args(&mut args, &with_rom_arg(), Path::new("/games/blue"), None, &BTreeMap::new(), false);
+        add_args(&mut args, &with_rom_arg(), &at("/games/blue"), None, &BTreeMap::new(), false);
         assert_eq!(args, ["--game=blue"]);
     }
 
@@ -695,7 +700,7 @@ mod tests {
     fn a_games_file_is_given_as_a_windows_path_under_proton() {
         let paths = BTreeMap::from([("rom-blue".to_string(), std::path::PathBuf::from("/roms/blue.gb"))]);
         let mut args = vec![];
-        add_args(&mut args, &with_rom_arg(), Path::new("/games/blue"), None, &paths, true);
+        add_args(&mut args, &with_rom_arg(), &at("/games/blue"), None, &paths, true);
         assert_eq!(args[1], "--rom=Z:\\roms\\blue.gb");
     }
 
@@ -704,7 +709,7 @@ mod tests {
         let install = Path::new("/games/blue");
         let game = Game { id: "blue".into(), name: "Blue".into(), args: vec!["--data={data}/build".into(), "--root={install}".into()], ..Default::default() };
         let mut args = vec![];
-        add_args(&mut args, &game, install, None, &BTreeMap::new(), false);
+        add_args(&mut args, &game, &at("/games/blue"), None, &BTreeMap::new(), false);
         // `/build` stays as written: only {data} itself is this system's path.
         let data = crate::profile::data_dir(install);
         assert_eq!(args, [format!("--data={}/build", data.display()), format!("--root={}", install.display())]);
@@ -716,7 +721,7 @@ mod tests {
         let copy = Path::new("/roms/blue.gb");
         let game = Game { id: "blue".into(), name: "Blue".into(), args: vec!["{game}".into(), "--rom={game}".into()], ..Default::default() };
         let mut args = vec![];
-        add_args(&mut args, &game, install, Some(copy), &BTreeMap::new(), false);
+        add_args(&mut args, &game, &at("/games/blue"), Some(copy), &BTreeMap::new(), false);
         assert_eq!(args, [copy.display().to_string(), format!("--rom={}", copy.display())]);
     }
 
@@ -728,18 +733,18 @@ mod tests {
         let written = ["{game}", "--save={input:save}", "--data={data}", "--root={install}"];
         let game = Game { id: "blue".into(), name: "Blue".into(), args: written.iter().map(|a| a.to_string()).collect(), ..Default::default() };
         let mut args = vec![];
-        add_args(&mut args, &game, install, Some(copy), &paths, true);
+        add_args(&mut args, &game, &at("/games/blue"), Some(copy), &paths, true);
         // {game} and {input:...} become Z:\ paths; {data} and {install} stay as they are.
         let data = crate::profile::data_dir(install);
         assert_eq!(args, [r"Z:\roms\blue.gb".to_string(), r"--save=Z:\saves\blue.sav".to_string(), format!("--data={}", data.display()), format!("--root={}", install.display())]);
         // The same args written as start.args come out the same: filled under WineFill, then their files.
         let start: Vec<String> = {
             let _w = crate::profile::WineFill::new(true);
-            written.iter().map(|a| crate::profile::fill(a, install, Some(copy))).collect()
+            written.iter().map(|a| crate::profile::fill(a, install, Some(copy), None)).collect()
         };
         assert_eq!(args, crate::inputs::arguments(&start, &paths, true));
         // Filling is back to native paths once the game's args are done.
-        assert_eq!(crate::profile::fill("{game}", install, Some(copy)), copy.display().to_string());
+        assert_eq!(crate::profile::fill("{game}", install, Some(copy), None), copy.display().to_string());
     }
 
     #[test]

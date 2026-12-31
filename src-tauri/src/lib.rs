@@ -1128,9 +1128,13 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     if let Some(p) = prev.as_ref().filter(|_| gone > 0) {
         trail::note(format!("Install {id}: {gone} files of {} that {tag_got} no longer has, taken away", p.tag));
     }
+    // The new version's setup file, for a Windows build with its user folders in the prefix.
+    let proton = os == "windows" && assets::os_now() == "linux";
+    let user = if proton { crate::proton::windows_user() } else { None };
+    let new_profile = || profile::find(&target, &tag_got, &entry, os).map(|p| p.kept_in(user.clone()));
     if !kept.is_empty() {
         report(Progress::step(id, "settings"));
-        if let Some(prof) = profile::find(&target, &tag_got, &entry, os) {
+        if let Some(prof) = new_profile() {
             prof.restore(&target, &kept);
         }
     }
@@ -1139,7 +1143,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
 
     // What was set up, and on which release, stays through an update: a new release is told apart
     // from the one it was set up on, and builds again on the next Play.
-    let new_profile = profile::find(&target, &tag_got, &entry, os);
+    let new_profile = new_profile();
     let set_up = prev.as_ref().map(|p| setup_state::set_up_after_update(p, new_profile.as_ref())).unwrap_or_default();
     let file_sha = got.sha256.clone();
     let mut rec = Installed {
@@ -1179,7 +1183,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         freed_inputs: prev.as_ref().map(|p| p.freed_inputs.clone()).unwrap_or_default(),
         input_staged: prev.as_ref().map(|p| p.input_staged.clone()).unwrap_or_default(),
         input_stamps: prev.as_ref().map(|p| p.input_stamps.clone()).unwrap_or_default(),
-        proton: os == "windows" && assets::os_now() == "linux",
+        proton,
         picks: prev.as_ref().map(|p| p.picks.clone()).unwrap_or_default(),
         screen_fit: prev.as_ref().map(|p| p.screen_fit.clone()).unwrap_or_default(),
         screen_size: prev.as_ref().map(|p| p.screen_size.clone()).unwrap_or_default(),
@@ -3605,7 +3609,11 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
             }
             p.command_for(&g.path, copy.as_deref(), &g.picks, is_windows_build(g))?
         }
-        Some(p) => (g.path.join(g.exe.as_ref()?), p.setting_args(&g.path, &g.picks)),
+        Some(p) => {
+            let program = g.path.join(g.exe.as_ref()?);
+            let args = p.setting_args(&g.path, &program, &g.picks);
+            (program, args)
+        }
         None => (g.path.join(g.exe.as_ref()?), vec![]),
     };
     if !exe.is_file() {
@@ -4784,7 +4792,8 @@ fn start_game_with_monitor_context(
         // Settings only: the program starts as usual, with the settings on the command line.
         Some(p) => {
             p.prepare(&g.path, None).map_err(|e| Error::Msg(format!("Couldn't write its settings: {e}")))?;
-            args = p.setting_args(&g.path, &g.picks);
+            // No program to start is said below, where it's chosen.
+            args = own_program(&g).map(|e| p.setting_args(&g.path, &g.path.join(e), &g.picks)).unwrap_or_default();
             None
         }
         _ => None,
@@ -6583,7 +6592,7 @@ fn kept_failed(said: &str) -> String {
 fn prepare_args(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, extra: &[String]) -> Vec<String> {
     let all = pr.args.iter().chain(extra.iter());
     let named = all.filter(|a| copy.is_some() || !a.contains("{game}"));
-    named.map(|a| profile::fill(a, install, copy)).collect()
+    named.map(|a| profile::fill(a, install, copy, pr.prefix_user.as_deref())).collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -8632,12 +8641,13 @@ fn may_hold(copy: &Path, x: &Path) -> bool {
     library::same_path(copy, x) || library::inside(x, copy) || steps_up(copy) || steps_up(x)
 }
 
-/// The player's own folders, and the ones their apps keep things in: never cleared, or moved to the
-/// trash, for a game. The names in the home folder stand in where the system doesn't say (a Flatpak).
+/// The player's own folders, and the ones their apps keep things in, also in the prefix that Windows
+/// games share on Linux: never cleared, or moved to the trash, for a game. The names in the home folder
+/// stand in where the system doesn't say (a Flatpak).
 fn players_folders() -> Vec<PathBuf> {
     let system = [dirs::home_dir(), dirs::document_dir(), dirs::data_local_dir(), dirs::config_dir(), dirs::data_dir(), dirs::desktop_dir(), dirs::download_dir()];
     let named = dirs::home_dir().into_iter().flat_map(|h| ["Desktop", "Documents", "Downloads"].map(|n| h.join(n)));
-    system.into_iter().flatten().chain(named).collect()
+    system.into_iter().flatten().chain(named).chain(proton::shared_folders()).collect()
 }
 
 /// Where a folder itself is: a link isn't followed, only the folders above it are.
@@ -9325,6 +9335,13 @@ fn reset_game_bindings(st: State<'_, App>, id: String, setting: String) -> Res<(
     p.reset_bindings(&g.path, &setting).map_err(Error::Msg)
 }
 
+/// Whether a game's button may clear this folder: not a drive, one of `keep` (players_folders), or a
+/// folder around one of them, as for Free Up Space.
+fn can_be_cleared(dir: &Path, keep: &[PathBuf]) -> bool {
+    let climbs = dir.components().any(|c| c.as_os_str() == "..");
+    dir.components().count() >= 4 && !climbs && !holds_one_of(dir, keep)
+}
+
 /// A profile's button: open a folder, or clear one (the shader cache).
 #[tauri::command(async)]
 fn game_action(app: AppHandle, st: State<'_, App>, id: String, action: String) -> Res<String> {
@@ -9343,7 +9360,7 @@ fn game_action(app: AppHandle, st: State<'_, App>, id: String, action: String) -
         let dir = resolve(&a.clear).ok_or_else(|| Error::Msg("That folder couldn't be found.".into()))?;
         // Only a subfolder of one of the game's folders, never a drive, home or a system folder.
         let named = a.clear.split_once('/').map(|(_, sub)| !sub.trim_matches('/').is_empty()).unwrap_or(false);
-        if !named || dir.components().count() < 4 || dir.components().any(|c| c.as_os_str() == "..") || players_folders().contains(&dir) {
+        if !named || !can_be_cleared(&dir, &players_folders()) {
             return Err(Error::Msg("That folder can't be cleared from here.".into()));
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -10446,7 +10463,7 @@ fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Pr
     // {game} in its options is the player's copy, as in start.args.
     let copy = game.file.clone().or_else(|| prof.and_then(|p| p.handed(inputs::main_path(p, g).as_deref())));
     let mut args = vec![];
-    games::add_args(&mut args, game, &g.path, copy.as_deref(), paths, wine);
+    games::add_args(&mut args, game, g, copy.as_deref(), paths, wine);
     args
 }
 
@@ -12148,8 +12165,8 @@ fn mods_profile(st: &App, id: &str) -> Option<profile::Profile> {
 struct GameMods {
     src: mods::Source,
     install: PathBuf,
-    /// The folder the game's program is in.
-    exe_dir: PathBuf,
+    /// The game's program: the folder it's in, and where its user folders are.
+    program: gamebanana::Program,
     dir: PathBuf,
 }
 
@@ -12158,22 +12175,23 @@ fn game_mods(st: &App, id: &str) -> Res<GameMods> {
     let none = || Error::Msg("This game doesn't take mods from the launcher.".into());
     let p = profile_with_mods(st, id, &g).ok_or_else(none)?;
     let src = mods::source(&p).ok_or_else(none)?;
-    let exe_dir = exe_folder(&g);
-    let dir = mods::folder(&p, &src.loader, &g.path, &exe_dir).ok_or_else(none)?;
-    Ok(GameMods { src, install: g.path, exe_dir, dir })
+    let program = game_program(&g);
+    let dir = mods::folder(&p, &src.loader, &g.path, &program.dir).ok_or_else(none)?;
+    Ok(GameMods { src, install: g.path, program, dir })
 }
 
-/// The folder a game's program is in.
-fn exe_folder(g: &library::Installed) -> PathBuf {
-    g.exe.as_ref().and_then(|e| g.path.join(e).parent().map(Path::to_path_buf)).unwrap_or_else(|| g.path.clone())
+/// The folder a game's program is in, and where its user folders are.
+fn game_program(g: &library::Installed) -> gamebanana::Program {
+    let dir = g.exe.as_ref().and_then(|e| g.path.join(e).parent().map(Path::to_path_buf)).unwrap_or_else(|| g.path.clone());
+    gamebanana::Program { dir, user: saves::prefix_user(g) }
 }
 
 /// How the game reads an installed mod, and the folder it's in: what its record says, so it comes
 /// out even when the game no longer takes mods from there. A record from before that was kept goes
 /// by the game's file.
-fn mod_home(st: &App, id: &str, r: &mods::ModRec, install: &Path) -> Res<(Option<gamebanana::Loader>, PathBuf)> {
+fn mod_home(st: &App, id: &str, r: &mods::ModRec, g: &library::Installed) -> Res<(Option<gamebanana::Loader>, PathBuf)> {
     if !r.place.is_empty() {
-        return Ok((gamebanana::Loader::from_record(&r.loader), r.folder(install, install)));
+        return Ok((gamebanana::Loader::from_record(&r.loader), r.folder(&g.path, &g.path, saves::prefix_user(g).as_deref())));
     }
     let now = game_mods(st, id)?;
     Ok((Some(now.src.loader), now.dir))
@@ -12202,8 +12220,8 @@ struct ShownMod {
 
 /// What the Mods tab shows. None: no tab. `install` and `dir`: the installed game's folder, and its
 /// mods folder when its file says. `recs`: what the launcher installed for it.
-fn mods_shown(src: Option<mods::Source>, install: &Path, dir: Option<PathBuf>, recs: Vec<mods::ModRec>) -> Option<ModsState> {
-    let installed = mods::still_there(recs, install, dir.as_deref());
+fn mods_shown(src: Option<mods::Source>, install: &Path, user: Option<&Path>, dir: Option<PathBuf>, recs: Vec<mods::ModRec>) -> Option<ModsState> {
+    let installed = mods::still_there(recs, install, dir.as_deref(), user);
     // A game that no longer names a mod store keeps the tab while its mods can still be taken out.
     if src.is_none() && installed.is_empty() {
         return None;
@@ -12211,7 +12229,7 @@ fn mods_shown(src: Option<mods::Source>, install: &Path, dir: Option<PathBuf>, r
     let (community, gamebanana) = src.map(|s| (s.community, s.gamebanana)).unwrap_or_default();
     let by_hand = dir.as_ref().filter(|_| !community.is_empty());
     let others = by_hand.map(|d| mods::others(d, &installed)).unwrap_or_default();
-    let dir = dir.or_else(|| installed.first()?.home(install, None)).unwrap_or_default();
+    let dir = dir.or_else(|| installed.first()?.home(install, None, user)).unwrap_or_default();
     let installed = installed.into_iter().map(|rec| ShownMod { needed: rec.needed(), rec }).collect();
     Some(ModsState { community, gamebanana, dir, installed, others })
 }
@@ -12224,8 +12242,8 @@ fn mods_state(st: State<'_, App>, id: String) -> Option<ModsState> {
         let l = st.lib.lock().unwrap();
         (l.installed.get(&id).cloned(), l.mods.get(&id).cloned().unwrap_or_default())
     };
-    let Some(g) = g else { return mods_shown(src, Path::new(""), None, vec![]) };
-    mods_shown(src, &g.path, game_mods(&st, &id).ok().map(|m| m.dir), recs)
+    let Some(g) = g else { return mods_shown(src, Path::new(""), None, None, vec![]) };
+    mods_shown(src, &g.path, saves::prefix_user(&g).as_deref(), game_mods(&st, &id).ok().map(|m| m.dir), recs)
 }
 
 /// A GameBanana mod as the window names it for an install: from the GameBanana plugin's page of it.
@@ -12250,7 +12268,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
     if let Some(why) = folder_busy(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
-    let GameMods { src, install, exe_dir, dir } = game_mods(&st, &id)?;
+    let GameMods { src, install, program, dir } = game_mods(&st, &id)?;
     if src.gamebanana == 0 {
         return Err(Error::Msg("This game doesn't take mods from GameBanana.".into()));
     }
@@ -12262,7 +12280,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
         return Err(Error::Msg(file.why.clone()));
     }
     let key = format!("gb:{mod_id}");
-    let place = mods::place_of(&dir, &install);
+    let place = mods::place_of(&dir, &install, program.user.as_deref());
     // What this mod put there before (it may be replaced), and what the game's other mods use.
     let (old, others) = mod_rec(&st, &id, &key);
     let owned = old.as_ref().filter(|o| o.shares(&place)).map(|o| o.files.clone()).unwrap_or_default();
@@ -12288,7 +12306,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
     let name: String = gb.name.chars().take(200).collect();
     let loader = src.loader.clone();
     let name2 = name.clone();
-    let (w2, d2, e2) = (work.clone(), dir.clone(), exe_dir.clone());
+    let (w2, d2, e2) = (work.clone(), dir.clone(), program.clone());
     let files = tauri::async_runtime::spawn_blocking(move || -> Res<Vec<String>> {
         let out = w2.join("unpacked");
         if !ready {
@@ -12329,10 +12347,10 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
     if let Some(o) = old.as_ref().filter(|_| saved) {
         let was = gamebanana::Loader::from_record(&o.loader).unwrap_or_else(|| src.loader.clone());
         // Listed in the same ModsDB.ini as before, its entry there is the new copy's by now: it stays.
-        let listed = if was.same_list(&src.loader, &exe_dir) { u64::MAX } else { mod_id };
+        let listed = if was.same_list(&src.loader, &program) { u64::MAX } else { mod_id };
         let gone = o.leftovers(&rec.files, &place);
         if !gone.is_empty() {
-            gamebanana::remove(Some(&was), &o.folder(&install, &dir), &exe_dir, listed, &gone, &others);
+            gamebanana::remove(Some(&was), &o.folder(&install, &dir, program.user.as_deref()), &program, listed, &gone, &others);
         }
     }
     Ok(rec)
@@ -12437,7 +12455,7 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
     if let Some(why) = folder_busy(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
-    let GameMods { src, install, dir, .. } = game_mods(&st, &id)?;
+    let GameMods { src, install, program, dir } = game_mods(&st, &id)?;
     if src.community.is_empty() {
         return Err(Error::Msg("This game doesn't take mods from the launcher.".into()));
     }
@@ -12448,7 +12466,7 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
     if update == Some(true) && !have.iter().any(|m| m.full == full) {
         return Err(Error::Msg("That mod isn't installed anymore.".into()));
     }
-    let done = mods::install(&pkgs, &full, &have, &dir, &install, |p| mod_download(st.dir.clone(), plugin.clone(), p)).await?;
+    let done = mods::install(&pkgs, &full, &have, &dir, &install, program.user.as_deref(), |p| mod_download(st.dir.clone(), plugin.clone(), p)).await?;
     // The mods not installed before: who needs them is only what this install says.
     let fresh: Vec<String> = done.recs.iter().filter(|r| !have.iter().any(|h| h.full == r.full)).map(|r| r.full.clone()).collect();
     {
@@ -12537,10 +12555,10 @@ async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<Vec<Str
 fn take_out_mod(st: &App, id: &str, r: &mods::ModRec, left: &[mods::ModRec]) -> Res<()> {
     let others = mods::used_by_others(left, &r.full, &r.place);
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
-    let (loader, dir) = mod_home(st, id, r, &g.path)?;
+    let (loader, dir) = mod_home(st, id, r, &g)?;
     let gb = r.full.strip_prefix("gb:").and_then(|x| x.parse::<u64>().ok());
     let all_out = match gb {
-        Some(mid) => gamebanana::remove(loader.as_ref(), &dir, &exe_folder(&g), mid, &r.files, &others),
+        Some(mid) => gamebanana::remove(loader.as_ref(), &dir, &game_program(&g), mid, &r.files, &others),
         None => {
             let mine: Vec<String> = r.files.iter().filter(|f| !mods::has(&others, f)).cloned().collect();
             mods::remove(&dir, &mine)
@@ -12611,19 +12629,19 @@ mod mods_tab_tests {
 
     #[test]
     fn a_game_with_no_mod_store_has_no_tab() {
-        assert!(mods_shown(None, Path::new("/g"), None, vec![]).is_none());
+        assert!(mods_shown(None, Path::new("/g"), None, None, vec![]).is_none());
     }
 
     #[test]
     fn a_game_that_isnt_installed_shows_its_stores() {
         let src = mods::Source { community: String::new(), gamebanana: 5, loader: gamebanana::Loader::Otr };
-        assert_eq!(mods_shown(Some(src), Path::new(""), None, vec![]).unwrap().gamebanana, 5);
+        assert_eq!(mods_shown(Some(src), Path::new(""), None, None, vec![]).unwrap().gamebanana, 5);
     }
 
     #[test]
     fn mods_left_from_a_store_the_game_dropped_keep_the_tab_and_their_folder() {
         let (game, rec) = with_mod("dropped");
-        let s = mods_shown(None, &game, None, vec![rec]).unwrap();
+        let s = mods_shown(None, &game, None, None, vec![rec]).unwrap();
         assert_eq!((s.installed.len(), s.gamebanana), (1, 0));
         assert_eq!(s.dir, game.join("mods"));
     }
@@ -12632,7 +12650,7 @@ mod mods_tab_tests {
     fn the_tab_goes_once_the_last_of_them_is_gone() {
         let (game, rec) = with_mod("gone");
         std::fs::remove_file(game.join("mods").join("hd.o2r")).unwrap();
-        assert!(mods_shown(None, &game, None, vec![rec]).is_none());
+        assert!(mods_shown(None, &game, None, None, vec![rec]).is_none());
     }
 }
 
@@ -21568,6 +21586,7 @@ mod tests {
             env: BTreeMap::new(),
             keeps_copy: false,
             windows_build: None,
+            prefix_user: None,
             appdir: None,
         };
 
@@ -21655,7 +21674,7 @@ mod prepare_env_tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None, appdir: None }
+        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None, prefix_user: None, appdir: None }
     }
 
     fn run_step(dir: &Path, pr: &profile::Prepare) -> Result<(), String> {
@@ -23545,5 +23564,115 @@ mod stopped_at_start_tests {
         std::fs::create_dir_all(&data).unwrap();
         trail::start(&data);
         assert_eq!(log().matches(" started on ").count(), 1, "{}", log());
+    }
+}
+
+#[cfg(test)]
+mod clear_tests {
+    use super::*;
+
+    /// A prefix as Proton makes it, in a folder of the test's own.
+    fn prefix(name: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("rl-clear-{name}-{}", std::process::id())).join("proton");
+        let _ = std::fs::remove_dir_all(&base);
+        let user = base.join("pfx/drive_c/users/steamuser");
+        for sub in ["Documents", "Saved Games", "AppData/Local/Hopper/cache", "AppData/LocalLow", "AppData/Roaming"] {
+            std::fs::create_dir_all(user.join(sub)).unwrap();
+        }
+        std::fs::create_dir_all(base.join("pfx/drive_c/users/Public")).unwrap();
+        std::fs::create_dir_all(base.join("pfx/drive_c/ProgramData")).unwrap();
+        base
+    }
+
+    /// Whether a game's button may clear this folder of the prefix.
+    fn clears(name: &str, sub: &str) -> bool {
+        let base = prefix(name);
+        can_be_cleared(&base.join(sub), &proton::shared_folders_in(&base))
+    }
+
+    #[test]
+    fn a_games_own_folder_in_the_prefix_can_be_cleared() {
+        assert!(clears("own", "pfx/drive_c/users/steamuser/AppData/Local/Hopper/cache"));
+    }
+
+    #[test]
+    fn the_prefix_is_never_cleared() {
+        assert!(!clears("prefix", "pfx"));
+    }
+
+    #[test]
+    fn drive_c_is_never_cleared() {
+        assert!(!clears("drive", "pfx/drive_c"));
+    }
+
+    #[test]
+    fn the_users_folder_is_never_cleared() {
+        assert!(!clears("users", "pfx/drive_c/users"));
+    }
+
+    #[test]
+    fn the_windows_users_folder_is_never_cleared() {
+        assert!(!clears("user", "pfx/drive_c/users/steamuser"));
+    }
+
+    #[test]
+    fn the_prefixs_documents_are_never_cleared() {
+        assert!(!clears("documents", "pfx/drive_c/users/steamuser/Documents"));
+    }
+
+    #[test]
+    fn the_prefixs_saved_games_are_never_cleared() {
+        assert!(!clears("saved", "pfx/drive_c/users/steamuser/Saved Games"));
+    }
+
+    #[test]
+    fn appdata_is_never_cleared() {
+        assert!(!clears("appdata", "pfx/drive_c/users/steamuser/AppData"));
+    }
+
+    #[test]
+    fn local_appdata_is_never_cleared() {
+        assert!(!clears("local", "pfx/drive_c/users/steamuser/AppData/Local"));
+    }
+
+    #[test]
+    fn local_low_appdata_is_never_cleared() {
+        assert!(!clears("low", "pfx/drive_c/users/steamuser/AppData/LocalLow"));
+    }
+
+    #[test]
+    fn roaming_appdata_is_never_cleared() {
+        assert!(!clears("roaming", "pfx/drive_c/users/steamuser/AppData/Roaming"));
+    }
+
+    #[test]
+    fn the_public_users_folder_is_never_cleared() {
+        assert!(!clears("public", "pfx/drive_c/users/Public"));
+    }
+
+    #[test]
+    fn programdata_is_never_cleared() {
+        assert!(!clears("programdata", "pfx/drive_c/ProgramData"));
+    }
+
+    #[test]
+    fn wines_own_prefix_is_never_cleared() {
+        assert!(!clears("wine", "wine/drive_c"));
+    }
+
+    /// Wine makes Documents a link to the player's own folder.
+    #[test]
+    #[cfg(unix)]
+    fn documents_that_are_a_link_are_never_cleared() {
+        let base = prefix("link");
+        let (own, documents) = (base.join("player"), base.join("pfx/drive_c/users/steamuser/Documents"));
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::remove_dir(&documents).unwrap();
+        std::os::unix::fs::symlink(&own, &documents).unwrap();
+        let shared = proton::shared_folders_in(&base);
+        assert!(!can_be_cleared(&documents, &shared));
+        assert!(!can_be_cleared(&own, &shared));
+        std::fs::create_dir_all(own.join("Hopper/cache")).unwrap();
+        assert!(can_be_cleared(&documents.join("Hopper/cache"), &shared));
     }
 }

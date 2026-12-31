@@ -63,7 +63,7 @@ pub fn folder(p: &Profile, loader: &Loader, install: &Path, exe_dir: &Path) -> O
     }
     match loader {
         Loader::Nrm { data } if data.is_empty() => None,
-        Loader::Nrm { data } => Some(mods_dir(install, data)),
+        Loader::Nrm { data } => Some(mods_dir(install, data, p.prefix_user.as_deref())),
         Loader::Otr | Loader::Hmm { .. } => Some(exe_dir.join("mods")),
         Loader::Folder { .. } => None,
     }
@@ -71,9 +71,9 @@ pub fn folder(p: &Profile, loader: &Loader, install: &Path, exe_dir: &Path) -> O
 
 /// The mods still in their folder: ones deleted by hand no longer count. `now`: where the game's
 /// mods go now, when its file says.
-pub fn still_there(recs: Vec<ModRec>, install: &Path, now: Option<&Path>) -> Vec<ModRec> {
+pub fn still_there(recs: Vec<ModRec>, install: &Path, now: Option<&Path>, user: Option<&Path>) -> Vec<ModRec> {
     let here = |m: &ModRec| {
-        let Some(dir) = m.home(install, now) else { return false };
+        let Some(dir) = m.home(install, now, user) else { return false };
         m.files.iter().any(|f| match f.strip_prefix("dir:") {
             Some(d) => dir.join(d).is_dir(),
             None => dir.join(f).is_file(),
@@ -105,10 +105,13 @@ fn ok_name(s: &str) -> bool {
 }
 
 /// Where an N64: Recompiled game keeps its mods: beside it when it runs portable (portable.txt), else in
-/// its data folder.
-fn mods_dir(game: &Path, data: &str) -> PathBuf {
+/// its data folder: the prefix's, for a Windows one on Linux (`user`, saves::prefix_user).
+fn mods_dir(game: &Path, data: &str, user: Option<&Path>) -> PathBuf {
     if game.join("portable.txt").is_file() {
         return game.join("mods");
+    }
+    if user.is_some() {
+        return crate::profile::path_in(&format!("{{local}}/{data}/mods"), game, user);
     }
     let base = if cfg!(windows) {
         dirs::data_local_dir()
@@ -209,19 +212,19 @@ impl ModRec {
         !self.needed_by.is_empty() || self.dep
     }
     /// The folder it's in, for the game in `install`. `now`: where the game's mods go now.
-    pub fn folder(&self, install: &Path, now: &Path) -> PathBuf {
+    pub fn folder(&self, install: &Path, now: &Path, user: Option<&Path>) -> PathBuf {
         if self.place.is_empty() {
             return now.to_path_buf();
         }
-        crate::saves::resolve(&self.place, install)
+        crate::saves::resolve(&self.place, install, user)
     }
 
     /// `folder`, for a game whose file may no longer say where its mods go. None: nothing says.
-    pub fn home(&self, install: &Path, now: Option<&Path>) -> Option<PathBuf> {
+    pub fn home(&self, install: &Path, now: Option<&Path>, user: Option<&Path>) -> Option<PathBuf> {
         if self.place.is_empty() {
             return now.map(Path::to_path_buf);
         }
-        Some(self.folder(install, install))
+        Some(self.folder(install, install, user))
     }
 
     /// Whether a mod in `place` shares this one's folder. One that doesn't say counts as sharing it,
@@ -254,8 +257,8 @@ fn has_name(list: &[String], name: &str, any_case: bool) -> bool {
 
 /// A mods folder as a record keeps it. Empty when it's under none of the known places: a full path
 /// would point at the wrong folder after a move.
-pub fn place_of(dir: &Path, install: &Path) -> String {
-    let t = crate::saves::templatize(dir, install);
+pub fn place_of(dir: &Path, install: &Path, user: Option<&Path>) -> String {
+    let t = crate::saves::templatize(dir, install, user);
     if t.starts_with('{') { t } else { String::new() }
 }
 
@@ -522,14 +525,16 @@ pub struct Installed {
 }
 
 /// Install a mod and the mods it needs in `dir`. `have`: the game's mods as they are now.
-pub async fn install<F, Fut>(all: &[Pkg], full: &str, have: &[ModRec], dir: &Path, install: &Path, get: F) -> Result<Installed, Error>
+pub async fn install<F, Fut>(all: &[Pkg], full: &str, have: &[ModRec], dir: &Path, install: &Path, user: Option<&Path>, get: F) -> Result<Installed, Error>
 where
     F: Fn(Pkg) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<u8>, Error>>,
 {
-    let (got, needs) = fetch(all, full, have, &place_of(dir, install), get).await?;
-    let (dir, install, have) = (dir.to_path_buf(), install.to_path_buf(), have.to_vec());
-    let done = tokio::task::spawn_blocking(move || put_in(got, &dir, &install, &have)).await.map_err(|e| Error::Msg(e.to_string()))?;
+    // A needed mod whose files aren't in its folder is downloaded again, whatever its record says.
+    let there = still_there(have.to_vec(), install, Some(dir), user);
+    let (got, needs) = fetch(all, full, &there, &place_of(dir, install, user), get).await?;
+    let (dir, install, user, have) = (dir.to_path_buf(), install.to_path_buf(), user.map(Path::to_path_buf), have.to_vec());
+    let done = tokio::task::spawn_blocking(move || put_in(got, &dir, &install, user.as_deref(), &have)).await.map_err(|e| Error::Msg(e.to_string()))?;
     done.map(|d| Installed { needs, ..d })
 }
 
@@ -589,8 +594,8 @@ pub fn forget(list: &mut Vec<ModRec>, gone: &[String]) {
     }
 }
 
-fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Result<Installed, Error> {
-    let place = place_of(dir, install);
+fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, user: Option<&Path>, have: &[ModRec]) -> Result<Installed, Error> {
+    let place = place_of(dir, install, user);
     let zips: Vec<&[u8]> = got.iter().map(|g| g.zip.as_slice()).collect();
     // Only a GameBanana mod's files stay. Thunderstore mods can carry the same file (a library two of
     // them need), and one the player copied in by hand is most often this mod itself.
@@ -607,17 +612,18 @@ fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Res
         let needed_by = was.filter(|m| m.needed()).map(|m| m.needed_by.clone()).unwrap_or_default();
         recs.push(ModRec { full: g.pkg.full, name: g.pkg.name, version: g.pkg.version, files, dep, place: place.clone(), loader: Value::Null, icon: g.pkg.icon, needed_by, added: 0 });
     }
-    let old = recs.iter().filter_map(|r| left_by(r, &recs, have, dir, install)).collect();
+    let gone = recs.iter().filter_map(|r| left_by(r, &recs, have));
+    let old = gone.map(|(was, files)| (was.folder(install, dir, user), files)).collect();
     Ok(Installed { recs, needs: vec![], old })
 }
 
-/// The files the older copy of `new` leaves behind, and their folder: none another mod uses.
-fn left_by(new: &ModRec, recs: &[ModRec], have: &[ModRec], dir: &Path, install: &Path) -> Option<(PathBuf, Vec<String>)> {
+/// The older copy of `new`, and the files it leaves behind: none another mod uses.
+fn left_by<'a>(new: &ModRec, recs: &[ModRec], have: &'a [ModRec]) -> Option<(&'a ModRec, Vec<String>)> {
     let was = have.iter().find(|m| m.full == new.full)?;
     let mut used = used_by_others(have, &new.full, &was.place);
     used.extend(used_by_others(recs, &new.full, &was.place));
     let gone: Vec<String> = was.leftovers(&new.files, &new.place).into_iter().filter(|f| !has(&used, f)).collect();
-    (!gone.is_empty()).then(|| (was.folder(install, dir), gone))
+    (!gone.is_empty()).then_some((was, gone))
 }
 
 /// The files the other mods in `list` use in the folder `place`.
@@ -665,24 +671,24 @@ mod tests {
     #[test]
     fn a_record_without_a_place_is_where_mods_go_now() {
         let old: ModRec = serde_json::from_str(r#"{"full":"gb:1","name":"Cool","version":"1","files":["a.o2r"]}"#).unwrap();
-        assert_eq!(old.folder(Path::new("/games/x"), Path::new("/games/x/mods")), Path::new("/games/x/mods"));
+        assert_eq!(old.folder(Path::new("/games/x"), Path::new("/games/x/mods"), None), Path::new("/games/x/mods"));
     }
 
     #[test]
     fn a_place_follows_the_game_when_it_moves() {
         let (from, to) = (std::env::temp_dir().join("rl-a"), std::env::temp_dir().join("rl-b"));
-        let r = rec(&place_of(&from.join("bin").join("mods"), &from), &["a.o2r"]);
+        let r = rec(&place_of(&from.join("bin").join("mods"), &from, None), &["a.o2r"]);
         assert_eq!(r.place, "{install}/bin/mods");
-        assert_eq!(r.folder(&to, &to.join("elsewhere")), to.join("bin").join("mods"));
+        assert_eq!(r.folder(&to, &to.join("elsewhere"), None), to.join("bin").join("mods"));
     }
 
     #[test]
     fn a_data_folder_place_comes_back_the_same() {
         let install = std::env::temp_dir().join("rl-a");
-        let dir = mods_dir(&install, "Zelda64Recompiled");
-        let r = rec(&place_of(&dir, &install), &["a.nrm"]);
+        let dir = mods_dir(&install, "Zelda64Recompiled", None);
+        let r = rec(&place_of(&dir, &install, None), &["a.nrm"]);
         assert!(r.place.starts_with('{'), "{}", r.place);
-        assert_eq!(r.folder(&install, Path::new("/other")), dir);
+        assert_eq!(r.folder(&install, Path::new("/other"), None), dir);
     }
 
     #[test]
@@ -788,16 +794,26 @@ mod tests {
             Ok(zip_of(&["cool-2.nrm"]))
         };
         let have = [old];
-        assert!(install(&all, "A-Cool", &have, &dir, &game, get).await.is_err());
+        assert!(install(&all, "A-Cool", &have, &dir, &game, None, get).await.is_err());
         assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
         assert!(others(&dir, &have).is_empty(), "the old record still names what's there");
+    }
+
+    #[tokio::test]
+    async fn a_needed_mod_whose_files_are_gone_is_put_in_again() {
+        let (game, dir, cool) = with_cool("dep-gone");
+        let lib = ModRec { full: "B-Lib".into(), ..rec("", &["lib.nrm"]) };
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { zip_of(&["lib.nrm"]) } else { zip_of(&["cool-2.nrm"]) }) };
+        install(&all, "A-Cool", &[cool, lib], &dir, &game, None, get).await.unwrap();
+        assert!(dir.join("lib.nrm").is_file());
     }
 
     /// A-Cool put in where these mods already are, with `cool.nrm` in the folder.
     async fn cool_over(name: &str, have: &[ModRec]) -> (PathBuf, Result<Installed, Error>) {
         let (game, dir, _) = with_cool_same_name(name);
         let get = |_| async { Ok(zip_of(&["cool.nrm"])) };
-        let done = install(&[pkg("A-Cool", "1", &[])], "A-Cool", have, &dir, &game, get).await;
+        let done = install(&[pkg("A-Cool", "1", &[])], "A-Cool", have, &dir, &game, None, get).await;
         (dir, done)
     }
 
@@ -829,7 +845,7 @@ mod tests {
         let (game, dir, old) = with_cool("dep-broken");
         let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of(&["cool-2.nrm"]) }) };
-        assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, None, get).await.is_err());
         assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
     }
 
@@ -847,7 +863,7 @@ mod tests {
         let (game, dir, old) = with_cool_same_name("same-name-broken");
         let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of(&["cool.nrm"]) }) };
-        assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, None, get).await.is_err());
         assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"old");
     }
 
@@ -858,7 +874,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("lib.nrm").join("x")).unwrap();
         let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool.nrm" }])) };
-        assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, None, get).await.is_err());
         assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"old");
     }
 
@@ -953,18 +969,21 @@ mod tests {
     async fn an_update_names_the_old_files_and_leaves_them_for_after_the_save() {
         let (game, dir, old) = with_cool("update");
         let all = [pkg("A-Cool", "2", &[])];
-        let done = install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
+        let done = install(&all, "A-Cool", &[old], &dir, &game, None, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
         assert_eq!(done.recs[0].files, vec!["cool-2.nrm"]);
         assert_eq!(done.old, vec![(dir.clone(), vec!["cool-1.nrm".to_string()])]);
         assert!(dir.join("cool-1.nrm").is_file());
     }
 
-    /// Installs A-Cool, which needs B-Lib, in a game that has `lib`. The mods that went in.
+    /// Installs A-Cool, which needs B-Lib, in a game that has `lib`, its file too. The mods that went in.
     async fn cool_with(name: &str, lib: ModRec) -> Vec<ModRec> {
         let (game, dir, _) = with_cool(name);
+        let libs = lib.folder(&game, &dir, None);
+        std::fs::create_dir_all(&libs).unwrap();
+        std::fs::write(libs.join("lib.nrm"), b"old").unwrap();
         let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool-2.nrm" }])) };
-        install(&all, "A-Cool", &[lib], &dir, &game, get).await.unwrap().recs
+        install(&all, "A-Cool", &[lib], &dir, &game, None, get).await.unwrap().recs
     }
 
     #[tokio::test]
@@ -990,7 +1009,7 @@ mod tests {
         let (game, dir, _) = with_cool("needs");
         let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool-2.nrm" }])) };
-        let done = install(&all, "A-Cool", &[], &dir, &game, get).await.unwrap();
+        let done = install(&all, "A-Cool", &[], &dir, &game, None, get).await.unwrap();
         assert_eq!(done.needs, vec![("B-Lib".to_string(), "A-Cool".to_string())]);
     }
 
@@ -998,7 +1017,7 @@ mod tests {
     async fn an_install_keeps_the_stores_picture() {
         let (game, dir, _) = with_cool("icon");
         let all = [Pkg { icon: "https://gcdn.thunderstore.io/cool.png".into(), ..pkg("A-Cool", "2", &[]) }];
-        let done = install(&all, "A-Cool", &[], &dir, &game, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
+        let done = install(&all, "A-Cool", &[], &dir, &game, None, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
         assert_eq!(done.recs[0].icon, "https://gcdn.thunderstore.io/cool.png");
     }
 
@@ -1127,7 +1146,7 @@ mod tests {
         let (game, dir, _) = with_cool("still-needed");
         let all = [pkg("B-Lib", "2", &[])];
         let have = [needed_for("B-Lib", &["A-Cool"])];
-        let done = install(&all, "B-Lib", &have, &dir, &game, |_| async { Ok(zip_of(&["lib.nrm"])) }).await.unwrap();
+        let done = install(&all, "B-Lib", &have, &dir, &game, None, |_| async { Ok(zip_of(&["lib.nrm"])) }).await.unwrap();
         assert_eq!(done.recs[0].needed_by, vec!["A-Cool"]);
     }
 
@@ -1135,7 +1154,7 @@ mod tests {
     async fn updating_a_mod_the_player_picked_keeps_it_theirs() {
         let (game, dir, old) = with_cool("still-picked");
         let all = [pkg("A-Cool", "2", &[])];
-        let done = install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
+        let done = install(&all, "A-Cool", &[old], &dir, &game, None, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
         assert!(!done.recs[0].needed());
     }
 
@@ -1197,7 +1216,7 @@ mod tests {
         let (game, dir, old) = with_cool("shared");
         let other = ModRec { full: "C-Other".into(), ..rec("{install}/mods", &["cool-1.nrm"]) };
         let all = [pkg("A-Cool", "2", &[])];
-        let done = install(&all, "A-Cool", &[old, other], &dir, &game, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
+        let done = install(&all, "A-Cool", &[old, other], &dir, &game, None, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
         assert!(done.old.is_empty());
     }
 
@@ -1214,7 +1233,7 @@ mod tests {
     async fn an_update_that_only_changes_the_case_keeps_the_new_file() {
         let (game, dir, old) = with_cool("case");
         let all = [pkg("A-Cool", "2", &[])];
-        let done = install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["Cool-1.nrm"])) }).await.unwrap();
+        let done = install(&all, "A-Cool", &[old], &dir, &game, None, |_| async { Ok(zip_of(&["Cool-1.nrm"])) }).await.unwrap();
         assert!(done.old.is_empty());
     }
 
@@ -1224,7 +1243,7 @@ mod tests {
         // A folder in the way: the zip's second file can't be put there.
         std::fs::create_dir_all(dir.join("b.nrm").join("x")).unwrap();
         let all = [pkg("A-Cool", "2", &[])];
-        assert!(install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["a.nrm", "b.nrm"])) }).await.is_err());
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, None, |_| async { Ok(zip_of(&["a.nrm", "b.nrm"])) }).await.is_err());
         let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         left.sort();
         assert_eq!(left, vec!["b.nrm", "cool-1.nrm"]);
@@ -1236,7 +1255,7 @@ mod tests {
         let old = ModRec { place: "{data}/mods".into(), files: vec!["a.nrm".into()], ..old };
         std::fs::create_dir_all(dir.join("b.nrm").join("x")).unwrap();
         let all = [pkg("A-Cool", "2", &[])];
-        assert!(install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["a.nrm", "b.nrm"])) }).await.is_err());
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, None, |_| async { Ok(zip_of(&["a.nrm", "b.nrm"])) }).await.is_err());
         assert!(!dir.join("a.nrm").exists());
     }
 
@@ -1320,7 +1339,7 @@ mod tests {
     fn without_one_its_where_the_loader_keeps_them() {
         let (p, game) = (Profile::default(), std::env::temp_dir().join("rl-a"));
         assert_eq!(folder(&p, &Loader::Otr, &game, &game.join("bin")), Some(game.join("bin").join("mods")));
-        assert_eq!(folder(&p, &Loader::Nrm { data: "D".into() }, &game, &game), Some(mods_dir(&game, "D")));
+        assert_eq!(folder(&p, &Loader::Nrm { data: "D".into() }, &game, &game), Some(mods_dir(&game, "D", None)));
         assert_eq!(folder(&p, &Loader::Nrm { data: String::new() }, &game, &game), None);
         assert_eq!(folder(&p, &Loader::Folder { starts_with: vec![] }, &game, &game), None);
     }
@@ -1393,23 +1412,34 @@ mod tests {
     }
 
     #[test]
+    fn a_windows_games_mods_are_in_the_prefix() {
+        let user = std::env::temp_dir().join(format!("rl-mods-prefix-{}", std::process::id())).join("drive_c/users/steamuser");
+        let game = Path::new("/games/x");
+        let dir = mods_dir(game, "Zelda64Recompiled", Some(&user));
+        assert_eq!(dir, user.join("AppData/Local/Zelda64Recompiled/mods"));
+        let r = rec(&place_of(&dir, game, Some(&user)), &["a.nrm"]);
+        assert_eq!(r.place, "{local}/Zelda64Recompiled/mods");
+        assert_eq!(r.folder(game, Path::new("/other"), Some(&user)), dir);
+    }
+
+    #[test]
     fn a_mod_is_still_found_when_the_files_folder_changed() {
         let (game, dir, old) = with_cool("still");
-        assert_eq!(still_there(vec![old], &game, Some(&dir.join("elsewhere"))).len(), 1);
+        assert_eq!(still_there(vec![old], &game, Some(&dir.join("elsewhere")), None).len(), 1);
     }
 
     #[test]
     fn a_mod_with_no_place_counts_only_while_the_file_says_where() {
         let (game, dir, old) = with_cool("no-place");
         let old = ModRec { place: String::new(), ..old };
-        assert_eq!(still_there(vec![old.clone()], &game, Some(&dir)).len(), 1);
-        assert!(still_there(vec![old], &game, None).is_empty());
+        assert_eq!(still_there(vec![old.clone()], &game, Some(&dir), None).len(), 1);
+        assert!(still_there(vec![old], &game, None, None).is_empty());
     }
 
     #[test]
     fn a_mod_deleted_by_hand_no_longer_counts() {
         let (game, dir, old) = with_cool("by-hand");
         std::fs::remove_file(dir.join("cool-1.nrm")).unwrap();
-        assert!(still_there(vec![old], &game, Some(&dir)).is_empty());
+        assert!(still_there(vec![old], &game, Some(&dir), None).is_empty());
     }
 }

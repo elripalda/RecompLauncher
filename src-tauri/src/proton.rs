@@ -34,6 +34,10 @@ pub fn set_data(dir: &Path) {
 /// The Windows user folder inside the shared prefix: where a Windows game played here keeps its
 /// AppData and Documents. Where Proton (or Wine) will make it when nothing has been played yet.
 pub fn windows_user() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(user) = TEST_USER.with_borrow(Clone::clone) {
+        return Some(user);
+    }
     windows_user_in(&DATA.get()?.join("proton"), runner().as_ref())
 }
 
@@ -55,7 +59,91 @@ fn windows_user_in(base: &Path, r: Option<&Runner>) -> Option<PathBuf> {
             return other;
         }
     }
-    me.filter(|_| wine)
+    if wine {
+        return me;
+    }
+    // Nothing plays Windows games yet, and nothing has: Proton will, once it's there. (Never on a
+    // Mac, where only Wine can.)
+    cfg!(target_os = "linux").then_some(pfx)
+}
+
+/// Documents of a prefix's Windows user. On its first start Wine makes it a link to the player's own
+/// (`own`), but not when the folder is there already: until then it's the player's own, so a file put
+/// there first doesn't take the link's place. Proton makes a folder of its own.
+pub fn documents_in(user: &Path, own: Option<PathBuf>) -> PathBuf {
+    let there = user.join("Documents");
+    let wines = user.ancestors().any(|a| a.ends_with("wine/drive_c"));
+    let will_link = wines && !there.exists();
+    own.filter(|d| will_link && d.is_dir()).unwrap_or(there)
+}
+
+/// The C: drive of the prefix that Windows user folder is in.
+fn c_drive(user: &Path) -> Option<&Path> {
+    user.ancestors().find(|a| a.ends_with("drive_c"))
+}
+
+/// A path as a Windows program of that user folder's prefix names it: C:\users\... in the prefix, and
+/// Z:\... anywhere else on this PC, also in another Wine prefix.
+pub fn windows_path(p: &Path, user: &Path) -> String {
+    let Some(on_c) = c_drive(user).and_then(|c| p.strip_prefix(c).ok()) else { return crate::profile::wine_path(&p.to_string_lossy()) };
+    let parts: Vec<_> = on_c.iter().map(|x| x.to_string_lossy()).collect();
+    format!("C:\\{}", parts.join("\\"))
+}
+
+/// The other way: a file a Windows program of that user folder's prefix named, on this PC. A name
+/// without a drive stays as it is.
+pub fn on_this_pc(name: &str, user: &Path) -> PathBuf {
+    if let Some(p) = linux_path(name) {
+        return PathBuf::from(p);
+    }
+    let on_c = name.strip_prefix("C:").or_else(|| name.strip_prefix("c:")).zip(c_drive(user));
+    let Some((rest, drive)) = on_c else { return PathBuf::from(name) };
+    drive.join(rest.replace('\\', "/").trim_start_matches('/'))
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_USER: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// While it's alive, the prefix's Windows user folder is this one for the test's thread.
+#[cfg(test)]
+pub struct TestUser;
+#[cfg(test)]
+impl TestUser {
+    pub fn new(user: &Path) -> Self {
+        TEST_USER.set(Some(user.to_path_buf()));
+        TestUser
+    }
+}
+#[cfg(test)]
+impl Drop for TestUser {
+    fn drop(&mut self) {
+        TEST_USER.set(None);
+    }
+}
+
+/// The folders of the shared prefixes that are the system's or the player's, not one game's: Wine's
+/// own, and each Windows user's Documents, Saved Games and AppData.
+pub fn shared_folders() -> Vec<PathBuf> {
+    DATA.get().map(|d| shared_folders_in(&d.join("proton"))).unwrap_or_default()
+}
+
+pub(crate) fn shared_folders_in(base: &Path) -> Vec<PathBuf> {
+    let mut out = vec![base.to_path_buf()];
+    for prefix in ["pfx", "wine"].map(|n| base.join(n)) {
+        let drive = prefix.join("drive_c");
+        let users = drive.join("users");
+        // A prefix that isn't made yet has none: the one Proton makes.
+        let made = std::fs::read_dir(&users).into_iter().flatten().flatten().map(|e| e.path());
+        for user in made.chain([users.join("steamuser"), users.join("Public")]) {
+            out.extend(["Documents", "Saved Games", "AppData", "AppData/Local", "AppData/LocalLow", "AppData/Roaming"].map(|n| user.join(n)));
+            out.push(user);
+        }
+        out.extend(["ProgramData", "Program Files", "Program Files (x86)", "windows"].map(|n| drive.join(n)));
+        out.extend([prefix, drive, users]);
+    }
+    out
 }
 
 fn on_path(name: &str) -> Option<PathBuf> {
@@ -539,7 +627,6 @@ pub fn windows_program_file(pid: u32) -> Option<PathBuf> {
 
 /// A Windows path as Linux has it: Wine's Z: is the whole PC. None on another drive. One without a
 /// drive stays relative.
-#[cfg(any(target_os = "linux", test))]
 fn linux_path(windows: &str) -> Option<String> {
     let path = windows.replace('\\', "/");
     match path.split_once(':') {
@@ -789,13 +876,77 @@ printf '%s\n' 'umu-launcher version 1.3.0'
     }
 
     #[test]
+    fn a_folder_of_the_prefix_has_its_windows_name() {
+        let user = Path::new("/data/proton/pfx/drive_c/users/steamuser");
+        assert_eq!(windows_path(&user.join("Documents"), user), r"C:\users\steamuser\Documents");
+        assert_eq!(windows_path(Path::new("/games/x"), user), r"Z:\games\x");
+    }
+
+    #[test]
+    fn a_game_in_another_wine_prefix_isnt_on_this_ones_c_drive() {
+        let user = Path::new("/data/proton/pfx/drive_c/users/steamuser");
+        assert_eq!(windows_path(Path::new("/home/deck/.wine/drive_c/Games/x"), user), r"Z:\home\deck\.wine\drive_c\Games\x");
+    }
+
+    #[test]
+    fn a_folder_named_drive_c_around_the_launcher_isnt_the_prefixs() {
+        let user = Path::new("/mnt/drive_c/Launcher/data/proton/pfx/drive_c/users/steamuser");
+        assert_eq!(windows_path(&user.join("Documents"), user), r"C:\users\steamuser\Documents");
+    }
+
+    /// A folder of the player's own with a translated name, and Wine's user folder beside it.
+    fn wine_user(name: &str) -> (PathBuf, PathBuf) {
+        let d = std::env::temp_dir().join(format!("rl-wine-docs-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Dokumente")).unwrap();
+        (d.join("Dokumente"), d.join("wine/drive_c/users/player"))
+    }
+
+    #[test]
+    fn documents_of_a_new_wine_prefix_are_the_players_own() {
+        let (own, user) = wine_user("new");
+        assert_eq!(documents_in(&user, Some(own.clone())), own);
+    }
+
+    #[test]
+    fn documents_of_a_wine_prefix_that_has_them_are_the_prefixs() {
+        let (own, user) = wine_user("made");
+        std::fs::create_dir_all(user.join("Documents")).unwrap();
+        assert_eq!(documents_in(&user, Some(own)), user.join("Documents"));
+    }
+
+    #[test]
+    fn documents_of_a_new_wine_prefix_are_its_own_when_the_player_has_none() {
+        let (own, user) = wine_user("none");
+        std::fs::remove_dir(&own).unwrap();
+        assert_eq!(documents_in(&user, Some(own)), user.join("Documents"));
+    }
+
+    #[test]
+    fn documents_of_a_new_proton_prefix_are_the_prefixs() {
+        let (own, _) = wine_user("proton");
+        let user = own.with_file_name("pfx").join("drive_c/users/steamuser");
+        assert_eq!(documents_in(&user, Some(own)), user.join("Documents"));
+    }
+
+    #[test]
+    fn a_windows_name_is_found_on_this_pc() {
+        let user = Path::new("/data/proton/pfx/drive_c/users/steamuser");
+        assert_eq!(on_this_pc(r"C:\users\steamuser\a.ini", user), Path::new("/data/proton/pfx/drive_c/users/steamuser/a.ini"));
+        assert_eq!(on_this_pc(r"Z:\games\a.ini", user), Path::new("/games/a.ini"));
+        assert_eq!(on_this_pc("/games/a.ini", user), Path::new("/games/a.ini"));
+    }
+
+    #[test]
     fn finds_the_windows_user_folder() {
         let base = std::env::temp_dir().join(format!("rl-pfx-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let proton = Runner::Proton(PathBuf::from("/p"), PathBuf::from("/s"));
         // Nothing played yet: where Proton will make it.
         assert_eq!(windows_user_in(&base, Some(&proton)), Some(base.join("pfx/drive_c/users/steamuser")));
-        assert_eq!(windows_user_in(&base, None), None);
+        // No Proton or Wine yet either: the same place on Linux, never Linux's own folders.
+        let later = cfg!(target_os = "linux").then(|| base.join("pfx/drive_c/users/steamuser"));
+        assert_eq!(windows_user_in(&base, None), later);
         std::fs::create_dir_all(base.join("pfx/drive_c/users/steamuser")).unwrap();
         assert_eq!(windows_user_in(&base, None), Some(base.join("pfx/drive_c/users/steamuser")));
         let _ = std::fs::remove_dir_all(&base);

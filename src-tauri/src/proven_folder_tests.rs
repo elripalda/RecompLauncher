@@ -290,6 +290,23 @@ fn a_game_folder_around_documents_cant_go() {
     assert!(!can_go_beside("around-documents", "home/Hopper/Documents"));
 }
 
+/// Free Up Space in the prefix that Windows games share on Linux.
+fn can_go_in_the_prefix(test: &str, folder: &str) -> bool {
+    let s = Shelf::new(test);
+    s.x360(folder, TITLE);
+    folder_can_go(&by_id().main_copy().unwrap(), &s.at(folder), &proton::shared_folders_in(&s.at("proton")))
+}
+
+#[test]
+fn a_game_in_the_prefixs_documents_can_go() {
+    assert!(can_go_in_the_prefix("prefix-game", "proton/pfx/drive_c/users/steamuser/Documents/Hopper"));
+}
+
+#[test]
+fn a_game_unpacked_loose_into_the_prefixs_documents_cant_go() {
+    assert!(!can_go_in_the_prefix("prefix-loose", "proton/pfx/drive_c/users/steamuser/Documents"));
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_to_downloads_counts_as_downloads() {
