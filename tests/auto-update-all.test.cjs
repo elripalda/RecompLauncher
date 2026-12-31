@@ -166,7 +166,7 @@ test('Big Picture\'s game options carry the same switch', () => {
 });
 
 test('the update check starts the updates of games that update by themselves', () => {
-  assert.match(fn(app, 'checkUpdates'), /\.filter\(\(id\) => autoUpdates\(id\) && !S\.running\.has\(id\)/);
+  assert.match(fn(app, 'checkUpdates'), /\.filter\(\(id\) => S\.updates\[id\] && autoUpdates\(id\) && !S\.running\.has\(id\)/);
 });
 
 test('turning the Settings switch on starts the updates already waiting', async () => {

@@ -10,7 +10,7 @@ const { scanCode } = require('./scan-context.cjs');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8').replace(/\r\n/g, '\n');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 const part = (name) => (app.match(new RegExp(`^const ${name} = .*$`, 'm')) || [fn(name)])[0];
-const CODE = ['storeTag', 'installFile', 'startInstall', 'updateGame', 'readyUpdates', 'updatesForAll', 'updateAllGames', 'pickBuild', 'cancelDownload', 'holdUpdate', 'pumpUpdates', 'updateChainBusy', 'canPause', 'canCancel', 'canUninstall'].map(part).join('\n');
+const CODE = ['storeTag', 'installFile', 'startInstall', 'updateGame', 'readyUpdates', 'updatesForAll', 'updateAllGames', 'pickBuild', 'dlArgs', 'resumeDl', 'cancelDownload', 'leaveLine', 'holdUpdate', 'pumpUpdates', 'updateChainBusy', 'canPause', 'canCancel', 'canUninstall'].map(part).join('\n');
 
 const RED = { check: 'bad', link: '', file: 'game.zip' };
 
@@ -26,7 +26,7 @@ function world({ scan = () => RED, picks = null, library = {}, updates = {} } = 
     t: (x) => x, tf: (x) => x, esc: String, byId: (id) => ({ id, name: 'Game ' + id, tag: 'v1' }), libApp: (g) => g, viaPx: () => false,
     gamesOf: () => [], hasGames: () => false, askSwitch: async () => true, clearNewerApk: async () => true, badVersion: () => null,
     updateOf: (id) => updates[id], buildsAfterUpdate: () => false, settingUp: () => false,
-    render() {}, dlArgs() {}, toast() {}, fail: (e) => { throw e; }, modal: (html, press) => { c.press = press; },
+    render() {}, toast() {}, fail: (e) => { throw e; }, modal: (html, press) => { c.press = press; },
     ask: async (title, text, buttons) => { asked.push({ title, text, buttons }); return typeof picks === 'function' ? picks(text) : picks; },
     invoke: async (cmd, args) => {
       if (cmd === 'install') installs.push([args.id, args.tag, args.system].filter(Boolean).join(' '));
@@ -245,6 +245,87 @@ test('its turn comes while the question is up: it waits for the answer, then goe
   await install;
   await new Promise((done) => setTimeout(done, 20));
   assert.deepEqual(w.installs, ['a v2']);
+});
+
+test('Cancel on Getting ready leaves the update that was waiting its turn in the line too', async () => {
+  const w = slowly(updating);
+  w.c.holdUpdate('a');
+  const install = w.c.startInstall('a', undefined, 'v0.9');
+  await settle();
+  await w.c.cancelDownload('a');
+  assert.deepEqual([...w.c.S.updQ], ['a']);
+  assert.equal(w.c.S.jobs.a.phase, 'queued');
+  w.answer('ok');
+  await install;
+  assert.deepEqual(w.installs, []);
+});
+
+test('an uninstall takes the waiting update out of the line as well', async () => {
+  const w = slowly(updating);
+  Object.assign(w.c, { refreshState: async () => {}, keepOut: async () => {}, sayUninstalled() {} });
+  vm.runInContext(fn('uninstallNow'), w.c);
+  w.c.holdUpdate('a');
+  w.c.startInstall('a', undefined, 'v0.9');
+  await settle();
+  await w.c.uninstallNow('a', true, false);
+  assert.deepEqual([[...w.c.S.updQ], Object.keys(w.c.S.jobs)], [[], []]);
+});
+
+test('an answer that was not final is asked for again, and a red one now asks', async () => {
+  for (const kept of ['wait', 'minor']) {
+    const w = world({ scan: ({ force }) => (force ? RED : { check: kept, link: '', file: 'game.zip' }) });
+    await w.c.startInstall('a');
+    assert.deepEqual([w.asked.length, w.installs.length], [1, 0], kept);
+  }
+});
+
+test('updates that install by themselves go by the newest answer too', async () => {
+  const w = world({ updates: { a: 'v2' }, scan: ({ force }) => (force ? RED : { check: 'wait', link: '', file: 'x.zip' }) });
+  assert.deepEqual([...await w.c.redUpdates(['a'])], ['a']);
+});
+
+test('when it can\'t be asked for again, the kept answer counts', async () => {
+  const w = world({ scan: ({ force }) => { if (force) throw new Error('offline'); return { check: 'minor', link: '', file: 'game.zip' }; } });
+  await w.c.startInstall('a');
+  assert.deepEqual([w.asked.length, w.installs.length], [0, 1]);
+});
+
+// Started while the file was fine, then paused, and the file is red by now.
+async function pausedThenRed(picks) {
+  let red = false;
+  const w = world({ picks, scan: () => (red ? RED : { check: 'ok', link: '', file: 'game.zip' }) });
+  await w.c.startInstall('a', undefined, 'v0.9');
+  w.c.S.jobs = {};
+  w.c.S.paused = { a: { id: 'a' } };
+  w.installs.length = 0;
+  red = true;
+  return w;
+}
+
+test('Resume asks about a file that turned red, and a No leaves it paused', async () => {
+  const w = await pausedThenRed(null);
+  await w.c.resumeDl('a');
+  assert.deepEqual([w.asked.length, w.installs.length], [1, 0]);
+  assert.deepEqual([Object.keys(w.c.S.jobs), Object.keys(w.c.S.paused)], [[], ['a']]);
+});
+
+test('Install Anyway goes on with the version it was, and the next Resume asks nothing', async () => {
+  const w = await pausedThenRed('go');
+  await w.c.resumeDl('a');
+  await w.c.resumeDl('a');
+  assert.equal(w.asked.length, 1);
+  assert.deepEqual(w.installs, ['a v0.9', 'a v0.9']);
+  assert.deepEqual(Object.keys(w.c.S.paused), []);
+});
+
+test('Resume asks about the build that was picked', async () => {
+  const w = world({ scan: ({ file }) => ({ check: 'ok', link: '', file }) });
+  await pick(w, 'windows');
+  w.c.S.jobs = {};
+  w.scans.length = 0;
+  await w.c.resumeDl('a');
+  assert.equal(w.scans[0].file, 'game.exe');
+  assert.equal(w.installs.at(-1), 'a windows');
 });
 
 test('a version picked over the waiting update takes its place', async () => {

@@ -4489,18 +4489,20 @@ function relState(id, inst, list, x) {
 // Android puts an older version of an app on only after the newer one is uninstalled: asked, and
 // uninstalled. False when the player keeps the newer one. True anywhere else, and when `tag` (the
 // store's release without one, as leaving a beta asks for) isn't older than the version installed.
-async function clearNewerApk(id, tag) {
+// `still`: the player hasn't cancelled the install meanwhile. Nothing is asked or uninstalled then.
+async function clearNewerApk(id, tag, still) {
   const g = S.library[id];
   const to = tag || storeTag(byId(id), g);
   if (S.os !== 'android' || !g || !g.tag || !to) return true;
   const repo = (byId(id) || g).repo;
   await relsFor(repo).wait;
+  if (!still()) return false;
   const at = (v) => relsFor(repo).list.findIndex((x) => relKey(x.tag_name) === relKey(v));
   if (at(g.tag) < 0 || at(to) <= at(g.tag)) return true;
   const title = tf('Go back to {v}?', { v: to });
   const why = esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'));
   const v = await ask(title, `<p>${why}</p>`, [{ label: t('Cancel'), icon: 'chevL', v: null, main: true }, { label: t('Uninstall, then install'), icon: 'down', v: 'go' }], false, `<h3>${esc(title)}</h3><p class="tv-sreq-p">${why}</p>`);
-  if (v !== 'go') return false;
+  if (v !== 'go' || !still()) return false;
   const waits = autoUpSkipped().has(id);
   // Android's own uninstall question comes first.
   try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { fail(e); return false; }
@@ -5450,12 +5452,21 @@ async function pauseAll() {
   const moving = ids.filter((id) => S.jobs[id].phase !== 'queued');
   for (const id of waiting.concat(moving)) await invoke('pause', { id }).catch(() => {});
 }
+// Takes a download the core doesn't have yet away, and an update of the game that waits its turn.
+function leaveLine(id) {
+  S.updQ = S.updQ.filter((x) => x !== id);
+  delete S.jobs[id];
+}
 // Cancel on a download: one the core doesn't have yet (waiting its turn, or still being looked into)
-// ends here; the rest the core stops.
+// ends here; the rest the core stops. When it was started over an update waiting its turn (`had`),
+// that update is back in the line.
 function cancelDownload(id) {
-  if ((S.jobs[id] || {}).held) {
-    S.updQ = S.updQ.filter((x) => x !== id);
-    delete S.jobs[id];
+  const job = S.jobs[id] || {};
+  if (job.held) {
+    if (job.had) S.jobs[id] = job.had;
+    else leaveLine(id);
+    // The update's turn may have come meanwhile.
+    if (job.had) setTimeout(pumpUpdates, 0);
     render(true);
     if (window.tvRedraw) window.tvRedraw();
     return Promise.resolve();
@@ -7256,13 +7267,21 @@ function scanPill(h) {
   const tip = info.tip + '\n' + t('Open the VirusTotal report');
   return `<button type="button" class="scan-pill ${info.cls}" ${at} data-act="scan-report" data-url="${esc(link)}" title="${esc(tip)}">${inner}</button>`;
 }
+// The answer an install goes by. The core keeps one for an hour, and one that wasn't final can have
+// turned red since, so that one is asked for again. When it can't be, the kept one counts.
+async function scanNow(h) {
+  const got = await askScan(h, false);
+  if (!got || !['wait', 'minor'].includes(got.check)) return got;
+  const now = await askScan(h, true);
+  return now === undefined ? got : now;
+}
 // The files with a Virus Warning the player chose to install anyway.
 const RED_AGREED = new Set();
 // Before a file (h, from nextFile) installs: one with a Virus Warning is asked about, once per file.
 // The core is asked first, as no label may have been drawn yet. When it can't say (no connection),
 // the install goes on. false: nothing installs. `still`: the player hasn't cancelled it meanwhile.
 async function redAgreed(h, still) {
-  const got = h.tag ? await askScan(h, false) : null;
+  const got = h.tag ? await scanNow(h) : null;
   if (!still()) return false;
   if (!got || got.check !== 'bad') return true;
   const file = [h.id, h.tag, got.file, got.link].join('|');
@@ -7272,34 +7291,25 @@ async function redAgreed(h, still) {
   return still();
 }
 // Runs what's still to be looked up or asked before the core hears of an install (`look`), which can
-// take ten seconds when the site is slow. The game says Getting ready from the press on: a job only
+// take a while when the site is slow. The game says Getting ready from the press on: a job only
 // this page knows (held), so there's nothing to pause and Cancel ends it here. false: nothing
 // installs, and the game is as it was before the press.
 async function readyFirst(id, look) {
   const had = S.jobs[id];
   // Pressed again while the first press is still being looked into.
   if (had && had.held && had.phase === 'prepare') return false;
-  const job = { id, phase: 'prepare', held: true, done: 0, total: 0, at: Date.now() };
+  const job = { id, phase: 'prepare', held: true, had: S.updQ.includes(id) ? had : null, done: 0, total: 0, at: Date.now() };
   S.jobs[id] = job;
   render(true);
   if (window.tvSoon) window.tvSoon();
   // Not the same job anymore: cancelled meanwhile, or its game was uninstalled.
   const still = () => S.jobs[id] === job;
   let go = false;
-  try { go = await look(still); } finally { if (!go && still()) takeBack(id, had); }
+  try { go = await look(still); } finally { if (!go && still()) cancelDownload(id); }
   if (!go || !still()) return false;
   // It takes the place of an update of the game that waited its turn.
   S.updQ = S.updQ.filter((x) => x !== id);
   return true;
-}
-// `had`: the job the game had before the press. An update waiting its turn goes back in the line.
-function takeBack(id, had) {
-  if (!S.updQ.includes(id)) return cancelDownload(id);
-  S.jobs[id] = had;
-  render(true);
-  if (window.tvSoon) window.tvSoon();
-  // Its turn may have come meanwhile.
-  setTimeout(pumpUpdates, 0);
 }
 async function askRed(id) {
   const title = t('This File Has a Virus Warning');
@@ -7313,7 +7323,7 @@ async function askRed(id) {
 // Of these updates, the ones with a Virus Warning: they never install by themselves.
 async function redUpdates(ids) {
   const red = await Promise.all(ids.map(async (id) => {
-    const got = await askScan(nextFile(id, S.updates[id]), false);
+    const got = await scanNow(nextFile(id, S.updates[id]));
     return got && got.check === 'bad';
   }));
   return new Set(ids.filter((id, i) => red[i]));
@@ -9036,9 +9046,11 @@ async function checkUpdates(loud, byButton, asked = loud) {
   // Nor with no window: a shortcut started the launcher only to play, so an update would take the PC
   // from the game and be cut off when the launcher closes with it.
   // Nor to a file with a Virus Warning: that's the player's to decide, with the update's button.
-  const red = S.noWindow ? new Set() : await redUpdates(Object.keys(S.updates).filter((id) => autoUpdates(id)));
+  // Only the ones looked at here can start: one the player let update again meanwhile waits.
+  const looked = S.noWindow ? [] : Object.keys(S.updates).filter((id) => autoUpdates(id));
+  const red = await redUpdates(looked);
   if (S.updBasis !== checked) return 'stale';
-  const auto = S.noWindow ? [] : Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !needsFiles.has(id) && !badVersion(byId(id), S.updates[id]) && !red.has(id));
+  const auto = looked.filter((id) => S.updates[id] && autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !needsFiles.has(id) && !badVersion(byId(id), S.updates[id]) && !red.has(id));
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));
@@ -10097,7 +10109,7 @@ async function uninstallNow(id, del, keep) {
   const g = S.library[id];
   if (!g || S.uninstalling.has(id)) return null;
   // An update the core doesn't have yet would install the game again once it's gone.
-  if ((S.jobs[id] || {}).held) cancelDownload(id);
+  if ((S.jobs[id] || {}).held) leaveLine(id);
   S.uninstalling.add(id);
   render(true);
   let r = {};
@@ -10313,17 +10325,18 @@ async function startInstall(id, dir, tag, anyway, asked) {
       [{ label: t('Keep My Version'), icon: 'chevL', v: null, main: true }, { label: t('Update Anyway'), icon: 'down', v: 'go' }], false, tvHead);
     if (v !== 'go') return;
   }
+  const coming = installFile(id, tag);
   const ready = await readyFirst(id, async (still) => {
-    if (!(await redAgreed(installFile(id, tag), still))) return false;
+    if (!(await redAgreed(coming, still))) return false;
     // Android: the launcher must be allowed to install apps before anything downloads. Android's page
     // for it is offered, and the install carries on by itself once the player comes back allowed.
     if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return false;
-    return clearNewerApk(id, tag);
+    return clearNewerApk(id, tag, still);
   });
   if (!ready) return;
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
-  dlArgs(id, { id, dir: dir || null, tag: tag || null }, updating);
+  dlArgs(id, { id, dir: dir || null, tag: tag || null }, updating, coming);
   try { await invoke('install', { id, dir: dir || null, tag: tag || null }); } catch (err) { delete S.jobs[id]; fail(err); render(true); }
 }
 // An update to the version the update check found (S.updates), by name: an install with no
@@ -10363,11 +10376,15 @@ function updateAllGames() {
   return ids;
 }
 // What each download was started with, so Resume and Try again go on with the same version and folder.
+// coming: the file it gets, as scanNow asks about it.
 // update: the version on offer when this is that update, '' for a version or a build the player picked.
-function dlArgs(id, args, update = '') { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
-// Carries on a paused download from where it stopped (the part file is still there).
-function resumeDl(id) {
+function dlArgs(id, args, update, coming) { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; (S.dlFile = S.dlFile || {})[id] = coming; }
+// Carries on a paused download from where it stopped (the part file is still there). Its file can have
+// turned red since it was started: a No leaves it paused.
+async function resumeDl(id) {
   const args = (S.dlArgs || {})[id] || { id, dir: null, tag: null };
+  const coming = (S.dlFile || {})[id] || installFile(id, args.tag);
+  if (!(await readyFirst(id, (still) => redAgreed(coming, still)))) return;
   if (S.paused) delete S.paused[id];
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
@@ -10455,11 +10472,12 @@ function pickBuild(id, builds) {
   // The release the files are from, which can be an older one than the newest.
   const from = builds.tag || tag;
   const go = async (system) => {
-    if (!(await readyFirst(id, (still) => redAgreed(buildFile(id, from, builds[system]), still)))) return;
+    const coming = buildFile(id, from, builds[system]);
+    if (!(await readyFirst(id, (still) => redAgreed(coming, still)))) return;
     const args = { id, dir, tag, system };
     S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
     render(true);
-    dlArgs(id, args);
+    dlArgs(id, args, '', coming);
     invoke('install', args).catch((e) => { delete S.jobs[id]; fail(e); render(true); });
   };
   // The one it has now is lit, else the Linux one, the usual pick.

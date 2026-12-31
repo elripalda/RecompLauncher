@@ -36,6 +36,15 @@ test('a paused update is kept apart and not installed', async () => {
   assert.deepEqual(p.starts, []);
 });
 
+test('an update let go while the check looks at the files waits for the next check', async () => {
+  const p = await paused();
+  Object.assign(p.S, { uninstalling: new Set() });
+  Object.assign(p.c, { settingUp: () => false, redUpdates: async () => { await p.c.toggleHold('held'); return new Set(); } });
+  await p.c.checkUpdates();
+  assert.equal(p.S.updates.held, 'v2');
+  assert.deepEqual(p.starts, []);
+});
+
 test('resuming updates with nothing changed offers the paused update', async () => {
   const p = await paused();
   await p.c.toggleHold('held');
