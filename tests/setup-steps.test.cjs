@@ -296,3 +296,28 @@ test('a copy given again to a game that builds without it is counted', () => {
   const su = Object.assign(keptGame(), { copy: '/d/game.iso' });
   assert.match(extras(su), /<span>Game files<\/span><b>1 of 1 ready<\/b>/);
 });
+
+// A new release takes other file types than the copy the player has: the core gives no copy then,
+// whatever the game was set up with.
+const newTypes = (x) => copy(Object.assign({ needs: 'Your game: a folder or a .nup', copy_extensions: ['nup'] }, x));
+const NUP_TYPES = { copyFormats: () => ({ type: 'file', exts: ['nup'], folder: true }) };
+
+test('a copy of a type the game no longer takes leaves its box empty, asking for the new types', async () => {
+  const c = context({}, NUP_TYPES);
+  c.S.setup.g = newTypes();
+  c.S.library.g = { setup_inputs: { game: '/mine/Old Game.nsp' } };
+  const html = c.stepsView('g', c.S.setup.g, {}, { name: 'Recomp', game: 'Game' });
+  assert.doesNotMatch(html, /Old Game/);
+  assert.match(html, /Your game: a folder or a \.nup/);
+  assert.match(html, /Choose 1 more file to go on\./);
+  assert.deepEqual([...c.stepsModel('g', c.S.setup.g, {}).own[0].extensions], ['nup']);
+  assert.equal(await c.stepsRun('g', {}), null, 'nothing starts without a copy');
+});
+
+test('the same with what it kept still there builds again without a copy', async () => {
+  const c = context({}, NUP_TYPES);
+  c.S.setup.g = newTypes({ kept: true });
+  const html = c.stepsView('g', c.S.setup.g, {}, { name: 'Recomp', game: 'Game' });
+  assert.match(html, /Build It Again/);
+  assert.deepEqual({ ...(await c.stepsRun('g', {})) }, { kept: true });
+});
