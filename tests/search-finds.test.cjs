@@ -43,7 +43,7 @@ function load(ui = {}, added = {}, gameSets = {}, apps = [{ ...SOON }, { ...PEAK
   vm.runInContext(read('games.js'), c);
   c.ids = ids;
   vm.runInContext('addGameApps(ids)', c);
-  vm.runInContext([block(app, 'sortLib'), block(app, 'libList'), block(app, 'discoverList'), block(tv, 'discoverFound'), block(tv, 'pageDiscover'), block(phone, 'searchResults'), block(phone, 'bpPool'), block(phone, 'listLine')].join('\n'), c);
+  vm.runInContext([require('./library-tabs.cjs'), block(app, 'sortLib'), block(app, 'libList'), block(app, 'discoverList'), block(tv, 'discoverFound'), block(tv, 'pageDiscover'), block(phone, 'searchResults'), block(phone, 'bpPool'), block(phone, 'listLine')].join('\n'), c);
   // As every list gets them: under the names and pictures the player's settings show.
   apps.forEach(vm.runInContext('(a) => byId(a.id)', c));
   const drawn = (html) => [...html.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]);
