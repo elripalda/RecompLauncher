@@ -8,7 +8,9 @@ const cantAdd = (id) => S.running.has(id) || S.uninstalling.has(id) || !!(S.setu
 // A file, or a folder with several, for the program. '' when the player picked none.
 async function pickPlayerFile(id, directory) {
   const g = S.library[id] || {};
-  const extensions = ((S.gameSets || {})[id] || {}).takes || [];
+  // A whole name ("eboot.bin") goes by its type here, as pickers do. The core refuses another file.
+  const takes = ((S.gameSets || {})[id] || {}).takes || [];
+  const extensions = [...new Set(takes.map((x) => x.split('.').pop()))];
   const filters = directory ? undefined : [{ name: tf('{console} files', { console: g.name }), extensions }];
   const p = await pickFile({ title: tf('Add games to {name}', { name: g.name }), directory, multiple: false, filters });
   return (p && (typeof p === 'string' ? p : p.path)) || '';
@@ -49,10 +51,9 @@ const tickedOf = (rows) => rows.filter((f) => f.on && !f.have);
 const addWords = (n) => tn(n, 'Add 1 game', 'Add {n} games');
 const allTicked = (rows) => rows.every((f) => f.on || f.have);
 const tickAll = (rows, on) => rows.forEach((f) => { if (!f.have) f.on = on; });
-// Under a game's name: its console and its file, so two copies of one game can be told apart.
+// Under a game's name: its console and its file or folder, so two copies of one game can be told apart.
 function foundLine(f) {
-  const file = String(f.file).split(/[\\/]/).pop();
-  return [f.have ? t('Already in your Library') : '', f.console ? originName(f.console) : '', file].filter(Boolean).join(' · ');
+  return [f.have ? t('Already in your Library') : '', f.console ? originName(f.console) : '', f.place].filter(Boolean).join(' · ');
 }
 
 // The desktop's list. True when the player pressed Add.

@@ -30,7 +30,7 @@ function home(ui) {
     slider: () => '[banner]',
     shelf: (key) => `[${key}]`
   });
-  vm.runInContext(fn('pageHome'), c);
+  vm.runInContext(require('./play-order.cjs') + fn('pageHome'), c);
   vm.runInContext(app.slice(app.indexOf('const HOME_ROWS'), app.indexOf('\n', app.indexOf('const HOME_ROWS'))), c);
   vm.runInContext(fn('homePlan') + fn('homeLayout'), c);
   return vm.runInContext('pageHome()', c).replace(/\s+/g, '');
@@ -40,7 +40,7 @@ test('Home opens with the featured banner by default', () => {
   assert.match(home({}), /^<divclass="pagehome">\[banner\]\[played\]/);
 });
 
-test('Home starts at Jump back in when the banner is turned off', () => {
+test('Home starts at Continue Playing when the banner is turned off', () => {
   assert.match(home({ hide_hero: true }), /^<divclass="pagehome">\[played\]/);
 });
 

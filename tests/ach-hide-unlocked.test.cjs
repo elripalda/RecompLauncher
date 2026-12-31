@@ -13,7 +13,7 @@ const arrow = (name) => ach.match(new RegExp(`^  const ${name} = .*(?:;|\\{\\n[^
 function page(d, ui = {}) {
   const make = new Function('S', 'd', `
     const t = (x) => x, tf = (x, o) => x.replace(/\\{(\\w+)\\}/g, (m, k) => o[k]), esc = (x) => String(x);
-    const achIcon = () => '', achBar = (n, of) => '[' + n + '/' + of + ']', ACH_STAR = '';
+    const achIcon = () => '', android = () => false, achBar = (n, of) => '[' + n + '/' + of + ']', ACH_STAR = '';
     ${arrow('isBonus')}
     ${arrow('rarityText')}
     ${arrow('rarityOf')}

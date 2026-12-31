@@ -24,10 +24,10 @@ body{{position:relative;font:500 15px Figtree,sans-serif;color:#F4F8FC}}
 .wm{{height:25px}}
 .lead{{font:600 16px Figtree,sans-serif;color:#A9B4C4}}
 h1{{font:800 30px/1 Archivo,sans-serif;font-stretch:112%;letter-spacing:-.02em}}
-.btn{{height:52px;padding:0 34px;border-radius:13px;background:#34F2E8;color:#06121A;font:700 17px Figtree,sans-serif;display:flex;align-items:center;gap:10px;box-shadow:0 14px 30px -14px rgba(52,242,232,.8)}}
+.btn{{height:52px;padding:0 34px;border-radius:8px;background:#34F2E8;color:#06121A;font:700 17px Figtree,sans-serif;display:flex;align-items:center;gap:10px}}
 .foot{{font:500 12px Figtree,sans-serif;color:#6f7d90}}
-.btn.ghost{{background:rgba(244,248,252,.08);color:#F4F8FC;box-shadow:none;border:1px solid rgba(244,248,252,.14)}}
-.btn.red{{background:#FF6B6B;color:#1A0A0A;box-shadow:0 14px 30px -14px rgba(255,107,107,.7)}}
+.btn.ghost{{background:rgba(244,248,252,.08);color:#F4F8FC;border:1px solid rgba(244,248,252,.14)}}
+.btn.red{{background:#FF6B6B;color:#1A0A0A}}
 .pair{{gap:16px}}.pair .btn{{width:176px;justify-content:center;padding:0}}
 .box{{width:20px;height:20px;border-radius:6px;border:1.6px solid #6f7d90;display:grid;place-items:center}}
 .box.on{{background:#34F2E8;border-color:#34F2E8;color:#06121A}}

@@ -43,7 +43,7 @@ function ranked(top, pool) {
     titles.get(a.title).list.push(a);
   }
   const c = vm.createContext({ S: { topRated: top, library: {} }, index: () => ({ titles }) });
-  vm.runInContext(arrowApp('verGroup') + fnApp('leadOf') + fnApp('oneEach') + fnApp('topRated'), c);
+  vm.runInContext(require('./play-order.cjs') + arrowApp('verGroup') + fnApp('leadOf') + fnApp('oneEach') + fnApp('topRated'), c);
   c.pool = pool;
   // Copied out of the page's own realm, so the lists compare as plain lists.
   return Array.from(vm.runInContext('topRated(pool)', c), (a) => a.id);
@@ -81,7 +81,7 @@ function home(top, homeList, asked = []) {
     t: same, tf: same, esc: same, ago: same, homeBanner: () => '', homeBox: () => '', slider: () => '',
     shelf: (key, title, items) => (items.length ? `[${key}${key === 'rated' ? ` ${title} ${items.length}` : ''}]` : ''),
   });
-  vm.runInContext(fnApp('pageHome') + line(app, 'const HOME_ROWS') + fnApp('homePlan') + fnApp('homeLayout'), c);
+  vm.runInContext(require('./play-order.cjs') + fnApp('pageHome') + line(app, 'const HOME_ROWS') + fnApp('homePlan') + fnApp('homeLayout'), c);
   return vm.runInContext('pageHome()', c).replace(/\s+/g, ' ');
 }
 const games = (n) => Array.from({ length: n }, (_, i) => ({ id: 'g' + i }));

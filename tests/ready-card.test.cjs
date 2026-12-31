@@ -74,7 +74,7 @@ test('Before you play has no button that sets the game up or picks its copy', ()
 
 // Before you play as the game page renders it (Big Picture shows the same rows): the real readyRows,
 // readyCard, copyState and okMark, with the game's setup state and the PC stubbed.
-function card({ owned, su, library = {} }) {
+function card({ owned, su, library = {}, a = { id: 'sky', name: 'Sky' } }) {
   const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
   const c = vm.createContext({
     S: { os: 'windows', easy: new Set(['sky']), library, owned, setup: { sky: su }, pc: {} },
@@ -86,7 +86,6 @@ function card({ owned, su, library = {} }) {
   });
   const okMark = app.match(/^const okMark = [^]*?\);$/m)[0];
   vm.runInContext(line('feedsCopy') + '\n' + okMark + '\n' + line('checkRow') + '\n' + ['copyState', 'readyRows', 'readyTodo', 'readyCard'].map((n) => fn(app, n)).join('\n') + '\nthis.readyRows = readyRows; this.readyCard = readyCard;', c);
-  const a = { id: 'sky', name: 'Sky' };
   return { rows: Array.from(c.readyRows(a)), html: c.readyCard(a) };
 }
 const notSetUp = { needs: 'x', copy: null, copy_extensions: ['iso'], inputs_ready: false, inputs: [] };
@@ -105,6 +104,12 @@ test('a copy found on this PC, the game not set up yet, is a tick and not a thin
   assert.match(html, /data-act="copies"/);
   // Not installed yet: still Before you play, with nothing on it to do.
   assert.match(html, /<h3>Before you play<\/h3>/);
+});
+
+test('before a pack is installed, one of its games says the same about its copy as the pack', () => {
+  const pack = card({ owned: {} }), game = card({ owned: {}, a: { id: 'sky--one', name: 'One', parent: 'sky', needs: 'x' } });
+  assert.match(pack.html, /You insert it after it installs/);
+  assert.equal(game.html, pack.html);
 });
 
 test('a copy found on this PC is a tick on a game that\'s set up too', () => {
@@ -129,10 +134,10 @@ function bigPicture(game) {
   const a = { id: 'sky', name: 'Sky' }, none = () => '', nothing = () => null, empty = () => [];
   const c = vm.createContext({
     S: { library: game.library || {}, setup: { sky: game.su }, shots: { sky: [] }, mods: { sky: null }, info: { sky: null }, updates: {} },
-    window: { followLink: nothing }, GENRES: {}, DISC_S: '', byId: () => a, parentId: (id) => id, readyRows: () => rows,
+    window: { followLink: nothing }, GENRES: {}, DISC_S: '', byId: () => a, parentId: (id) => id, updateOf: nothing, heldOf: nothing, readyRows: () => rows,
     t: (s) => s, esc: String, tf: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
     haveFile: () => ({}), relFile: () => ({}), region: (html) => html, status: () => (game.library ? 'installed' : 'get'), playInside: (icon, word) => word,
-    ...Object.fromEntries(['wantCounts', 'conChip', 'glyph', 'svg', 'startingAttrs', 'wantTag', 'backdrop', 'gameBar', 'titleOf', 'tvPartOf', 'tvRuns', 'tvSysReq', 'ownAbout', 'achGameTV', 'hints', 'date', 'storeVersion', 'notesLine'].map((k) => [k, none])),
+    ...Object.fromEntries(['wantCounts', 'conChip', 'glyph', 'svg', 'startingAttrs', 'wantTag', 'backdrop', 'gameBar', 'titleOf', 'tvPartOf', 'gameNoteTV', 'tvRuns', 'tvSysReq', 'ownAbout', 'achGameTV', 'hints', 'date', 'storeVersion', 'notesLine'].map((k) => [k, none])),
     ...Object.fromEntries(['devOf', 'devPic', 'projectState', 'greatOnDeck', 'takesGames', 'isPackPage', 'gamePlaytime', 'verGroup', 'hasSettings', 'looksHere', 'replacedBy', 'basedGame', 'canSetUpAgain', 'isServer', 'easyNotReady', 'turnkey', 'isSaved', 'wantCount'].map((k) => [k, nothing])),
     ...Object.fromEntries(['playtimeRows', 'storeFacts', 'tagsOf', 'gamesOf', 'moreLike'].map((k) => [k, empty])),
   });
@@ -148,7 +153,7 @@ test('Big Picture counts a file not set up yet as the desktop does: an installed
   const game = { owned: {}, su: notSetUp, library: { sky: {} } };
   assert.match(card(game).html, /<h3>Before you play<\/h3><span>1 thing to do<\/span>/);
   const page = bigPicture(game);
-  assert.match(page, /<h2>Before you play<\/h2>/);
+  assert.match(page, /<h2>Before you play <small>1 thing to do<\/small><\/h2>/);
   // The row itself has no tick.
   assert.match(page, /<dt>Your copy of the game<\/dt><dd><span class="mark maybe"/);
 });

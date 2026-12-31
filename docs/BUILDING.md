@@ -65,8 +65,8 @@ The deployment target is macOS 11; this is a build target, not a claim that ever
 release has been tested. Intel launcher builds are not part of this initial support.
 
 The **PR checks** workflow tests and builds on an Apple Silicon `macos-26` runner.
-Its `installers-macos-26` artifact contains a ZIP, a DMG and SHA-256 checksums, retained for
-14 days. These are test builds: the workflow does not publish releases, and does not use an
+A run started by hand keeps a ZIP, a DMG and SHA-256 checksums as `installers-macos-26` for
+3 days. These are test builds: the workflow does not publish releases, and does not use an
 Apple Developer ID certificate or notarization. The app is ad-hoc signed. ZIP packaging uses
 `ditto` to preserve the application's links and permissions. The **Release builds** workflow
 signs the release's app with the Developer ID certificate and notarizes it when the repository's
@@ -142,9 +142,9 @@ Set `RL_API` to point the launcher somewhere other than recomplauncher.com, for 
 Start the launcher with `RECOMPLAUNCHER_TEST_CONTROL` set to a token of your own, and an MCP client
 (an AI agent, or a script) can drive it: see [TEST-CONTROL.md](TEST-CONTROL.md). It's off otherwise.
 
-## Android (test builds)
+## Android
 
-The Android app is in early testing and isn't released. It needs Android 8.0 or newer (the RAR unpacker and installing other apps both need it). It's the same Rust core and window as
+The Android app is in early testing. Each release has its APK, and the `Android` workflow makes a test one for pull requests. It needs Android 8.0 or newer (the RAR unpacker and installing other apps both need it). It's the same Rust core and window as
 the PC launcher, built with Tauri's Android support; the Android Studio project is
 `src-tauri/gen/android`.
 
@@ -278,7 +278,7 @@ On Android there's no desktop view. There are two layouts instead:
   controller) gets the phone layout's own (`phone.js`, Big Picture section; `.ph-bp` in
   `phone.css`): full screen and sideways, always dark, six sections like the desktop (Home,
   Library, Catalog with search and console chips, Downloads, Achievements, Settings; LB and RB),
-  Home is the focused game's art over a centred shelf of covers, then rows (Continue playing,
+  Home is the focused game's art over a centred shelf of covers, then rows (Continue Playing,
   Trending, Saved, Recently updated, Just added, Popular on Android). A game's page has its facts,
   About, reviews, README, notes, updates, achievements and More like this, and its menu (Y). The
   d-pad moves to the nearest thing that way, A presses it, B goes back (sheet, menu, game, Home).
@@ -415,12 +415,12 @@ itself stops answering, that's a warning, not a failure.
 ## Pull request builds
 
 The `PR checks` GitHub Actions workflow runs the Rust and UI tests and builds installers on
-Windows, Linux and macOS for every pull request, pushes to `main`, and manual runs. Download
-the `installers-windows-latest`, `installers-ubuntu-24.04` or `installers-macos-26` artifact from
+Windows, Linux and macOS for every pull request, pushes to `main`, and manual runs. Only a manual
+run keeps them, for 3 days. Download the `installers-windows-latest`, `installers-ubuntu-24.04` or `installers-macos-26` artifact from
 a successful workflow run for the NSIS `.exe`, Linux `.deb` and `.AppImage`, or Mac app ZIP
 and `.dmg` packages. The Mac job builds natively on Apple Silicon, using the default
-`src-tauri/target/release/bundle/` output path before staging its artifacts. Artifacts
-are retained for 14 days; these builds do not publish a release. Windows CI packages
+`src-tauri/target/release/bundle/` output path before staging its artifacts. These
+builds do not publish a release. Windows CI packages
 use Tauri's standard installer screens; the optional branding step above is not run.
 
 A separate `Arch Linux package` reusable workflow builds a native x86_64 `.pkg.tar.zst`

@@ -18,6 +18,7 @@ https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/DEVELOPERS.
 | [examples/fifawc14.json](examples/fifawc14.json) | An Xbox 360 recomp with a settings file |
 | [examples/streetball.json](examples/streetball.json) | A PS2 recomp with settings passed on the command line |
 | [examples/multidisc-inputs.json](examples/multidisc-inputs.json) | Several files from the player |
+| [examples/achievements.json](examples/achievements.json) | Achievements and leaderboards |
 | [FLATPAK.md](FLATPAK.md) | Your recomp in the RecompLauncher Flatpak |
 | [ANDROID.md](ANDROID.md) | Android builds: the APK, signing, releases and testing |
 
@@ -204,6 +205,11 @@ For raw copies, put the file name after
 - **`retroachievements` only when it's already true.** Set it only when the game already signs in
   to RetroAchievements through the Recomp Achievements library. Don't add RetroAchievements to a
   project yourself.
+- **`achievements` and `leaderboards` only when the game already sends them.** Write them only when
+  its code already reports to the Recomp Achievements library, with the numbers and event names
+  from that code or from its list on the website. Never make up an achievement or a leaderboard, and
+  never change a number: players' unlocks and results are stored by it. If you can't find the
+  numbers, leave the lists out and say so in the report.
 - **If you open a pull request**, give it a short, friendly description: what it adds for players,
   then the code changes listed separately, noting they only apply when the launcher passes the new
   arguments. When the project already had a `recomplauncher.json`, say in plain words what was

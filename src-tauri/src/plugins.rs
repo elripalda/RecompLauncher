@@ -1097,12 +1097,15 @@ pub fn plugin_store_get(st: State<'_, App>, id: String) -> Res<Value> {
 #[tauri::command(async)]
 pub fn plugin_store_set(st: State<'_, App>, id: String, key: String, value: Value) -> Res<()> {
     allowed(&st.dir, &id, "")?;
-    let f = data_file(&st.dir, &id);
-    let mut all: serde_json::Map<String, Value> = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    keep(&data_file(&st.dir, &id), key, value)
+}
+
+fn keep(f: &Path, key: String, value: Value) -> Res<()> {
+    let mut all: serde_json::Map<String, Value> = std::fs::read(f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if value.is_null() {
         all.remove(&key);
     } else {
-        all.insert(key.chars().take(200).collect(), value);
+        all.insert(key, value);
     }
     let b = serde_json::to_vec(&all).unwrap_or_default();
     if b.len() > MAX_STORE {
@@ -2308,6 +2311,18 @@ mod tests {
         let (d, pkg) = package("store-no-page", json);
         assert_eq!(installed(&d, &pkg).unwrap_err().to_string(), STORE_PAGE);
         assert!(manifest(&d, "example-store").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_long_storage_key_reads_back_and_goes_again() {
+        let d = std::env::temp_dir().join(format!("rl-plug-long-key-{}", std::process::id()));
+        let (file, key) = (d.join("notes.json"), "k".repeat(300));
+        let kept = || serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap();
+        keep(&file, key.clone(), json!("a note")).unwrap();
+        assert_eq!(kept()[&key], "a note");
+        keep(&file, key, Value::Null).unwrap();
+        assert_eq!(kept(), json!({}));
         let _ = std::fs::remove_dir_all(&d);
     }
 

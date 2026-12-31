@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { assertOpensQuickly } = require('./crash-speed.cjs');
 
-const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const app = ['app.js', 'setup-said.js'].map((f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8')).join('\n');
 
 // The crash window's "your graphics card or its driver can't run it" check, as app.js has it.
 function gpu() {
@@ -40,7 +40,7 @@ async function crashWindow(log) {
     byId: () => null, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
-  const code = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'logSays', 'crashModal'].map(fn).join('\n');
+  const code = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'carriesOn', 'stopLines', 'notSetUpYet', 'namedNotReady', 'asksForCopy', 'startedWithoutFiles', 'stoppedEarly', 'logSays', 'crashModal'].map(fn).join('\n');
   const lines = ['verKey', 'gameLines', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
   vm.runInContext(`${lines}\n${code}`, c);
   await c.crashModal({ id: 'g', code: 70, secs: 1, started: 0 });

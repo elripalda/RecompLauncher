@@ -33,7 +33,7 @@ function place(code, env = {}) {
 }
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
-const REQUEST = { window: { reqUrl: (s) => s, listedFor: () => null } };
+const REQUEST = { window: { listedFor: async () => null } };
 test('Request a Recomp sends the link, then the note, as typed', async () => {
   const p = place(inTv('tvRequest'), REQUEST);
   await p.run('tvRequest()');

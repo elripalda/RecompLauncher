@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const app = ['app.js', 'setup-said.js'].map((f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8')).join('\n');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const settle = () => new Promise((done) => setTimeout(done, 5));
@@ -18,7 +18,7 @@ function context(log, os, core) {
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v || {})[k]), esc: (s) => String(s),
   });
   c.invoke = async (cmd) => { c.asked.push(cmd); return cmd === 'recent_log' ? ['game.log', log.join('\n')] : (core || {})[cmd] || null; };
-  const names = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'logSays', 'logChecks', 'crashModal', 'troubleshootModal'];
+  const names = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'carriesOn', 'stopLines', 'notSetUpYet', 'namedNotReady', 'asksForCopy', 'startedWithoutFiles', 'stoppedEarly', 'logSays', 'logChecks', 'crashModal', 'troubleshootModal'];
   vm.runInContext(['verKey', 'noReports', 'gameLines'].map(line).concat(names.map(fn)).join('\n'), c);
   return c;
 }

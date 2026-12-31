@@ -442,12 +442,14 @@ The first entry that exists on the player's system runs, so one file covers a Ma
 If your game updates itself (Sparkle, say), skip that when `RECOMPLAUNCHER` is set: the
 launcher installs your releases over the app, and two updaters on one app fight.
 
-Two examples are worth reading:
+Three examples are worth reading:
 
 - [fifawc14.json](examples/fifawc14.json): 2014 FIFA World Cup (Xbox 360), with a settings file
   and eight settings
 - [streetball.json](examples/streetball.json): NBA Street Vol. 2 (PS2), with settings passed on
   the command line
+- [achievements.json](examples/achievements.json): a made-up game with [achievements](#achievements)
+  and leaderboards
 
 Add `"$schema": "https://recomplauncher.com/schema/recomplauncher.json"` at the top and your
 editor will complete fields and flag mistakes as you type. The schema is also in this folder:
@@ -693,8 +695,8 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 ```
 
 - `into`: the folder inside your release it goes in.
-- `name`: the name it must have there (it's put in under this name, and a file with another name
-  is refused).
+- `name`: the name it must have there (it's put in under this name). Without a `sha256`, a file with
+  another name is refused.
 - `sha256`: the one known file, checked when it's picked. Only a file picked for an input with
   role `update` is checked against it: a folder isn't, and no other role is.
 - `optional`: the game plays without it, so the player can skip it.
@@ -788,13 +790,14 @@ launcher window first.
 
 ### Paths
 
-These fill in anywhere a path, an argument or a value is written:
+These fill in anywhere a path, an argument or a value is written, but not in `start.program` and
+`prepare.program`, whose paths always start in your release:
 
 | | |
 | --- | --- |
 | `{install}` | Your game's folder |
 | `{data}` | `{install}/recompdata`: everything your game writes (see [Where your game writes](#where-your-game-writes)) |
-| `{input:<id>}` | A file the player picked, by its input's id. For the copy (`{input:game}`): the .iso or the folder; for a .cue, its .bin unless `label` names .cue |
+| `{input:<id>}` | A file the player picked, by its input's id. For the copy (`{input:game}`): the .iso or the folder; for a .cue, its .bin unless `label` names .cue. While the player hasn't picked it, the argument, variable or settings key it's in is left out |
 | `{documents}` | Documents. Read only, never written to |
 | `{local}` | AppData\Local, or ~/.local/share. Read only, never written to |
 | `{config}` | AppData\Roaming, or ~/.config. Read only, never written to |
@@ -834,6 +837,11 @@ PC. List folders, single files, or files matching a `*` pattern:
 A `*` matches files in the last part of the path only, like `{data}/saves/*.sav`. One in a folder
 before it (`{data}/profiles/*/saves`) matches nothing, so nothing would be backed up: the
 Developer tab shows it as an error. List the folder above it instead (`{data}/profiles`).
+
+A folder that ends with a slash, like `"{data}/saves/"`, is made by the launcher before every start
+(RecompLauncher 0.95 Beta 4 and later), for a game that saves only in a folder that's there already.
+It has to be in `{data}` or `{install}`. The same goes for the `saves` of one of your
+[`games`](#games-several-games-or-one-game-for-several-consoles).
 
 Its `{data}/cache`, and the launcher's own work folders, are never copied, even when you list the
 whole of `{data}`. When a
@@ -1069,6 +1077,9 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
+- `achievements`: this game's own [achievement list](#achievements-your-list-in-the-file). It needs
+  `args`: without them the launcher can't tell which game is played, and nothing unlocks. Its
+  [leaderboards](#leaderboards-scores-and-times) go beside it.
 - `console`: this game's console: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
   recomplauncher.com uses. Shown on its tile and page. In a release with several games, give each
   game its own: a pack has no console itself, so the launcher works it out from its games ("Xbox
@@ -1123,13 +1134,16 @@ beside them. The launcher never moves, copies or deletes the player's files.
 }
 ```
 
-- `types`: the file types your program opens.
+- `types`: the file types your program opens. For games that are a folder, give the whole name of the
+  file inside that starts one: `["iso", "eboot.bin"]` takes every `.iso` and only the `.bin` files called
+  `eboot.bin`, in any letter case. Such a game goes by its folder, and `{game}` is still the file.
 - `args`: added after `start.args` when one of these games is played. One of them has to hold
   `{game}`, the player's file. When your program is opened by itself, none of them are added.
   A player who skips Easy Setup gets them too, but not `start.args` or `config`: `args` alone should be
   enough to start the game.
 - `saves`: where each game keeps its own saves, as [`saves`](#saves) but with `{game_id}` in the path.
-  Without it the games share your program's `saves`.
+  A slash at the end means the same there. Without `saves` here, the games share your program's
+  `saves`.
 
 `{game_id}` is 1 to 16 of `a-z` and `0-9`: the ID on the disc or cartridge when the launcher can read
 it, else one made from the file's name. It's the same on every PC and when the player adds the game
@@ -1165,14 +1179,17 @@ instead of seeing it close:
 - `graphics`: the API you draw with (`vulkan`, `opengl`, `d3d12`, `d3d11`, `d3d9` or `metal`) and
   its oldest version.
 
-The game's page shows these in its System Requirements table (below) as pills: the build's
-`version` (or `glibc`) in the Operating System row and each `graphics` API in the Graphics Card
-row, in the Minimum column. The Your PC column shows the same pills, each marked for the player's
-PC: a tick when it has it, a cross when it doesn't, and no mark (grey) when the launcher can't tell.
+The game's page shows these in its System Requirements table (below): the build's `version` (or
+`glibc`) in the Operating System row and each `graphics` API in the Graphics Card row, in the
+Minimum column. The Your PC column puts a mark before the player's own value: a tick when the PC has
+it, a cross when it's below the minimum, a warning triangle when only something recommended is
+missing, and a question mark when the launcher can't tell. A small line under the value says what
+was checked ("Meets Vulkan 1.3", "Needs Vulkan 1.3").
 The launcher checks the system's version and glibc, and for Vulkan that a driver is there and, on
 Windows, that its version is new enough: `"graphics": { "vulkan": "1.3" }` gets a cross on a PC whose
 driver has Vulkan 1.2. Where the version can't be read (on Linux, for one), a Vulkan driver being
-there is enough for the tick. Other APIs, like a Direct3D feature level, show with no mark.
+there is enough for the tick. Other APIs, like a Direct3D feature level, can't be checked and get the
+question mark.
 When the system is older, the player is also told when they press Play. The game still starts,
 since the PC may manage anyway. A Windows build played through Proton on Linux is checked against
 nothing: its Windows version means nothing there.
@@ -1203,13 +1220,18 @@ processor, graphics card, memory and free space beside them:
   system their build is for (on Linux with the Windows build through Proton, the Windows lines),
   or the shared ones when that system has none of its own: a player on Windows never sees what
   you wrote for macOS.
-- The text is never checked against the player's PC, and nothing here stops an install or Play.
-  The launcher keeps no list of graphics cards or processors, so name the ones you know work and
-  the player compares them with their own. What it checks are the pills: the `version`, `glibc`
-  and `graphics` above, and `cpu_features`.
+- Nothing here stops an install or Play. The launcher keeps no list of graphics cards or processors,
+  so name the ones you know work and the player compares them with their own. What it checks are the
+  `version`, `glibc` and `graphics` above, `cpu_features`, and a `ram` that is one plain amount. The
+  rest of the text is only shown.
+- **Give `ram` as one plain amount in GB and it's checked**: `"8 GB"`, `"16 GB RAM"` or `"8 GB of
+  memory"` gets a tick when the player's PC has that much. A PC often reports a bit less than it was
+  sold with, and still passes. A text that says more (`"8 GB (16 GB with integrated graphics)"`,
+  `"Tested with 8 GB"`) is shown as written with no mark, so put the extra in `notes`. `storage` isn't
+  checked: the player compares it with their free space.
 - `cpu_features` in a level lists instruction sets the processor needs; only `"avx2"` for now.
-  It shows as a pill in the Processor row under that level, and under Your PC with a tick or a
-  cross for the player's processor (no mark on a processor that isn't x86-64). Free text can't be
+  It shows in the Processor row under that level, and is checked against the player's processor
+  (a question mark on one that isn't x86-64). Free text can't be
   checked, so give it here as well as in `cpu`: `"cpu_features": ["avx2"]`.
 - **Need another check?** If your game needs something the launcher could check simply on the
   player's PC (another instruction set like SSE4.2 or AVX-512, a minimum Vulkan or OpenGL version,
@@ -1219,7 +1241,7 @@ processor, graphics card, memory and free space beside them:
 - Copy what your README says. Leave out a line you have nothing to say about. Where you give
   a line for one level but not the other, the other shows a dash ("not stated"): the page never
   guesses it or copies it across. With no `minimum`,
-  `recommended` or `notes`, the table has only the pills' rows (a `version` and `graphics`
+  `recommended` or `notes`, the table has only the checked rows (a `version` and `graphics`
   give Operating System and Graphics Card), or there's no card when there's nothing for the
   player's system.
 
@@ -1304,7 +1326,26 @@ Each entry is a file the launcher may edit before every start.
   launcher.
 - `new`: keys set only when the file doesn't exist yet. These are your defaults.
 
-Values are written exactly as given, so TOML strings keep their quotes: `"\"xenos\""`.
+Values are written exactly as given, so TOML strings keep their quotes: `"\"xenos\""`. A value for
+an INI file can't have a line break: it's left out.
+
+**A key more than once.** Some games read an INI key once for each line that has it, like a button
+with a key and a controller input. In `new`, give a list and each entry gets its own line. Only for
+INI files, and for RecompLauncher 0.95 Beta 4 and later: an older launcher can't read a file with a
+list there, and sets the game up without it.
+
+```json
+"new": { "Pad1/Up": ["Keyboard/Up", "SDL-0/DPadUp"] }
+```
+
+A value can name a file the player picked, by its input's id:
+
+```json
+"config": [{ "format": "json", "file": [{ "path": "{install}/config.json" }], "always": { "Paths/dlc": "{input:dlc}" } }]
+```
+
+While the player hasn't picked that file, the key isn't written. A key in `always` is taken out again
+when they clear their pick.
 
 ### `settings`: what the player can change
 
@@ -1580,7 +1621,7 @@ disc or building a cache, give the launcher a way to run it without a window:
 }
 ```
 
-It runs on the setup screen as "Getting the extras", after the copy is checked and before the
+It runs on the setup screen as "Building the game", after the copy is checked and before the
 settings are written. It runs again whenever the player changes their copy. Its `program` is
 picked as in [`start`](#start): the first one made for the player's system.
 
@@ -2122,9 +2163,138 @@ Stuck? Open an issue and we'll help.
 
 ## Achievements
 
-Recomp Achievements is RecompLauncher's achievement system: achievements pop up as players earn them, whole games can be Mastered, and Ranked points go on the leaderboards. It's separate from `recomplauncher.json`: a small C library in your recomp reports unlocks to the launcher, using the game's own achievements (Xbox 360), rules on console memory, or events you fire from your code.
+Recomp Achievements is RecompLauncher's achievement system: achievements pop up as players earn them, whole games can be Mastered, and Ranked points go on the leaderboards. A small C library in your recomp reports unlocks to the launcher, using the game's own achievements (Xbox 360), rules on console memory, or events you fire from your code. The list of achievements can ship in your `recomplauncher.json`, and so can your game's own leaderboards.
 
 Everything you need is in the [Recomp Achievements repository](https://github.com/elripalda/RecompAchievements). Xbox 360 recomps on a recent ReXGlue build may already work without any change.
+
+### `achievements`: your list in the file
+
+You add an achievement to your code and to your file, and both reach players with the same release:
+
+```c
+rl_ach_event("beat_final_boss");
+```
+
+```json
+"achievements": [
+  { "id": 1, "title": "Off We Go", "description": "Finish the tutorial", "type": "progression", "event": "tutorial_done", "icon": "flag" },
+  { "id": 2, "title": "Credits Roll", "description": "Beat the game", "points": 50, "type": "win", "event": "beat_final_boss", "icon": "crown" },
+  { "id": 3, "title": "Untouchable", "description": "Beat the game without taking a hit", "points": 50, "bonus": true, "event": "no_hit_run" }
+]
+```
+
+| Field | Needed | What it is |
+| --- | --- | --- |
+| `id` | Yes | The achievement's number: a whole number from 1 to 2147483647, used once in the list |
+| `title` | Yes | Its name, in English, up to 80 letters |
+| `description` | Yes | What the player has to do, in English, up to 240 letters |
+| `event` | This or `trigger` | The name your game fires: letters, digits and `_ . : -`, up to 80 |
+| `trigger` | This or `event` | A rule on the console's memory, written as an rcheevos condition, up to 4000 letters. Not for Xbox 360 and Dreamcast games |
+| `points` | No | What it's worth: 5, 10, 25 or 50. Left out: 5 |
+| `type` | No | `progression` (a step of the story), `win` (finishes the game) or `missable` |
+| `bonus` | No | `true`: not needed for Mastered. A `win` can't be a bonus |
+| `icon` | No | A built-in icon, with a colour if you like: `trophy`, `trophy:blue`. The names are in the [list format](https://github.com/elripalda/RecompAchievements/blob/main/docs/SPEC.md) |
+
+A list has 1 to 300 achievements. [examples/achievements.json](examples/achievements.json) is a whole file with a list.
+
+**A number never changes.** Players' unlocks are stored by `id`, not by title. Give number 3 to another achievement and everyone who had the old one now has the new one, without earning it. So keep every number as it is, give a new achievement a number you never used, and don't use a removed one's number again. Titles, descriptions, icons and points can change.
+
+**Nobody checks the list before it goes live.** It's live with its release, like everything else in the file, so check the numbers yourself before you publish.
+
+**Your game already has a list on our website?** Start from that one: **Copy as a section** there gives you the whole list for your file, with the numbers players' unlocks are stored under. Don't number it again by hand.
+
+**Where the list goes:**
+
+| Your release | Where |
+| --- | --- |
+| One game | At the top of the file |
+| A pack ([`games`](#games-several-games-or-one-game-for-several-consoles)) | In each game's own entry. One at the top counts for nothing |
+| One game in editions | In each edition's own entry. Editions share nothing, so an edition without a list has no achievements |
+
+In a pack it looks like this. The second game has no leaderboards, so it leaves them out:
+
+```json
+"games": [
+  {
+    "id": "one", "name": "My Game", "args": ["--game=one"],
+    "achievements": [
+      { "id": 1, "title": "Credits Roll", "description": "Beat the game", "points": 50, "type": "win", "event": "beat_final_boss" }
+    ],
+    "leaderboards": [
+      { "id": 1, "title": "Fastest Run", "format": "millisecs" }
+    ]
+  },
+  {
+    "id": "two", "name": "My Game 2", "args": ["--game=two"],
+    "achievements": [
+      { "id": 1, "title": "The Sequel", "description": "Beat the second game", "points": 50, "type": "win", "event": "beat_second_game" }
+    ]
+  }
+]
+```
+
+Each list has its own numbers, so two games of a pack can both have a number 1.
+
+**Xbox 360 games.** The game's own achievements work without a list. You can add achievements of your own beside them: number them from 100001, because the lower numbers are the game's, and unlock them with `event`; `trigger` doesn't work there. They count for Mastered, together with the game's own, unless you mark them `bonus`.
+
+**Mistakes.** One wrong entry and the whole list isn't used, because a list that's one short would hand out Mastered too early. The rest of the file still works, and players can still install and play your game. A missing comma or quote is worse: then the whole file can't be read, and your game has no Easy Setup until it's fixed. The launcher's Developer tab finds both, so [check your file](#checking-your-file) before every release.
+
+**Other launchers may read the list and show it**, like the rest of the file. Nobody has to ask us or you.
+
+#### `leaderboards`: scores and times
+
+Your game can have leaderboards of its own, for a score or a time. Write them beside `achievements`, in the same place, and send the results from your code:
+
+```c
+rl_ach_lboard(1, run_in_milliseconds);
+```
+
+```json
+"leaderboards": [
+  { "id": 1, "title": "Fastest Run", "description": "From the first level to the credits", "format": "millisecs" },
+  { "id": 2, "title": "Most Coins", "format": "score" }
+]
+```
+
+| Field | Needed | What it is |
+| --- | --- | --- |
+| `id` | Yes | The leaderboard's number: a whole number from 1 to 2147483647, used once among the leaderboards. An achievement can have the same one |
+| `title` | Yes | Its name, in English, up to 80 letters |
+| `description` | No | What counts, in English, up to 240 letters |
+| `format` | Yes | What a result is. `score` and `value`: a number. `millisecs`, `seconds` and `minutes`: a time in that unit. `frames` and `time`: a time in frames, 60 a second |
+| `lower_is_better` | No | `true` or `false`. Left out: `true` for a time, `false` for `score` and `value` |
+| `mem` | No | A rule on the console's memory that finds the result by itself, in one string as the List Builder writes it: `STA:...::CAN:...::SUB:...::VAL:...`, up to 4000 letters. Left out: your code sends the results. Not for Xbox 360 and Dreamcast games |
+
+A game can have 1 to 100 leaderboards, and they need `achievements` beside them. One mistake in either and none of the list is used. Both together are in [examples/achievements.json](examples/achievements.json).
+
+**Only what a leaderboard is goes in the file.** Players' results, their ranks and what counts as Ranked stay on our website. Another launcher can read the same leaderboards and keep results of its own players.
+
+**A number never changes here either.** Results are stored by it. Give number 1 to another leaderboard, or change its `format` or `lower_is_better`, and the old results are compared with new ones that mean something else. Take a leaderboard out and it's no longer shown; its results are kept, and are back when its number is.
+
+**Leaderboards you already have on our website** stay there, and work as before, until your file has `leaderboards`. From then on the file decides, also when you leave them out again. **Copy as a section** gives you the ones you have, with their numbers, so every player's results stay.
+
+#### Try it on your own PC
+
+**Without the launcher.** Start your game with `RL_ACH_TEST` set to your file. This works for a list at the top of the file, not for the lists in `games`. On Windows, set the same variable before you start your game.
+
+```sh
+RL_ACH_TEST=recomplauncher.json ./your-recomp
+```
+
+Each unlock is written to the console and to `rl_achievements_test.log`, with the achievement's title, and each leaderboard result with its number. An event that isn't on your list is marked PROBLEM.
+
+**In the launcher.** The launcher doesn't take the list from a build you added, so put it where it looks for lists being tried:
+
+1. Sign in with an account that has achievements, and [add your build](#checking-your-file).
+2. Copy your `recomplauncher.json` to `achievements/dev-lists/<game id>.json` in the [launcher's data folder](TROUBLESHOOTING.md). The game id is the one in your game's links (`recomplauncher://game/<game id>`). For a game that isn't listed yet it's `local-` and the build's name, like `local-hopper`. For an Xbox 360 game, add `"console": "x360"` beside `achievements` in this copy.
+3. For a game of a pack or an edition, always use the build's name and the `id` of its entry in `games`, like `local-hopper-collection--one.json`, and put only that entry's lists in it: `{ "achievements": [ ... ], "leaderboards": [ ... ] }`. For an Xbox 360 game: `{ "console": "x360", "achievements": [ ... ], "leaderboards": [ ... ] }`.
+4. Press Play. What you unlock shows on the game's Achievements tab. An achievement without `points` shows 0 there while you test, and 5 once it's live.
+
+That `"console"` line is only for the test list: don't add it beside `achievements` at the top of your `recomplauncher.json`. Without it the launcher doesn't know in a test that the game has achievements of its own, so those can be missing and Mastered can come too early. Once your list is live, the website takes care of it.
+
+Take the file out again when you're done: it goes before the website's list. In a game that's listed, what you unlock this way can count on your account like any other unlock.
+
+### A list made by players
 
 You don't have to write the list yourself. Players who know your game can build it with the [List Builder](https://recomplauncher.com/achievements/make) on the website: achievements, leaderboards and the Now Playing line shown on their profiles. Each game has a post in the achievement-sets forum on our [Discord](https://discord.gg/FUzqGM2cvf), where you can plan it with them. The team checks every list before it goes live.
 

@@ -20,6 +20,8 @@ test('a feature gets its icon from its own words, and a tick when no rule knows 
   assert.equal(F.feat('Widescreen'), 'rectangle-horizontal');
   assert.equal(F.feat('60 FPS'), 'gauge');
   assert.equal(F.feat('High FPS'), 'gauge');
+  assert.equal(F.feat('Rumble'), 'gamepad-2');
+  assert.equal(F.feat('Haptics'), 'gamepad-2');
   assert.equal(F.feat('Something nobody has heard of'), 'check');
   assert.match(F.svg(F.feat('Mods'), 15), /^<svg class="fi" viewBox="0 0 24 24" width="15" height="15"/);
 });
