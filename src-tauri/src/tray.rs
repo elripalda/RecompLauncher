@@ -1,20 +1,13 @@
 //! The icon by the clock: closing the window leaves the launcher running there, like Steam or
 //! Discord. A click opens the window again; right-click lists recent games, a few places, and Quit.
 
+use crate::notice::word;
 use crate::unfinished::{self, Kind, Work};
 use crate::{closing, show_main, App};
 use std::collections::HashMap;
-use std::sync::RwLock;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
-
-/// The menu's words in the launcher's language, sent by the window once its language is loaded.
-static WORDS: RwLock<Option<HashMap<String, String>>> = RwLock::new(None);
-
-fn word(key: &str) -> String {
-    WORDS.read().unwrap().as_ref().and_then(|w| w.get(key).cloned()).unwrap_or_else(|| key.to_string())
-}
 
 /// Quit from inside the window (Big Picture's way out on Home), the same as the tray's Quit: with
 /// Close to tray on too, it closes the launcher and doesn't hide it.
@@ -23,10 +16,10 @@ pub fn quit_launcher(app: AppHandle) {
     closing::asked(&app, closing::Way::Quit);
 }
 
-/// The window's translations for the menu, keyed by the English.
+/// The window's translations for the menu and the notifications, keyed by the English.
 #[tauri::command(async)]
 pub fn tray_words(app: AppHandle, words: HashMap<String, String>) {
-    *WORDS.write().unwrap() = Some(words);
+    crate::notice::set(words);
     refresh(&app);
 }
 

@@ -423,10 +423,12 @@ async fn wants(st: &App) -> (Vec<Want>, BTreeSet<String>) {
     let mut keep = BTreeSet::new();
     for (id, g) in list {
         // A recomp with several games is a tile, and a Steam entry, per game.
-        let all = crate::games_of(st, &id, &g);
+        let (all, takes) = crate::games_and_takes(&g, &crate::cached_entry(&st.dir, &id));
         // A game in several editions is one entry: the edition played (before one is, each waits).
         let shown = |x: &games::Game| crate::edition_shown(&g, &all, games::lead(x)).map_or(true, |s| s == x.id);
-        let tiles: Vec<(String, Option<&games::Game>)> = if all.is_empty() { vec![(id.clone(), None)] } else { all.iter().filter(|x| shown(x)).map(|x| (games::full(&id, &x.id), Some(x))).collect() };
+        // A program the player adds games to has a tile of its own, before they add any too.
+        let itself = (all.is_empty() || takes.is_some()).then(|| (id.clone(), None));
+        let tiles: Vec<(String, Option<&games::Game>)> = itself.into_iter().chain(all.iter().filter(|x| shown(x)).map(|x| (games::full(&id, &x.id), Some(x)))).collect();
         for (tile, game) in tiles {
             if !ready(st, &id, &g, game.map(|x| (x, all.as_slice()))) {
                 keep.insert(tile);
@@ -516,14 +518,12 @@ async fn remove_all(st: &App, restart: bool, launcher: bool) -> Res<String> {
     if games == 0 && !has_launcher {
         return Ok("none".into());
     }
-    let was_running = shortcuts::steam_running();
-    if was_running && !restart {
+    let steam_now = shortcuts::steam_now(restart)?;
+    if steam_now == shortcuts::SteamNow::Ask {
         return Ok("steam_running".into());
     }
+    let was_running = steam_now == shortcuts::SteamNow::Restart;
     if was_running {
-        if let Some(why) = shortcuts::cant_restart_steam() {
-            return Err(Error::Msg(why.into()));
-        }
         trail::note("Steam remove all: closing Steam");
         shortcuts::close_steam(&steam).await.inspect_err(|e| trail::note(format!("Steam remove all: {e}")))?;
     }
@@ -593,14 +593,12 @@ async fn sync(st: &App, restart: bool) -> Res<String> {
     if !behind(&accounts(&steam, &st.dir, &wants, &keep)) {
         return Ok("in_sync".into());
     }
-    let was_running = shortcuts::steam_running();
-    if was_running && !restart {
+    let steam_now = shortcuts::steam_now(restart)?;
+    if steam_now == shortcuts::SteamNow::Ask {
         return Ok("steam_running".into());
     }
+    let was_running = steam_now == shortcuts::SteamNow::Restart;
     if was_running {
-        if let Some(why) = shortcuts::cant_restart_steam() {
-            return Err(Error::Msg(why.into()));
-        }
         trail::note("Steam sync: closing Steam");
         shortcuts::close_steam(&steam).await.inspect_err(|e| trail::note(format!("Steam sync: {e}")))?;
     }
@@ -842,6 +840,22 @@ mod tests {
 
     fn want(id: &str, name: &str) -> Want {
         Want { id: id.into(), name: name.into(), exe: r"C:\RL\recomplauncher.exe".into(), launch: format!("--play {id}") }
+    }
+
+    #[tokio::test]
+    async fn a_program_that_takes_files_keeps_its_entry_with_none_added() {
+        let d = std::env::temp_dir().join(format!("rl-steam-takes-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("emu")).unwrap();
+        let file = r#"{ "format": 1, "start": { "program": ["emu.exe"] }, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }], "player_games": { "types": ["iso"], "args": ["{game}"] } }"#;
+        fs::write(d.join("emu/recomplauncher.json"), file).unwrap();
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert("emu".into(), Installed { id: "emu".into(), name: "Emu".into(), path: d.join("emu"), ..Default::default() });
+        let (now, later) = wants(&crate::tests::app_in(&d, lib)).await;
+        let _ = fs::remove_dir_all(&d);
+        let mut tiles: Vec<String> = now.into_iter().map(|w| w.id).chain(later).collect();
+        tiles.sort();
+        assert_eq!(tiles, ["emu", "emu--one", "emu--two"]);
     }
 
     fn file_with(wants: &[Want]) -> Vec<u8> {

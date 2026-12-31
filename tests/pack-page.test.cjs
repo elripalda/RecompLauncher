@@ -3,6 +3,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
+const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
@@ -24,7 +26,7 @@ function actionsFor(state, { pack = true, installed = false, ...more } = {}) {
     MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
     ...more,
   };
-  const run = new Function(...Object.keys(env), `${fn('actions')} return actions;`);
+  const run = new Function(...Object.keys(env), `${ADDED} ${fn('actions')} return actions;`);
   return run(...Object.values(env));
 }
 const main = (html) => (html.match(/<button type="button" class="btn big main"[^>]*data-act="([^"]+)"[^>]*>([^<]*)<\/button>/) || []).slice(1);
@@ -76,6 +78,21 @@ test('Big Picture: a pack\'s games stay in the row below, and Install asks first
   assert.match(app.match(/^async function startInstall\([^]*?^}/m)[0], /if \(!\(await confirmPack\(id, pack\)\)\) return;/, 'it asks first, naming the pack');
 });
 
+test('Big Picture: a pack\'s main button installs it, or updates it when it has an update', async () => {
+  const did = [];
+  const c = vm.createContext({
+    S: { library: {}, updates: {} }, TV: {}, parentId: (id) => id, updateOf: (id) => c.S.updates[id], sfx: () => {}, draw: () => {},
+    updateGame: async (id) => did.push('update ' + id), startInstall: async (id) => did.push('install ' + id),
+  });
+  vm.runInContext(tv.match(/^ {2}const MAIN_DO = \{[^]*?^ {2}};/m)[0] + tv.match(/^ {2}async function activate\([^]*?^ {2}}/m)[0], c);
+  const press = (id) => c.activate({ dataset: { tvact: 'install', id } });
+  await press('p');
+  c.S.library.p = {};
+  c.S.updates.p = 'v2';
+  await press('p');
+  assert.deepEqual(did, ['install p', 'update p']);
+});
+
 test('a pack\'s games on its page carry no Installed label; their other labels, and every other row\'s, stay', () => {
   assert.match(fn('poster'), /: st === 'installed' && !mine && !inPack \? `<span class="badge tl">\$\{esc\(t\('Installed'\)\)\}<\/span>`/);
   assert.match(fn('poster'), /: st === 'update' \? `<span class="badge tr">/, 'Update is checked before it, for every tile');
@@ -94,7 +111,7 @@ function named(a, names = {}, packs = { p: 2 }) {
   const env = {
     S: { settings: { ui: { game_names: true, names } }, library: {}, arts: {} },
     gameKey: (x) => x.gk || '', ART_KINDS: [], gameArt: () => '', usualArt: () => '',
-    gamesOf: (id) => Array(packs[id] || 0).fill({}), artId: (id) => id,
+    gamesOf: (id) => Array(packs[id] || 0).fill({}), takesGames: () => false, artId: (id) => id,
   };
   const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('ownPics')} ${fn('applyCover')} return applyCover;`);
   return run(...Object.values(env))(Object.assign({}, a), a.id).name;

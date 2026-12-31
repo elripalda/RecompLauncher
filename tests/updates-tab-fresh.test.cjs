@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 
 const { scanCode } = require('./scan-context.cjs');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
@@ -27,7 +28,7 @@ function updatesTab() {
     cat: { apps: [listing('v0.1.11')] }, library: { [id]: { id, repo, tag: 'v0.1.11' } }, updates: {},
   };
   const c = vm.createContext({
-    S, parentId: (x) => x, t: (x) => x, md: (x) => x, date: (x) => x || '',
+    S, updateOf: (g) => S.updates[g], parentId: (x) => x, t: (x) => x, md: (x) => x, date: (x) => x || '',
     refreshGame: () => {}, showTab: () => {}, window: {}, CSS: { escape: String },
     document: { body: { classList: { contains: () => false } }, querySelectorAll: () => [] },
     invoke: async (cmd) => {
@@ -176,7 +177,7 @@ function updateTakesTo(state, S = {}) {
     matchMedia: () => ({ matches: false }), document: { body: { classList: { contains: () => false } } },
     $: (sel) => { const act = buttons().find((b) => sel === '.gp-acts button' || sel === `.gp-acts [data-act="${b}"]`); return act ? button(act) : null; },
   });
-  vm.runInContext(fn('actions') + fn('toPageUpdate'), c);
+  vm.runInContext(ADDED + fn('actions') + fn('toPageUpdate'), c);
   html = c.actions({ id });
   c.toPageUpdate();
   return took;

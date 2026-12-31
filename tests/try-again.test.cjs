@@ -31,7 +31,7 @@ function downloads(state = {}, ask = 'D:/Default') {
     document: { body: { classList: { contains: () => false } } },
     t: (s) => s, esc: String, N_: (s) => s,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
-    parentId: (id) => id, subOf: () => null, gamesOf: () => [], hasGames: () => false, byId: (id) => ({ id, name: id }),
+    parentId: (id) => id, updateOf: (id) => S.updates[id], subOf: () => null, gamesOf: () => [], hasGames: () => false, byId: (id) => ({ id, name: id }),
     askSwitch: async () => true, badVersion: () => null, buildsAfterUpdate: () => false,
     loadLibs: async () => {}, refreshState: async () => {}, render() {}, modsFreeAgain() {}, pumpUpdates() {}, setTimeout() {},
     invoke: async (cmd, args) => { sent.push([cmd, args]); },
@@ -42,7 +42,7 @@ function downloads(state = {}, ask = 'D:/Default') {
   });
   c.locationModal = (id) => { asked.push(id); return c.startInstall(id, ask); };
   const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'XS', 'canPause', 'canCancel', 'canSkip', 'checkAllIcon', 'failedDownloads', 'canSkipUpdate'].map(constant).join('\n');
-  const code = ['startInstall', 'updateGame', 'dlArgs', 'resumeDl', 'buildsNow', 'dlTitle', 'withNewVer', 'checkedAgo', 'checkAllState', 'checkAllBtn', 'settingUp', 'readyUpdates', 'updatesForAll', 'recentDownloads', 'downloadAgain', 'pageDownloads'].map(fn).join('\n');
+  const code = ['startInstall', 'updateGame', 'dlArgs', 'resumeDl', 'buildsNow', 'dlTitle', 'withNewVer', 'checkedAgo', 'checkAllState', 'checkAllBtn', 'settingUp', 'readyUpdates', 'updatesForAll', 'recentDownloads', 'downloadAgain', 'downloadOf', 'pageDownloads'].map(fn).join('\n');
   vm.runInContext([consts, block('CHECK_ALL_P'), code, installEvent].join('\n'), c);
   const failed = (id) => ended({ payload: { id, phase: 'error', msg: 'The download stopped.' } });
   const again = (id) => {

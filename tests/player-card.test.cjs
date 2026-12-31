@@ -44,6 +44,7 @@ function launcher(answers = []) {
   vm.runInContext(read('i18n.js'), ctx);
   Object.assign(ctx, window);
   vm.runInContext(read('badge.js'), ctx);
+  vm.runInContext(read('app.js').match(/^function newestAsked\([^]*?^}/m)[0], ctx);
   vm.runInContext(read('player-card.js'), ctx);
   // What it puts on window is what the rest of the launcher calls.
   Object.assign(ctx, window);

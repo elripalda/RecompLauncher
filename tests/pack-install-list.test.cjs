@@ -33,7 +33,7 @@ function sheetWith(list) {
     move: (dir) => { at.moves.push(dir); if (dir === 'down') at.cur = install; }, sfx: none, railFor: none,
   });
   withKeyboard(c);
-  vm.runInContext([fn(app, 'listScroll'), fn(tv, 'packStop'), fn(tv, 'listEdge'), fn(tv, 'press')].join('\n'), c);
+  vm.runInContext([fn(app, 'listScroll'), fn(tv, 'packStop'), fn(tv, 'listEdge'), fn(tv, 'dialogTook'), fn(tv, 'press')].join('\n'), c);
   c.box = box;
   vm.runInContext('packStop(box)', c);
   return { box, install, at, press: (name) => vm.runInContext(`press('${name}')`, c) };

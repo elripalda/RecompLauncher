@@ -27,9 +27,9 @@ function library(ids, { easy = [], missing = [], saved = [], own = {}, setup = {
     libWide: () => false, libTile: () => 168,
   });
   c.libraryGrid = () => c.libList().map((x) => `<i data-game="${x.a.id}"></i>`).join('');
-  const consts = ['playsAlready', 'setupStatus', 'easyNotReady'].map(line);
+  const consts = ['playsAlready', 'setupStatus', 'easyNotReady', 'isMissing'].map(line);
   const fns = ['gameCount', 'needsCopySetup', 'readyToPlay', 'readyGames', 'libFilterOk', 'sortLib', 'libList', 'settingUp', 'readyUpdates', 'updatesForAll', 'pageLibrary'].map(fn);
-  vm.runInContext([...consts, ...fns].join('\n'), c);
+  vm.runInContext([require('./play-order.cjs'), ...consts, ...fns].join('\n'), c);
   const draw = () => {
     const html = c.pageLibrary();
     const chip = html.match(/data-f="ready">([^<]*) <b>(\d+)<\/b>/);

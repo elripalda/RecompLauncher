@@ -16,7 +16,7 @@ const looks = [appFn('checkedAgo'), appFn('checkAllState'), app.match(/^const CH
 
 function downloadsContext(launcherUpd, updatesItself = true) {
   const c = vm.createContext({
-    ...tvDownloadsParts, parentId: (id) => id.split('--')[0],
+    ...tvDownloadsParts, parentId: (id) => id.split('--')[0], updateOf: (id) => c.S.updates[id.split('--')[0]],
     S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, updatesItself, settings: {}, version: '0.90.0-beta.39', buildQ: [] },
     // No builds here: these tests are about downloads and the launcher's own update.
     buildsNow: () => [], buildBar: () => '',
@@ -24,11 +24,11 @@ function downloadsContext(launcherUpd, updatesItself = true) {
     t: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
-    Date, CSS: { escape: String }, invoke: async () => null, storeTag: (a) => a.tag, byId: () => null, N_: (s) => s,
+    Date, CSS: { escape: String }, invoke: async () => null, storeTag: (a) => a.tag, byId: (id) => ({ id, name: id }), N_: (s) => s,
     verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
     hints: (list) => `<footer>${list.map(([k, l]) => `[${k}] ${l}`).join(' · ')}</footer>`,
-    libAppOf: (id) => ({ id, name: id }), SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', progress: () => '', cleanMsg: String,
+    SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', progress: () => '', cleanMsg: String,
     sfx: () => {}, calls: [],
   });
   c.selfUpdate = () => c.calls.push('selfUpdate');
@@ -129,7 +129,7 @@ function pressOn(view) {
   c.saverClose = () => false; // no screensaver up
   withKeyboard(c);
   c.startTook = () => false; // its start scene is over
-  vm.runInContext(fn(tv, 'press'), c);
+  vm.runInContext(fn(tv, 'dialogTook') + fn(tv, 'press'), c);
   return c;
 }
 
@@ -197,7 +197,7 @@ test('Update All leaves out a game that is being uninstalled', () => {
 
 test('Update All leaves out a recomp while one of its games is being set up', () => {
   const c = twoReady();
-  c.parentId = (id) => id.split('--')[0];
+  c.S.subs = { 'prime--one': { rid: 'prime' } };
   c.S.setupJobs = { 'prime--one': { step: 'extras' } };
   assert.deepEqual([...c.updatesForAll()], ['zelda']);
 });
@@ -338,7 +338,7 @@ const drawBody = fn(tv, 'draw');
 const before = drawBody.match(/^    const dlOn = [^]*?dlNext = .*$/m)[0];
 const after = drawBody.slice(drawBody.indexOf('    const first = $('), drawBody.indexOf('    TV.focusKey = null;'));
 function redraw(c, key, change) {
-  const rowsOf = (html) => [...html.matchAll(/<button[^>]*data-key="([^"]*)"[^>]*>/g)].map((m) => ({ row: m[0].includes('tv-dlrow'), dataset: { key: m[1], goGame: (m[0].match(/data-go-game="([^"]*)"/) || [])[1] } }));
+  const rowsOf = (html) => [...html.matchAll(/<button[^>]*data-key="([^"]*)"[^>]*>/g)].map((m) => ({ row: m[0].includes('tv-dlrow'), dataset: { key: m[1], goGame: (m[0].match(/data-go-game="([^"]*)"/) || [])[1], plug: (m[0].match(/data-plug="([^"]*)"/) || [])[1] } }));
   const old = rowsOf(c.pageDownloads()).filter((r) => r.row);
   vm.runInContext(['dlOwnRows', 'dlGame', 'dlAfter'].map((name) => fn(tv, name)).join('\n'), c);
   Object.assign(c.TV, { view: 'downloads' });
@@ -368,6 +368,13 @@ const primeInRecent = (c) => () => { c.S.dlHist = [{ id: 'prime', tag: 'v2', whe
 test('the download in focus finishes: focus goes to its row in Recent, not to an update', () => {
   const c = primeDownloads();
   assert.equal(redraw(c, 'd:prime', () => { primeDone(c)(); primeInRecent(c)(); }), 'scan:prime@v2');
+});
+
+test('a plugin that finished downloading sends focus to the tab, not to a game\'s update', () => {
+  const c = primeDownloads();
+  Object.assign(c, { plugMan: () => null, PUZZLE: '' });
+  c.S.jobs = { 'plugin:notes': { name: 'Notes', plug: { plugin: 'notes' } } };
+  assert.equal(redraw(c, 'd:plugin:notes', primeDone(c)), 'tab:downloads');
 });
 
 test('until Recent has it, focus waits on the tab, then goes to its row there', () => {

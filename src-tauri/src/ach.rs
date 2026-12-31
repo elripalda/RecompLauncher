@@ -3303,10 +3303,10 @@ pub fn ach_test_toast(app: AppHandle, id: String, mastered: Option<bool>) {
     let dir = app.state::<App>().dir.clone();
     let id = achievements_id(&dir, id);
     let list = effective(&dir, &id, list_for(&dir, &id));
-    let first = list.as_ref().map(entries).unwrap_or_default().into_iter().next();
     if mastered.unwrap_or(false) {
-        toast(&app, json!({"title": id, "mastered": true, "points": list.as_ref().map(entries).unwrap_or_default().iter().map(points_of).sum::<u64>()}));
+        toast(&app, mastered_card(&game_name(&app, &id), list.as_ref()));
     } else {
+        let first = list.as_ref().map(entries).unwrap_or_default().into_iter().next();
         toast(&app, json!({"title": first.as_ref().and_then(|a| a.get("title").and_then(Value::as_str)).unwrap_or("Feather Light"), "points": first.as_ref().map(points_of).unwrap_or(10), "game": id}));
     }
 }

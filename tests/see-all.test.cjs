@@ -107,7 +107,7 @@ function seeAll() {
   return { S, went, see: run(S, (v) => went.push(v)) };
 }
 
-test('See all on Jump back in opens the Library, installed games, recently played', () => {
+test('See all on Continue Playing opens the Library, installed games, recently played', () => {
   const { S, went, see } = seeAll();
   see('played');
   assert.deepEqual(went, ['library']);
@@ -159,7 +159,7 @@ test('every Home shelf has a See all, and each one has somewhere to go', () => {
   const home = fn(app, 'pageHome');
   const keys = [...home.matchAll(/shelf\('(\w+)'[^\n]*?see: true/g)].map((m) => m[1]);
   assert.deepEqual(keys.sort(), ['easy', 'favs', 'follow', 'new', 'played', 'ready', 'updated']);
-  // Trending This Week (and Popular right now, its stand-in when the chart can't come) see all popular.
+  // Trending This Week (and Popular Right Now, its stand-in when the chart can't come) see all popular.
   const trend = fn(app, 'trendShelf');
   assert.match(trend, /shelf\('popular', [^\n]*see: true/);
   assert.match(trend, /see: true, seeKey: 'popular'/);

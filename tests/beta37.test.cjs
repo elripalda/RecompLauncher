@@ -67,7 +67,7 @@ test('players show only when the catalog has them', () => {
 
 // ---- the Updates tab follows the badge's rule ----
 test('the Updates tab offers the same update as the badge', () => {
-  const c = vm.createContext(Object.assign(base(), { S: { jobs: {}, library: {}, running: new Set(), updInfo: { g: { offered: 'v2', checked: 'v2', builds: ['v3', 'v2', 'v1'] } } }, scanPill: () => "", haveFile: (g) => g, nextFile: () => ({}), invoke: async () => ({}) }));
+  const c = vm.createContext(Object.assign(base(), { updateOf: () => '', S: { jobs: {}, library: {}, running: new Set(), updInfo: { g: { offered: 'v2', checked: 'v2', builds: ['v3', 'v2', 'v1'] } } }, scanPill: () => "", haveFile: (g) => g, nextFile: () => ({}), invoke: async () => ({}) }));
   vm.runInContext([fn(app, 'relOffer'), fn(app, 'relState'), app.match(/^const relKey = .*$/m)[0], app.match(/^const relBusy = .*$/m)[0]].join('\n'), c);
   c.parentId = (id) => id;
   const list = [{ tag_name: 'v3' }, { tag_name: 'v2' }, { tag_name: 'v1' }];
@@ -96,7 +96,7 @@ test('the proxy setting offers off, the system proxy and a custom address', () =
 // ---- Replaced listings and the Home banner per system ----
 function appCtx(S, byId) {
   const c = vm.createContext(Object.assign(base(), { S, byId, recompName: (a) => a.name }));
-  vm.runInContext([fn(app, 'replacedBy'), fn(app, 'replacedNote'), fn(app, 'bannerIds')].join('\n'), c);
+  vm.runInContext([fn(app, 'replacedBy'), fn(app, 'replacedNotice'), fn(app, 'bannerIds')].join('\n'), c);
   return c;
 }
 test('a replaced listing offers the move only when the new one is listed and not installed', () => {
@@ -104,9 +104,9 @@ test('a replaced listing offers the move only when the new one is listed and not
   const S = { cat: { replaced: { 'old-recomp': 'new-recomp' } }, library: { 'old-recomp': { id: 'old-recomp' } } };
   const c = appCtx(S, (id) => apps[id]);
   assert.equal(c.replacedBy('old-recomp').id, 'new-recomp');
-  const html = c.replacedNote({ id: 'old-recomp' });
-  assert.match(html, /This listing was replaced by New One/);
-  assert.match(html, /data-act="move-listing" data-id="old-recomp" data-to="new-recomp"/);
+  const note = c.replacedNotice({ id: 'old-recomp' });
+  assert.equal(note.title, 'This listing was replaced by New One');
+  assert.equal(note.acts[0].join(), 'move-listing,new-recomp,Move to It');
   // Already moved, a game added by hand, a catalog without the key, or a new id it doesn't list: nothing.
   S.library['new-recomp'] = { id: 'new-recomp' };
   assert.equal(c.replacedBy('old-recomp'), null);
@@ -116,7 +116,7 @@ test('a replaced listing offers the move only when the new one is listed and not
   delete S.library['old-recomp'].local;
   S.cat = {};
   assert.equal(c.replacedBy('old-recomp'), null);
-  assert.equal(c.replacedNote({ id: 'old-recomp' }), '');
+  assert.equal(c.replacedNotice({ id: 'old-recomp' }), null);
   S.cat = { replaced: { 'old-recomp': 'gone' } };
   assert.equal(c.replacedBy('old-recomp'), null);
 });
@@ -132,7 +132,6 @@ test('Home takes this system\'s banner list, else the one for all', () => {
 });
 test('Big Picture\'s dock and the Library tile follow the same rules', () => {
   assert.match(tv, /bannerApps\(\)/);
-  assert.match(tv, /data-tvact="moveto"/);
   assert.match(app, /Replaced by \{name\}/);
 });
 

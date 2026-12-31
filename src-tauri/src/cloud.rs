@@ -12,7 +12,7 @@
 
 use crate::library::Installed;
 use crate::saves::{self, Spot};
-use crate::{catalog, App, Error};
+use crate::{catalog, notice, App, Error};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -78,7 +78,7 @@ fn load(dir: &Path) -> Option<Account> {
     } else if cfg!(windows) && !a.token.is_empty() {
         // Only Windows has a credential store. A plain token is already the saved format on
         // Linux and macOS, so reading it must not rewrite the account every time.
-        store_locked(dir, Some(&a));
+        store_locked(dir, &a);
     }
     Some(a).filter(|a| !a.token.is_empty())
 }
@@ -88,37 +88,44 @@ pub fn token(dir: &Path) -> Option<String> {
     load(dir).map(|a| a.token)
 }
 
-fn store(dir: &Path, a: Option<&Account>) {
+fn store(dir: &Path, a: &Account) {
     let _guard = ACCOUNT_FILE.lock().unwrap();
     store_locked(dir, a);
 }
 
+/// Takes the sign-in off this PC, then tells the window. While its file can't be removed the player
+/// is still signed in, so nothing is told and the reason comes back.
+fn sign_out_here(dir: &Path, tell: impl FnOnce()) -> Res<()> {
+    {
+        let _guard = ACCOUNT_FILE.lock().unwrap();
+        match std::fs::remove_file(file(dir)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+        let _ = std::fs::remove_file(dir.join("account.json.tmp"));
+        crate::secret::forget();
+    }
+    tell();
+    Ok(())
+}
+
 /// The caller holds ACCOUNT_FILE, including during migration from load().
-fn store_locked(dir: &Path, a: Option<&Account>) {
-    match a {
-        Some(a) => {
-            let mut keep = a.clone();
-            if let Some(s) = crate::secret::seal(&a.token) {
-                keep.sealed = s;
-                keep.token = String::new();
-            } else {
-                keep.sealed = String::new();
-            }
-            // Replace only after a complete private copy exists. A stopped or failed write must
-            // leave the previous sign-in intact; ACCOUNT_FILE also protects this staging path.
-            let temp = dir.join("account.json.tmp");
-            let saved = crate::secret::write_private(&temp, &serde_json::to_vec_pretty(&keep).unwrap_or_default())
-                .and_then(|_| std::fs::rename(&temp, file(dir)));
-            if let Err(e) = saved {
-                let _ = std::fs::remove_file(&temp);
-                crate::trail::note(format!("Account: couldn't save sign-in ({e})"));
-            }
-        }
-        None => {
-            let _ = std::fs::remove_file(file(dir));
-            let _ = std::fs::remove_file(dir.join("account.json.tmp"));
-            crate::secret::forget();
-        }
+fn store_locked(dir: &Path, a: &Account) {
+    let mut keep = a.clone();
+    if let Some(s) = crate::secret::seal(&a.token) {
+        keep.sealed = s;
+        keep.token = String::new();
+    } else {
+        keep.sealed = String::new();
+    }
+    // Replace only after a complete private copy exists. A stopped or failed write must
+    // leave the previous sign-in intact; ACCOUNT_FILE also protects this staging path.
+    let temp = dir.join("account.json.tmp");
+    let saved = crate::secret::write_private(&temp, &serde_json::to_vec_pretty(&keep).unwrap_or_default())
+        .and_then(|_| std::fs::rename(&temp, file(dir)));
+    if let Err(e) = saved {
+        let _ = std::fs::remove_file(&temp);
+        crate::trail::note(format!("Account: couldn't save sign-in ({e})"));
     }
 }
 
@@ -172,11 +179,11 @@ fn still_signed_in_as(dir: &Path, a: &Account, id: &str) -> bool {
 }
 
 /// The website said this PC's token is no good any more (signed out from the website).
-fn forget(app: &AppHandle) {
-    let st = app.state::<App>();
-    store(&st.dir, None);
-    forget_peeks();
-    let _ = app.emit("account", json!({"signedIn": false}));
+fn forget(app: &AppHandle) -> Res<()> {
+    sign_out_here(&app.state::<App>().dir, || {
+        forget_peeks();
+        let _ = app.emit("account", json!({"signedIn": false}));
+    })
 }
 
 /// Cloud saves paused on the site (it answered 423), or not reachable for them (403, a block in
@@ -295,7 +302,9 @@ async fn answer(app: &AppHandle, r: reqwest::Response, asked: &str) -> Res<Value
     let signed_out = r.status().as_u16() == 401;
     let said = read_answer(r, asked).await;
     if signed_out {
-        forget(app);
+        if let Err(e) = forget(app) {
+            crate::trail::note(format!("Account: couldn't remove the sign-in ({e})"));
+        }
     }
     said
 }
@@ -400,6 +409,32 @@ pub async fn library_push(app: AppHandle, games: Vec<String>, on: bool) -> Res<V
 // yet) just leaves this PC's own numbers showing. It never signs the player out, because a site
 // that doesn't know the call answers 401 before it looks at the token.
 
+/// What the website said last (playtime_pull), for the quick menu: it opens over a game and can't
+/// wait for the website.
+static ACCOUNT_PLAY: Mutex<AccountPlay> = Mutex::new(AccountPlay { uid: String::new(), totals: Value::Null });
+
+/// The website's totals, and the account they are of: after a sign-out and another sign-in the
+/// first account's time isn't the player's.
+struct AccountPlay {
+    uid: String,
+    totals: Value,
+}
+
+/// A game's play time in seconds with the account's other PCs in it, from this PC's own time (`here`).
+pub fn played_everywhere(dir: &std::path::Path, id: &str, here: u64) -> u64 {
+    let Some(a) = load(dir) else { return here };
+    larger_total(&ACCOUNT_PLAY.lock().unwrap(), &a.user.uid, id, here)
+}
+
+/// The account's total already counts this PC, but may not have its newest session yet: the larger
+/// one wins (as ui/games.js withAccount).
+fn larger_total(account: &AccountPlay, uid: &str, id: &str, here: u64) -> u64 {
+    if account.uid != uid {
+        return here;
+    }
+    account.totals["games"][id]["secs"].as_u64().unwrap_or(0).max(here)
+}
+
 async fn play_call(req: reqwest::RequestBuilder, url: &str) -> Option<Value> {
     let r = crate::net::send(req.timeout(crate::net::QUICK), url, false).await.ok()?;
     if !r.status().is_success() {
@@ -447,7 +482,9 @@ pub async fn playtime_pull(app: AppHandle) -> Res<Value> {
     let Some(a) = load(&st.dir) else { return Ok(Value::Null) };
     let url = format!("{}?a=play", api());
     let req = st.http.get(&url).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
-    Ok(play_call(req, &url).await.unwrap_or(Value::Null))
+    let totals = play_call(req, &url).await.unwrap_or(Value::Null);
+    *ACCOUNT_PLAY.lock().unwrap() = AccountPlay { uid: a.user.uid, totals: totals.clone() };
+    Ok(totals)
 }
 
 /// Resets a game's play time on this PC (`Library::reset_play`), then on the account: the
@@ -458,8 +495,8 @@ pub async fn playtime_pull(app: AppHandle) -> Res<Value> {
 #[tauri::command]
 pub async fn playtime_reset(app: AppHandle, id: String) -> Res<Value> {
     let st = app.state::<App>();
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if crate::is_running(&st, &id) {
+        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
     let ids = st.lib.lock().unwrap().reset_play(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     st.save();
@@ -679,7 +716,7 @@ pub async fn account_poll(app: AppHandle) -> Res<Value> {
             crate::trail::note("Account: signed in, but the website gave no account id");
         }
         let st = app.state::<App>();
-        store(&st.dir, Some(&Account { token, user: user.clone(), ..Default::default() }));
+        store(&st.dir, &Account { token, user: user.clone(), ..Default::default() });
         forget_peeks();
         *LINK.lock().unwrap() = None;
         let _ = app.emit("account", json!({"signedIn": true, "user": user}));
@@ -721,7 +758,7 @@ pub async fn account_state(app: AppHandle, fresh: bool) -> Res<Value> {
             if user.uid.is_empty() {
                 user.uid = a.user.uid.clone();
             }
-            store(&st.dir, Some(&Account { token: a.token, user: user.clone(), ..Default::default() }));
+            store(&st.dir, &Account { token: a.token, user: user.clone(), ..Default::default() });
             Ok(json!({"signedIn": true, "user": user, "used": v.pointer("/saves/used"), "quota": v.pointer("/saves/quota")}))
         }
         Err(Error::Net(_)) => Ok(json!({"signedIn": true, "user": a.user, "offline": true, "why": why})),
@@ -733,8 +770,7 @@ pub async fn account_state(app: AppHandle, fresh: bool) -> Res<Value> {
 #[tauri::command]
 pub async fn account_signout(app: AppHandle) -> Res<()> {
     let _ = post(&app, "signout", json!({}), true).await;
-    forget(&app);
-    Ok(())
+    forget(&app)
 }
 
 // ---------- a game's saves ----------
@@ -1903,9 +1939,8 @@ pub(crate) fn reserve_sync(st: &App, id: &str) -> Res<crate::Starting> {
     folder_free(st, id)?;
     let install = crate::recomp_of(st, id);
     let mut starting = crate::STARTING.lock().unwrap();
-    if starting.contains(&install) || st.running.lock().unwrap().contains_key(&install)
-        || st.pids.lock().unwrap().contains_key(&install) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if let Some(why) = crate::in_use(st, id, &install, &starting) {
+        return Err(Error::Msg(why.into()));
     }
     starting.push(install.clone());
     Ok(crate::Starting(install))
@@ -2500,7 +2535,7 @@ pub async fn saves_upload_now(app: AppHandle, id: String) -> Res<Value> {
     if g.cloud != Some(true) || !signed_in(&st.dir) {
         return Err(Error::Msg("Turn on cloud saves for this game first.".into()));
     }
-    let running = st.running.lock().unwrap().contains_key(&id);
+    let running = crate::is_running(&st, &id);
     let r: Res<()> = crate::net::now(async {
         {
             let _busy = busy().await?;
@@ -2615,8 +2650,8 @@ fn overview(st: &App) -> Value {
 #[tauri::command]
 pub async fn saves_backup(app: AppHandle, id: String) -> Res<Option<saves::Copy>> {
     let st = app.state::<App>();
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if crate::is_running(&st, &id) {
+        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
     // Asked for by hand: "nothing changed" would hide that nothing is looked at.
     let g = game(&st, &id)?;
@@ -2952,8 +2987,8 @@ pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -
 #[tauri::command]
 pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: Option<String>) -> Res<usize> {
     let st = app.state::<App>();
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if crate::is_running(&st, &id) {
+        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
     folder_free(&st, &id)?;
     let _busy = BUSY.lock().await;
@@ -3218,7 +3253,7 @@ pub fn watch_inbox(app: AppHandle) {
                         if hidden {
                             for i in &fresh {
                                 let name = i.get("name").and_then(Value::as_str).unwrap_or("A game");
-                                crate::ingame::notify(&app, &format!("{name} is installing"), "Sent from recomplauncher.com.");
+                                crate::ingame::notify(&app, &notice::fill("{name} is installing", &[("name", name)]), &notice::word("Sent from recomplauncher.com."));
                             }
                         }
                         let _ = app.emit("inbox", json!({"items": fresh}));
@@ -3472,14 +3507,32 @@ mod account_tests {
     }
 
     #[test]
+    fn a_sign_in_that_cant_be_removed_isnt_told_as_signed_out() {
+        let dir = AccountDir::new();
+        // A folder in its place can't be removed as a file, on any system and for any user.
+        std::fs::create_dir(file(&dir.0)).unwrap();
+        let told = std::cell::Cell::new(false);
+        assert!(sign_out_here(&dir.0, || told.set(true)).is_err());
+        assert!(!told.get());
+    }
+
+    #[test]
+    fn a_sign_in_that_is_gone_already_counts_as_signed_out() {
+        let dir = AccountDir::new();
+        let told = std::cell::Cell::new(false);
+        sign_out_here(&dir.0, || told.set(true)).unwrap();
+        assert!(told.get());
+    }
+
+    #[test]
     fn a_failed_account_replacement_keeps_the_previous_sign_in() {
         let dir = AccountDir::new();
         let mut account = Account { token: "previous-token".into(), ..Default::default() };
-        store(&dir.0, Some(&account));
+        store(&dir.0, &account);
         // A blocked staging path simulates a failed write without relying on user permissions.
         std::fs::create_dir(dir.0.join("account.json.tmp")).unwrap();
         account.token = "new-token".into();
-        store(&dir.0, Some(&account));
+        store(&dir.0, &account);
         assert_eq!(token(&dir.0).as_deref(), Some("previous-token"));
     }
 
@@ -3487,7 +3540,7 @@ mod account_tests {
     fn concurrent_account_refreshes_do_not_lose_the_sign_in() {
         let dir = AccountDir::new();
         let account = Account { token: "test-token".into(), user: User { uid: "42".into(), username: "Player".into(), ..Default::default() }, ..Default::default() };
-        store(&dir.0, Some(&account));
+        store(&dir.0, &account);
         let start = std::sync::Barrier::new(8);
         let missing = AtomicUsize::new(0);
         std::thread::scope(|scope| {
@@ -3499,7 +3552,7 @@ mod account_tests {
                         if worker % 2 == 0 {
                             let mut refreshed = account.clone();
                             refreshed.user.avatar = "a".repeat(4096 + worker * 31 + turn);
-                            store(path, Some(&refreshed));
+                            store(path, &refreshed);
                         }
                         if token(path).as_deref() != Some("test-token") {
                             missing.fetch_add(1, Ordering::Relaxed);
@@ -3572,6 +3625,45 @@ mod child_retry_tests {
     #[test]
     fn one_game_of_several_gets_no_short_wait() {
         assert_eq!(short_wait(games(), "series--first"), None);
+    }
+
+    #[test]
+    fn every_game_of_a_pack_runs_while_one_of_them_does() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        assert!(!crate::is_running(st, "series--first"));
+        // Kept under the pack's id, whichever of its games was started.
+        st.running.lock().unwrap().insert("series".into(), tokio::sync::oneshot::channel().0);
+        assert!(crate::is_running(st, "series--first"));
+        assert!(crate::is_running(st, "series--second"));
+    }
+
+    #[test]
+    fn a_sync_says_close_the_game_only_while_it_runs() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        st.running.lock().unwrap().insert("series".into(), tokio::sync::oneshot::channel().0);
+        let Err(Error::Msg(why)) = reserve_sync(st, "series") else { panic!("the sync went ahead") };
+        assert_eq!(why, crate::CLOSE_FIRST);
+    }
+
+    #[test]
+    fn a_sync_waits_until_a_game_told_to_close_has_ended() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        st.pids.lock().unwrap().insert("series".into(), 42);
+        let Err(Error::Msg(why)) = reserve_sync(st, "series") else { panic!("the sync went ahead") };
+        assert_eq!(why, crate::CLOSE_FIRST);
+    }
+
+    #[test]
+    fn a_second_sync_says_the_saves_are_being_checked() {
+        // Its own id: STARTING is shared by every test.
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        let _first = reserve_sync(st, "synced-twice").unwrap();
+        let Err(Error::Msg(why)) = reserve_sync(st, "synced-twice") else { panic!("the second sync went ahead") };
+        assert_eq!(why, crate::STARTING_OR_SAVES);
     }
 
     #[test]
@@ -3788,13 +3880,30 @@ mod child_retry_tests {
 
 #[cfg(test)]
 mod play_id_tests {
-    use super::play_id;
+    use super::{larger_total, play_id, AccountPlay};
+    use serde_json::json;
 
     fn data_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("rl-play-id-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_quick_menus_total_has_the_accounts_other_pcs_in_it() {
+        let account = AccountPlay { uid: "1".into(), totals: json!({ "games": { "zelda": { "secs": 7200, "last": 5 } } }) };
+        assert_eq!(larger_total(&account, "1", "zelda", 3600), 7200);
+        assert_eq!(larger_total(&account, "1", "zelda", 9000), 9000, "this PC's newest session isn't on the website yet");
+        assert_eq!(larger_total(&account, "1", "other", 60), 60);
+        let none = AccountPlay { uid: "1".into(), totals: serde_json::Value::Null };
+        assert_eq!(larger_total(&none, "1", "zelda", 3600), 3600);
+    }
+
+    #[test]
+    fn another_accounts_total_isnt_shown() {
+        let account = AccountPlay { uid: "1".into(), totals: json!({ "games": { "zelda": { "secs": 7200, "last": 5 } } }) };
+        assert_eq!(larger_total(&account, "2", "zelda", 3600), 3600);
     }
 
     #[test]
