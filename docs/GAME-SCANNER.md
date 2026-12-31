@@ -45,6 +45,7 @@ update this page in the same commit.**
 | PlayStation 3 (`ps3`) | An extracted disc game (`PS3_DISC.SFB`, `PS3_GAME/USRDIR/EBOOT.BIN`); an installed or extracted PSN game (`PARAM.SFO`, `USRDIR/EBOOT.BIN`, `NP...` ID); a `.pkg`; an `.iso` | The folder's files; the `.pkg` header; for an `.iso`, a PS3 folder name, else it fits any disc console | Title ID from `PARAM.SFO` (`BLUS30443`) or the `.pkg`'s content ID. Not read from an `.iso` | Reading a PS3 `.iso` itself |
 | PlayStation 4 (`ps4`) | An extracted game (`eboot.bin` and `sce_sys/param.sfo`, `CUSA...` ID) | The folder's files | Title ID from `param.sfo` (`CUSA00242`) | `.pkg` (PS4 packages are skipped) |
 | PlayStation 5 (`ps5`) | An extracted game (`eboot.bin` and `sce_sys/param.json`, `PPSA...` ID) | The folder's files | Title ID from `param.json` (`PPSA21559`) | |
+| PlayStation Vita (`vita`) | An installed or extracted game (`eboot.bin` and `sce_sys/param.sfo` with a Vita system version and the category `gd`) | The folder's files | Title ID from `param.sfo` (`PCSE00001`) | `.vpk`, `.pkg`; an update's or DLC's folder |
 | Xbox (`xbox`) | `.iso` | What's on the disc (XDVDFS with `default.xbe`) | None | `.xiso` file type, extracted folders (`default.xbe`) |
 | Xbox 360 (`x360`) | `.iso`; an extracted game (the folder holding `default.xex`); Xbox Live Arcade games, title updates and DLC (CON, LIVE and PIRS packages, usually with no file type) | What's on the disc (XDVDFS with `default.xex`); a package's header | Title ID from `default.xex` (`454107EC`), in a disc image or a folder, and which disc of a set it is (its disc number and count); from a package's header | Games on Demand packages (their ID is read when a recomp checks a picked one, but the scan skips them), `.xex` files not named `default` |
 | Saturn (`saturn`) | `.iso`; a `.cue` and its `.bin` tracks; `.chd` | What's on the disc (`SEGA SEGASATURN`); a `.chd` by its folder name, else it fits any disc console | None | `.mdf` |
@@ -68,7 +69,7 @@ A recomp whose `origin` is empty, `other` or `arcade` takes any file that matche
   An archived `.rvz` or `.gcm` counts as GameCube unless its folder is a Wii one, since its header,
   which says which, isn't read. A Genesis `.bin` is only found in an archive with at most four `.bin`
   files: reading a header can mean unpacking what comes before it, and more files aren't one game.
-- **Extracted games** (PS3, PS4, PS5, Switch) are found as one folder, and what's inside them
+- **Extracted games** (PS3, PS4, PS5, PS Vita, Switch) are found as one folder, and what's inside them
   isn't looked through.
 - **Skipped folders:** names starting with `.`, `node_modules` and `windows`. A linked folder is
   looked through once. A scan stops after a million files.
@@ -127,7 +128,7 @@ drive never fills with 30 folders. The core checks this again when it makes them
 ## How a found file is matched to a recomp
 
 1. **Console.** A title match has to fit the recomp's `origin` (from the table above). A file the
-   scanner couldn't place fits any console that uses discs, never a cartridge one. A PS3 or PS5
+   scanner couldn't place fits any console that uses discs, never a cartridge one. A PS3, PS5 or PS Vita
    game fits only a recomp that names that console, not one without a console.
 2. **Name.** Every word of the catalog's game name has to be in the file's title or file name,
    and at least half the file's words have to be the game's. Bracketed tags (`(USA)`, `[v0]`),
@@ -135,7 +136,7 @@ drive never fills with 30 folders. The core checks this again when it makes them
    number the game's name doesn't have rules it out (`Gears of War 2` isn't `Gears of War`), but
    `Disc 2` or `Part 2` doesn't.
 3. **ID, by itself.** A listed ID can find a loose disc by itself, including when a recomp supports
-   discs from another console. An extracted PS3, PS4 or PS5 game and an arcade set also match when
+   discs from another console. An extracted PS3, PS4, PS5 or PS Vita game and an arcade set also match when
    the catalog's `copy_ids` lists their ID, since their own titles often differ from the catalog's.
 4. **ID check.** When the catalog lists `copy_ids` or the recomp lists `check.ids`, a copy whose
    ID was read and is another game's is refused. A shorter listed ID matches every ID that starts

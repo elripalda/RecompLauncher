@@ -7,6 +7,8 @@
 const ACC_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>';
 const CLOUD_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6A3.8 3.8 0 0 1 17.5 18z"/></svg>';
 const SITE = 'https://recomplauncher.com';
+// A game's page on the website.
+const siteGame = (id) => SITE + '/game/' + encodeURIComponent(id);
 S.account = { signedIn: false };
 S.saves = {};
 // The signed-in player's reports (Settings > Reviews > Your Reviews), with developers' answers.

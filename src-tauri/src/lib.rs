@@ -3138,10 +3138,10 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
             // A build ID is the exception: it's read from the package or folder itself.
             let by_build = !need.check.nup_build_id.is_empty() && matches!(r.system.as_str(), "switch" | "switch2");
             // So is a listed title ID for a PlayStation folder: its param.sfo says which game it is.
-            let by_title_id = !want.is_empty() && matches!(r.system.as_str(), "ps3" | "ps4" | "ps5");
+            let by_title_id = !want.is_empty() && matches!(r.system.as_str(), "ps3" | "ps4" | "ps5" | "vita");
             let matched_by_title = !by_build
                 && !by_title_id
-                && (matches!(r.system.as_str(), "ps3" | "ps4" | "ps5" | "switch2") || (r.system == "switch" && r.size == 0));
+                && (matches!(r.system.as_str(), "ps3" | "ps4" | "ps5" | "vita" | "switch2") || (r.system == "switch" && r.size == 0));
             !matched_by_title && id_fits(&r.path) && profile::check_copy(&need, &r.path).is_ok() && box_ok(&r.path)
         }) {
             out.insert(id.to_string(), r.clone());

@@ -21,7 +21,7 @@ function kit(scores, more) {
   const c = vm.createContext({
     S, N_: (s) => s, t: (s) => s, esc: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
-    fmtNum: String, viaPx: () => false, SITE: 'https://site', XMARK: 'x', byId: () => null, modal: fakeModal, $: (sel, root) => root.part(sel),
+    fmtNum: String, viaPx: () => false, siteGame: (id) => 'https://site/game/' + id, XMARK: 'x', byId: () => null, modal: fakeModal, $: (sel, root) => root.part(sel),
     repItem: (x) => `<i>${x.version}</i>`, RUN_WORD: { runs: 'Plays Great', issues: 'Has Problems', broken: 'Won\'t Run' },
   });
   const src = [...CONSTS.map((k) => line(app, k)), ...FNS.map((k) => fn(app, k)), inner(tv, 'tvRuns'), inner(phone, 'revScore')].join('\n');
