@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const ADDED = require('./added-games.cjs');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
 const app = read('app.js'), tv = read('tv.js'), code = read('player-games.js');
@@ -120,7 +121,7 @@ test('Play starts the game once its file is picked again', async () => {
   const env = {
     S: { uninstalling: new Set(), running: new Set(), library: {}, os: 'windows' },
     STARTING: new Map(), STARTING_SHOWS_MS: 1000, paintStarting: () => {},
-    parentId: () => 'emu', subOf: () => true, updateBuildDue: () => false, askNewOpts: async () => false,
+    parentId: () => 'emu', subOf: () => true, isMissing: () => false, updateBuildDue: () => false, askNewOpts: async () => false,
     document: { body: { classList: { contains: () => false } } }, window: {},
     invoke: async (cmd) => { starts.push(cmd); if (starts.length === 1) throw new Error('NEED_FILE|D:/old/one.iso'); },
     fileGone: async (id, file, play) => play(),
@@ -173,9 +174,57 @@ test('an added game is never picked in the program\'s menu', () => {
   assert.equal(picks({ parent: 'emu' }), true);
 });
 
-test('Big Picture has the same three things as the desktop\'s menu', () => {
-  for (const what of ['addPlayerGames', 'movePlayerGame', 'removePlayerGame']) assert.match(tv, new RegExp(`window\\.${what}\\(id\\)`));
-  for (const act of ['add-games', 'game-file', 'game-out']) assert.match(fn('gameMenu'), new RegExp(`act: '${act}'`));
+// A program, a game added to it and a plain game, for code of the page that is run on its own here.
+// What it asks beside `known` is about other things: that answers with nothing.
+const three = () => ({
+  library: { emu: { id: 'emu', name: 'Emu' }, 'emu--one': { id: 'emu--one', name: 'One', parent: 'emu', added: 'D:/g/one.iso' }, plain: { id: 'plain', name: 'Plain' } },
+  gameSets: { emu: { takes: ['iso'], games: [] } }, mods: {}, setup: {}, settings: { ui: {} }, updates: {}, jobs: {}, running: new Set(), uninstalling: new Set(), view: 'library',
+});
+function run(src, name, known) {
+  const all = { t: (s) => s, tf: (s) => s, esc: (s) => s, parentId: (id) => id.split('--')[0], TV: { back: [] }, ...known, window: known.window || {} };
+  all.window.hasOwnPlaytime = () => false;
+  const nothing = () => '';
+  const env = new Proxy(all, { has: (o, k) => k in o || !(k in globalThis), get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : nothing) });
+  return new Function('env', `with (env) { ${src}\nreturn ${name}; }`)(env);
+}
+const tvFn = (name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0];
+const tvSet = (name) => tv.match(new RegExp(`^  window\\.${name} = [^]*?^  }\\)?;`, 'm'))[0];
+const lists = { pins: () => [], favs: () => [], newPrepOpts: () => [], mainActs: () => [] };
+const rules = `${ADDED}${fn('canUninstall')}`;
+const menuOf = (id, S = three()) => run(`${rules}\n${fn('gameMenu')}`, 'gameMenu', { S, byId: (x) => ({ id: x }), ...lists })(id).map((x) => x.act);
+const sheetOf = (id, S = three()) => run(`${rules}\n${tvFn('gameSheetParts')}`, 'gameSheetParts', { S, libAppOf: (x) => ({ id: x, name: x }), GAMEVIEWS: ['game'], ...lists })(id).items;
+const labels = (id, S) => sheetOf(id, S).map((x) => x.label);
+
+test('an added game\'s menu takes it out of the Library, and does not uninstall its program', () => {
+  const acts = menuOf('emu--one');
+  assert.ok(acts.includes('game-file') && acts.includes('game-out'), acts.join(' '));
+  assert.ok(!acts.includes('uninstall') && !acts.includes('add-games'), acts.join(' '));
+});
+
+test('the program\'s menu adds games and uninstalls it', () => {
+  const acts = menuOf('emu');
+  assert.ok(acts.includes('add-games') && acts.includes('uninstall') && !acts.includes('game-out'), acts.join(' '));
+});
+
+test('any other game\'s menu only has Uninstall, and not while that runs', () => {
+  const S = three();
+  assert.ok(menuOf('plain', S).includes('uninstall') && !menuOf('plain', S).includes('game-out'));
+  S.uninstalling.add('plain');
+  assert.ok(!menuOf('plain', S).includes('uninstall'));
+});
+
+test('Big Picture\'s Options have the same for each', () => {
+  const added = labels('emu--one');
+  assert.ok(added.includes('Pick Its File Again') && added.includes('Remove from Library') && !added.includes('Uninstall'), added.join(', '));
+  assert.ok(labels('emu').includes('Uninstall') && !labels('emu').includes('Remove from Library'));
+  assert.ok(labels('plain').includes('Uninstall') && !labels('plain').includes('Remove from Library'));
+});
+
+test('Big Picture\'s Remove from Library is for the game it was opened on', () => {
+  const out = [], S = three();
+  const items = run(`${rules}\n${tvFn('gameSheetParts')}`, 'gameSheetParts', { S, libAppOf: () => ({ name: 'One' }), GAMEVIEWS: ['game'], ...lists, window: { removePlayerGame: (id) => out.push(id) } })('emu--one').items;
+  items.find((x) => x.label === 'Remove from Library').run();
+  assert.deepEqual(out, ['emu--one']);
 });
 
 test('an added game has no Launcher Support box', () => {
@@ -193,9 +242,28 @@ test('an added game\'s page has no Updates tab, though its program has releases'
 
 test('Manage and Big Picture\'s Options leave the releases to the program', () => {
   assert.match(fn('manageTab'), /inst\.added_by \|\| inst\.added \? '' : card\(t\('Updates'\)/);
-  assert.match(tv, /g\.added \? \[\] : \[\{ label: t\('Older releases'\)/);
+  assert.ok(labels('plain').includes('Older releases') && !labels('emu--one').includes('Older releases'));
 });
 
 test('a game that is in the Library has no tick in Big Picture\'s list, as on the desktop', () => {
-  assert.match(tv, /icon: mark\(f\.on\), off: f\.have/);
+  const c = { TV: { sheet: null }, setTimeout: () => {} };
+  const window = {};
+  run(`${code.match(/^const (?:tickedOf|allTicked|tickAll|addWords) = .*$/mg).join('\n')}\n${tvSet('tvTicks')}`, 'window', { ...c, window, sheet: (title, items) => { c.TV.sheet = { items }; } });
+  window.tvTicks('Add', [{ ...ONE, on: true }, { ...HAD, on: false }], () => '');
+  const [, , one, had] = c.TV.sheet.items;
+  assert.deepEqual([one.icon, !!one.off, had.icon, had.off], ['ticked', false, 'unticked', true]);
+});
+
+test('Back in Big Picture does not go to a game that was taken out', () => {
+  const TV = { on: true, view: 'gsaves', arg: 'emu--one', back: [{ view: 'library', arg: null }, { view: 'game', arg: 'emu--one' }] };
+  const window = {};
+  run(tvSet('tvLeaveGame'), 'window', { TV, window, GAMEVIEWS: ['game', 'gsaves'] });
+  window.tvLeaveGame('emu--one', 'emu');
+  assert.deepEqual([TV.arg, TV.back.map((b) => b.view)], ['emu', ['library']]);
+});
+
+test('Storage lists what has a folder: the program, not the games added to it', () => {
+  const S = three();
+  const page = run(tvFn('pageStorage'), 'pageStorage', { S, TV: { sizes: { sizes: {}, drives: [] } }, region: (s) => s, installed: () => Object.values(S.library).map((g) => ({ g, a: { name: g.name } })) })();
+  assert.deepEqual([...page.matchAll(/data-id="([^"]*)"/g)].map((m) => m[1]), ['emu', 'plain']);
 });

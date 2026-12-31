@@ -636,17 +636,17 @@ fn store_pick<'a>(entry: &Value, os: &str, rels: &'a [Release]) -> StorePick<'a>
     StorePick::Release(r)
 }
 
-/// The project's releases for an install, with the one the store let out among them: looked up by
-/// its tag when the list lacks it. Not for a version the player picked (`tag`), unless it's that
-/// one (an update comes by name). An error when that release is gone.
+/// The project's releases for an install, with the one it names among them: the version the player
+/// picked (`tag`), else the one the store let out. Looked up by its tag when the list lacks it (it's
+/// only the newest 30). An error when that release is gone.
 async fn releases_to_install(st: &App, entry: &Value, id: &str, tag: Option<&str>) -> Res<Vec<Release>> {
     let repo = str_of(entry, "repo");
     let f = catalog::releases_within(&st.http, &st.dir, repo, 600).await?;
     let mut rels = serde_json::from_value(f.data)?;
-    let store_tag = catalog_tag_for(entry, os_for(st, entry, id)).filter(|s| tag.map_or(true, |t| same_tag(t, s)));
-    let Some(t) = store_tag else { return Ok(rels) };
+    let named = tag.map(str::to_string).or_else(|| catalog_tag_for(entry, os_for(st, entry, id)));
+    let Some(t) = named else { return Ok(rels) };
     if !catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, f.offline, true).await? {
-        trail::note(format!("Install {id}: {t}, the version the store let out, isn't on its project anymore"));
+        trail::note(format!("Install {id}: {t} isn't on its project anymore"));
         return Err(Error::Msg(NOT_AVAILABLE.into()));
     }
     Ok(rels)
@@ -1645,6 +1645,9 @@ async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<Str
                 } else if gone {
                     trail::note(format!("Install {id}: {io}"));
                     Error::Msg("A folder the install was using isn't there anymore (a drive was unplugged or renamed, or a network folder dropped). Check the library folder in Settings → Games and Folders and try again.".into())
+                } else if code.is_none() {
+                    // Not the system's error but the archive's own (a wrong checksum in it).
+                    install::couldnt_unpack(Error::Io(io))
                 } else {
                     Error::Io(io)
                 }
@@ -1690,7 +1693,11 @@ async fn release_builds(st: State<'_, App>, id: String) -> Res<Value> {
     }
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let Some(entry) = catalog::app(&cat, &id) else { return Ok(Value::Null) };
-    let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, str_of(entry, "repo"), false).await?.data)?;
+    let repo = str_of(entry, "repo");
+    let f = catalog::releases(&st.http, &st.dir, repo, false).await?;
+    let mut rels: Vec<Release> = serde_json::from_value(f.data)?;
+    // The version installed can be older than the list, which is the newest 30 only.
+    catalog::find_release(&st.http, &st.dir, repo, &mut rels, &tag, f.offline, false).await?;
     let both = release_on(&rels, &tag).and_then(|rel| linux_and_windows(&st, entry, rel));
     Ok(both.map(|(linux, windows)| json!({ "linux": linux.name, "windows": windows.name })).unwrap_or(Value::Null))
 }
@@ -2855,10 +2862,10 @@ async fn fs_extract(path: String) -> Res<String> {
         }
     }
     let d2 = dest.clone();
-    let r = tauri::async_runtime::spawn_blocking(move || gamebanana::extract(&file, &d2)).await.map_err(|e| Error::Msg(e.to_string()))?;
+    let r = tauri::async_runtime::spawn_blocking(move || install::extract(&file, &d2, &mut install::Room::endless())).await.map_err(|e| Error::Msg(e.to_string()))?;
     if let Err(e) = r {
         let _ = std::fs::remove_dir_all(&dest);
-        return Err(e);
+        return Err(install::couldnt_unpack(e));
     }
     // A single folder inside: open that one.
     let items: Vec<_> = std::fs::read_dir(&dest).map(|r| r.flatten().collect()).unwrap_or_default();
@@ -4812,7 +4819,7 @@ fn start_game_with_monitor_context(
     };
     // The player's look: ReShade where the game will load it, for this start only.
     let mut look_route: Option<&'static str> = None;
-    let look_run = match if clean { Ok(None) } else { look_plan(&st, id, &g, prof.as_ref(), &exe) } {
+    let look_run = match if clean { Ok(None) } else { look_plan(&st, id, &g, &exe) } {
         Ok(Some((look, lines, api))) => {
             // A game that can go either way: the way in that last worked for it.
             let (api, route) = looks::route_for(&st.dir, id, api);
@@ -7533,22 +7540,15 @@ fn ui_data(name: String) -> Res<Value> {
 #[tauri::command(async)]
 fn looks_info(app: AppHandle, st: State<'_, App>, id: String) -> Res<LooksInfo> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let prof = profile_of(&st, &id, &g);
-    let pl = prof.as_ref().and_then(|p| p.looks.clone());
+    let pl = game_looks(&st, &id, profile_of(&st, &id, &g).as_ref());
     let why = if cfg!(target_os = "macos") {
         "Shaders work on Windows and Linux.".to_string()
-    } else if !cfg!(windows) && !looks::vkbasalt_installed() {
-        VKBASALT_MISSING.to_string()
-    } else if let Some(pl) = pl.as_ref().filter(|p| !p.allowed) {
-        if pl.reason.is_empty() { "This game doesn't work with shaders.".into() } else { pl.reason.clone() }
     } else {
-        String::new()
+        looks_refused(&pl).unwrap_or_default()
     };
-    let cat = cached_catalog(&st);
-    let lines = pl.as_ref().map(|p| p.lines).filter(|&n| n > 0).unwrap_or_else(|| looks::lines_for(catalog::app(&cat, &id).map(|e| str_of(e, "origin")).unwrap_or("")));
     let skip = looks::shots_with_look(&st.dir, &id);
     let shot = shots_shown(&app, &g.name).into_iter().find(|p| !skip.iter().any(|s| p.file_name().and_then(|n| n.to_str()) == Some(s))).map(|p| p.display().to_string());
-    Ok(LooksInfo { ok: why.is_empty(), why, look: g.look.clone(), amount: g.look_amount, lines, reshade: looks::have_version(&st.dir), shot })
+    Ok(LooksInfo { ok: why.is_empty(), why, look: g.look.clone(), amount: g.look_amount, lines: pl.lines, reshade: looks::have_version(&st.dir), shot })
 }
 
 #[tauri::command(async)]
@@ -7965,13 +7965,15 @@ fn look_for_games(st: &App, id: &str, path: PathBuf) -> Res<Vec<FoundGame>> {
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let takes = takes_of(st, &g);
     let files = if path.is_dir() {
-        player_games::files_in(&path, &takes)
+        player_games::files_in(&path, &takes)?
     } else {
         usable_file(st, &g, &path)?;
         vec![path]
     };
+    let in_library: Vec<PathBuf> = g.player_games.iter().map(|x| player_games::real_file(&x.file)).collect();
     let found = |file: PathBuf| {
-        let have = g.player_games.iter().find(|x| library::same_path(&x.file, &file));
+        let real = player_games::real_file(&file);
+        let have = in_library.iter().position(|x| library::same_path(x, &real)).map(|i| &g.player_games[i]);
         let place = takes.place(&file);
         let (name, console) = have.map_or_else(|| player_games::known_as(&place), |x| (x.name.clone(), x.console.clone()));
         FoundGame { name, console, have: have.is_some(), place: player_games::name_of(&place), file }
@@ -8025,7 +8027,8 @@ fn move_player_game(st: &App, id: &str, file: PathBuf) -> Res<()> {
     let p = player_game(st, id)?;
     usable_file(st, &p.g, &file)?;
     let mut list = p.g.player_games.clone();
-    if list.iter().any(|g| library::same_path(&g.file, &file) && g.id != p.game.id) {
+    let real = player_games::real_file(&file);
+    if list.iter().any(|g| g.id != p.game.id && library::same_path(&player_games::real_file(&g.file), &real)) {
         return Err(Error::Msg("That file is another game in your Library.".into()));
     }
     list.iter_mut().filter(|g| g.id == p.game.id).for_each(|g| g.file = file.clone());
@@ -9071,7 +9074,7 @@ fn unpack_copy(st: &App, need: &profile::GameCopy, i: &inputs::Input, file: &Pat
         return Ok(found);
     }
     let staging = st.dir.join("cache").join("unpack-copy");
-    install::unpack(file, &target, &staging).map_err(|e| format!("Couldn't unpack it: {e}"))?;
+    install::unpack(file, &target, &staging).map_err(|e| e.to_string())?;
     copy_in(need, i, &target).ok_or_else(|| format!("It's unpacked in {}, but the game isn't in it. Pick the game's file or folder from there.", target.display()))
 }
 
@@ -9425,33 +9428,47 @@ fn reshade_mirror(st: &App) -> Option<looks::Source> {
 /// Why looks are off on a Linux PC without vkBasalt.
 const VKBASALT_MISSING: &str = "Shaders on Linux use vkBasalt. Install it from your distro's packages (it's usually called vkbasalt), then start the game again.";
 
-/// The look a game starts with: Ok(None) for none, Err with a reason when it has one that can't be used.
-fn look_plan(st: &App, id: &str, g: &Installed, prof: Option<&profile::Profile>, exe: &Path) -> Result<Option<(&'static looks::LookDef, u32, looks::Api)>, Option<String>> {
+/// What a game's setup file says about shaders, with the screen's lines worked out when it doesn't.
+fn game_looks(st: &App, id: &str, prof: Option<&profile::Profile>) -> looks::ProfileLooks {
+    let mut pl = prof.and_then(|p| p.looks.clone()).unwrap_or_else(|| looks::ProfileLooks { allowed: true, r#in: "main".into(), ..Default::default() });
+    if pl.lines == 0 {
+        let cat = cached_catalog(st);
+        pl.lines = looks::lines_for(catalog::app(&cat, id).map(|e| str_of(e, "origin")).unwrap_or(""));
+    }
+    pl
+}
+
+/// Why this game can't have a shader here, for its Shaders tab and for Play. The game's own reason
+/// comes first: installing vkBasalt wouldn't help a game that doesn't work with shaders.
+fn looks_refused(pl: &looks::ProfileLooks) -> Option<String> {
+    if !pl.allowed {
+        return Some(if pl.reason.is_empty() { "This game doesn't work with shaders.".into() } else { pl.reason.clone() });
+    }
+    let missing = !cfg!(windows) && !looks::vkbasalt_installed();
+    missing.then(|| VKBASALT_MISSING.into())
+}
+
+/// The look a game starts with: Ok(None) for none, Err with a reason when it has one that can't be
+/// used. What the setup file says about shaders is about the game, not about setting it up, so it
+/// counts too when Easy Setup is skipped and for a program the player picked.
+fn look_plan(st: &App, id: &str, g: &Installed, exe: &Path) -> Result<Option<(&'static looks::LookDef, u32, looks::Api)>, Option<String>> {
     let Some(look) = looks::find(&g.look) else { return Ok(None) };
     if cfg!(target_os = "macos") {
         return Err(None);
     }
-    if !cfg!(windows) && !looks::vkbasalt_installed() {
-        return Err(Some(VKBASALT_MISSING.into()));
-    }
-    let pl = prof.and_then(|p| p.looks.clone()).unwrap_or_else(|| looks::ProfileLooks { allowed: true, r#in: "main".into(), ..Default::default() });
-    if !pl.allowed {
-        return Err(Some(if pl.reason.is_empty() { "This game doesn't work with shaders.".into() } else { pl.reason.clone() }));
+    let prof = profile_of(st, id, g);
+    let pl = game_looks(st, id, prof.as_ref());
+    if let Some(why) = looks_refused(&pl) {
+        return Err(Some(why));
     }
     if cfg!(windows) && looks::have_version(&st.dir).is_none() {
         return Err(None);
     }
-    let lines = if pl.lines > 0 {
-        pl.lines
-    } else {
-        let cat = cached_catalog(st);
-        looks::lines_for(catalog::app(&cat, id).map(|e| str_of(e, "origin")).unwrap_or(""))
-    };
     let from_setting = (!pl.graphics_key.is_empty())
-        .then(|| prof.and_then(|p| p.config_file(&pl.r#in, &g.path)).and_then(|f| f.get(&pl.graphics_key)).and_then(|v| looks::Api::from_name(&v)))
+        .then(|| prof.as_ref().and_then(|p| p.config_file(&pl.r#in, &g.path)).and_then(|f| f.get(&pl.graphics_key)).and_then(|v| looks::Api::from_name(&v)))
         .flatten();
     let api = from_setting.or_else(|| looks::Api::from_name(&pl.graphics)).unwrap_or_else(|| looks::detect(exe));
-    Ok(Some((look, lines, api)))
+    Ok(Some((look, pl.lines, api)))
 }
 
 /// Back to the game: the launcher steps aside (the game is the window under it).
@@ -11840,7 +11857,7 @@ async fn build_check(st: State<'_, App>, ids: Vec<String>) -> Res<HashMap<String
 async fn builds_here(st: &App, ids: Vec<String>) -> Res<HashMap<String, bool>> {
     const NEW_PER_LAUNCH: usize = 5;
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
-    let (os, arch) = (assets::os_now(), assets::arch_now());
+    let os = assets::os_now();
     let mut out = HashMap::new();
     let mut asked = 0;
     for id in ids.into_iter().take(80) {
@@ -11871,17 +11888,20 @@ async fn builds_here(st: &App, ids: Vec<String>) -> Res<HashMap<String, bool>> {
                 continue;
             }
         }
-        let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
-        let has = match store_pick(entry, os, &rels) {
-            StorePick::Release(_) => Some(true),
-            StorePick::NoBuild | StorePick::Missing => Some(false),
-            StorePick::Usual => catalog::latest(&rels).map(|r| assets::pick(&r.assets, os, arch, pattern).is_some()),
-        };
-        if let Some(has) = has {
+        if let Some(has) = installs_here(entry, &rels, os) {
             out.insert(id.clone(), has);
         }
     }
     Ok(out)
+}
+
+/// Whether the release an install takes by itself has a build for `os`. None for a project with no
+/// release yet.
+fn installs_here(entry: &Value, rels: &[Release], os: &str) -> Option<bool> {
+    let newest = catalog::latest(rels)?;
+    let has_build = |r: &Release| can_install(Some(entry), r, os);
+    let taken = release_to_install(None, &store_pick(entry, os, rels), rels, newest, has_build);
+    Some(taken.is_ok_and(|(r, _)| has_build(r)))
 }
 
 /// What's new for the installed games: their releases from the last 60 days, newest first.
@@ -11916,14 +11936,13 @@ async fn news_for(st: &App) -> Res<Vec<News>> {
         let Ok(rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
         for r in rels.iter().filter(|r| !r.draft).take(3) {
             let date = r.published_at.clone().unwrap_or_default();
-            let when = chrono::DateTime::parse_from_rfc3339(&date).map(|d| d.with_timezone(&chrono::Utc)).ok();
-            if when.map(|w| w < cutoff).unwrap_or(true) {
+            if catalog::moment(&date).map_or(true, |w| w < cutoff) {
                 continue;
             }
             out.push(news_item(&g, r));
         }
     }
-    out.sort_by(|a, b| b.date.cmp(&a.date));
+    out.sort_by_key(|n| std::cmp::Reverse(catalog::moment(&n.date)));
     out.truncate(10);
     Ok(out)
 }
@@ -19852,6 +19871,16 @@ mod tests {
         let (d, app, g) = started_exe_case("skipped", true, false, library::SetupMode::Own);
         assert_eq!(own_road(&app, "g", &g), Some(None));
         assert_eq!(started_exe(&app, "g", &g), Some(d.join("game/mine.exe")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_game_that_takes_no_shader_starts_without_one_when_easy_setup_is_skipped() {
+        let (d, app, mut g) = started_exe_case("no-shader", true, false, library::SetupMode::Own);
+        std::fs::write(d.join("game/recomplauncher.json"), r#"{"format":1,"start":{"program":["theirs.exe"]},"looks":{"allowed":false,"reason":"It has its own filters."}}"#).unwrap();
+        g.look = "crt".into();
+        assert_eq!(look_plan(&app, "g", &g, &d.join("game/mine.exe")).err(), Some(Some("It has its own filters.".into())));
         let _ = std::fs::remove_dir_all(&d);
     }
 
