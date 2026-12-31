@@ -1890,9 +1890,9 @@ body.light .scan-pill.built{color:#5b3fd1!important}
 /* The green above is made for a dark page: on the light theme it was too pale to read. */
 body.light .scan-pill.ok{color:var(--ok)!important;border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
 .scan-pill i svg{width:13px;height:13px;display:block}
-.scan-pill.warn{color:#FFC861!important;border-color:rgba(255,200,97,.32);background:rgba(255,200,97,.08)}
-.scan-pill.warn i{background:#FFC861;color:#1d1300}
-.scan-pill.bad{color:var(--bad)!important;border-color:rgba(255,94,122,.35);background:rgba(255,94,122,.08)}
+.scan-pill.warn{color:var(--warn)!important;border-color:color-mix(in srgb,var(--warn) 38%,transparent);background:color-mix(in srgb,var(--warn) 9%,transparent)}
+.scan-pill.warn i{background:var(--warn);color:#1d1300}
+.scan-pill.bad{color:var(--bad)!important;border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 12%,transparent)}
 .scan-pill.bad i{background:var(--bad);color:#1d0006}
 .dl-notes{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--dim);opacity:.45;transition:opacity .15s,background-color .15s,color .15s}
 .dl-row:hover .dl-notes,.dl-notes:focus-visible,.dl-notes.pad-focus{opacity:1}
@@ -2294,7 +2294,7 @@ body.light .vpill{background:rgba(7,117,112,.08);box-shadow:inset 0 0 0 1px rgba
 body.light .rep-pxtag.rep-like{background:rgba(7,117,112,.08);border-color:rgba(7,117,112,.3)}
 body.light .follow-btn.on{border-color:rgba(7,117,112,.35);background:rgba(7,117,112,.08)}
 /* Fills in the darker warning and error colours take paper-coloured words and icons. */
-body.light :is(.btn.main.bad,.dev-item.warn svg,.dev-item.err svg,.scan-pill.bad i){color:var(--paper)}
+body.light :is(.btn.main.bad,.dev-item.warn svg,.dev-item.err svg,.scan-pill:is(.warn,.bad) i){color:var(--paper)}
 /* A game's header: the art fades out sooner, so its name and details sit on paper, not on the
    picture's darker half, and they lose the dark glow they have on the dark theme. */
 body.light .gp-hero>img{-webkit-mask-image:linear-gradient(180deg,#000 22%,rgba(0,0,0,.35) 52%,transparent 78%);mask-image:linear-gradient(180deg,#000 22%,rgba(0,0,0,.35) 52%,transparent 78%)}
@@ -3281,7 +3281,7 @@ body.light .ach-type.t-win{color:#9a6b00}body.light .ach-type.t-progression{colo
 .proxy-fields #proxy-user,.proxy-fields #proxy-pass{width:130px}
 /* Easy Setup's NVIDIA DLSS row: no file to choose, a thin bar while it downloads. */
 /* The scan pill: a plain label. */
-button.scan-pill{font:inherit;cursor:pointer}
+button.scan-pill{font:inherit;font-weight:700;cursor:pointer}
 button.scan-pill:hover{filter:brightness(1.15)}
 .scan-pop{position:fixed;z-index:80;max-width:288px;padding:10px 14px;border-radius:12px;background:var(--panel2,#1b2333);color:var(--ink,#eef3f8);font-size:13px;line-height:1.45;box-shadow:0 14px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.08)}
 /* A listing the catalog replaced: Move to It. */

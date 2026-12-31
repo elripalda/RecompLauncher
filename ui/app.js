@@ -7166,21 +7166,22 @@ function dlPhase(id) {
   if (!S.jobs[id]) return t('Paused');
   return j.phase === 'download' && j.total ? tf('Downloading · {pct}%', { pct: pct(j) }) : progLabel(j)[0] || t('Getting ready');
 }
-// How the store checked one exact file, as one plain label: Safe (or Safe Update), Checking,
-// Not verified, or Not Scanned for a file it never scanned. The store scans one file per system of a
-// release, so the label is about the file the player has or is about to get, never the release: the
-// core compares them (scans.rs). Safe carries VirusTotal's mark, the scanner the store uses; how many
-// engines looked stays out of what players see.
+// How the store checked one exact file, as one plain label: Safe (or Safe Update), Minor Warning,
+// Virus Warning, Checking, or Not Scanned for a file it never scanned. The store decides which one
+// it is, never the launcher. It scans one file per system of a release, so the label is about the
+// file the player has or is about to get, never the release: the core compares them (scans.rs). Safe
+// carries VirusTotal's mark, the scanner the store uses; how many engines looked stays out of what
+// players see.
 // What's asked about (h): `id` and `tag`, the release; `file` and `sha256`, the file as its record
 // has it (haveFile, wasFile), or `next: true` for the file an install would get (nextFile).
 S.scans = S.scans || {};
 const VT_MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.87 12 0 22.68h24V1.32H0zm10.73 8.52H5.28l8.637-8.448L5.28 3.48H21.6z"/></svg>';
 const scanAsk = new Map();
-const SCAN_TIP = N_('Scanned before release and checked by the RecompStore team.');
 const NOT_SCANNED_TIP = N_('The store hasn\'t scanned this file. That doesn\'t mean anything is wrong with it.');
 const SCAN_AGAIN = 600e3;
-// The file an installed game has.
-const haveFile = (g) => ({ id: g.id, tag: g.tag, file: g.asset || '', sha256: g.sha256 || '' });
+// The file an installed game has. One game of a pack is asked about as its pack, as in nextFile; a
+// game the player added themselves keeps its own id, which the store knows nothing about.
+const haveFile = (g) => ({ id: updateIdOf(g.id), tag: g.tag, file: g.asset || '', sha256: g.sha256 || '' });
 // The file a finished download got (a line of the history). One from before the history kept the
 // file: the game's own when this was its newest download, else none, which reads Not Scanned (an
 // older one may have been another build of the same release).
@@ -7198,32 +7199,40 @@ const nextFile = (id, tag, more) => Object.assign({ id: parentId(id), tag, next:
 // The file Install gets for a game that isn't installed: from the release the store let out.
 const relFile = (a, more) => nextFile(a.id, storeTag(a) || a.version || '', more);
 const scanKey = (h) => [h.id + '@' + h.tag, h.next ? 'next' : 'have', h.file || '', h.sha256 || h.had || ''].join('|');
-// The label: { cls, ic, text, tip }, or null while it isn't known. Asked once; again at most every
-// 10 minutes while the store is still checking (so an okay shows up), when it couldn't be asked, and
-// for a file still to come (its developer may replace it).
+// The label: { cls, ic, text, tip }, or null while it isn't known. Asked again at most every 10
+// minutes: an answer can change (the store finishes a check, okays a file or takes the game down), and
+// the developer can replace a file still to come. The core keeps an answer for an hour, but asks the
+// store anew about one that's still being checked or that the team can okay any moment.
 function scanInfo(h) {
   const key = scanKey(h), got = S.scans[key], last = scanAsk.get(key) || 0;
-  const waiting = !!got && got.check === 'wait';
-  const again = (!got || waiting || h.next) && Date.now() - last > SCAN_AGAIN;
-  if (again) {
+  if (Date.now() - last > SCAN_AGAIN) {
     scanAsk.set(key, Date.now());
-    askScan(h, key, waiting);
+    askScan(h, !!got && ['wait', 'minor'].includes(got.check));
   }
   if (!got) return null;
   switch (got.check) {
-    case 'ok': return { cls: 'ok', ic: VT_MARK, text: h.update ? t('Safe Update') : t('Safe'), tip: t(SCAN_TIP) };
-    case 'wait': return { cls: 'wait', ic: '…', text: t('Checking'), tip: t(SCAN_TIP) };
-    case 'bad': return { cls: 'bad', ic: '✕', text: t('Not verified'), tip: t(SCAN_TIP) };
+    case 'ok': return { cls: 'ok', ic: VT_MARK, text: h.update ? t('Safe Update') : t('Safe'), tip: t('The store scanned this file for viruses and cleared it.') };
+    case 'wait': return { cls: 'wait', ic: '…', text: t('Checking'), tip: t('The store hasn\'t finished checking this file yet.') };
+    case 'minor': return { cls: 'warn', ic: '!', text: t('Minor Warning'), tip: t('One or two virus scanners found something in this file. That\'s often a false alarm.') };
+    case 'bad': return { cls: 'bad', ic: '✕', text: t('Virus Warning'), tip: t('The virus scan found something in this file.') };
     default: return { cls: 'none', ic: '–', text: t('Not Scanned'), tip: t(NOT_SCANNED_TIP) };
   }
 }
-async function askScan(h, key, force) {
+// The core's answer about one file, kept for the labels drawn with it. Null: the store doesn't have
+// the game (any more), so there's no label, whatever it said before. Undefined: it couldn't be asked,
+// and the label stays as it was.
+async function askScan(h, force) {
+  const key = scanKey(h);
   const ask = { id: h.id, tag: h.tag, file: h.file || null, sha256: h.sha256 || null, next: !!h.next, force };
-  const got = await invoke('scan_info', ask).catch(() => null);
-  if (!got || !got.check) return;
-  const was = S.scans[key];
-  S.scans[key] = got;
-  if (was && was.check === got.check && was.link === got.link) return;
+  const got = await invoke('scan_info', ask).catch(() => undefined);
+  if (got === undefined) return undefined;
+  const was = S.scans[key] || {};
+  if (got) S.scans[key] = got;
+  else delete S.scans[key];
+  if (got ? was.check !== got.check || was.link !== got.link : was.check) redrawScan(h, key);
+  return got;
+}
+function redrawScan(h, key) {
   for (const el of document.querySelectorAll(`[data-scan="${CSS.escape(key)}"]`)) el.outerHTML = scanPill(Object.assign({}, h, { plain: 'plain' in el.dataset, update: 'update' in el.dataset }));
   if (document.body.classList.contains('tv-on') && window.tvRefresh) window.tvRefresh();
 }
@@ -7233,11 +7242,12 @@ function scanPill(h) {
   const key = scanKey(h), info = scanInfo(h);
   const at = `data-scan="${esc(key)}"${h.plain ? ' data-plain' : ''}${h.update ? ' data-update' : ''}`;
   if (!info) return `<span ${at}></span>`;
-  const link = info.cls === 'ok' && !h.plain ? String(S.scans[key].link || '') : '';
+  const link = String(S.scans[key].link || '');
   const inner = `<i>${info.ic}</i>${esc(info.text)}`;
-  if (/^https:\/\//.test(link)) return `<button type="button" class="scan-pill ok" ${at} data-act="scan-report" data-url="${esc(link)}" title="${esc(t('Open the VirusTotal report'))}">${inner}</button>`;
-  const tip = info.cls === 'ok' ? t('Checked by the RecompStore team') : info.tip;
-  return `<span class="scan-pill ${info.cls}" ${at} title="${esc(tip)}">${inner}</span>`;
+  const opens = !h.plain && info.cls !== 'wait' && /^https:\/\//.test(link);
+  if (!opens) return `<span class="scan-pill ${info.cls}" ${at} title="${esc(info.tip)}">${inner}</span>`;
+  const tip = info.tip + '\n' + t('Open the VirusTotal report');
+  return `<button type="button" class="scan-pill ${info.cls}" ${at} data-act="scan-report" data-url="${esc(link)}" title="${esc(tip)}">${inner}</button>`;
 }
 // A Completed row's way to its patch notes: a quiet "i", so the list stays calm.
 const INFO_I = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
