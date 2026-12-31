@@ -411,20 +411,28 @@ pub async fn library_push(app: AppHandle, games: Vec<String>, on: bool) -> Res<V
 
 /// What the website said last (playtime_pull), for the quick menu: it opens over a game and can't
 /// wait for the website.
-static ACCOUNT_PLAY: Mutex<Value> = Mutex::new(Value::Null);
+static ACCOUNT_PLAY: Mutex<AccountPlay> = Mutex::new(AccountPlay { uid: String::new(), totals: Value::Null });
+
+/// The website's totals, and the account they are of: after a sign-out and another sign-in the
+/// first account's time isn't the player's.
+struct AccountPlay {
+    uid: String,
+    totals: Value,
+}
 
 /// A game's play time in seconds with the account's other PCs in it, from this PC's own time (`here`).
 pub fn played_everywhere(dir: &std::path::Path, id: &str, here: u64) -> u64 {
-    if load(dir).is_none() {
-        return here;
-    }
-    larger_total(&ACCOUNT_PLAY.lock().unwrap(), id, here)
+    let Some(a) = load(dir) else { return here };
+    larger_total(&ACCOUNT_PLAY.lock().unwrap(), &a.user.uid, id, here)
 }
 
 /// The account's total already counts this PC, but may not have its newest session yet: the larger
 /// one wins (as ui/games.js withAccount).
-fn larger_total(account: &Value, id: &str, here: u64) -> u64 {
-    account["games"][id]["secs"].as_u64().unwrap_or(0).max(here)
+fn larger_total(account: &AccountPlay, uid: &str, id: &str, here: u64) -> u64 {
+    if account.uid != uid {
+        return here;
+    }
+    account.totals["games"][id]["secs"].as_u64().unwrap_or(0).max(here)
 }
 
 async fn play_call(req: reqwest::RequestBuilder, url: &str) -> Option<Value> {
@@ -475,7 +483,7 @@ pub async fn playtime_pull(app: AppHandle) -> Res<Value> {
     let url = format!("{}?a=play", api());
     let req = st.http.get(&url).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
     let totals = play_call(req, &url).await.unwrap_or(Value::Null);
-    *ACCOUNT_PLAY.lock().unwrap() = totals.clone();
+    *ACCOUNT_PLAY.lock().unwrap() = AccountPlay { uid: a.user.uid, totals: totals.clone() };
     Ok(totals)
 }
 
@@ -3872,7 +3880,7 @@ mod child_retry_tests {
 
 #[cfg(test)]
 mod play_id_tests {
-    use super::{larger_total, play_id};
+    use super::{larger_total, play_id, AccountPlay};
     use serde_json::json;
 
     fn data_dir(name: &str) -> std::path::PathBuf {
@@ -3884,11 +3892,18 @@ mod play_id_tests {
 
     #[test]
     fn the_quick_menus_total_has_the_accounts_other_pcs_in_it() {
-        let account = json!({ "games": { "zelda": { "secs": 7200, "last": 5 } } });
-        assert_eq!(larger_total(&account, "zelda", 3600), 7200);
-        assert_eq!(larger_total(&account, "zelda", 9000), 9000, "this PC's newest session isn't on the website yet");
-        assert_eq!(larger_total(&account, "other", 60), 60);
-        assert_eq!(larger_total(&serde_json::Value::Null, "zelda", 3600), 3600);
+        let account = AccountPlay { uid: "1".into(), totals: json!({ "games": { "zelda": { "secs": 7200, "last": 5 } } }) };
+        assert_eq!(larger_total(&account, "1", "zelda", 3600), 7200);
+        assert_eq!(larger_total(&account, "1", "zelda", 9000), 9000, "this PC's newest session isn't on the website yet");
+        assert_eq!(larger_total(&account, "1", "other", 60), 60);
+        let none = AccountPlay { uid: "1".into(), totals: serde_json::Value::Null };
+        assert_eq!(larger_total(&none, "1", "zelda", 3600), 3600);
+    }
+
+    #[test]
+    fn another_accounts_total_isnt_shown() {
+        let account = AccountPlay { uid: "1".into(), totals: json!({ "games": { "zelda": { "secs": 7200, "last": 5 } } }) };
+        assert_eq!(larger_total(&account, "2", "zelda", 3600), 3600);
     }
 
     #[test]
