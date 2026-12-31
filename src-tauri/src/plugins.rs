@@ -7,6 +7,7 @@
 //! the player before anything is downloaded or installed, and the first time it reaches each site.
 
 use crate::library::{now, Installed};
+use crate::plugin_program::{self, Program};
 use crate::{App, Error, Res};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -87,6 +88,9 @@ pub struct Manifest {
     /// The mod stores it adds (store API 1), from `provides`, filled in by check().
     #[serde(default, skip_deserializing)]
     pub stores: Vec<ModStore>,
+    /// The program it brings for this system, from `provides`, filled in by check().
+    #[serde(default, skip_deserializing)]
+    pub program: Option<Program>,
 }
 
 /// A mod store a plugin adds: its name, as a game's `mods.stores` writes it, and the page in the
@@ -231,6 +235,7 @@ pub fn manifest(dir: &Path, id: &str) -> Option<Manifest> {
     // to run, and would only keep another plugin from adding that store.
     let folder = root(dir).join(id);
     m.stores.retain(|s| folder.join(&s.entry).is_file());
+    m.program = plugin_program::program_in(&m.provides, &m.permissions, &m.sites).unwrap_or_default();
     // Turning off and uninstalling go by the manifest's id: a file naming another plugin would
     // point them at that one.
     if m.id != id {
@@ -254,7 +259,7 @@ fn good_site(s: &str) -> bool {
 const SYSTEMS: &[&str] = &["windows", "linux", "macos"];
 const ARCHES: &[&str] = &["x86_64", "aarch64"];
 
-fn good_platform(p: &str) -> bool {
+pub(crate) fn good_platform(p: &str) -> bool {
     let Some((system, arch)) = p.split_once('-') else { return SYSTEMS.contains(&p) };
     SYSTEMS.contains(&system) && ARCHES.contains(&arch)
 }
@@ -272,6 +277,7 @@ pub(crate) fn runs_here(platforms: &[String]) -> bool {
     runs_on(platforms, std::env::consts::OS, std::env::consts::ARCH)
 }
 
+pub(crate) const UNKNOWN_SYSTEM: &str = "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.";
 pub(crate) const NOT_FOR_HERE: &str = "This plugin isn't made for this system.";
 
 /// RecompLauncher's own plugins: the folders in plugins/ when the launcher was built (build.rs).
@@ -291,7 +297,7 @@ fn from_list_only(id: &str, ours: &[&str], list: Option<&crate::get_plugins::Lis
 }
 
 /// A path inside the plugin, never out of it.
-fn good_rel(p: &str) -> bool {
+pub(crate) fn good_rel(p: &str) -> bool {
     !p.is_empty() && !p.starts_with('/') && !p.contains('\\') && !p.contains(':') && p.split('/').all(|s| !s.is_empty() && s != "." && s != "..")
 }
 
@@ -300,6 +306,7 @@ fn good_rel(p: &str) -> bool {
 pub fn check(m: &mut Manifest) -> Result<(), String> {
     check_fields(m)?;
     m.stores = mod_stores(m)?;
+    m.program = plugin_program::program_in(&m.provides, &m.permissions, &m.sites)?;
     Ok(())
 }
 
@@ -337,7 +344,7 @@ fn check_fields(m: &mut Manifest) -> Result<(), String> {
     }
     // Without the value, so the line can be translated.
     if !m.platforms.iter().all(|p| good_platform(p)) {
-        return Err("It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.".into());
+        return Err(UNKNOWN_SYSTEM.into());
     }
     m.platforms.sort();
     m.platforms.dedup();
@@ -379,11 +386,17 @@ fn is_mod_store(p: &Value) -> bool {
     p.get("kind").and_then(Value::as_str) == Some("mod-store") && p.get("api").and_then(Value::as_u64) == Some(1)
 }
 
-/// "mod-store" when a plugin from the list adds a mod store this launcher reads, else "tool": the
-/// heading Get Plugins shows it under.
+/// The heading a plugin is shown under in Settings, by what it adds: "mod-store" for a mod store this
+/// launcher reads, "emulator" for a program that plays the player's own games, else "tool".
 pub(crate) fn listed_kind(provides: &Value) -> &'static str {
-    let adds_store = provides.as_array().is_some_and(|all| all.iter().any(is_mod_store));
-    if adds_store { "mod-store" } else { "tool" }
+    let adds = |is: fn(&Value) -> bool| provides.as_array().is_some_and(|all| all.iter().any(is));
+    if adds(is_mod_store) {
+        return "mod-store";
+    }
+    if adds(|p| p["kind"] == "emulator") {
+        return "emulator";
+    }
+    "tool"
 }
 
 /// The mod stores in `provides`. Another kind, or another version of the store API, is for a newer
@@ -805,7 +818,7 @@ fn installed_list(dir: &Path) -> Value {
             let checked = from_list_only(id, OURS, list.as_ref());
             // Off here when it isn't made for this system, as allowed() treats it; the saved choice
             // stays for a system it is made for.
-            out.push(json!({"manifest": m, "enabled": e.enabled && here, "sites": e.sites, "here": here, "pulled": pulled, "ours": ours(id), "checked": checked}));
+            out.push(json!({"kind": listed_kind(&json!(m.provides)), "manifest": m, "enabled": e.enabled && here, "sites": e.sites, "here": here, "pulled": pulled, "ours": ours(id), "checked": checked}));
         }
     }
     json!({"all_off": s.all_off, "plugins": out})
@@ -881,12 +894,12 @@ fn allowed(dir: &Path, id: &str, perm: &str) -> Res<Manifest> {
     let on = !s.all_off && s.plugins.get(id).map(|e| e.enabled).unwrap_or(false);
     let m = manifest(dir, id).filter(|m| on && runs_here(&m.platforms)).ok_or_else(|| Error::Msg("That plugin is off.".into()))?;
     if !perm.is_empty() && !m.permissions.iter().any(|p| p == perm) {
-        return Err(Error::Msg(format!("{} didn't ask for permission to do that.", m.name)));
+        return Err(not_asked(&m));
     }
     Ok(m)
 }
 
-fn site_matches(listed: &str, host: &str) -> bool {
+pub(crate) fn site_matches(listed: &str, host: &str) -> bool {
     match listed.strip_prefix("*.") {
         Some(base) => host == base || host.ends_with(&format!(".{base}")),
         None => host == listed,
@@ -981,8 +994,9 @@ fn client_for(headers: &BTreeMap<String, String>) -> Res<reqwest::Client> {
 }
 
 /// Where a redirect may go: https, a site the plugin lists, and one the player allowed, or a
-/// subdomain of one they allowed (a site's own download servers).
-fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url> {
+/// subdomain of one they allowed (a site's own download servers). `said`: the player pressed a button
+/// that named this very file, known by its checksum, so another site on the way to it isn't asked about.
+fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url, said: bool) -> Res<reqwest::Url> {
     let host = u.host_str().unwrap_or("").to_lowercase();
     // No port or sign-in in the address, as check_url asks of the first one.
     let plain = u.username().is_empty() && u.password().is_none() && u.port().is_none();
@@ -990,7 +1004,7 @@ fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url
         return Err(Error::Msg(format!("The site sent {} somewhere it didn't list ({host}), so the launcher stopped there.", m.name)));
     }
     // As before Get Plugins: a redirect may also go to a subdomain of an allowed host.
-    let ok = grants(dir, &m.id).iter().any(|a| site_matches(a, &host) || host.ends_with(&format!(".{a}")));
+    let ok = said || grants(dir, &m.id).iter().any(|a| site_matches(a, &host) || host.ends_with(&format!(".{a}")));
     if ok {
         return Ok(u);
     }
@@ -1013,7 +1027,8 @@ impl Limits {
 
 /// Sends a plugin's request, following redirects by hand (up to 10) so each step is checked.
 /// The answer and the address it came from.
-async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: reqwest::Method, mut u: reqwest::Url, mut body: Option<String>, limits: Limits) -> Res<(reqwest::Response, reqwest::Url)> {
+#[allow(clippy::too_many_arguments)]
+async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: reqwest::Method, mut u: reqwest::Url, mut body: Option<String>, limits: Limits, said: bool) -> Res<(reqwest::Response, reqwest::Url)> {
     let too_long = || Error::Msg("A site took too long to answer. Try again in a minute.".into());
     let deadline = std::time::Instant::now() + limits.whole;
     for _ in 0..10 {
@@ -1031,7 +1046,7 @@ async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: re
             return Ok((r, u));
         }
         let Some(next) = r.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()).and_then(|l| u.join(l).ok()) else { return Ok((r, u)) };
-        u = check_redirect(dir, m, next)?;
+        u = check_redirect(dir, m, next, said)?;
         if matches!(r.status().as_u16(), 301..=303) {
             method = reqwest::Method::GET;
             body = None;
@@ -1052,7 +1067,7 @@ pub(crate) async fn store_download(dir: &Path, plugin: &str, store: &str, url: &
     }
     let u = check_url(dir, &m, url)?;
     let client = client_for(&BTreeMap::new())?;
-    let (r, _) = send(dir, &m, &client, reqwest::Method::GET, u, None, Limits::up_to(limit)).await?;
+    let (r, _) = send(dir, &m, &client, reqwest::Method::GET, u, None, Limits::up_to(limit), false).await?;
     Ok(r)
 }
 
@@ -1071,7 +1086,7 @@ pub async fn plugin_fetch(st: State<'_, App>, id: String, url: String, method: O
         _ => return Err(Error::Msg("That kind of request isn't allowed.".into())),
     };
     let client = client_for(&headers.unwrap_or_default())?;
-    let (r, _) = send(&st.dir, &m, &client, method, u, body, Limits::up_to(std::time::Duration::from_secs(60))).await?;
+    let (r, _) = send(&st.dir, &m, &client, method, u, body, Limits::up_to(std::time::Duration::from_secs(60)), false).await?;
     let status = r.status().as_u16();
     let hs: BTreeMap<String, String> = r.headers().iter().filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_string(), v.to_string()))).collect();
     let bytes = r.bytes().await.map_err(|e| Error::Msg(e.to_string()))?;
@@ -1175,7 +1190,7 @@ fn sub_folder(into: &str) -> Res<PathBuf> {
     Ok(p)
 }
 
-/// Downloads a zip (or .7z, or on Linux an AppImage) a plugin points at (with "install"): into an
+/// Downloads a zip (or .7z, or on Linux an AppImage or a .tar.gz) a plugin points at (with "install"): into an
 /// installed game's folder (a mod, a texture pack), or as its own entry in the Library, in the
 /// folder the player picked (`dir`, from the launcher's own question, never from the plugin). The
 /// player said yes to this exact download first. It shows in Downloads like any other, and can be
@@ -1185,10 +1200,64 @@ fn sub_folder(into: &str) -> Res<PathBuf> {
 #[allow(clippy::too_many_arguments)]
 pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, url: String, name: String, headers: Option<BTreeMap<String, String>>, game: Option<String>, into: Option<String>, dir: Option<String>, sha256: Option<String>, manifest: Option<String>, igdb: Option<u32>, update: Option<bool>) -> Res<Installed> {
     let m = allowed(&st.dir, &id, "install")?;
-    let u = check_url(&st.dir, &m, &url)?;
-    let want = sha256.as_deref().map(checksum).transpose()?;
-    let manifest = manifest.map(|file| brought_manifest(&st.dir, &m, &file)).transpose()?;
-    let name: String = name.trim().chars().take(80).collect();
+    own_download(&m)?;
+    let want = Wanted { url, name, headers, game, into, dir, sha256, manifest, igdb, update: update.unwrap_or(false), kind: None };
+    install_wanted(&app, &st, &m, want).await
+}
+
+/// Downloads the program a plugin brings and puts it in the Library, or its new version in the place
+/// of the one there. What downloads is only ever what the plugin's own plugin.json names: `dir` is
+/// the folder the player picked. The window calls it for a press by the player, nothing else does.
+#[tauri::command]
+pub async fn plugin_program_install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<String>) -> Res<Installed> {
+    let m = allowed(&st.dir, &id, "install")?;
+    let p = m.program.clone().ok_or_else(|| Error::Msg("This plugin has no program for this system.".into()))?;
+    let have = crate::plugin_games::program_of(&st, &id);
+    if let Some(g) = have.clone().filter(|g| g.sha256 == p.sha256) {
+        return Ok(g);
+    }
+    let want = Wanted { url: p.url, name: p.name, dir, sha256: Some(p.sha256), manifest: p.manifest, update: have.is_some(), game: have.map(|g| g.id), kind: Some(p.kind), ..Wanted::default() };
+    install_wanted(&app, &st, &m, want).await
+}
+
+/// A plugin that brings a program downloads nothing else, unless it says that it does: the player was
+/// told of the program only.
+fn own_download(m: &Manifest) -> Res<()> {
+    if m.program.as_ref().is_some_and(|p| !p.own_downloads) {
+        return Err(not_asked(m));
+    }
+    Ok(())
+}
+
+fn not_asked(m: &Manifest) -> Error {
+    Error::Msg(format!("{} didn't ask for permission to do that.", m.name))
+}
+
+/// One download for a plugin: what plugin_install_zip was asked for, or the plugin's own program.
+#[derive(Default)]
+struct Wanted {
+    url: String,
+    name: String,
+    headers: Option<BTreeMap<String, String>>,
+    game: Option<String>,
+    into: Option<String>,
+    dir: Option<String>,
+    /// The file's SHA-256, when the plugin gave it. Another file isn't unpacked.
+    sha256: Option<String>,
+    /// The recomplauncher.json the plugin brings for it, a file in the plugin's folder.
+    manifest: Option<String>,
+    igdb: Option<u32>,
+    /// It takes the place of `game`'s program.
+    update: bool,
+    /// The plugin's own program, and which kind it is (plugin_program.rs).
+    kind: Option<String>,
+}
+
+async fn install_wanted(app: &AppHandle, st: &App, m: &Manifest, mut want: Wanted) -> Res<Installed> {
+    let u = check_url(&st.dir, m, &want.url)?;
+    want.sha256 = want.sha256.as_deref().map(checksum).transpose()?;
+    let manifest = want.manifest.as_deref().map(|file| brought_manifest(&st.dir, m, file)).transpose()?;
+    let name: String = want.name.trim().chars().take(80).collect();
     if name.is_empty() {
         return Err(Error::Msg("It needs a name.".into()));
     }
@@ -1203,17 +1272,17 @@ pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, 
     }
     let _using = Downloading::for_plugin(&m.id);
     let tell = {
-        let (app, job, name, plugin) = (app.clone(), job.clone(), name.clone(), m.id.clone());
+        let (app, job, name, plugin, kind) = (app.clone(), job.clone(), name.clone(), m.id.clone(), want.kind.clone());
         move |phase: &str, done: u64, total: u64, speed: u64, msg: Option<String>| {
-            let _ = app.emit("plugin-progress", json!({ "id": job, "plugin": plugin, "name": name, "phase": phase, "done": done, "total": total, "speed": speed, "msg": msg }));
+            let _ = app.emit("plugin-progress", json!({ "id": job, "plugin": plugin, "name": name, "kind": kind, "phase": phase, "done": done, "total": total, "speed": speed, "msg": msg }));
         }
     };
     tell("prepare", 0, 0, 0, None);
-    let r = install_zip(&st, &m, u, &name, headers, game, into, dir, want, manifest, igdb, update.unwrap_or(false), &job, cancel, &tell).await;
+    let r = install_zip(st, m, u, &name, want, manifest, &job, cancel, &tell).await;
     st.jobs.lock().unwrap().remove(&job);
     match &r {
         Ok(g) => {
-            crate::plugin_info::ask_about(&app, &g.id);
+            crate::plugin_info::ask_about(app, &g.id);
             tell("done", 0, 0, 0, None)
         }
         Err(Error::Cancelled) => tell("cancelled", 0, 0, 0, None),
@@ -1223,7 +1292,7 @@ pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, 
 }
 
 /// The SHA-256 a plugin gave for a download, as the launcher writes them (small letters).
-fn checksum(sha256: &str) -> Res<String> {
+pub(crate) fn checksum(sha256: &str) -> Res<String> {
     let sum = sha256.trim().to_lowercase();
     if sum.len() != 64 || !sum.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(Error::Msg("The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.".into()));
@@ -1269,26 +1338,20 @@ impl Drop for Cleared {
     }
 }
 
-/// `want`: the file's SHA-256, when the plugin gave it. Another file isn't unpacked. `manifest`: the
-/// recomplauncher.json the plugin brings for it. `update`: it takes the place of `game`'s program.
+/// `manifest`: what the recomplauncher.json `want` names says.
 #[allow(clippy::too_many_arguments)]
 async fn install_zip(
     st: &App,
     m: &Manifest,
     u: reqwest::Url,
     name: &str,
-    headers: Option<BTreeMap<String, String>>,
-    game: Option<String>,
-    into: Option<String>,
-    dir: Option<String>,
-    want: Option<String>,
+    want: Wanted,
     manifest: Option<Vec<u8>>,
-    igdb: Option<u32>,
-    update: bool,
     job: &str,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     tell: &(dyn Fn(&str, u64, u64, u64, Option<String>) + Send + Sync),
 ) -> Res<Installed> {
+    let Wanted { headers, game, into, dir, sha256, igdb, update, kind, .. } = want;
     // Said before anything downloads, and asked again before the files go in.
     let updated = if update { game.clone() } else { None };
     if update {
@@ -1311,9 +1374,9 @@ async fn install_zip(
     let low = file_name.to_lowercase();
     let archive = [".zip", ".7z", ".rar"].iter().any(|end| low.ends_with(end));
     // Only as an entry of its own, where it's unpacked into a plain folder like a release's.
-    let appimage = cfg!(target_os = "linux") && into_game.is_none() && low.ends_with(".appimage");
-    if !archive && !appimage {
-        return Err(Error::Msg("Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.".into()));
+    let linux_program = cfg!(target_os = "linux") && into_game.is_none() && (low.ends_with(".appimage") || low.ends_with(".tar.gz"));
+    if !archive && !linux_program {
+        return Err(Error::Msg("Plugins can install .zip, .7z and .rar files, and on Linux an AppImage or a .tar.gz as a program of its own.".into()));
     }
     // Folders of this download's own: another one with the same file name can't put its file, or
     // what it unpacks, in the place of the one checked here.
@@ -1322,7 +1385,7 @@ async fn install_zip(
     let staging = st.dir.join("cache").join("plugin-unpack").join(own);
     // Where the file really is, after the site's redirects (each one checked).
     let client = client_for(&headers.unwrap_or_default())?;
-    let (_, at) = send(&st.dir, m, &client, reqwest::Method::GET, u, None, Limits::up_to(std::time::Duration::from_secs(60))).await?;
+    let (_, at) = send(&st.dir, m, &client, reqwest::Method::GET, u, None, Limits::up_to(std::time::Duration::from_secs(60)), kind.is_some()).await?;
     let asset = crate::assets::Asset { name: file_name, size: 0, digest: None, browser_download_url: at.to_string(), url: None };
     let report = |p: crate::install::Progress| tell(p.phase, p.done, p.total, p.speed, None);
     // Big files from a site that sends parts come down in pieces at once.
@@ -1331,7 +1394,7 @@ async fn install_zip(
         None => crate::install::download(&client, &asset, &dl_dir, job, cancel, &report).await?,
     };
     let _cleared = Cleared([dl_dir, staging.clone()]);
-    if want.is_some_and(|w| w != got.sha256) {
+    if sha256.is_some_and(|sum| sum != got.sha256) {
         return Err(Error::Msg(format!("{} isn't the file {} expected, so nothing was installed.", asset.name, m.name)));
     }
     tell("unpack", 0, 0, 0, None);
@@ -1377,7 +1440,7 @@ async fn install_zip(
         done
     });
     let files = unpacked.await.map_err(|e| Error::Msg(e.to_string()))?.map_err(plain_unpack_error)?;
-    crate::plugin_games::add_download(st, m, &target, name, igdb, files, got.sha256)
+    crate::plugin_games::add_download(st, m, &target, name, igdb, kind, files, got.sha256)
 }
 
 /// An AppImage that won't unpack, said without the mark other code tells it by.
@@ -1632,12 +1695,12 @@ mod tests {
         s.plugins.insert("example-tools".into(), Entry { enabled: true, sites: vec!["example.com".into()], installed_at: 1, ..Default::default() });
         store(&d, &s);
         let u = |x: &str| reqwest::Url::parse(x).unwrap();
-        assert!(check_redirect(&d, &man, u("https://example.com/b")).is_ok());
+        assert!(check_redirect(&d, &man, u("https://example.com/b"), false).is_ok());
         // The site's own servers (a subdomain of one the player allowed, and listed).
-        assert!(check_redirect(&d, &man, u("https://dl1.cdn.example.com/f.zip")).is_ok());
+        assert!(check_redirect(&d, &man, u("https://dl1.cdn.example.com/f.zip"), false).is_ok());
         // Somewhere it didn't list, or not https.
-        assert!(check_redirect(&d, &man, u("https://evil.net/f.zip")).unwrap_err().to_string().contains("didn't list"));
-        assert!(check_redirect(&d, &man, u("http://example.com/f.zip")).is_err());
+        assert!(check_redirect(&d, &man, u("https://evil.net/f.zip"), false).unwrap_err().to_string().contains("didn't list"));
+        assert!(check_redirect(&d, &man, u("http://example.com/f.zip"), false).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -2382,7 +2445,7 @@ mod tests {
         let limits = Limits { start: std::time::Duration::from_millis(200), whole: std::time::Duration::from_secs(20) };
         let started = std::time::Instant::now();
         let (plugin, client) = (m(), client_for(&BTreeMap::new()).unwrap());
-        let asked = send(Path::new(""), &plugin, &client, reqwest::Method::GET, u, None, limits);
+        let asked = send(Path::new(""), &plugin, &client, reqwest::Method::GET, u, None, limits, false);
         let said = tauri::async_runtime::block_on(asked).unwrap_err().to_string();
         assert_eq!(said, "A site took too long to answer. Try again in a minute.");
         assert!(started.elapsed() < std::time::Duration::from_secs(10));
@@ -2414,6 +2477,16 @@ mod tests {
     }
 
     #[test]
+    fn a_plugins_own_program_may_come_from_another_site_it_lists_without_a_question() {
+        let d = std::env::temp_dir().join(format!("rl-plug-said-{}", std::process::id()));
+        let man = Manifest { sites: vec!["example.com".into(), "files.example.net".into()], ..m() };
+        let to = |url: &str, said| check_redirect(&d, &man, reqwest::Url::parse(url).unwrap(), said);
+        assert!(to("https://files.example.net/emu.7z", false).unwrap_err().to_string().starts_with("ASK_SITE|"));
+        assert!(to("https://files.example.net/emu.7z", true).is_ok());
+        assert!(to("https://evil.net/emu.7z", true).is_err());
+    }
+
+    #[test]
     fn a_redirect_with_a_port_or_a_sign_in_is_refused() {
         let d = std::env::temp_dir().join(format!("rl-plug-r-plain-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -2424,8 +2497,8 @@ mod tests {
         s.plugins.insert("example-tools".into(), Entry { enabled: true, sites: vec!["example.com".into()], installed_at: 1, ..Default::default() });
         store(&d, &s);
         let u = |x: &str| reqwest::Url::parse(x).unwrap();
-        assert!(check_redirect(&d, &man, u("https://example.com:8443/f.zip")).is_err());
-        assert!(check_redirect(&d, &man, u("https://me:pw@example.com/f.zip")).is_err());
+        assert!(check_redirect(&d, &man, u("https://example.com:8443/f.zip"), false).is_err());
+        assert!(check_redirect(&d, &man, u("https://me:pw@example.com/f.zip"), false).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -2449,6 +2522,20 @@ mod tests {
         assert_eq!(listed_kind(&json!([{"kind": "mod-store", "api": 1, "store": "x-store", "entry": "s.html"}])), "mod-store");
         assert_eq!(listed_kind(&json!([{"kind": "mod-store", "api": 2}])), "tool");
         assert_eq!(listed_kind(&json!([])), "tool");
+    }
+
+    #[test]
+    fn an_emulator_plugin_is_listed_as_one() {
+        assert_eq!(listed_kind(&json!([{"kind": "emulator"}])), "emulator");
+    }
+
+    #[test]
+    fn an_installed_emulator_plugin_says_its_kind() {
+        let d = std::env::temp_dir().join(format!("rl-plug-emulator-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        placed(&d, "example-player", r#"{"id": "example-player", "name": "Example Player", "version": "1.0.0", "provides": [{"kind": "emulator"}]}"#, &[]);
+        assert_eq!(installed_list(&d)["plugins"][0]["kind"], "emulator");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn listed_with_sites(name: &str, version: &str, sites: &[&str]) -> (PathBuf, PathBuf) {
@@ -2648,9 +2735,9 @@ mod tests {
 
     async fn install_named(name: &str, app: &App, url: reqwest::Url, game: Option<&str>, sha256: Option<&str>) -> Res<Installed> {
         let job = format!("plugin-example-tools-{name}");
-        let want = sha256.map(checksum).transpose()?;
+        let want = Wanted { game: game.map(String::from), sha256: sha256.map(checksum).transpose()?, ..Wanted::default() };
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        install_zip(app, &m(), url, name, None, game.map(String::from), None, None, want, None, None, false, &job, cancel, &|_, _, _, _, _| {}).await
+        install_zip(app, &m(), url, name, want, None, &job, cancel, &|_, _, _, _, _| {}).await
     }
 
     #[tokio::test]
@@ -2725,7 +2812,7 @@ mod tests {
         let get = |says: &str, job: &'static str| {
             let (app, url) = (&app, site_with("toolkit", zip_with("tool.txt", says)));
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            async move { install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, None, None, false, job, cancel, &|_, _, _, _, _| {}).await.unwrap() }
+            async move { install_zip(app, &m(), url, "Toolkit", Wanted::default(), None, job, cancel, &|_, _, _, _, _| {}).await.unwrap() }
         };
         let (one, two) = tokio::join!(get("one", "plugin-a-toolkit"), get("two", "plugin-b-toolkit"));
         assert_ne!(one.path, two.path);
@@ -2759,7 +2846,7 @@ mod tests {
     /// rl.install.zip for a program of its own, with the recomplauncher.json its plugin brings.
     async fn install_with(app: &App, url: reqwest::Url, manifest: &str) -> Res<Installed> {
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, Some(manifest.into()), None, false, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
+        install_zip(app, &m(), url, "Toolkit", Wanted::default(), Some(manifest.into()), "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
     }
 
     const BROUGHT: &str = r#"{"format":1,"start":{"program":["tool"]}}"#;
@@ -2820,7 +2907,8 @@ mod tests {
     async fn update_with(app: &App, by: &Manifest, id: &str, zip: Vec<u8>, manifest: Option<&str>) -> Res<Installed> {
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let url = site_with("toolkit", zip);
-        install_zip(app, by, url, "Toolkit", None, Some(id.into()), None, None, None, manifest.map(Into::into), None, true, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
+        let want = Wanted { game: Some(id.into()), update: true, ..Wanted::default() };
+        install_zip(app, by, url, "Toolkit", want, manifest.map(Into::into), "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
     }
 
     fn says(g: &Installed, file: &str) -> Option<String> {
@@ -2960,6 +3048,67 @@ mod tests {
         let _ = std::fs::remove_dir_all(d);
     }
 
+    /// The program a plugin brings, as plugin_program_install puts it in the Library.
+    async fn bring_program(app: &App) -> Installed {
+        bring_named(app, "Toolkit").await
+    }
+
+    async fn bring_named(app: &App, name: &str) -> Installed {
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let want = Wanted { kind: Some("emulator".into()), ..Wanted::default() };
+        let url = site_with("toolkit", zip_of(VERSION_1));
+        install_zip(app, &m(), url, name, want, None, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await.unwrap()
+    }
+
+    // From a name like this one the launcher guesses a game, "Tool Kit".
+    #[tokio::test]
+    async fn the_program_a_plugin_brings_is_not_based_on_a_game() {
+        let (d, app) = launcher("program-no-game");
+        assert_eq!(bring_named(&app, "toolKit").await.game, "");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn the_library_knows_the_program_a_plugin_brings_by_its_kind() {
+        let (d, app) = launcher("program");
+        let g = bring_program(&app).await;
+        assert_eq!(g.added_by.unwrap().kind.as_deref(), Some("emulator"));
+        assert_eq!(crate::plugin_games::program_of(&app, "example-tools").unwrap().id, g.id);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn another_download_of_the_plugin_isnt_its_program() {
+        let (d, app, _) = with_toolkit("program-other").await;
+        assert!(crate::plugin_games::program_of(&app, "example-tools").is_none());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_updated_program_is_still_the_one_the_plugin_brings() {
+        let (d, app) = launcher("program-update");
+        let old = bring_program(&app).await;
+        update_with(&app, &m(), &old.id, zip_of(VERSION_2), None).await.unwrap();
+        assert_eq!(crate::plugin_games::program_of(&app, "example-tools").unwrap().id, old.id);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_plugin_whose_program_has_no_checksum_is_refused() {
+        let d = json!({"url": "https://example.com/emu.7z", "sha256": "", "size": 1});
+        let mut m = Manifest { permissions: vec!["install".into()], sites: vec!["example.com".into()], ..m() };
+        m.provides = vec![json!({"kind": "emulator", "program": {"name": "Emu", "version": "1", "downloads": {"linux": d}}})];
+        assert_eq!(check(&mut m), Err("The program it brings needs a name, a version and a download with its url, sha256 and size.".into()));
+    }
+
+    #[test]
+    fn a_plugin_that_only_brings_a_program_cant_download_anything_else() {
+        let program = |own_downloads| Some(Program { own_downloads, ..Program::default() });
+        assert!(own_download(&Manifest { program: program(false), ..m() }).is_err());
+        assert!(own_download(&Manifest { program: program(true), ..m() }).is_ok());
+        assert!(own_download(&m()).is_ok());
+    }
+
     #[tokio::test]
     async fn a_folder_that_was_on_the_pc_already_isnt_updated() {
         let (d, app) = launcher("update-own-folder");
@@ -2993,11 +3142,55 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_appimage_never_goes_into_another_games_folder() {
+    async fn an_appimage_or_a_tar_gz_never_goes_into_another_games_folder() {
         let (d, app) = launcher("appimage-game");
-        let url = site_with("toolkit", vec![]).join("Tool.AppImage").unwrap();
-        assert!(install(&app, url, Some("hopper"), None).await.is_err());
+        for name in ["Tool.AppImage", "Tool.tar.gz"] {
+            let url = site_with("toolkit", vec![]).join(name).unwrap();
+            let said = install(&app, url, Some("hopper"), None).await.unwrap_err().to_string();
+            assert!(said.starts_with("Plugins can install"), "{name}: {said}");
+        }
         assert_eq!(files_in(&d.join("hopper")), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// A .tar.gz with a program that may run, and a link to `link` beside it.
+    #[cfg(target_os = "linux")]
+    fn tar_gz_with(link: &str) -> Vec<u8> {
+        let mut t = tar::Builder::new(flate2::write::GzEncoder::new(vec![], Default::default()));
+        let mut h = tar::Header::new_gnu();
+        h.set_mode(0o755);
+        h.set_size(9);
+        t.append_data(&mut h, "Tool", &b"#!/bin/sh"[..]).unwrap();
+        let mut h = tar::Header::new_gnu();
+        h.set_entry_type(tar::EntryType::Symlink);
+        h.set_size(0);
+        t.append_link(&mut h, "Latest", link).unwrap();
+        t.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_program_in_a_tar_gz_keeps_its_run_permission() {
+        use std::os::unix::fs::PermissionsExt;
+        let (d, app) = launcher("tar-gz");
+        let url = site_with("toolkit", tar_gz_with("Tool")).join("Tool-linux-x64.tar.gz").unwrap();
+        let g = install_with(&app, url, BROUGHT).await.unwrap();
+        let mode = std::fs::metadata(g.path.join("Tool")).unwrap().permissions().mode();
+        let _ = std::fs::remove_dir_all(d);
+        assert_eq!(mode & 0o777, 0o755);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_tar_gz_with_a_link_out_of_its_folder_is_not_installed() {
+        let (d, app) = launcher("tar-gz-link");
+        std::fs::write(d.join("mine.txt"), "mine").unwrap();
+        let link = d.join("mine.txt");
+        let url = site_with("toolkit", tar_gz_with(link.to_str().unwrap())).join("Tool.tar.gz").unwrap();
+        let said = install(&app, url, None, None).await.unwrap_err().to_string();
+        assert!(said.contains("a link outside its installation folder"), "{said}");
+        assert_eq!(files_in(&d.join("games")) + files_in(&d.join("cache")), 0);
+        assert_eq!(std::fs::read_to_string(link).unwrap(), "mine");
         let _ = std::fs::remove_dir_all(d);
     }
 

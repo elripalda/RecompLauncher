@@ -25,8 +25,8 @@ const PLAYED = { wit: { last_played: 20, played_secs: 5 }, ash: { last_played: 3
 function bigPicture(picked, now = picked || 'played') {
   const library = Object.fromEntries(Object.entries(PLAYED).map(([id, g]) => [id, { id, ...g }]));
   const c = vm.createContext({
-    S: { library, lib: { sort: now }, settings: { ui: { saved: { zed: 1, bay: 2 }, lib_sort: picked } } },
-    TV: {}, N_: (s) => s, gameCount: (l) => l.length,
+    S: { jobs: {}, library, lib: { sort: now }, settings: { ui: { saved: { zed: 1, bay: 2 }, lib_sort: picked } } },
+    TV: {}, parentId: (id) => id, N_: (s) => s, gameCount: (l) => l.length,
     byId: (id) => GAMES[id], libApp: (g) => GAMES[g.id], libRecs: () => Object.values(library), consolesOf: (a) => [a.origin], originName: (o) => ({ n64: 'Nintendo 64', switch: 'Nintendo Switch' })[o] || '',
     gamePlaytime: (a) => library[a.id], backdrop: () => '', bar: () => '', hints: () => '', region: String, t: (s) => s, esc: String, libView: (list) => list.map((a) => a.id).join(' '),
   });
@@ -75,7 +75,7 @@ function sizedPage({ sizes = {}, known = null, view = 'library', many = 0 } = {}
   const el = (key) => ({ dataset: { key }, closest: () => null, classList: { add: () => { page.on = key; }, remove: () => { page.on = null; }, contains: () => false } });
   const has = (key) => page.html.includes(`[${key}]`);
   const c = vm.createContext({
-    S: { view: 'home', library, disk: known, lib: { sort: 'size' }, settings: { ui: { saved: { zed: 1, bay: 2 }, lib_sort: 'size' } } },
+    S: { view: 'home', jobs: {}, library, disk: known, lib: { sort: 'size' }, settings: { ui: { saved: { zed: 1, bay: 2 }, lib_sort: 'size' } } },
     N_: (s) => s, gameCount: (l) => l.length,
     TV: { on: true, booting: false, flying: false, view, scrollY: 0, sheet: null, w: 1900 },
     byId: (id) => GAMES[id], libApp: (g) => game(g.id), libRecs: () => Object.values(library), parentId: (id) => id,

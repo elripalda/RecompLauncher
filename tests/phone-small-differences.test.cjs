@@ -159,7 +159,7 @@ function tvGo(id) {
   const said = [], TV = { back: [], view: 'player', saves: {} };
   const c = vm.createContext({
     TV, S: { cat: {}, library: {} }, root: null, GAMEVIEWS: ['game'], byId: (x) => GAMES[x], t: (s) => s,
-    toast: (s) => said.push(s), focused: () => null, sfx() {}, draw() {},
+    toast: (s) => said.push(s), isComing: () => false, focused: () => null, sfx() {}, draw() {},
   });
   vm.runInContext([line(tv, 'const pageApp ='), fn(tv, 'go')].join('\n'), c);
   c.go('game', id);

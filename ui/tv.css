@@ -284,6 +284,7 @@ body.cpu-draw .tv-dlrow .tv-dlpic .soft{display:none}
 .tv-list{display:flex;flex-direction:column;gap:12px;max-width:1300px}
 .tv-subh{margin:14px 0 -2px 4px;font-size:15px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--tvdim,#8f9cb0)}
 .tv-subh:first-child{margin-top:0}
+.tv-kindh{margin:12px 0 0 4px;font-size:15px;font-weight:700;color:var(--tvdim,#8f9cb0)}
 .tv-slbar{height:8px;border-radius:99px;background:rgba(var(--tvinkrgb,244,248,252),.12);overflow:hidden;margin:14px 0 6px}
 .tv-slbar i{display:block;height:100%;border-radius:inherit;background:#34F2E8}
 .tv-item{display:flex;align-items:center;gap:22px;min-height:88px;padding:14px 26px;border-radius:22px;background:rgba(var(--tvinkrgb,244,248,252),.06);border:1px solid rgba(var(--tvinkrgb,244,248,252),.12);text-align:left;font-weight:600;font-size:22px;width:100%}

@@ -2593,6 +2593,8 @@ body.playing *,body.playing *::before,body.playing *::after{animation-duration:0
 .plug-kind{margin:18px 0 2px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
 .plug-kind:first-of-type{margin-top:6px}
 .plug-kind+.plug-row{border-top:0;padding-top:8px}
+.plug-row .k .plug-brings,.modal .plug-brings{color:var(--text);font-weight:600}
+.modal .plug-brings{display:block;margin-top:12px}
 .plug-note{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted)}
 .plug-pulled{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:8px;font-size:13px}
 .plug-pulled>b{display:inline-flex;align-items:center;gap:7px;color:var(--warn,#e0a030);font-weight:700}

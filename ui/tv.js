@@ -544,7 +544,7 @@
     const a = byId(id) || (S.library[id] && libApp(S.library[id]));
     toneOf(a).then((tn) => paint(tn && !tn.grey ? tn : null));
   }
-  const libAppOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : { id, name: id });
+  const libAppOf = (id) => byId(id) || (isComing(id) ? comingApp(id) : S.library[id] ? libApp(S.library[id]) : { id, name: id });
   // A game's name as its logo when it has one (app.js logoOf), else as text. A game in several
   // editions, before one is picked, is the recomp's own name as text: its logo and game name are
   // still one edition's.
@@ -711,7 +711,12 @@
     const cancel = { act: 'cancel', id: rid, label: t('Cancel the download'), words: t('Cancel'), icon: 'stop' };
     const play = () => (pack ? pick : { act: 'play', label: isServer(byId(id) || { id }) ? t('Start Server') : t('Play'), icon: 'play', play: true });
     // A program that plays files of the player's: its page is where they're added.
-    const adding = takesGames(id) ? [{ act: 'add-games', label: t('Add Games'), icon: 'plus' }] : [];
+    // The program of a plugin that has a newer one: its update, as on the desktop.
+    const newer = typeof programNewer === 'function' ? programNewer(id) : null;
+    const adding = [
+      ...(newer ? [{ act: newer.act ? 'program' : '', id: newer.plugin, label: newer.label, icon: 'refresh', page: true }] : []),
+      ...(takesGames(id) ? [{ act: 'add-games', label: t('Add Games'), icon: 'plus' }] : []),
+    ];
     switch (st) {
       case 'running': return [{ act: 'resume', label: t('Back to the game'), icon: 'play' }];
       case 'uninstalling': return [{ act: '', label: t('Uninstalling…') }];
@@ -758,6 +763,7 @@
     'use-proton': (id) => useProton(id).then(() => draw(true)),
     haveit: (id) => window.haveIt(id),
     'add-games': (id) => window.addPlayerGames(id),
+    program: (plugin) => window.getProgram(plugin),
     unsave: async (id) => { await removeFromLibrary(id); TV.focusKey = 'g-main'; draw(true); },
     addlib: async (id) => { await addToLibrary(id); TV.focusKey = 'g-main'; draw(true); },
     pickgame: (id) => { const p = $('[data-key^="inc:"]'); return p ? focus(p) : go('game', id); },
@@ -1704,7 +1710,9 @@
   function libTabRow(tabs) {
     if (!tabs.length) return '';
     const tab = ([k, name]) => `<button type="button" class="tv-chip${k === TV.libTab ? ' on' : ''}" data-f data-key="lt:${k}" data-libtab="${k}">${esc(t(name))}</button>`;
-    return `<div class="tv-rowview chips"><div class="tv-row tv-chips" data-row="libtabs"><span class="tv-chip-pill" aria-hidden="true"></span>${tabs.map(tab).join('')}</div></div>`;
+    const kind = libTabKind(TV.libTab);
+    const more = kind ? `<button type="button" class="tv-chip" data-f data-key="lt:@more" data-tvact="getmore" data-k="${kind}">${esc(t('Get More'))}</button>` : '';
+    return `<div class="tv-rowview chips"><div class="tv-row tv-chips" data-row="libtabs"><span class="tv-chip-pill" aria-hidden="true"></span>${tabs.map(tab).join('')}${more}</div></div>`;
   }
   function pageLibrary() {
     const tabs = libTabs();
@@ -2600,6 +2608,9 @@
     const about = ab ? `<section class="tv-block"><h3>${esc(t('About the game'))}${score !== null ? ` <small class="tv-score"><b>${score}</b>${esc(t('Critic and player score'))}</small>` : ''}</h3><div class="tv-panel tv-igdb" data-f data-key="g-about">${ab.summary ? `<p class="tv-about" dir="auto">${esc(String(ab.summary).split(/\n\s*\n/)[0])}</p>` : ''}${aboutFacts(ab).length ? `<dl>${aboutFacts(ab).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}${aboutSource(ab) ? `<p class="tv-src">${esc(aboutSource(ab).label)}</p>` : ''}</div></section>`
       : info ? `<section class="tv-block"><h3>${esc(tf('About {title}', { title: info.title }))}</h3><p class="tv-about">${esc(info.text.split('\n\n')[0])}</p><p class="tv-src">${esc(t('From Wikipedia'))}</p></section>`
       : a.blurb && g ? `<section class="tv-block"><h3>${esc(t('About it'))}</h3><p class="tv-about">${esc(a.blurb)}</p></section>` : '';
+    // What the plugin that brings this program says about it, below its games as on the desktop.
+    const said = window.programAbout ? window.programAbout(id) : [];
+    const programParts = said.map((part, i) => `<section class="tv-block">${part.title ? `<h3>${esc(part.title)}</h3>` : ''}<div class="tv-panel" data-f data-key="g-prog:${i}">${part.text.map((p) => `<p class="tv-about" dir="auto">${esc(p)}</p>`).join('')}</div></section>`).join('');
     // Not installed yet: what the recomp is and who makes it come first; what it needs comes after.
     const devText = a.blurb || notesLine(a.description);
     const facts = storeFacts(a, fileScan);
@@ -2625,7 +2636,7 @@
           ${ownAbout(a.id) ? `<section class="tv-block"><h3>${esc(t('Your Description'))}</h3><div class="tv-panel" data-f data-key="g-own"><p class="tv-about" dir="auto">${esc(ownAbout(a.id))}</p></div></section>` : ''}${about}${tvSysReq(a)}${checkBlock}${shotRow}${achGameTV(id)}
         </div>
         ${aside}
-      </div>${(() => { const inc = a.parent ? [] : gamesOf(a.id, a).map((x) => byId(a.id + '--' + x.id)).filter(Boolean); return inc.length ? row('inc', tn(inc.length, 'Includes 1 Game', 'Includes {n} Games'), inc.map((x) => poster(x, 'inc:' + x.id)).join('')) : ''; })()}${(() => { const like = moreLike(a); return like.length ? row('like', t('More like this'), like.map((x) => poster(x, 'm:' + x.id)).join('')) : ''; })()}`, 'game')}
+      </div>${(() => { const inc = a.parent ? [] : gamesOf(a.id, a).map((x) => byId(a.id + '--' + x.id)).filter(Boolean); return inc.length ? row('inc', tn(inc.length, 'Includes 1 Game', 'Includes {n} Games'), inc.map((x) => poster(x, 'inc:' + x.id)).join('')) : ''; })()}${programParts}${(() => { const like = moreLike(a); return like.length ? row('like', t('More like this'), like.map((x) => poster(x, 'm:' + x.id)).join('')) : ''; })()}`, 'game')}
       ${hints([['A', t('Select')], ['X', t('Options')], ['B', t('Back')]])}`;
   }
 
@@ -2956,6 +2967,8 @@
   // The sheet is drawn at once, so what it lists is loaded first. The release list can take a while
   // on a slow connection: the sheet opens without Change Build then, and gets it with the answer.
   function openGameSheet(id) {
+    // Still downloading for a plugin: there's no game to do anything with yet.
+    if (isComing(id)) return;
     sfx('open');
     const builds = loadBuilds(id);
     const soon = new Promise((done) => setTimeout(done, 400));
@@ -4096,8 +4109,16 @@
     const updates = (window.plugUpdates ? window.plugUpdates() : []).map((r) => {
       const more = r.more && ((r.more.permissions || []).length || (r.more.sites || []).length);
       const sub = more ? tf('Version {v} is out. It wants to do more than this one.', { v: r.plugin.version }) : tf('Version {v} is out.', { v: r.plugin.version });
-      return `<button type="button" class="tv-item" data-f data-key="pupd:${esc(r.plugin.id)}" data-plug-upd="${esc(r.plugin.id)}"><span class="k"><span>${esc(tf('Update {name}', { name: r.plugin.name }))}<i class="plug-dot"></i></span><small>${esc(sub)}</small></span><span class="tv-pill on">${esc(busy(r.plugin.id) || t('Update'))}</span></button>`;
+      const line = window.programLine ? window.programLine(r.plugin.id, r.program, true) : '';
+      return `<button type="button" class="tv-item" data-f data-key="pupd:${esc(r.plugin.id)}" data-plug-upd="${esc(r.plugin.id)}"><span class="k"><span>${esc(tf('Update {name}', { name: r.plugin.name }))}<i class="plug-dot"></i></span><small>${esc([sub, line].filter(Boolean).join(' '))}</small></span><span class="tv-pill on">${esc(busy(r.plugin.id) || t('Update'))}</span></button>`;
     }).join('');
+    // Under its plugin's row: the program it brings, to add, update or open.
+    const program = (id) => {
+      const d = window.programDo ? window.programDo(id) : null;
+      if (!d) return '';
+      const act = d.act === 'open' ? ` data-tvact="openprogram" data-id="${esc(d.game)}"` : d.act ? ` data-tvact="plugprogram" data-id="${esc(id)}"` : ' aria-disabled="true"';
+      return `<button type="button" class="tv-item" data-f data-key="pprog:${esc(id)}"${act}><span class="k">${esc(d.label)}${d.note ? `<small>${esc(d.note)}</small>` : ''}</span></button>`;
+    };
     const have = (S.plugins.plugins || []).map((p) => {
       const m = p.manifest;
       const notes = [window.plugWho ? window.plugWho(m.version, m.author, p.ours, p.checked) : m.version];
@@ -4105,7 +4126,7 @@
       else if (p.pulled && !p.enabled) notes.push(t('Turned off: RecompLauncher pulled this version.') + ' ' + p.pulled);
       // The player's own choice, as the desktop draws it: under All Off a line at the top of Installed says why none runs.
       const on = !!p.enabled;
-      return `<button type="button" class="tv-item" data-f data-key="pl:${esc(m.id)}" data-plug-on="${esc(m.id)}"${p.here ? '' : ' disabled'}><span class="k">${esc(m.name)}<small>${esc(notes.join(' · '))}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
+      return `<button type="button" class="tv-item" data-f data-key="pl:${esc(m.id)}" data-plug-on="${esc(m.id)}"${p.here ? '' : ' disabled'}><span class="k">${esc(m.name)}<small>${esc(notes.join(' · '))}</small></span><span class="switch" aria-checked="${on}"></span></button>${program(m.id)}`;
     }).join('');
     const autoOn = !!S.settings.plugins_auto;
     const auto = `<button type="button" class="tv-item" data-f data-key="s:plugins_auto" data-toggle="plugins_auto" data-sw="${autoOn ? 1 : 0}"><span class="k">${esc(t('Update Plugins Automatically'))}<small>${esc(t('New versions install on their own. One that asks to do more waits for you.'))}</small></span><span class="switch" aria-checked="${autoOn}"></span></button>`;
@@ -4116,7 +4137,7 @@
     const canGet = cat.state === 'ok';
     const pill = (r) => (busy(r.plugin.id) ? busy(r.plugin.id) : r.needs_newer ? t('Needs a newer launcher') : t('Install'));
     const getItem = (r) => {
-      const sub = [window.plugWho ? window.plugWho(r.plugin.version, r.plugin.by, r.ours, true) : r.plugin.version, r.plugin.description].filter(Boolean).join(' · ');
+      const sub = [window.plugWho ? window.plugWho(r.plugin.version, r.plugin.by, r.ours, true) : r.plugin.version, window.programLine ? window.programLine(r.plugin.id, r.program, false) : '', r.plugin.description].filter(Boolean).join(' · ');
       const off = !canGet || r.needs_newer;
       const act = canGet ? `<span class="tv-pill on">${esc(pill(r))}</span>` : '';
       // One that can't install now still takes focus, so a controller can read down a long list;
@@ -4124,7 +4145,8 @@
       const does = off ? ' aria-disabled="true"' : ` data-plug-get="${esc(r.plugin.id)}"`;
       return `<button type="button" class="tv-item${off ? ' off' : ''}" data-f data-key="pget:${esc(r.plugin.id)}"${does}><span class="k">${esc(r.plugin.name)}<small>${esc(sub)}</small></span>${act}</button>`;
     };
-    const get = notHad.map(getItem).join('');
+    // Under the same headings as on the desktop.
+    const get = window.plugByKind ? window.plugByKind(notHad, getItem, (k, name) => `<h4 class="tv-kindh" data-key="pkind:${k}">${esc(name)}</h4>`) : notHad.map(getItem).join('');
     const listNote = cat.state === 'none' ? t('The plugin list couldn\'t be loaded. Check your connection.') : cat.state === 'expired' ? t('This plugin list is too old to install from. The launcher gets a newer one when it can reach recomplauncher.com.') : get ? '' : t('You have every plugin on the list.');
     // No list, or one too old to install from: the same Try Again as the desktop.
     const again = canGet ? '' : `<button type="button" class="tv-item" data-f data-key="prelist" data-plug-relist="1"><span class="k">${esc(t('Try Again'))}</span></button>`;
@@ -4144,21 +4166,32 @@
   }
   // Get Plugins' Install sheet, and an update's "also wants to" question, as Big Picture sheets.
   // Resolves true for Install or Update.
-  function plugAskTV(r, update) {
+  // `where.dir`: the folder the program it brings goes to, which the player can change here.
+  function plugAskTV(r, update, where = {}) {
     const e = r.plugin;
-    const lines = update ? window.plugMoreLines(r) : window.plugListedLines(e);
+    const lines = update ? window.plugMoreLines(r) : window.plugListedLines(e, r.program);
     const on = S.plugins.all_off ? t('Every plugin is turned off now, so it stays off until you turn them back on.') : t('It\'s turned on once it\'s installed.');
     const intro = update ? tf('Version {v} also wants to:', { v: e.version }) : t('It can:');
+    const brings = window.programLine(e.id, r.program, update);
+    const folder = !update && !programOf(e.id) && window.programWith(e.id, r.program, false);
+    if (folder) where.dir = where.dir || S.settings.library_dir || '';
+    const comes = brings ? `<p class="tv-sh-p"><b>${esc(brings)}</b></p>` : '';
     const foot = update ? '' : `<p class="tv-sh-p">${esc(window.plugWho(e.version, e.by, r.ours, true))}</p><p class="tv-sh-p">${esc(on)}</p>`;
-    const head = `<h3>${esc(update ? tf('Update {name}?', { name: e.name }) : tf('Install {name}?', { name: e.name }))}</h3><p class="tv-sh-p">${esc(intro)}</p><ul class="tv-sh-p plug-perms">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${foot}`;
+    const head = `<h3>${esc(update ? tf('Update {name}?', { name: e.name }) : tf('Install {name}?', { name: e.name }))}</h3><p class="tv-sh-p">${esc(intro)}</p><ul class="tv-sh-p plug-perms">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${comes}${foot}`;
     // Closing runs before the picked item, so the answer is read once both are done.
     return new Promise((done) => {
-      let yes = false;
+      let yes = false, change = false;
+      const answer = async () => {
+        if (!change) return done(yes);
+        await window.pickProgramFolder(where);
+        done(plugAskTV(r, update, where));
+      };
       sheet('', [
         { label: update ? t('Update') : t('Install'), icon: 'down', run: () => { yes = true; } },
+        ...(folder ? [{ label: t('Where it goes'), sub: where.dir, icon: 'openfolder', run: () => { change = true; } }] : []),
         { label: update ? t('Not Now') : t('Cancel'), icon: 'close', run: () => {} },
       ], 'tv-ask', head);
-      TV.sheet.onClose = () => setTimeout(() => done(yes), 0);
+      TV.sheet.onClose = () => setTimeout(answer, 0);
     });
   }
   const VIEWS = { home: pageHome, library: pageLibrary, achievements: pageAchTV, discover: pageDiscover, soon: pageSoonTV, downloads: pageDownloads, settings: pageSettings, custom: pageCustom, about: pageAbout, storage: pageStorage, saves: pageSavesAll, plugins: pagePlugins };
@@ -4287,7 +4320,7 @@
     // press too many would start every update. In the Library it's the first game, not the tabs over it.)
     // Looked for on the new page only: the one going away is still under it for a moment (a phone or
     // tablet fades the new one in over it), and focus put there was gone with it, nothing lit.
-    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"]):not([data-key="u:@all"]):not([data-libtab])', fresh);
+    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"]):not([data-key="u:@all"]):not([data-libtab]):not([data-tvact="getmore"])', fresh);
     // The game you were last on in the Library's Cover Flow or List.
     const lastOn = (S.settings.ui || {}).tv_view === 'list' ? TV.listId : TV.flowId;
     const dlTo = dlNext.find(pick);
@@ -4828,6 +4861,7 @@
   // The game a page is about: from the catalog, or an installed one the catalog no longer has.
   const pageApp = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
   function go(view, arg, opts = {}) {
+    if (view === 'game' && isComing(arg)) return go('downloads');
     // One the catalog doesn't have (another player's showcase, an old unlock) has no page to open.
     if (view === 'game' && S.cat && !pageApp(arg)) return toast(t('This recomp isn\'t listed anymore.'), true);
     // A sheet left open doesn't follow to the next page.
@@ -5030,6 +5064,15 @@
       case 'custom': return go('custom');
       // Opened: the plugin list is read again from the site, once each time.
       case 'plugins': sfx('open'); if (window.plugLoadCatalog) window.plugLoadCatalog(true); return go('plugins');
+      case 'plugprogram': sfx('select'); return window.getProgram(id);
+      case 'openprogram': return go('game', id);
+      // From the Library's tab of a kind: Get Plugins at that kind's heading.
+      case 'getmore': {
+        const row = (S.plugCat.plugins || []).find((r) => r.kind === el.dataset.k && r.plugin.version && !r.installed);
+        TV.focusKey = row ? 'pget:' + row.plugin.id : 'pkind:' + el.dataset.k;
+        if (window.plugLoadCatalog) window.plugLoadCatalog(true);
+        return go('plugins');
+      }
       case 'steamsync': sfx('select'); return window.steamSync && window.steamSync(false);
       // Redrawn after: Keep Steam in Sync may have turned off.
       case 'steamremove': sfx('select'); if (window.steamRemoveAll) await window.steamRemoveAll(); return draw(true);
@@ -5114,7 +5157,7 @@
     }
     if (el.dataset.goGame) {
       // A tile grows into the page; buttons and list items just go there.
-      if (el.matches('.tv-fcase, .tv-poster, .tv-card, .tv-dk')) return fly(el, el.dataset.goGame);
+      if (!isComing(el.dataset.goGame) && el.matches('.tv-fcase, .tv-poster, .tv-card, .tv-dk')) return fly(el, el.dataset.goGame);
       go('game', el.dataset.goGame);
       // A build's row on Downloads: its window on top, unless the build ended since the row was drawn.
       if (el.dataset.buildOpen && (S.setupJobs || {})[el.dataset.goGame]) tvSetup(el.dataset.goGame);
@@ -5283,7 +5326,7 @@
         if (id && TV.view !== 'game') {
           // From Home's big picture, the camera flies into that game's cover in the row below.
           const from = cur.matches('.tv-dk, .tv-poster, .tv-fcase, .tv-card') ? cur : $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage());
-          if (from) fly(from, id); else go('game', id);
+          if (from && !isComing(id)) fly(from, id); else go('game', id);
         }
         break;
       }

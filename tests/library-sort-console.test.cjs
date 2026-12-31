@@ -21,7 +21,7 @@ const GAMES = [
 
 function library(games = GAMES, { sort = 'console', titles = new Map(), played = {} } = {}) {
   const ids = new Map(games.map((a) => [a.id, { ...a }]));
-  const S = { lib: { filter: 'all', sort, origin: '' }, lq: '', library: Object.fromEntries(games.map((a) => [a.id, { id: a.id, last_played: played[a.id] || 0 }])), updates: {}, settings: { ui: {} }, gameSets: {}, cat: { origins: Object.entries(NAMES).map(([id, name]) => ({ id, name })) } };
+  const S = { jobs: {}, lib: { filter: 'all', sort, origin: '' }, lq: '', library: Object.fromEntries(games.map((a) => [a.id, { id: a.id, last_played: played[a.id] || 0 }])), updates: {}, settings: { ui: {} }, gameSets: {}, cat: { origins: Object.entries(NAMES).map(([id, name]) => ({ id, name })) } };
   const c = vm.createContext({ S, byId: (id) => ids.get(id), libApp: (g) => ids.get(g.id), index: () => ({ ids, titles }), savedItems: () => [], N_: (s) => s, gameCount: (l) => l.length, parentId: (id) => id, needsCopySetup: () => false, favs: () => [], isPackPage: () => false, gamePlaytime: () => null });
   c.window = c;
   vm.runInContext(`${app.slice(app.indexOf('const CONSOLES = '), app.indexOf('const consoleColor = '))}\n${line('originName')}`, c);

@@ -50,7 +50,10 @@ The shared types stay closed: `wiiu.common-key` and `nvidia.dlss`. The runtime a
 a closed allowlist. Switch `prod.keys` and `title.keys` stopped being shared (maintainer's
 decision, 2026-12-02): they're a file input per game. The schema no longer accepts
 `switch.prod-keys` and `switch.title-keys` ([older files](#keys-only-for-xcinsp-never-inferred-from-the-extension)).
-Emulator profiles, Switch 2 key compatibility and provider/cloud sync are out of scope. Adding any
+The launcher has no emulator profiles of its own: a plugin can bring an emulator with its
+`recomplauncher.json` ([PLUGINS.md](PLUGINS.md#a-program-your-plugin-brings)), and an emulator that
+needs a BIOS asks the player for it itself.
+Switch 2 key compatibility and provider/cloud sync are out of scope. Adding any
 shared type, or any other automatic download, requires a separate explicit user/maintainer
 decision; research notes are not authorization to implement their other findings.
 

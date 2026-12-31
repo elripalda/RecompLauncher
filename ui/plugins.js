@@ -127,13 +127,16 @@ async function plugMenuPicked(gameId, key) {
 
 // A plugin's download, shown in Downloads and the island like any other, and passed on to the
 // plugin's own page as `progress` events.
-T.event.listen('plugin-progress', ({ payload: p }) => {
+T.event.listen('plugin-progress', async ({ payload: p }) => {
   const id = p.id;
   plugSend(p.plugin, { event: 'progress', data: { name: p.name, phase: p.phase, done: p.done, total: p.total, speed: p.speed } });
   if (['done', 'error', 'cancelled'].includes(p.phase)) {
+    // In the Library before its download goes, so its tile doesn't leave for a moment.
+    if (p.phase === 'done' && p.kind) await refreshState();
     delete S.jobs[id];
     ENDED[id] = Date.now();
-    if (p.phase === 'error') toast(tf('{name}: {msg}', { name: p.name, msg: cleanMsg(p.msg || '') }), true);
+    // The program a plugin brings: getProgram, which asked for it, says why it failed.
+    if (p.phase === 'error' && !p.kind) toast(tf('{name}: {msg}', { name: p.name, msg: cleanMsg(p.msg || '') }), true);
     else if (p.phase === 'cancelled') toast(tf('{name} was cancelled.', { name: p.name }));
     render(true);
     return;
@@ -360,15 +363,20 @@ addEventListener('message', async (e) => {
 
 // ---------- Settings → Plugins ----------
 
+// Whether a plugin has downloads of its own, which it asks the player for. Not one that only brings a
+// program: that comes with the player's press, and the core refuses it any other.
+const asksToDownload = (m, program) => (m.permissions || []).includes('install') && (!program || program.own_downloads);
+// The permissions the player is told of.
+const toldPerms = (m, program) => (m.permissions || []).filter((p) => p !== 'install' || asksToDownload(m, program));
 // A site as the list writes it: "*.example.com" covers its subdomains, and the sheet says so.
 const siteWords = (s) => (s.startsWith('*.') ? tf('{site} and its subdomains', { site: s.slice(2) }) : s);
 // What a plugin can do (`m`: its manifest, or its entry in the list). Only a site that isn't in
 // `allowed` is asked about the first time.
-function canLines(m, allowed) {
+function canLines(m, allowed, program) {
   const all = m.sites || [], words = (sites) => sites.map(siteWords).join(', ');
   const free = all.filter((s) => allowed.includes(s)), asks = all.filter((s) => !allowed.includes(s));
   const lines = [];
-  for (const p of m.permissions || []) {
+  for (const p of toldPerms(m, program)) {
     if (p !== 'network') { lines.push(tf(PERM_WORDS[p] || p, { sites: words(all) })); continue; }
     if (free.length) lines.push(tf('Connect to {sites}', { sites: words(free) }));
     if (asks.length) lines.push(tf(PERM_WORDS.network, { sites: words(asks) }));
@@ -386,7 +394,7 @@ function plugCanFold(m) {
   const open = plugCanOpen.has(m.id);
   const chev = '<svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const btn = `<button type="button" class="plug-can" data-act="plug-can" data-id="${esc(m.id)}" aria-expanded="${open}" aria-controls="plug-can-${esc(m.id)}">${esc(t('What It Can Do'))}${chev}</button>`;
-  return `${btn}<ul class="plug-perms" id="plug-can-${esc(m.id)}"${open ? '' : ' hidden'}>${canLines(m, allowedSites(m.id)).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  return `${btn}<ul class="plug-perms" id="plug-can-${esc(m.id)}"${open ? '' : ' hidden'}>${canLines(m, allowedSites(m.id), m.program).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
 }
 
 // ---------- Get Plugins: the signed list ----------
@@ -398,10 +406,8 @@ let plugTab = 'inst', plugKind = '', plugQ = '', plugListing = false;
 // What a Get Plugins button is doing now (Installing…, Updating…), by plugin.
 const plugBusy = {};
 
-const KIND_HEADS = [['mod-store', N_('Mod stores')], ['tool', N_('Pages and tools')]];
-// Mod stores first, then everything else, the way both tabs group them.
-const kindOfStores = (stores) => (stores && stores.length ? 'mod-store' : 'tool');
-// A row of the list: the core says which kind it is (the store API it reads).
+const KIND_HEADS = [['mod-store', N_('Mod stores')], ['emulator', N_('Emulators')], ['tool', N_('Pages and tools')]];
+// Which of them a plugin is, on both tabs: the core says so, by what the plugin adds.
 const listedKind = (r) => r.kind || 'tool';
 // The list's rows a player can act on: a version to install (one with every version pulled has none).
 const catRows = () => (S.plugCat.plugins || []).filter((r) => r.plugin && r.plugin.version);
@@ -426,7 +432,7 @@ function whoLine(version, author, ours, checked) {
 
 // What a plugin from the list can do. Its sites count as allowed once it's installed, so they
 // aren't asked about the first time.
-const listedLines = (e) => canLines(e, e.sites || []);
+const listedLines = (e, program) => canLines(e, e.sites || [], program);
 
 async function loadPlugList(fresh) {
   if (fresh) plugListing = true;
@@ -453,6 +459,125 @@ function paintPlugDots() {
 const BIN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 const PLUG_TICK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
+// ---------- the program a plugin brings ----------
+
+const programJob = (id) => Object.values(S.jobs).find((j) => j.plug && j.kind && j.plugin === id);
+const siteOf = (p) => tf('{name} {v} ({size}) from {site}', { name: p.name, v: p.version, size: fmtB(p.size), site: p.site });
+const isPlugOn = (id) => plugOn().some((p) => p.manifest.id === id);
+
+// The program (of the list, or of a file) that comes along when the plugin is installed or updated.
+// None when it's in the Library already, from before the plugin was uninstalled for example, and on
+// an update when the player took it out: only the plugin goes in then. None either while the plugin
+// is off.
+function programWith(id, program, update) {
+  if (!program) return null;
+  const have = programOf(id);
+  if (have && have.sha256 === program.sha256) return null;
+  if (update) return have && isPlugOn(id) ? program : null;
+  return S.plugins.all_off ? null : program;
+}
+// What the player is told about it before the press.
+function programLine(id, program, update) {
+  const comes = programWith(id, program, update);
+  if (comes) return tf('Also downloads {program}.', { program: siteOf(comes) });
+  if (program && !update && !programOf(id)) return tf('{name} isn\'t downloaded while every plugin is turned off.', { name: program.name });
+  return '';
+}
+const programNote = (id, program, update) => { const line = programLine(id, program, update); return line ? `<span class="plug-brings">${esc(line)}</span>` : ''; };
+
+// The program's folder in an install window, with the button to pick another. `where.dir` has the pick.
+function programFolder(id, program, where) {
+  if (programOf(id) || !programWith(id, program, false)) return '';
+  where.dir = where.dir || S.settings.library_dir || '';
+  return `<div class="plug-dl"><span data-prog-dir>${esc(tf('Downloads go to {folder}', { folder: where.dir }))}</span><button type="button" class="btn sm" data-x="where">${esc(t('Change…'))}</button></div>`;
+}
+async function pickProgramFolder(where, box) {
+  const p = await pickFile({ title: t('Where it goes'), directory: true, defaultPath: where.dir || undefined }).catch(() => null);
+  const picked = p && (typeof p === 'string' ? p : p.path);
+  if (!picked) return;
+  where.dir = picked;
+  if (box) $('[data-prog-dir]', box).textContent = tf('Downloads go to {folder}', { folder: picked });
+}
+
+// Downloads the plugin's program into the Library, or its new version in the old one's place. Only
+// ever from a press by the player: Install or Update at the plugin, or the program's own button.
+async function getProgram(id) {
+  const m = plugMan(id), p = m && m.program;
+  if (!p || programJob(id)) return;
+  const update = !!programOf(id);
+  try {
+    // The press said where it comes from.
+    await invoke('plugin_allow_site', { id, host: p.site, always: false });
+    await withSites(m, 'plugin_program_install', { id, dir: plugPrefs(m).folder || null });
+    await refreshState();
+    toast(update ? tf('{name} is updated.', { name: p.name }) : tf('{name} is in your Library.', { name: p.name }));
+  } catch (e) {
+    const msg = String(e && e.message ? e.message : e);
+    if (!/^cancell?ed$/i.test(msg)) toast(tf('{name}: {msg}', { name: p.name, msg: cleanMsg(msg) }), true);
+  }
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+}
+// After the plugin went in: the program the player was told of, and no other one.
+async function getSaidProgram(id, said, dir) {
+  const m = plugMan(id);
+  if (!said || !m || !m.program || m.program.sha256 !== said.sha256) return;
+  if (dir && dir !== S.settings.library_dir) await saveUi({ plug_dirs: Object.assign({}, (S.settings.ui || {}).plug_dirs || {}, { [id]: dir }) }, true);
+  await getProgram(id);
+}
+
+// What can be done with a plugin's program now: { act: 'get' | 'open' | '', label }. Null without one,
+// and while the plugin is off.
+function programDo(id) {
+  const m = plugMan(id), p = m && m.program;
+  if (!p || !isPlugOn(id)) return null;
+  // The plugin's own update waits and brings a newer one: that press does both.
+  const r = catRow(id);
+  if (r && r.update && !r.needs_newer && programWith(id, r.program, true)) return null;
+  if (programJob(id)) return { act: '', label: t('Downloading…') };
+  const have = programOf(id);
+  if (!have) return { act: 'get', label: tf('Add {name}', { name: p.name }), note: siteOf(p) };
+  if (have.sha256 !== p.sha256) return { act: 'get', label: tf('Update {name} to {v}', { name: p.name, v: p.version }), note: siteOf(p) };
+  return { act: 'open', label: tf('Open {name}', { name: p.name }), game: have.id };
+}
+window.programDo = programDo;
+function programButton(id) {
+  const d = programDo(id);
+  if (!d) return '';
+  if (d.act === 'open') return `<button type="button" class="btn sm" data-act="open" data-id="${esc(d.game)}">${esc(d.label)}</button>`;
+  return `<button type="button" class="btn sm" data-act="plug-program" data-id="${esc(id)}"${d.act ? '' : ' disabled'}>${esc(d.label)}</button>`;
+}
+// The plugin whose program this Library entry is, when it can update it now.
+function programPlugin(gameId) {
+  const by = (S.library[gameId] || {}).added_by;
+  return by && by.kind && (programOf(by.plugin) || {}).id === gameId ? by.plugin : '';
+}
+// On the program's page: its update, when the plugin has a newer one.
+function programNewer(gameId) {
+  const id = programPlugin(gameId), d = id && programDo(id);
+  return d && d.act !== 'open' ? { plugin: id, act: d.act, label: d.act ? tf('Update to {v}', { v: plugMan(id).program.version }) : d.label } : null;
+}
+function programUpdate(gameId) {
+  const n = programNewer(gameId);
+  return n ? `<button type="button" class="btn big" data-act="plug-program" data-id="${esc(n.plugin)}"${n.act ? '' : ' disabled'}>${esc(n.label)}</button>` : '';
+}
+window.programAbout = (gameId) => { const m = plugMan(programPlugin(gameId)); return (m && m.program && m.program.about) || []; };
+window.programLine = programLine;
+window.programWith = programWith;
+window.pickProgramFolder = pickProgramFolder;
+window.getProgram = getProgram;
+
+// What stays when the plugin is uninstalled: its program, with the games the player added to it.
+function programStays(id) {
+  const all = t('Its files and the settings it kept go too. Games it put in your Library stay.');
+  const have = programOf(id);
+  if (!have) return all;
+  const name = libApp(have).name;
+  const games = gamesOf(have.id, null).some((x) => x.file);
+  const stays = games ? tf('{name} and the games you added to it stay too, but {name} gets no more updates.', { name }) : tf('{name} stays too, but gets no more updates.', { name });
+  return `${all} ${stays}`;
+}
+
 // The lines under an installed plugin: an update that's out, a version we pulled, another system.
 function plugNotes(p) {
   const m = p.manifest;
@@ -462,8 +587,10 @@ function plugNotes(p) {
   if (r) {
     const more = r.more && ((r.more.permissions || []).length || (r.more.sites || []).length);
     const words = more ? tf('Version {v} is out. It wants to do more than this one.', { v: r.plugin.version }) : tf('Version {v} is out.', { v: r.plugin.version });
-    out.push(`<div class="plug-note"><i class="plug-dot"></i>${esc(words)}</div>`);
+    out.push(`<div class="plug-note"><i class="plug-dot"></i>${esc([words, programLine(m.id, r.program, true)].filter(Boolean).join(' '))}</div>`);
   }
+  const d = programDo(m.id);
+  if (d && d.note) out.push(`<div class="plug-note">${esc(d.note)}</div>`);
   if (p.pulled && !p.enabled && p.here) {
     out.push(`<div class="plug-pulled"><b>${esc(t('Turned off: RecompLauncher pulled this version.'))}</b><span>${esc(p.pulled)}</span><button type="button" class="btn sm" data-act="plug-enable" data-id="${esc(m.id)}">${esc(t('Turn On Anyway'))}</button></div>`);
   }
@@ -476,19 +603,20 @@ function installedCard(p) {
   const on = p.enabled && !S.plugins.all_off;
   const r = plugUpdates().find((x) => x.plugin.id === m.id);
   const update = r ? getButton(r) : '';
-  return `<div class="set-row plug-row"><div class="plug-ic-big">${plugIcon(m, m.icon)}</div><div class="k"><b>${esc(m.name)}</b><span>${esc(whoLine(m.version, m.author, p.ours, p.checked))}</span>${m.description ? `<span>${esc(m.description)}</span>` : ''}
-      ${plugCanFold(m)}${plugNotes(p)}${sites ? `<div class="plug-sites"><span>${esc(t('Always allowed:'))}</span>${sites}</div>` : ''}${plugCan(m, 'install') ? `<div class="plug-dl"><span>${esc(tf('Downloads go to {folder}', { folder: plugPrefs(m).folder }))}</span><button type="button" class="btn sm" data-act="plug-dir" data-id="${esc(m.id)}">${esc(t('Change…'))}</button><button type="button" class="btn sm" data-act="plug-ask" data-id="${esc(m.id)}">${esc(plugNoAsk(m.id) ? t('Ask Before Each Download') : t('Don\'t Ask Each Time'))}</button></div>` : ''}</div>
-    <span class="acts">${update}${m.settings && on ? `<button type="button" class="btn sm" data-act="plug-settings" data-id="${esc(m.id)}">${esc(t('Settings'))}</button>` : ''}${m.page && on ? `<button type="button" class="btn sm" data-go="plug:${esc(m.id)}">${esc(t('Open'))}</button>` : ''}
+  const asks = asksToDownload(m, m.program) ? `<button type="button" class="btn sm" data-act="plug-ask" data-id="${esc(m.id)}">${esc(plugNoAsk(m.id) ? t('Ask Before Each Download') : t('Don\'t Ask Each Time'))}</button>` : '';
+  return `<div class="set-row plug-row" data-plug="${esc(m.id)}"><div class="plug-ic-big">${plugIcon(m, m.icon)}</div><div class="k"><b>${esc(m.name)}</b><span>${esc(whoLine(m.version, m.author, p.ours, p.checked))}</span>${m.description ? `<span>${esc(m.description)}</span>` : ''}
+      ${plugCanFold(m)}${plugNotes(p)}${sites ? `<div class="plug-sites"><span>${esc(t('Always allowed:'))}</span>${sites}</div>` : ''}${plugCan(m, 'install') ? `<div class="plug-dl"><span>${esc(tf('Downloads go to {folder}', { folder: plugPrefs(m).folder }))}</span><button type="button" class="btn sm" data-act="plug-dir" data-id="${esc(m.id)}">${esc(t('Change…'))}</button>${asks}</div>` : ''}</div>
+    <span class="acts">${update}${programButton(m.id)}${m.settings && on ? `<button type="button" class="btn sm" data-act="plug-settings" data-id="${esc(m.id)}">${esc(t('Settings'))}</button>` : ''}${m.page && on ? `<button type="button" class="btn sm" data-go="plug:${esc(m.id)}">${esc(t('Open'))}</button>` : ''}
       <button type="button" class="icon-btn red-bin" data-act="plug-remove" data-id="${esc(m.id)}" aria-label="${esc(tf('Uninstall {name}', { name: m.name }))}" title="${esc(t('Uninstall'))}">${BIN}</button>
       <button type="button" class="switch" role="switch" aria-checked="${!!p.enabled}" aria-label="${esc(tf('Turn on {name}', { name: m.name }))}" data-act="plug-enable" data-id="${esc(m.id)}"${p.here ? '' : ' disabled'}></button></span></div>`;
 }
 
 // Rows under a small heading per kind, mod stores first; a kind with none has no heading.
-function byKind(items, kindOf, draw) {
+function byKind(items, kindOf, draw, head = (k, name) => `<h4 class="plug-kind">${esc(name)}</h4>`) {
   let html = '';
   for (const [k, name] of KIND_HEADS) {
     const mine = items.filter((x) => kindOf(x) === k);
-    if (mine.length) html += `<h4 class="plug-kind">${esc(t(name))}</h4>` + mine.map(draw).join('');
+    if (mine.length) html += head(k, t(name)) + mine.map(draw).join('');
   }
   return html;
 }
@@ -502,7 +630,7 @@ function plugTabs() {
 
 function installedView(group, row, sw) {
   const list = S.plugins.plugins;
-  const cards = byKind(list, (p) => kindOfStores(p.manifest.stores), installedCard);
+  const cards = byKind(list, listedKind, installedCard);
   const fromFile = `<button type="button" class="btn sm" data-act="plug-add">${esc(t('Install From File…'))}</button>`;
   const guide = `<button type="button" class="btn sm" data-url="https://github.com/elripalda/RecompLauncher/blob/main/docs/PLUGINS.md">${esc(t('Read the Guide'))}</button>`;
   return group(t('Plugins'), `<p class="set-note">${esc(t(PLUG_NOTE))}</p>` + (cards || `<p class="set-foot">${esc(t('No plugins yet. Find one in Get Plugins.'))}</p>`))
@@ -524,7 +652,7 @@ function getButton(r) {
 
 function getCard(r) {
   const e = r.plugin;
-  return `<div class="set-row plug-row plug-get" data-plug="${esc(e.id)}"><div class="plug-ic-big">${PUZZLE}</div><div class="k"><b>${esc(e.name)}</b><span>${esc(whoLine(e.version, e.by, r.ours, true))}</span>${e.description ? `<span>${esc(e.description)}</span>` : ''}
+  return `<div class="set-row plug-row plug-get" data-plug="${esc(e.id)}"><div class="plug-ic-big">${PUZZLE}</div><div class="k"><b>${esc(e.name)}</b><span>${esc(whoLine(e.version, e.by, r.ours, true))}</span>${e.description ? `<span>${esc(e.description)}</span>` : ''}${r.installed ? '' : programNote(e.id, r.program, false)}
       <button type="button" class="plug-link" data-act="plug-info" data-id="${esc(e.id)}">${esc(t('What It Can Do'))}</button></div>
     <span class="acts">${getButton(r)}</span></div>`;
 }
@@ -569,17 +697,21 @@ document.addEventListener('input', (e) => {
 });
 
 // What a plugin from the list can do, in a window; with `ask`, the Install sheet. Resolves true
-// when the player pressed Install.
-function listedSheet(r, ask) {
+// when the player pressed Install, with the program's folder in `where`.
+function listedSheet(r, ask, where = {}) {
   const e = r.plugin;
   const who = whoLine(e.version, e.by, r.ours, true);
   const on = S.plugins.all_off ? t('Every plugin is turned off now, so it stays off until you turn them back on.') : t('It\'s turned on once it\'s installed.');
   const acts = ask ? `<button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Install'))}</button>` : `<button type="button" class="btn main" data-x="no">${esc(t('Close'))}</button>`;
   return new Promise((done) => {
     const s = modal(`<div class="plug-ask-h">${PUZZLE}<b>${esc(e.name)}</b></div><h2>${esc(ask ? tf('Install {name}?', { name: e.name }) : e.name)}</h2>${e.description ? `<p class="muted">${esc(e.description)}</p>` : ''}
-      <p><b>${esc(t('It can:'))}</b></p><ul class="plug-perms">${listedLines(e).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+      <p><b>${esc(t('It can:'))}</b></p><ul class="plug-perms">${listedLines(e, r.program).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+      ${ask || !r.installed ? programNote(e.id, r.program, false) : ''}${ask ? programFolder(e.id, r.program, where) : ''}
       <p class="muted plug-sheet-foot">${esc(who)}</p>${ask ? `<p class="muted plug-sheet-foot">${esc(on)}</p>` : ''}
-      <div class="acts${ask ? ' grid2' : ''}">${acts}</div>`, (x, close) => { close(); done(x.dataset.x === 'yes'); }, e.name);
+      <div class="acts${ask ? ' grid2' : ''}">${acts}</div>`, (x, close) => {
+      if (x.dataset.x === 'where') return pickProgramFolder(where, s);
+      close(); done(x.dataset.x === 'yes');
+    }, e.name);
     new MutationObserver((_, o) => { if (!s.isConnected) { o.disconnect(); done(false); } }).observe(document.body, { childList: true });
   });
 }
@@ -602,7 +734,7 @@ function moreLines(r) {
 function askMore(r) {
   const e = r.plugin, lines = moreLines(r);
   return new Promise((done) => {
-    const s = modal(`<h2>${esc(tf('Update {name}?', { name: e.name }))}</h2><p class="muted">${esc(tf('Version {v} also wants to:', { v: e.version }))}</p><ul class="plug-perms">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    const s = modal(`<h2>${esc(tf('Update {name}?', { name: e.name }))}</h2><p class="muted">${esc(tf('Version {v} also wants to:', { v: e.version }))}</p><ul class="plug-perms">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${programNote(e.id, r.program, true)}
       <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Not Now'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Update'))}</button></div>`, (x, close) => { close(); done(x.dataset.x === 'yes'); }, e.name);
     new MutationObserver((_, o) => { if (!s.isConnected) { o.disconnect(); done(false); } }).observe(document.body, { childList: true });
   });
@@ -610,14 +742,18 @@ function askMore(r) {
 
 // Installs or updates a plugin from the list: the version the player was shown, nothing newer.
 // `ask(row, update)` shows the question: Big Picture passes its own sheets, the desktop its windows.
+// The program the plugin brings comes with it, as the question and the row say.
 async function getListed(id, update, ask) {
   const r = catRow(id);
   if (!r || plugBusy[id]) return;
   const e = r.plugin;
   const more = r.more && ((r.more.permissions || []).length || (r.more.sites || []).length);
-  const question = ask || ((row, upd) => (upd ? askMore(row) : listedSheet(row, true)));
-  const yes = update ? (!more || await question(r, true)) : await question(r, false);
+  const where = {};
+  const question = ask || ((row, upd, at) => (upd ? askMore(row) : listedSheet(row, true, at)));
+  const yes = update ? (!more || await question(r, true)) : await question(r, false, where);
   if (!yes) return;
+  const program = programWith(id, r.program, update);
+  let done = false;
   plugBusy[id] = update ? t('Updating…') : t('Installing…');
   window.tvRefresh && window.tvRefresh();
   render(true);
@@ -626,9 +762,11 @@ async function getListed(id, update, ask) {
     await invoke('plugin_get', { id, version: e.version, update: !!update });
     const words = update ? tf('{name} is updated.', { name: e.name }) : S.plugins.all_off ? tf('{name} is installed.', { name: e.name }) : tf('{name} is installed and on.', { name: e.name });
     toast(words);
+    done = true;
   } catch (err) { fail(err); }
   delete plugBusy[id];
   await loadPlugins();
+  if (done) await getSaidProgram(id, program, where.dir);
 }
 
 // For Big Picture's Plugins page.
@@ -636,11 +774,14 @@ window.plugGetListed = getListed;
 window.plugWho = whoLine;
 window.plugListedLines = listedLines;
 window.plugMoreLines = moreLines;
+window.plugByKind = (rows, draw, head) => byKind(rows, listedKind, draw, head);
 window.plugBusyText = (id) => plugBusy[id] || '';
 window.plugLoadCatalog = loadPlugList;
 // Settings > Plugins from a Mods page: Get Plugins, or Installed when the store's plugin is there but off.
-window.plugOpen = (tab) => {
+// `kind`: Get Plugins with only that kind, as the Library's Get More opens it.
+window.plugOpen = (tab, kind) => {
   plugTab = tab;
+  if (kind) { plugKind = kind; plugQ = ''; }
   setSection('plugins');
   if (tab === 'get') loadPlugList(true);
 };
@@ -662,12 +803,15 @@ async function installPlugin() {
   try { info = await invoke('plugin_inspect', { path }); } catch (e) { return fail(e); }
   const m = info.manifest;
   const title = info.installed ? tf('Update {name} from {from} to {to}?', { name: m.name, from: info.installed, to: m.version }) : tf('Install {name}?', { name: m.name });
-  modal(`${plugHead(m)}<h2>${esc(title)}</h2>${m.author ? `<p class="muted">${esc(tf('by {name}', { name: m.author }))}</p>` : ''}${m.description ? `<p>${esc(m.description)}</p>` : ''}
-    <p><b>${esc(t('It will be able to:'))}</b></p><ul class="plug-perms">${canLines(m, allowedSites(m.id)).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+  const update = !!info.installed, program = programWith(m.id, m.program, update), where = {};
+  const s = modal(`${plugHead(m)}<h2>${esc(title)}</h2>${m.author ? `<p class="muted">${esc(tf('by {name}', { name: m.author }))}</p>` : ''}${m.description ? `<p>${esc(m.description)}</p>` : ''}
+    <p><b>${esc(t('It will be able to:'))}</b></p><ul class="plug-perms">${canLines(m, allowedSites(m.id), m.program).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${programNote(m.id, m.program, update)}${update ? '' : programFolder(m.id, m.program, where)}
     <p class="muted">${esc(t('Only install plugins from people you trust.'))}</p>
     <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="yes">${esc(info.installed ? t('Update') : t('Install'))}</button></div>`, async (x, close) => {
+    if (x.dataset.x === 'where') return pickProgramFolder(where, s);
     if (x.dataset.x !== 'yes') return close();
     close();
+    let done = false;
     try {
       if (!info.installed) await forgetPlugPrefs(m.id);
       await invoke('plugin_install', { path });
@@ -675,15 +819,17 @@ async function installPlugin() {
       if (!info.installed && !S.plugins.all_off) await invoke('plugin_enable', { id: m.id, on: true });
       const fresh = S.plugins.all_off ? tf('{name} is installed.', { name: m.name }) : tf('{name} is installed and on.', { name: m.name });
       toast(info.installed ? tf('{name} is updated.', { name: m.name }) : fresh);
+      done = true;
     } catch (e) { fail(e); }
-    loadPlugins();
+    await loadPlugins();
+    if (done) await getSaidProgram(m.id, program, where.dir);
   }, t('Install a plugin'));
 }
 
 function removePlugin(id) {
   const m = plugMan(id);
   if (!m) return;
-  modal(`${plugHead(m)}<h2>${esc(tf('Uninstall {name}?', { name: m.name }))}</h2><p>${esc(t('Its files and the settings it kept go too. Games it put in your Library stay.'))}</p>
+  modal(`${plugHead(m)}<h2>${esc(tf('Uninstall {name}?', { name: m.name }))}</h2><p>${esc(programStays(id))}</p>
     <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Uninstall'))}</button></div>`, async (x, close) => {
     close();
     if (x.dataset.x !== 'yes') return;
@@ -720,6 +866,9 @@ document.addEventListener('click', async (e) => {
         return;
       }
       case 'plug-kind': plugKind = el.dataset.k; return render(true);
+      case 'plug-program': return getProgram(id);
+      case 'plug-coming': return go('downloads');
+      case 'plug-more': return window.plugOpen('get', el.dataset.k);
       case 'plug-relist': return loadPlugList(true);
       case 'plug-info': { const r = catRow(id); if (r) listedSheet(r, false); return; }
       case 'plug-get': return getListed(id, false);
