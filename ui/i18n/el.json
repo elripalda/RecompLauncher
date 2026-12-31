@@ -3933,6 +3933,8 @@
  "{plugin} wants to download {file} from {site} and add it to your Library.": "Το {plugin} θέλει να κατεβάσει το {file} από το {site} και να το προσθέσει στη Βιβλιοθήκη σου.",
  "{plugin} wants to download {file} from {site} and add it to {game}'s folder.": "Το {plugin} θέλει να κατεβάσει το {file} από το {site} και να το προσθέσει στον φάκελο του {game}.",
  "{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.": "Το {plugin} θέλει να κατεβάσει το {file} από το {site} και να το προσθέσει στο {game}, στον φάκελο {folder}.",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "Το {plugin} θέλει να κατεβάσει το {file} από το {site} και να το βάλει στη θέση της έκδοσης που έχεις.",
+ "A plugin can only update a program it installed itself.": "Ένα plugin μπορεί να ενημερώσει μόνο πρόγραμμα που εγκατέστησε το ίδιο.",
  "{ready} of {total} discs selected": "Επιλέχθηκαν {ready} από {total} δίσκους",
  "{ready} of {total} game files selected": "Επιλέχθηκαν {ready} από {total} αρχεία παιχνιδιού",
  "{ready} of {total} ready": "{ready} από {total} έτοιμα",

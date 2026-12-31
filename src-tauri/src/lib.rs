@@ -2435,9 +2435,9 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     Ok(out)
 }
 
-/// Holds a game in `App::moving` while `move_game` runs. Dropped on every way out of it, an error
-/// included, so the game is never left marked as moving.
-struct Moving<'a>(&'a App, String);
+/// Holds a game in `App::moving` while `move_game` runs, or a plugin's update of its program goes in.
+/// Dropped on every way out of it, an error included, so the game is never left marked as moving.
+pub(crate) struct Moving<'a>(&'a App, String);
 
 impl Drop for Moving<'_> {
     fn drop(&mut self) {
@@ -2448,7 +2448,7 @@ impl Drop for Moving<'_> {
 /// Marks a game as moving, or says why its folder can't move now. Marked before the rest is looked
 /// at: a mod that takes its turn from now on sees the move (folder_busy), and one that took it
 /// already is seen here, so a mod never lands in the folder as it moves.
-fn free_to_move<'a>(st: &'a App, id: &str) -> Res<Moving<'a>> {
+pub(crate) fn free_to_move<'a>(st: &'a App, id: &str) -> Res<Moving<'a>> {
     if let Some(why) = files_busy(st, id) {
         return Err(Error::Msg(why.into()));
     }
@@ -12238,7 +12238,7 @@ pub(crate) fn is_running(st: &App, id: &str) -> bool {
 
 /// Why nothing may be changed in a game's folder right now (its mods, its saves, what the player
 /// picked), or None: the game is busy, or the folder moves or is being uninstalled.
-fn folder_busy(st: &App, id: &str) -> Option<&'static str> {
+pub(crate) fn folder_busy(st: &App, id: &str) -> Option<&'static str> {
     game_busy(st, id).or_else(|| files_busy(st, id))
 }
 

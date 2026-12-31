@@ -1821,6 +1821,8 @@
  "{plugin} wants to download {file} from {site} and add it to {game}'s folder.": "{plugin} 想從 {site} 下載 {file}，並將它放入 {game} 的資料夾。",
  "{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.": "{plugin} 想從 {site} 下載 {file}，並將它新增到 {game} 的 {folder} 資料夾中。",
  "{plugin} wants to download {file} from {site} and put it in your Library as a game.": "{plugin} 想從 {site} 下載 {file}，並將它作為遊戲放入您的收藏庫。",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} 想從 {site} 下載 {file}，並用它取代您現有的版本。",
+ "A plugin can only update a program it installed itself.": "外掛程式只能更新由它自己安裝的程式。",
  "{speed}/s": "{speed}/s",
  "{time} played": "已玩 {time}",
  "{time} played · last played {when}": "已玩 {time} · 上次遊玩：{when}",

@@ -1820,6 +1820,8 @@
  "{plugin} wants to download {file} from {site} and add it to your Library.": "تريد {plugin} تنزيل {file} من {site} ووضعه في مكتبتك.",
  "{plugin} wants to download {file} from {site} and add it to {game}'s folder.": "تريد {plugin} تنزيل {file} من {site} ووضعه في مجلد {game}.",
  "{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.": "تريد {plugin} تنزيل {file} من {site} وإضافته إلى {game}، في مجلد {folder} الخاص بها.",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "تريد {plugin} تنزيل {file} من {site} ووضعه مكان الإصدار الموجود لديك.",
+ "A plugin can only update a program it installed itself.": "لا يمكن للإضافة تحديث إلا البرامج التي ثبّتتها بنفسها.",
  "{plugin} wants to download {file} from {site} and put it in your Library as a game.": "تريد {plugin} تنزيل {file} من {site} ووضعه في مكتبتك كلعبة.",
  "{speed}/s": "{speed}/ث",
  "{time} played": "وقت اللعب: {time}",

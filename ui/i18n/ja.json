@@ -1821,6 +1821,8 @@
  "{plugin} wants to download {file} from {site} and add it to {game}'s folder.": "{plugin} が {site} から {file} をダウンロードし、{game} のフォルダーに追加しようとしています。",
  "{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.": "{plugin} が {site} から {file} をダウンロードし、{game} の {folder} フォルダーに追加しようとしています。",
  "{plugin} wants to download {file} from {site} and put it in your Library as a game.": "{plugin} が {site} から {file} をダウンロードし、ゲームとしてライブラリに追加しようとしています。",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} が {site} から {file} をダウンロードし、今のバージョンと置き換えようとしています。",
+ "A plugin can only update a program it installed itself.": "プラグインが更新できるのは、自分でインストールしたプログラムだけです。",
  "{speed}/s": "{speed}/秒",
  "{time} played": "プレイ時間 {time}",
  "{time} played · last played {when}": "プレイ時間 {time} · 最終プレイ {when}",

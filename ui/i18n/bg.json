@@ -4131,6 +4131,8 @@
  "{plugin} wants to download {file} from {site} and add it to your Library.": "{plugin} иска да изтегли {file} от {site} и да го добави в библиотеката ти.",
  "{plugin} wants to download {file} from {site} and add it to {game}'s folder.": "{plugin} иска да изтегли {file} от {site} и да го добави в папката на {game}.",
  "{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.": "{plugin} иска да изтегли {file} от {site} и да го добави в папка {folder} на {game}.",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} иска да изтегли {file} от {site} и да го сложи на мястото на версията, която имаш.",
+ "A plugin can only update a program it installed itself.": "Приставката може да обновява само програми, които сама е инсталирала.",
  "{ready} of {total} discs selected": "Избрани дискове – {ready} от {total}",
  "{ready} of {total} game files selected": "Избрани файлове на играта – {ready} от {total}",
  "{ready} of {total} ready": "Готови са {ready} от {total}",
