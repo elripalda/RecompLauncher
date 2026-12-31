@@ -1080,7 +1080,7 @@
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
-        ${playBox(a)}
+        <div class="ph-copybox" data-playbox="${id}">${playBox(a)}</div>
         <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
         ${gameAbout(a)}
         ${tags.length ? `<div class="ph-win"><h2>${esc(t('What\'s In It'))}</h2><div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(x), 17) : ''}<span>${esc(tagWord(x, a))}</span></span>`).join('')}</div></div>` : ''}
@@ -2456,6 +2456,7 @@
     for (const box of root.querySelectorAll('[data-failed]')) { const a = appOf(box.dataset.failed); if (a) paint(box, failBox(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
     for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
+    for (const box of root.querySelectorAll('[data-playbox]')) { const a = appOf(box.dataset.playbox); if (a) paint(box, playBox(a)); }
     for (const box of root.querySelectorAll('[data-achbox]')) { const a = appOf(box.dataset.achbox); if (a) paint(box, achBox(a)); }
     if (P.search) { const q = $('#ph-q', el.so); paint($('#ph-sores', el.so), searchResults(q ? q.value : '')); }
     easyPaint();
