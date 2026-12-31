@@ -141,9 +141,13 @@ function ssWrong(r, ns) {
   return ns.wrong.reason || t('Its setup says this isn\'t the right one.');
 }
 
+// Its project's own words on a file: where to find it, or what it's for.
+const ssHelp = (r) => (r.help ? `<span class="ss-help">${esc(r.help)}</span>` : '');
+
 // The one big box, for a game that needs one thing: what it is, the file or what to choose, and
-// where it came from or the formats it takes. A refused file's reason goes under its name and the
-// box grows with it, however long the reason or the path in it.
+// where it came from or the formats it takes, with its project's help line as in a row. A refused
+// file's reason goes under those and the box grows with it, however long the reason or the path in
+// it.
 function ssBox(id, su, ns, r, title) {
   const on = !!r.path;
   const wrong = ssWrong(r, ns);
@@ -151,8 +155,9 @@ function ssBox(id, su, ns, r, title) {
   const line = file ? baseName(file) : r.label;
   const bad = wrong ? `<p class="ss-bad" role="alert">${esc(wrong)}</p>` : '';
   const meta = on ? ssTag(r) : ssEmptyMeta(r);
+  const help = ssHelp(r);
   const icon = wrong ? SS_WARN : on ? CHECK : r.file ? DISC_L : SS_FOLDER;
-  return `<div class="ss-box${on ? ' on' : ''}${wrong ? ' bad' : ''}"><span class="ss-ic">${icon}</span><div class="k"><b>${esc(title)}</b><span title="${esc(file || r.label)}">${esc(line)}</span>${bad}</div><div class="low"><div class="meta">${meta}</div><div class="acts">${ssPickBtns(r, ns.busy)}</div></div></div>`;
+  return `<div class="ss-box${on ? ' on' : ''}${wrong ? ' bad' : ''}"><span class="ss-ic">${icon}</span><div class="k"><b>${esc(title)}</b><span title="${esc(file || r.label)}">${esc(line)}</span>${help}${bad}</div><div class="low"><div class="meta">${meta}</div><div class="acts">${ssPickBtns(r, ns.busy)}</div></div></div>`;
 }
 
 // A compact row: discs, keys, updates, add-ons. Remove keeps its place while the row is empty.
@@ -168,7 +173,7 @@ function ssRow(r, ns) {
   const rm = canRemove ? `<button type="button" class="btn sm rm" data-ss="${r.shared ? 'remove-key' : 'clear'}" data-input="${esc(r.id)}" aria-label="${esc(t('Remove') + ': ' + r.label)}" title="${esc(t('Remove'))}"${(r.path || r.refused) && !ns.busy ? '' : ' disabled'}>${XMARK}</button>` : '';
   // A shared key's path is the launcher's private copy: never shown, not even as a tooltip.
   const tip = r.shared ? '' : ` title="${esc(r.path || r.refused || '')}"`;
-  const help = r.help ? `<span class="ss-help">${esc(r.help)}</span>` : '';
+  const help = ssHelp(r);
   const bad = wrong ? `<span class="ss-bad" role="alert">${esc(wrong)}</span>` : '';
   const tag = on && !wrong ? ssTag(r) : '';
   return `<div class="ss-row${on ? ' on' : ''}${r.optional ? ' opt' : ''}${wrong ? ' bad' : ''}"><span class="st">${wrong ? SS_WARN : CHECK}</span><div class="k"><b>${esc(r.label)}</b>${help}<div class="line">${sub ? `<span${tip}>${esc(sub)}</span>` : ''}${fmts}${tag}</div>${bad}</div><div class="acts">${ssPickBtns(r, ns.busy)}${rm}</div></div>`;

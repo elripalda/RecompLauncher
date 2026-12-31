@@ -8562,6 +8562,8 @@ struct Setup {
     own_program: Option<PathBuf>,
     /// The main file is asked for, and how (its label).
     needs: Option<String>,
+    /// Its help line, as each of the other files (`inputs`) has its own.
+    help: String,
     /// "iso", "folder" or "iso_or_folder": what the main file can be.
     kind: String,
     /// The extensions the main file's formats name, for the file picker.
@@ -8704,6 +8706,7 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         build_where: if status.ready { None } else { whole.build_home(&g.path).filter(|h| !h.starts_with(&g.path)) },
         own_program: player_program(&st, &id, &g),
         needs: main.as_ref().map(|m| m.label.clone()).or_else(|| (!p.inputs.is_empty()).then(|| "Choose the files this game needs.".into())),
+        help: main.as_ref().map(|m| m.help.clone()).unwrap_or_default(),
         kind: main.as_ref().map(|m| m.as_copy().kind).unwrap_or_default(),
         rebuilds: setup_state::needs_run(&p),
         copy_extensions: main.as_ref().map(|m| m.formats.iter().flat_map(|f| f.extensions.clone()).collect()).unwrap_or_default(),
