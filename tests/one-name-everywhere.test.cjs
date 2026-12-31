@@ -61,6 +61,14 @@ test('without an author, a recomp is by its project\'s owner', () => {
   assert.match(c.bpInfo(OCARINA, true), /by team/);
 });
 
+test('a search finds a recomp by the name it says made it', () => {
+  const c = load({ harbour: { slug: 'harbour', name: 'Harbour Masters' } });
+  Object.assign(c, { recompName: (a) => a.name, originName: String, tagsOf: () => [] });
+  const words = vm.runInContext(line(app, 'searchText') + 'searchText;', c);
+  assert.match(words(OCARINA), /\bteam\b/);
+  assert.match(words({ ...OCARINA, dev: 'harbour', author: 'someone' }), /someone Harbour Masters/);
+});
+
 test('the name on their developer page wins over the author', () => {
   const c = load({ harbour: { slug: 'harbour', name: 'Harbour Masters' } });
   assert.equal(c.devName({ ...OCARINA, dev: 'harbour', author: 'someone' }), 'Harbour Masters');

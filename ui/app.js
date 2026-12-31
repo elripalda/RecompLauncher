@@ -1135,7 +1135,7 @@ function shownName(a, id = a.id) {
 // What a search finds a recomp by, the same on every screen: its names (the player's, its own and
 // the game's), its developer, consoles, genre and tags. Only the desktop Catalog's Games view goes
 // by less: the game names it shows.
-const searchText = (a) => [recompName(a), a._name, a.game, a.parentName, a.author, (devOf(a) || {}).name, ...shownConsoles(a).map(originName), GENRES[a.genre], t(GENRES[a.genre]), ...tagsOf(a)].filter(Boolean).join(' ');
+const searchText = (a) => [recompName(a), a._name, a.game, a.parentName, a.author, devName(a), ...shownConsoles(a).map(originName), GENRES[a.genre], t(GENRES[a.genre]), ...tagsOf(a)].filter(Boolean).join(' ');
 // The pictures the player set for a game: on its Library record, or kept beside the Library for one
 // that isn't installed (Customize from Discover, or uninstalled). A pack's game always has them
 // beside it: its record is only made from the pack's (games.js, expandLib).

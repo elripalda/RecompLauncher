@@ -38,7 +38,7 @@ function load(ui = {}, added = {}, gameSets = {}, apps = [{ ...SOON }, { ...PEAK
     lrow: (a) => `<i data-id="${a.id}">`, empty: none, pcOn: () => false, bp: {}, conMark: none, consoleHTML: none,
   });
   c.window = c;
-  const consts = ['GENRES', 'fold', 'sfold', 'originName', 'tagsOf', 'soonLast'].map((n) => line(app, n)).concat(line(tv, 'findable'));
+  const consts = ['GENRES', 'fold', 'sfold', 'originName', 'tagsOf', 'soonLast', 'repoOwner', 'devName'].map((n) => line(app, n)).concat(line(tv, 'findable'));
   vm.runInContext([app.slice(app.indexOf('const CONSOLES = '), app.indexOf('const consoleColor = ')), ...consts, block(app, 'sMatch'), 'window.sMatch = sMatch;', NAMES].join('\n'), c);
   vm.runInContext(read('games.js'), c);
   c.ids = ids;
