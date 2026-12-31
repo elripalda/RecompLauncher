@@ -65,9 +65,30 @@ impl Loader {
 
     /// Whether both keep their mods in the same ModsDB.ini. Two user folders can: a portable game
     /// keeps its own beside it.
-    pub fn same_list(&self, other: &Loader, exe_dir: &Path) -> bool {
+    pub fn same_list(&self, other: &Loader, program: &Program) -> bool {
         let (Loader::Hmm { user: a }, Loader::Hmm { user: b }) = (self, other) else { return self == other };
-        a == b || hmm_db_now(a, exe_dir).is_some_and(|db| hmm_db_now(b, exe_dir) == Some(db))
+        a == b || hmm_db_now(a, program).is_some_and(|db| hmm_db_now(b, program) == Some(db))
+    }
+}
+
+/// A game's program, for the files its mod loader reads.
+#[derive(Debug, Clone)]
+pub struct Program {
+    /// The folder it's in.
+    pub dir: PathBuf,
+    /// A Windows program on Linux, with its user folders in the prefix (saves::in_prefix).
+    pub in_prefix: bool,
+}
+
+impl Program {
+    /// A file as the program names it.
+    fn named(&self, p: &Path) -> String {
+        if self.in_prefix { crate::proton::windows_path(p) } else { p.display().to_string() }
+    }
+
+    /// The other way: a file the program (or its mod manager) named, on this PC.
+    fn found(&self, name: &str) -> PathBuf {
+        if self.in_prefix { crate::proton::on_this_pc(name) } else { PathBuf::from(name) }
     }
 }
 
@@ -307,7 +328,7 @@ pub fn hmm_roots(unpacked: &Path) -> Vec<(PathBuf, String, String)> {
 /// another mod's and isn't overwritten. A Hedge Mod Manager mod that comes in versions (several
 /// folders with a mod.ini) needs `variant`, one of their names: without it the error is
 /// "variants:" and the names as JSON, for the window to ask which.
-pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, exe_dir: &Path, name: &str, id: u64, owned: &[String], variant: Option<&str>) -> Result<Vec<String>, Error> {
+pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, program: &Program, name: &str, id: u64, owned: &[String], variant: Option<&str>) -> Result<Vec<String>, Error> {
     std::fs::create_dir_all(mods)?;
     match loader {
         Loader::Nrm { .. } | Loader::Otr => {
@@ -345,9 +366,9 @@ pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, exe_dir: &Path, na
                 let _g = DB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
                 // Only a mod new to the game turns the mod loader on: an update leaves it as the
                 // player set it.
-                let db = hmm_db(user, exe_dir, mods, owned.is_empty())?;
+                let db = hmm_db(user, program, mods, owned.is_empty())?;
                 // An earlier version of this mod comes off, so nothing it had stays on.
-                hmm_switch(&db, &format!("rl_gb_{id}_"), &format!("rl_gb_{id}_0"), &dest.join(&ini))
+                hmm_switch(&db, &format!("rl_gb_{id}_"), &format!("rl_gb_{id}_0"), &program.named(&dest.join(&ini)))
             })();
             if let Err(e) = done {
                 let _ = std::fs::remove_dir_all(&dest);
@@ -395,7 +416,7 @@ fn copy_in(files: &[(PathBuf, String)], mods: &Path, owned: &[String]) -> Result
 /// Take a mod out of `mods` again. `loader` None: one this launcher doesn't know, so only its files
 /// go. `keep` is what other mods use: those files stay. False when one of its files or folders is
 /// still there afterwards (in use, say), so its record stays and it can be taken out again.
-pub fn remove(loader: Option<&Loader>, mods: &Path, exe_dir: &Path, id: u64, files: &[String], keep: &[String]) -> bool {
+pub fn remove(loader: Option<&Loader>, mods: &Path, program: &Program, id: u64, files: &[String], keep: &[String]) -> bool {
     // Each of its own entries, as the name in `mods` and whether it's a folder.
     let ours: Vec<(&str, bool)> = files
         .iter()
@@ -408,7 +429,7 @@ pub fn remove(loader: Option<&Loader>, mods: &Path, exe_dir: &Path, id: u64, fil
     }
     if let Some(Loader::Hmm { user }) = loader {
         let _g = DB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(db) = hmm_db_now(user, exe_dir) {
+        if let Some(db) = hmm_db_now(user, program) {
             let _ = hmm_disable(&db, &format!("rl_gb_{id}_"));
         }
     }
@@ -488,38 +509,41 @@ impl Ini {
 
 /// The game's user folder: next to the program when it runs portable, else its folder in
 /// AppData\Roaming (~/.config on Linux, Application Support on a Mac).
-pub fn hmm_user(user: &str, exe_dir: &Path) -> PathBuf {
-    if exe_dir.join("portable.txt").is_file() {
-        return exe_dir.to_path_buf();
+pub fn hmm_user(user: &str, program: &Program) -> PathBuf {
+    if program.dir.join("portable.txt").is_file() {
+        return program.dir.clone();
     }
-    dirs::config_dir().unwrap_or_else(|| exe_dir.to_path_buf()).join(user)
+    if program.in_prefix {
+        return crate::profile::path_in(&format!("{{config}}/{user}"), &program.dir, true);
+    }
+    dirs::config_dir().unwrap_or_else(|| program.dir.clone()).join(user)
 }
 
 /// The ModsDB.ini the game reads: the one cpkredir.ini names (Hedge Mod Manager's, when it's been
 /// used), or a new one in the mods folder, named in a new cpkredir.ini.
-fn cpkredir(user: &str, exe_dir: &Path) -> PathBuf {
-    let dir = hmm_user(user, exe_dir);
-    [dir.join("cpkredir.ini"), exe_dir.join("cpkredir.ini")].into_iter().find(|p| p.is_file()).unwrap_or_else(|| dir.join("cpkredir.ini"))
+fn cpkredir(user: &str, program: &Program) -> PathBuf {
+    let dir = hmm_user(user, program);
+    [dir.join("cpkredir.ini"), program.dir.join("cpkredir.ini")].into_iter().find(|p| p.is_file()).unwrap_or_else(|| dir.join("cpkredir.ini"))
 }
 
 /// The ModsDB.ini in use, when there is one; nothing is made or changed.
-pub fn hmm_db_now(user: &str, exe_dir: &Path) -> Option<PathBuf> {
-    let cfg = Ini::parse(&std::fs::read_to_string(cpkredir(user, exe_dir)).ok()?);
-    let db = cfg.get("CPKREDIR", "ModsDbIni").map(PathBuf::from).filter(|p| !p.as_os_str().is_empty())?;
+pub fn hmm_db_now(user: &str, program: &Program) -> Option<PathBuf> {
+    let cfg = Ini::parse(&std::fs::read_to_string(cpkredir(user, program)).ok()?);
+    let db = cfg.get("CPKREDIR", "ModsDbIni").filter(|p| !p.is_empty()).map(|p| program.found(p))?;
     db.is_file().then_some(db)
 }
 
 /// The ModsDB.ini to use, made and named in cpkredir.ini when there's none. `turn_on`: the mod
 /// loader is turned on too when the player turned it off.
-pub fn hmm_db(user: &str, exe_dir: &Path, mods: &Path, turn_on: bool) -> Result<PathBuf, Error> {
-    let cfg_path = cpkredir(user, exe_dir);
+pub fn hmm_db(user: &str, program: &Program, mods: &Path, turn_on: bool) -> Result<PathBuf, Error> {
+    let cfg_path = cpkredir(user, program);
     let mut cfg = Ini::parse(&std::fs::read_to_string(&cfg_path).unwrap_or_default());
-    let named = cfg.get("CPKREDIR", "ModsDbIni").map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
+    let named = cfg.get("CPKREDIR", "ModsDbIni").filter(|p| !p.is_empty()).map(|p| program.found(p));
     let db = named.clone().unwrap_or_else(|| mods.join("ModsDB.ini"));
     let off = cfg.get("CPKREDIR", "Enabled").map(|v| v == "0" || v.eq_ignore_ascii_case("false")).unwrap_or(false);
     if named.is_none() || (turn_on && off) {
         cfg.set("CPKREDIR", "Enabled", "1");
-        cfg.set("CPKREDIR", "ModsDbIni", &db.display().to_string());
+        cfg.set("CPKREDIR", "ModsDbIni", &program.named(&db));
         if let Some(p) = cfg_path.parent() {
             std::fs::create_dir_all(p)?;
         }
@@ -557,12 +581,12 @@ fn set_active(db: &mut Ini, list: &[String]) {
 /// write: a failure or a stop between two writes would leave the mod off while its old folder and
 /// record stay. A mod new to the list goes on, last. An update keeps what the player set in the mod
 /// manager: a mod they turned off stays off, and one that was on keeps its place in the load order.
-pub fn hmm_switch(db_path: &Path, prefix: &str, id: &str, mod_ini: &Path) -> Result<(), Error> {
+pub fn hmm_switch(db_path: &Path, prefix: &str, id: &str, mod_ini: &str) -> Result<(), Error> {
     let mut db = read_db(db_path)?;
     let known = !listed(&db, prefix).is_empty();
     let was_at = active(&db).iter().position(|m| m.starts_with(prefix));
     turn_off(&mut db, prefix);
-    db.set("Mods", id, &mod_ini.display().to_string());
+    db.set("Mods", id, mod_ini);
     let mut list = active(&db);
     let turned_off = known && was_at.is_none();
     if !turned_off {
@@ -610,6 +634,11 @@ fn turn_off(db: &mut Ini, prefix: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The program of a game made for this PC, in this folder.
+    fn native(dir: &Path) -> Program {
+        Program { dir: dir.to_path_buf(), in_prefix: false }
+    }
 
     fn tmp(n: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rl-gb-{n}-{}", std::process::id()));
@@ -662,24 +691,24 @@ mod tests {
         std::fs::write(un.join("Pack/hd.o2r"), b"x").unwrap();
         std::fs::write(un.join("Pack/readme.txt"), b"x").unwrap();
         // otr
-        let f = install(&Loader::Otr, &un, &game.join("mods"), &game, "HD Pack", 5, &[], None).unwrap();
+        let f = install(&Loader::Otr, &un, &game.join("mods"), &native(&game), "HD Pack", 5, &[], None).unwrap();
         assert_eq!(f, vec!["hd.o2r"]);
         assert!(game.join("mods/hd.o2r").is_file());
         // Another mod with the same file can't overwrite it.
-        assert!(install(&Loader::Otr, &un, &game.join("mods"), &game, "HD Pack", 6, &[], None).is_err());
-        assert!(install(&Loader::Otr, &un, &game.join("mods"), &game, "HD Pack", 5, &f, None).is_ok());
-        remove(Some(&Loader::Otr), &game.join("mods"), &game, 5, &f, &[]);
+        assert!(install(&Loader::Otr, &un, &game.join("mods"), &native(&game), "HD Pack", 6, &[], None).is_err());
+        assert!(install(&Loader::Otr, &un, &game.join("mods"), &native(&game), "HD Pack", 5, &f, None).is_ok());
+        remove(Some(&Loader::Otr), &game.join("mods"), &native(&game), 5, &f, &[]);
         assert!(!game.join("mods/hd.o2r").exists());
         // hmm: no mod.ini, no install
         let hmm = Loader::Hmm { user: "UnleashedRecomp".into() };
-        assert!(install(&hmm, &un, &game.join("mods"), &game, "HD Pack", 5, &[], None).is_err());
+        assert!(install(&hmm, &un, &game.join("mods"), &native(&game), "HD Pack", 5, &[], None).is_err());
         std::fs::create_dir_all(un.join("Pack/Miku")).unwrap();
         std::fs::write(un.join("Pack/Miku/mod.ini"), b"[Main]\nIncludeDirCount=1\nIncludeDir0=\".\"\n").unwrap();
         // Someone's Hedge Mod Manager setup already: kept, ours added.
         std::fs::write(game.join("cpkredir.ini"), "[CPKREDIR]\nEnabled=\"1\"\nModsDbIni=\"".to_string() + &game.join("hmm/ModsDB.ini").display().to_string() + "\"\n").unwrap();
         std::fs::create_dir_all(game.join("hmm")).unwrap();
         std::fs::write(game.join("hmm/ModsDB.ini"), "[Main]\nActiveModCount=\"1\"\nActiveMod0=\"theirs\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\n").unwrap();
-        let f = install(&hmm, &un, &game.join("mods"), &game, "Hatsune Miku over Chip", 7, &[], None).unwrap();
+        let f = install(&hmm, &un, &game.join("mods"), &native(&game), "Hatsune Miku over Chip", 7, &[], None).unwrap();
         assert_eq!(f, vec!["dir:Hatsune Miku over Chip"]);
         assert!(game.join("mods/Hatsune Miku over Chip/mod.ini").is_file());
         let db = Ini::parse(&std::fs::read_to_string(game.join("hmm/ModsDB.ini")).unwrap());
@@ -687,7 +716,7 @@ mod tests {
         assert_eq!(db.get("Main", "ActiveMod0"), Some("theirs"));
         assert_eq!(db.get("Main", "ActiveMod1"), Some("rl_gb_7_0"));
         assert!(db.get("Mods", "rl_gb_7_0").unwrap().ends_with("mod.ini"));
-        remove(Some(&hmm), &game.join("mods"), &game, 7, &f, &[]);
+        remove(Some(&hmm), &game.join("mods"), &native(&game), 7, &f, &[]);
         assert!(!game.join("mods/Hatsune Miku over Chip").exists());
         let db = Ini::parse(&std::fs::read_to_string(game.join("hmm/ModsDB.ini")).unwrap());
         assert_eq!(db.get("Main", "ActiveModCount"), Some("1"));
@@ -695,7 +724,7 @@ mod tests {
         assert_eq!(db.get("Mods", "theirs"), Some("C:\\x\\mod.ini"));
         // No setup yet: a new cpkredir.ini (in the portable game's folder) and ModsDB.ini.
         std::fs::remove_file(game.join("cpkredir.ini")).unwrap();
-        install(&hmm, &un, &game.join("mods"), &game, "Miku", 8, &[], None).unwrap();
+        install(&hmm, &un, &game.join("mods"), &native(&game), "Miku", 8, &[], None).unwrap();
         let cfg = Ini::parse(&std::fs::read_to_string(game.join("cpkredir.ini")).unwrap());
         assert!(cfg.get("CPKREDIR", "ModsDbIni").unwrap().ends_with("ModsDB.ini"));
         assert!(game.join("mods/ModsDB.ini").is_file());
@@ -704,22 +733,22 @@ mod tests {
         std::fs::create_dir_all(un.join("Pack/Blue/extra")).unwrap();
         std::fs::write(un.join("Pack/Blue/Mod.ini"), b"[Main]\n").unwrap();
         std::fs::write(un.join("Pack/Blue/extra/mod.ini"), b"[Main]\n").unwrap();
-        let e = install(&hmm, &un, &game.join("mods"), &game, "Colors", 9, &[], None).unwrap_err().to_string();
+        let e = install(&hmm, &un, &game.join("mods"), &native(&game), "Colors", 9, &[], None).unwrap_err().to_string();
         assert!(e.contains("variants:") && e.contains("Pack / Blue") && e.contains("Pack / Miku") && !e.contains("extra"), "{e}");
-        let f = install(&hmm, &un, &game.join("mods"), &game, "Colors", 9, &[], Some("Pack / Blue")).unwrap();
+        let f = install(&hmm, &un, &game.join("mods"), &native(&game), "Colors", 9, &[], Some("Pack / Blue")).unwrap();
         assert_eq!(f, vec!["dir:Colors - Blue"]);
         let db = Ini::parse(&std::fs::read_to_string(game.join("mods/ModsDB.ini")).unwrap());
         assert!(db.get("Mods", "rl_gb_9_0").unwrap().ends_with("Mod.ini"));
         // Again (an update): still one entry.
-        let f2 = install(&hmm, &un, &game.join("mods"), &game, "Colors", 9, &f, Some("Pack / Blue")).unwrap();
+        let f2 = install(&hmm, &un, &game.join("mods"), &native(&game), "Colors", 9, &f, Some("Pack / Blue")).unwrap();
         let db = Ini::parse(&std::fs::read_to_string(game.join("mods/ModsDB.ini")).unwrap());
         assert_eq!(db.get("Main", "ActiveModCount"), Some("2"));
-        remove(Some(&hmm), &game.join("mods"), &game, 9, &f2, &[]);
+        remove(Some(&hmm), &game.join("mods"), &native(&game), 9, &f2, &[]);
         // Taking a mod out doesn't make any files.
         let bare = d.join("bare");
         std::fs::create_dir_all(&bare).unwrap();
         std::fs::write(bare.join("portable.txt"), b"").unwrap();
-        remove(Some(&hmm), &bare.join("mods"), &bare, 1, &["dir:x".into()], &[]);
+        remove(Some(&hmm), &bare.join("mods"), &native(&bare), 1, &["dir:x".into()], &[]);
         assert!(!bare.join("cpkredir.ini").exists());
         // A byte order mark doesn't hide the first section.
         assert_eq!(Ini::parse("\u{feff}[Main]\nA=\"1\"\n").get("Main", "A"), Some("1"));
@@ -749,11 +778,33 @@ mod tests {
     fn two_user_folders_share_a_portable_games_list() {
         let d = tmp("same-list");
         let (old, new) = (Loader::Hmm { user: "rl-old".into() }, Loader::Hmm { user: "rl-new".into() });
-        assert!(!old.same_list(&new, &d));
+        assert!(!old.same_list(&new, &native(&d)));
         std::fs::write(d.join("portable.txt"), b"").unwrap();
-        hmm_db("rl-new", &d, &d.join("mods"), true).unwrap();
-        assert!(old.same_list(&new, &d));
-        assert!(!old.same_list(&Loader::Otr, &d));
+        hmm_db("rl-new", &native(&d), &d.join("mods"), true).unwrap();
+        assert!(old.same_list(&new, &native(&d)));
+        assert!(!old.same_list(&Loader::Otr, &native(&d)));
+    }
+
+    /// A Windows game on Linux: its mod list is in the prefix, and names files as Windows does.
+    #[test]
+    #[cfg(not(windows))]
+    fn a_windows_games_mod_list_is_in_the_prefix() {
+        let d = tmp("prefix");
+        let (game, user) = (d.join("game"), d.join("pfx/drive_c/users/steamuser"));
+        let _u = crate::proton::TestUser::new(&user);
+        let program = Program { dir: game.clone(), in_prefix: true };
+        std::fs::create_dir_all(d.join("un/Miku")).unwrap();
+        std::fs::write(d.join("un/Miku/mod.ini"), b"[Main]\n").unwrap();
+        let hmm = Loader::Hmm { user: "UnleashedRecomp".into() };
+        install(&hmm, &d.join("un"), &game.join("mods"), &program, "Miku", 8, &[], None).unwrap();
+        let read = |p: &Path| Ini::parse(&std::fs::read_to_string(p).unwrap());
+        let windows_name = |p: &str| crate::profile::wine_path(&game.join(p).to_string_lossy());
+        let cfg = read(&user.join("AppData/Roaming/UnleashedRecomp/cpkredir.ini"));
+        assert_eq!(cfg.get("CPKREDIR", "ModsDbIni"), Some(windows_name("mods/ModsDB.ini").as_str()));
+        // The list it named that way is the one found again.
+        assert_eq!(hmm_db_now("UnleashedRecomp", &program), Some(game.join("mods/ModsDB.ini")));
+        let db = read(&game.join("mods/ModsDB.ini"));
+        assert_eq!(db.get("Mods", "rl_gb_8_0"), Some(windows_name("mods/Miku/mod.ini").as_str()));
     }
 
     #[test]
@@ -761,7 +812,7 @@ mod tests {
         let d = tmp("unknown");
         std::fs::create_dir_all(d.join("mods/Cool")).unwrap();
         std::fs::write(d.join("mods/shared.bin"), b"x").unwrap();
-        remove(None, &d.join("mods"), &d, 1, &["dir:Cool".into(), "shared.bin".into()], &["shared.bin".into()]);
+        remove(None, &d.join("mods"), &native(&d), 1, &["dir:Cool".into(), "shared.bin".into()], &["shared.bin".into()]);
         assert!(!d.join("mods/Cool").exists());
         assert!(d.join("mods/shared.bin").is_file());
     }
@@ -771,7 +822,7 @@ mod tests {
         let d = tmp("all-out");
         std::fs::create_dir_all(d.join("mods/Cool")).unwrap();
         std::fs::write(d.join("mods/shared.bin"), b"x").unwrap();
-        assert!(remove(None, &d.join("mods"), &d, 1, &["dir:Cool".into(), "shared.bin".into()], &["shared.bin".into()]));
+        assert!(remove(None, &d.join("mods"), &native(&d), 1, &["dir:Cool".into(), "shared.bin".into()], &["shared.bin".into()]));
     }
 
     #[test]
@@ -779,7 +830,7 @@ mod tests {
         let d = tmp("stays");
         // A folder where the record names a file: removing it as a file fails, so it stays.
         std::fs::create_dir_all(d.join("mods/busy.pak/x")).unwrap();
-        assert!(!remove(None, &d.join("mods"), &d, 1, &["busy.pak".into()], &[]));
+        assert!(!remove(None, &d.join("mods"), &native(&d), 1, &["busy.pak".into()], &[]));
     }
 
     #[test]
@@ -787,7 +838,7 @@ mod tests {
         let d = tmp("hmm-switch");
         let db_path = d.join("ModsDB.ini");
         std::fs::write(&db_path, "[Main]\nActiveModCount=\"2\"\nActiveMod0=\"theirs\"\nActiveMod1=\"rl_gb_7_0\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\nrl_gb_7_0=\"C:\\old\\mod.ini\"\n").unwrap();
-        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).unwrap();
+        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", "C:\\new\\mod.ini").unwrap();
         let db = Ini::parse(&std::fs::read_to_string(&db_path).unwrap());
         assert_eq!(db.get("Main", "ActiveModCount"), Some("2"));
         assert_eq!(db.get("Mods", "rl_gb_7_0"), Some("C:\\new\\mod.ini"));
@@ -804,7 +855,7 @@ mod tests {
     #[test]
     fn an_update_keeps_the_mods_place_in_the_load_order() {
         let db_path = mods_db("hmm-place", "[Main]\nActiveModCount=\"2\"\nActiveMod0=\"rl_gb_7_0\"\nActiveMod1=\"theirs\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\nrl_gb_7_0=\"C:\\old\\mod.ini\"\n");
-        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).unwrap();
+        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", "C:\\new\\mod.ini").unwrap();
         let db = Ini::parse(&std::fs::read_to_string(&db_path).unwrap());
         assert_eq!(db.get("Main", "ActiveMod0"), Some("rl_gb_7_0"));
         assert_eq!(db.get("Main", "ActiveMod1"), Some("theirs"));
@@ -813,7 +864,7 @@ mod tests {
     #[test]
     fn an_update_of_a_mod_turned_off_leaves_it_off() {
         let db_path = mods_db("hmm-off", "[Main]\nActiveModCount=\"1\"\nActiveMod0=\"theirs\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\nrl_gb_7_0=\"C:\\old\\mod.ini\"\n");
-        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).unwrap();
+        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", "C:\\new\\mod.ini").unwrap();
         let db = Ini::parse(&std::fs::read_to_string(&db_path).unwrap());
         assert_eq!(db.get("Main", "ActiveModCount"), Some("1"));
         assert_eq!(db.get("Mods", "rl_gb_7_0"), Some("C:\\new\\mod.ini"));
@@ -822,7 +873,7 @@ mod tests {
     #[test]
     fn a_mod_new_to_the_mod_manager_goes_on_last() {
         let db_path = mods_db("hmm-new", "[Main]\nActiveModCount=\"1\"\nActiveMod0=\"theirs\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\n");
-        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).unwrap();
+        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", "C:\\new\\mod.ini").unwrap();
         let db = Ini::parse(&std::fs::read_to_string(&db_path).unwrap());
         assert_eq!(db.get("Main", "ActiveMod1"), Some("rl_gb_7_0"));
     }
@@ -833,7 +884,7 @@ mod tests {
         std::fs::write(d.join("portable.txt"), b"").unwrap();
         let db = d.join("ModsDB.ini");
         std::fs::write(d.join("cpkredir.ini"), format!("[CPKREDIR]\nEnabled=\"0\"\nModsDbIni=\"{}\"\n", db.display())).unwrap();
-        hmm_db("rl-off", &d, &d.join("mods"), false).unwrap();
+        hmm_db("rl-off", &native(&d), &d.join("mods"), false).unwrap();
         let cfg = Ini::parse(&std::fs::read_to_string(d.join("cpkredir.ini")).unwrap());
         assert_eq!(cfg.get("CPKREDIR", "Enabled"), Some("0"));
     }
@@ -844,7 +895,7 @@ mod tests {
         std::fs::write(d.join("portable.txt"), b"").unwrap();
         let db = d.join("ModsDB.ini");
         std::fs::write(d.join("cpkredir.ini"), format!("[CPKREDIR]\nEnabled=\"0\"\nModsDbIni=\"{}\"\n", db.display())).unwrap();
-        hmm_db("rl-on", &d, &d.join("mods"), true).unwrap();
+        hmm_db("rl-on", &native(&d), &d.join("mods"), true).unwrap();
         let cfg = Ini::parse(&std::fs::read_to_string(d.join("cpkredir.ini")).unwrap());
         assert_eq!(cfg.get("CPKREDIR", "Enabled"), Some("1"));
     }
@@ -855,7 +906,7 @@ mod tests {
         // A folder where ModsDB.ini should be: it's there, and reading it fails.
         let db_path = d.join("ModsDB.ini");
         std::fs::create_dir_all(&db_path).unwrap();
-        assert!(hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).is_err());
+        assert!(hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", "C:\\new\\mod.ini").is_err());
         assert!(db_path.is_dir());
     }
 
@@ -914,7 +965,7 @@ mod tests {
         let d = tmp("fold-in");
         let un = folder_mod(&d, "textures/a.png", b"x");
         std::fs::write(un.join("readme.txt"), b"x").unwrap();
-        let f = install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &d, "HD Textures", 5, &[], None).unwrap();
+        let f = install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &native(&d), "HD Textures", 5, &[], None).unwrap();
         assert_eq!(f, vec!["dir:HD Textures"]);
         assert!(d.join("mods/HD Textures/textures/a.png").is_file());
         assert!(d.join("mods/HD Textures/readme.txt").is_file());
@@ -927,7 +978,7 @@ mod tests {
         let un = folder_mod(&d, "Pack/textures/a.png", b"x");
         std::fs::create_dir_all(un.join("__MACOSX")).unwrap();
         std::fs::write(un.join("Thumbs.db"), b"x").unwrap();
-        install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &d, "Fix", 5, &[], None).unwrap();
+        install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &native(&d), "Fix", 5, &[], None).unwrap();
         assert!(d.join("mods/Fix/textures/a.png").is_file());
     }
 
@@ -936,7 +987,7 @@ mod tests {
         let d = tmp("fold-clash");
         std::fs::create_dir_all(d.join("mods/Fix")).unwrap();
         let un = folder_mod(&d, "a.bin", b"x");
-        let f = install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &d, "Fix", 5, &[], None).unwrap();
+        let f = install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &native(&d), "Fix", 5, &[], None).unwrap();
         assert_eq!(f, vec!["dir:Fix (2)"]);
         assert!(d.join("mods/Fix (2)/a.bin").is_file());
     }
@@ -945,8 +996,8 @@ mod tests {
     fn a_folder_mod_update_keeps_its_folder() {
         let d = tmp("fold-update");
         let mods = d.join("mods");
-        let old = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "old.bin", b"1"), &mods, &d, "Fix", 5, &[], None).unwrap();
-        let new = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "new.bin", b"2"), &mods, &d, "Fix v2", 5, &old, None).unwrap();
+        let old = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "old.bin", b"1"), &mods, &native(&d), "Fix", 5, &[], None).unwrap();
+        let new = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "new.bin", b"2"), &mods, &native(&d), "Fix v2", 5, &old, None).unwrap();
         assert_eq!(new, old);
         assert!(mods.join("Fix/new.bin").is_file());
         assert!(!mods.join("Fix/old.bin").exists());
@@ -958,8 +1009,8 @@ mod tests {
     fn a_failed_folder_mod_update_keeps_the_old_folder() {
         let d = tmp("fold-update-fails");
         let mods = d.join("mods");
-        let old = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "old.bin", b"1"), &mods, &d, "Fix", 5, &[], None).unwrap();
-        assert!(install(&Loader::Folder { starts_with: vec![] }, &too_deep_mod(&d), &mods, &d, "Fix", 5, &old, None).is_err());
+        let old = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "old.bin", b"1"), &mods, &native(&d), "Fix", 5, &[], None).unwrap();
+        assert!(install(&Loader::Folder { starts_with: vec![] }, &too_deep_mod(&d), &mods, &native(&d), "Fix", 5, &old, None).is_err());
         assert_eq!(std::fs::read(mods.join("Fix/old.bin")).unwrap(), b"1");
         assert!(!mods.join("Fix/readme.txt").exists());
         assert_eq!(staging_left(&d), 0);
@@ -969,8 +1020,8 @@ mod tests {
     fn a_folder_mod_comes_out_whole() {
         let d = tmp("fold-remove");
         let mods = d.join("mods");
-        let f = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "textures/a.png", b"x"), &mods, &d, "Fix", 5, &[], None).unwrap();
-        assert!(remove(Some(&Loader::Folder { starts_with: vec![] }), &mods, &d, 5, &f, &[]));
+        let f = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "textures/a.png", b"x"), &mods, &native(&d), "Fix", 5, &[], None).unwrap();
+        assert!(remove(Some(&Loader::Folder { starts_with: vec![] }), &mods, &native(&d), 5, &f, &[]));
         assert!(!mods.join("Fix").exists());
     }
 
@@ -979,7 +1030,7 @@ mod tests {
         let d = tmp("fold-empty");
         let un = d.join("un");
         std::fs::create_dir_all(un.join("Pack/empty")).unwrap();
-        let got = install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &d, "Fix", 5, &[], None);
+        let got = install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &native(&d), "Fix", 5, &[], None);
         assert!(matches!(got, Err(Error::Msg(m)) if m == "This mod's download has no files in it."));
         assert!(!d.join("mods/Fix").exists());
     }
@@ -1001,7 +1052,7 @@ mod tests {
     fn a_folder_mod_starts_at_the_folder_that_holds_a_name_the_game_gives() {
         let d = tmp("starts-slash-drive");
         let mods = d.join("mods");
-        install(&starting_with(&["cars"]), &slash_drive(&d), &mods, &d, "SLASH DRIVE", 243076, &[], None).unwrap();
+        install(&starting_with(&["cars"]), &slash_drive(&d), &mods, &native(&d), "SLASH DRIVE", 243076, &[], None).unwrap();
         assert!(mods.join("SLASH DRIVE/cars/models/car.bin").is_file());
         assert!(!mods.join("SLASH DRIVE/Screenshots").exists());
         assert!(!mods.join("SLASH DRIVE/render.jpg").exists());
@@ -1012,7 +1063,7 @@ mod tests {
     fn a_folder_mod_that_is_only_the_named_folder_keeps_it() {
         let d = tmp("starts-plain");
         let mods = d.join("mods");
-        install(&starting_with(&["cars"]), &folder_mod(&d, "cars/car.bin", b"x"), &mods, &d, "Car", 5, &[], None).unwrap();
+        install(&starting_with(&["cars"]), &folder_mod(&d, "cars/car.bin", b"x"), &mods, &native(&d), "Car", 5, &[], None).unwrap();
         assert!(mods.join("Car/cars/car.bin").is_file());
     }
 
@@ -1022,7 +1073,7 @@ mod tests {
         let mods = d.join("mods");
         let un = folder_mod(&d, "Mod/Files/RomFS/data.bin", b"x");
         std::fs::write(un.join("Mod/readme.txt"), b"x").unwrap();
-        install(&starting_with(&["romfs", "exefs"]), &un, &mods, &d, "Fix", 5, &[], None).unwrap();
+        install(&starting_with(&["romfs", "exefs"]), &un, &mods, &native(&d), "Fix", 5, &[], None).unwrap();
         assert!(mods.join("Fix/RomFS/data.bin").is_file());
         assert!(!mods.join("Fix/readme.txt").exists());
     }
@@ -1032,7 +1083,7 @@ mod tests {
         let d = tmp("starts-unicode");
         let mods = d.join("mods");
         let un = folder_mod(&d, "Pack/ÉQUIPEMENTS/a.bin", b"x");
-        install(&starting_with(&["équipements"]), &un, &mods, &d, "Fix", 5, &[], None).unwrap();
+        install(&starting_with(&["équipements"]), &un, &mods, &native(&d), "Fix", 5, &[], None).unwrap();
         assert!(mods.join("Fix/ÉQUIPEMENTS/a.bin").is_file());
     }
 
@@ -1043,7 +1094,7 @@ mod tests {
         let un = folder_mod(&d, "Blue/cars/car.bin", b"x");
         std::fs::create_dir_all(un.join("Red/cars")).unwrap();
         std::fs::write(un.join("Red/cars/car.bin"), b"x").unwrap();
-        let got = install(&starting_with(&["cars"]), &un, &mods, &d, "Car", 5, &[], None);
+        let got = install(&starting_with(&["cars"]), &un, &mods, &native(&d), "Car", 5, &[], None);
         assert!(matches!(got, Err(Error::Msg(m)) if m == LAID_OUT_WRONG));
         assert!(!mods.join("Car").exists());
     }
@@ -1052,7 +1103,7 @@ mod tests {
     fn a_folder_mod_without_a_name_the_game_gives_is_refused() {
         let d = tmp("starts-none");
         let mods = d.join("mods");
-        let got = install(&starting_with(&["cars"]), &folder_mod(&d, "Pack/tracks/a.bin", b"x"), &mods, &d, "Car", 5, &[], None);
+        let got = install(&starting_with(&["cars"]), &folder_mod(&d, "Pack/tracks/a.bin", b"x"), &mods, &native(&d), "Car", 5, &[], None);
         assert!(matches!(got, Err(Error::Msg(m)) if m == LAID_OUT_WRONG));
         assert!(!mods.join("Car").exists());
         assert_eq!(staging_left(&d), 0);
@@ -1062,7 +1113,7 @@ mod tests {
     fn without_starts_with_a_folder_mod_goes_in_as_it_always_did() {
         let d = tmp("starts-unset");
         let mods = d.join("mods");
-        install(&starting_with(&[]), &slash_drive(&d), &mods, &d, "SLASH DRIVE", 5, &[], None).unwrap();
+        install(&starting_with(&[]), &slash_drive(&d), &mods, &native(&d), "SLASH DRIVE", 5, &[], None).unwrap();
         assert!(mods.join("SLASH DRIVE/DiRT 3/cars/models/car.bin").is_file());
         assert!(mods.join("SLASH DRIVE/render.jpg").is_file());
     }
@@ -1071,7 +1122,7 @@ mod tests {
     fn without_starts_with_a_lone_folder_is_still_lifted() {
         let d = tmp("starts-unset-lift");
         let mods = d.join("mods");
-        install(&starting_with(&[]), &folder_mod(&d, "cars/car.bin", b"x"), &mods, &d, "Car", 5, &[], None).unwrap();
+        install(&starting_with(&[]), &folder_mod(&d, "cars/car.bin", b"x"), &mods, &native(&d), "Car", 5, &[], None).unwrap();
         assert!(mods.join("Car/car.bin").is_file());
     }
 
