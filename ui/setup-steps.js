@@ -287,9 +287,8 @@ function stepsShell(id, su, ns, game, tv) {
   const discs = discRows(m.own);
   const sum = discs.length > 1 ? `<p class="ni-disc-summary" role="status">${esc(tf('{ready} of {total} discs selected', { ready: discs.filter((r) => r.path).length, total: discs.length }))}</p>` : '';
   const art = gameMediaHtml(game, any ? '' : 'ghost');
-  // The drop area asks for what a drop fills (stepsDrop: the copy, else the first empty row, which
-  // is the first row while nothing is in): a folder when that's all that row takes.
-  const dropRow = m.own.find((r) => r.legacy && r.id === 'game') || m.own[0];
+  // The drop area asks for what a drop fills: a folder when that's all that box takes.
+  const dropRow = dropBox(m);
   const folderDrop = !!dropRow && ssFolderOnly(dropRow);
   const dropText = folderDrop ? t('Drop your game\'s folder here') : copyDrop(copyFormats(id));
   if (tv) return `<div class="ni-tv-layout"><div class="ni-tv-art"><div class="tv-media" aria-hidden="true">${art}</div>${sum}</div><div class="ni-tv su-r ss">${stepsView(id, su, ns, game)}</div></div>`;
@@ -322,20 +321,28 @@ async function stepsAction(id, act, input, ns) {
   if ((act === 'file' || act === 'folder') && after && after.path && after.path !== before) ns.picked = Object.assign({}, ns.picked, { [input]: true });
 }
 
-// A file dropped on the window goes into the next box that's empty: the copy first.
+// The box a dropped file goes into: the game's copy while it has none, then the next file the game
+// needs that isn't in yet. With all of those in, the player has a better copy: the copy again, never
+// an add-on.
+function dropBox(m) {
+  const main = m.own.find((r) => r.legacy && r.id === 'game');
+  const empty = (r) => !r.path && !r.included;
+  if (main && empty(main)) return main;
+  return m.own.find(empty) || main || m.addons.find(empty);
+}
+
 async function stepsDrop(id, path, ns) {
   const su = S.setup[id];
-  const m = stepsModel(id, su, ns);
-  const game = m.own.find((r) => r.legacy && r.id === 'game');
-  if (game) { ns.copy = path; return; }
-  const empty = m.own.find((r) => !r.path) || m.addons.find((r) => !r.path);
-  if (!empty) return;
+  const box = dropBox(stepsModel(id, su, ns));
+  if (!box) return;
+  // The copy stays on this screen until Set Up, as when it's chosen (stepsAction).
+  if (box.legacy) { ns.copy = path; return; }
   try {
-    await invoke('setup_input_set', { id, input: empty.id, path, pending: true });
+    await invoke('setup_input_set', { id, input: box.id, path, pending: true });
     forgetSetup(id);
     await loadSetup(id);
     if (SETUP_ERRORS[id]) throw SETUP_ERRORS[id];
-    ns.picked = Object.assign({}, ns.picked, { [empty.id]: true });
+    ns.picked = Object.assign({}, ns.picked, { [box.id]: true });
   } catch (e) { ns.error = String(e && e.message ? e.message : e); }
 }
 
