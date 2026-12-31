@@ -144,7 +144,7 @@ pub(crate) async fn update(st: &App, m: &Manifest, id: &str, file: PathBuf, stag
 }
 
 fn profile_of(g: &Installed) -> Option<profile::Profile> {
-    profile::find(&g.path, &g.tag, &serde_json::Value::Null, crate::build_os(g))
+    profile::find(&g.path, &g.tag, &serde_json::Value::Null, crate::build_os(g)).map(|p| p.kept_in(crate::saves::prefix_user(g)))
 }
 
 /// The new version's files, unpacked beside the program first and then moved into its folder. What
