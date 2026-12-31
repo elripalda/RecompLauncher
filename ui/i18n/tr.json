@@ -4536,5 +4536,6 @@
  "Needs {need}": "Gerekli: {need}",
  "{need} is recommended": "Önerilen: {need}",
  "Can't check {need}": "Denetlenemiyor: {need}",
- "Meets {need}": "Karşılıyor: {need}"
+ "Meets {need}": "Karşılıyor: {need}",
+ "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "Bu disk görüntüsü açılmadan önce bir lisansı kabul etmeni istiyor, bu yüzden launcher onu çıkaramıyor."
 }

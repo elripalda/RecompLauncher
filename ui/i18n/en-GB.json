@@ -445,5 +445,6 @@
  "Caps": "Caps",
  "Move Left": "Move Left",
  "Move Right": "Move Right",
- "Nothing to paste.": "Nothing to paste."
+ "Nothing to paste.": "Nothing to paste.",
+ "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "This disk image asks you to agree to a licence before it opens, so the launcher can't unpack it."
 }

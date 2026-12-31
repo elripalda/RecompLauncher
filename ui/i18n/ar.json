@@ -4536,5 +4536,6 @@
  "Needs {need}": "يتطلب {need}",
  "{need} is recommended": "يوصى بـ {need}",
  "Can't check {need}": "تعذّر التحقق من {need}",
- "Meets {need}": "يستوفي {need}"
+ "Meets {need}": "يستوفي {need}",
+ "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "تطلب صورة القرص هذه الموافقة على ترخيص قبل فتحها، لذلك لا يستطيع المشغل فك ضغطها."
 }

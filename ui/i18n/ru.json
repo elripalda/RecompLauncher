@@ -4536,5 +4536,6 @@
  "Needs {need}": "Нужно: {need}",
  "{need} is recommended": "Рекомендуется: {need}",
  "Can't check {need}": "Не удаётся проверить: {need}",
- "Meets {need}": "Соответствует: {need}"
+ "Meets {need}": "Соответствует: {need}",
+ "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "Этот образ диска перед открытием просит принять лицензию, поэтому лаунчер не может его распаковать."
 }

@@ -4536,5 +4536,6 @@
  "Needs {need}": "{need} 필요",
  "{need} is recommended": "{need} 권장",
  "Can't check {need}": "{need} 확인 불가",
- "Meets {need}": "{need} 충족"
+ "Meets {need}": "{need} 충족",
+ "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "이 디스크 이미지는 열기 전에 라이선스 동의를 요구하므로 런처가 압축을 풀 수 없습니다."
 }

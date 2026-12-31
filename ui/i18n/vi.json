@@ -4536,5 +4536,6 @@
  "Needs {need}": "Cần {need}",
  "{need} is recommended": "Nên có {need}",
  "Can't check {need}": "Không thể kiểm tra {need}",
- "Meets {need}": "Đáp ứng {need}"
+ "Meets {need}": "Đáp ứng {need}",
+ "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "Ảnh đĩa này yêu cầu bạn đồng ý với giấy phép trước khi mở, nên trình khởi chạy không thể giải nén nó."
 }

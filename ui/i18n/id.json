@@ -4536,5 +4536,6 @@
  "Needs {need}": "Perlu {need}",
  "{need} is recommended": "{need} disarankan",
  "Can't check {need}": "Tidak dapat memeriksa {need}",
- "Meets {need}": "Memenuhi {need}"
+ "Meets {need}": "Memenuhi {need}",
+ "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "Image disk ini meminta kamu menyetujui lisensi sebelum terbuka, jadi launcher tidak bisa mengekstraknya."
 }
