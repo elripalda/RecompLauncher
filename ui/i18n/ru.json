@@ -1825,6 +1825,8 @@
  "{plugin} wants to download {file} from {site} and add it to {game}'s folder.": "{plugin} хочет скачать {file} с {site} и добавить в папку игры {game}.",
  "{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.": "{plugin} хочет скачать {file} с {site} и добавить в игру {game} — в её папку {folder}.",
  "{plugin} wants to download {file} from {site} and put it in your Library as a game.": "{plugin} хочет скачать {file} с {site} и добавить в вашу библиотеку как игру.",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} хочет скачать {file} с {site} и заменить им вашу версию.",
+ "A plugin can only update a program it installed itself.": "Плагин может обновить только программу, которую установил сам.",
  "{speed}/s": "{speed}/с",
  "{time} played": "{time} в игре",
  "{time} played · last played {when}": "{time} в игре · последний запуск {when}",

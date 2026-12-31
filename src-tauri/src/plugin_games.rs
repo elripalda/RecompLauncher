@@ -4,7 +4,7 @@
 
 use crate::library::{inside, same_path, shared_folder, Installed};
 use crate::plugins::{plugin_file, Manifest};
-use crate::{App, Error, Res};
+use crate::{install, profile, setup_state, swap, App, Error, Res};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -34,6 +34,19 @@ pub struct AddedBy {
 /// this. `igdb`: the game's number on IGDB, when the plugin gave it. A folder that's in the Library
 /// already keeps the entry it has, name and all.
 pub(crate) fn add(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool, igdb: Option<u32>) -> Res<Installed> {
+    add_with(st, m, folder, name, made, igdb, |_| {})
+}
+
+/// A program the launcher just downloaded and unpacked into `folder`, made for it. `files` and
+/// `sha256` (the download's) stay with it, so an update knows which files are the old version's.
+pub(crate) fn add_download(st: &App, m: &Manifest, folder: &Path, name: &str, igdb: Option<u32>, files: Vec<PathBuf>, sha256: String) -> Res<Installed> {
+    add_with(st, m, folder, name, true, igdb, |g| {
+        g.files = files.into_iter().filter(|f| !in_data(f)).collect();
+        g.sha256 = sha256;
+    })
+}
+
+fn add_with(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool, igdb: Option<u32>, more: impl FnOnce(&mut Installed)) -> Res<Installed> {
     let by = AddedBy { plugin: m.id.clone(), name: m.name.clone(), icon: keep_icon(&st.dir, m), folder: made.then(|| folder.to_path_buf()), igdb: igdb.filter(|n| *n > 0), info: None };
     let name: String = name.trim().chars().take(80).collect();
     crate::devtools::add_folder_as(st, folder.to_string_lossy().to_string(), None, "own", |g| {
@@ -41,7 +54,100 @@ pub(crate) fn add(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool,
         if !name.is_empty() {
             g.name = name;
         }
+        more(g);
     })
+}
+
+/// Whether a file is in the program's {data} folder: the player's from the first start on, so no
+/// version's files count there. Without case, as Windows and Mac find it.
+fn in_data(file: &Path) -> bool {
+    file.components().next().is_some_and(|c| c.as_os_str().eq_ignore_ascii_case(profile::DATA_DIR))
+}
+
+/// The program a plugin wants to update: one this same plugin downloaded, still in the folder the
+/// launcher made for it.
+pub(crate) fn to_update(st: &App, m: &Manifest, id: &str) -> Res<Installed> {
+    let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let made = g.added_by.as_ref().filter(|by| by.plugin == m.id).and_then(|by| by.folder.as_ref());
+    if made != Some(&g.path) {
+        return Err(Error::Msg("A plugin can only update a program it installed itself.".into()));
+    }
+    if !g.path.is_dir() {
+        return Err(Error::Msg("That folder isn't there.".into()));
+    }
+    Ok(g)
+}
+
+/// Why the program can't be updated right now: it's open, or something works on its files.
+pub(crate) fn update_blocked(st: &App, id: &str) -> Res<()> {
+    crate::folder_busy(st, id).map_or(Ok(()), |why| Err(Error::Msg(why.into())))
+}
+
+/// A new version put in the place of a plugin's program: all of it or none (see swap). Its {data}
+/// folder, the player's own files and everything the Library keeps about it stay. `file`: the
+/// checked download. `manifest`: the recomplauncher.json the plugin brings for it.
+pub(crate) async fn update(st: &App, m: &Manifest, id: &str, file: PathBuf, staging: PathBuf, sha256: String, manifest: Option<Vec<u8>>) -> Res<Installed> {
+    // Held before it's asked whether the program is open: a Play from now on is refused.
+    let _held = crate::free_to_move(st, id)?;
+    let old = to_update(st, m, id)?;
+    // The settings the player picked on its page that are kept in one of the program's own files.
+    let kept = profile_of(&old).map(|p| p.kept(&old.path)).unwrap_or_default();
+    let picked = old.exe.clone().filter(|_| old.exe_rules == u8::MAX);
+
+    let (was, keep, sum) = (old.clone(), picked.clone(), sha256.clone());
+    let placed = tokio::task::spawn_blocking(move || put_in(&was, &file, &staging, &sum, manifest, keep.as_deref()));
+    let (files, swapped) = placed.await.map_err(|e| Error::Msg(e.to_string()))??;
+    let exe = picked.filter(|e| old.path.join(e).is_file()).or_else(|| crate::devtools::program_of(&old.path, &old.name));
+    let new = {
+        let mut l = st.lib.lock().unwrap();
+        // Changed where it is: play time, its games and settings may have changed since the download began.
+        let g = l.installed.get_mut(id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+        g.files = files;
+        g.sha256 = sha256;
+        g.exe = exe;
+        g.updated_at = crate::now();
+        // It has no release to tell the new version by, so a setup step runs again on the next Play
+        // as after any update.
+        setup_state::set_up_for_other_system(g);
+        g.clone()
+    };
+    if let Some(p) = profile_of(&new) {
+        p.restore(&new.path, &kept);
+    }
+    // The update counts once the saved library has its files (see swap::recover).
+    match st.try_save() {
+        Ok(()) => {
+            let _ = tokio::task::spawn_blocking(move || swapped.finish()).await;
+        }
+        Err(e) => {
+            crate::trail::note(format!("Update {id}: the library couldn't be saved ({e}), so its old files wait for the next start"));
+            swapped.leave_for_next_start();
+        }
+    }
+    Ok(new)
+}
+
+fn profile_of(g: &Installed) -> Option<profile::Profile> {
+    profile::find(&g.path, &g.tag, &serde_json::Value::Null, crate::build_os(g))
+}
+
+/// The new version's files, unpacked beside the program first and then moved into its folder. What
+/// it puts there, and the update for the caller to finish.
+fn put_in(old: &Installed, file: &Path, staging: &Path, sha256: &str, manifest: Option<Vec<u8>>, keep: Option<&Path>) -> Res<(Vec<PathBuf>, swap::Update)> {
+    let staged = install::stage(file, staging)?;
+    let mut files: Vec<PathBuf> = staged.files.into_iter().filter(|f| !in_data(f)).collect();
+    for entry in std::fs::read_dir(&staged.root)?.flatten().filter(|e| in_data(Path::new(&e.file_name()))) {
+        swap::remove_any(&entry.path())?;
+    }
+    if let Some(bytes) = manifest {
+        crate::plugins::put_manifest(&staged.root, &bytes, &mut files)?;
+    }
+    if let Some(what) = swap::recover(&old.path, Some(old)) {
+        crate::trail::note(format!("Update {}: {what}", old.id));
+    }
+    let dropped = install::dropped(&old.path, &old.files, &files, old.updated_at, keep);
+    let update = swap::put_in_place(&old.path, &staged.root, &files, sha256, &dropped, &old.files)?;
+    Ok((files, update))
 }
 
 /// A copy of the plugin's icon, named after what's in it: a later version's other icon is another
