@@ -126,7 +126,7 @@ test('Go to the newest names no other version when the store\'s is gone', () => 
 });
 
 // pickBuild's own install, through Big Picture's picker (which calls back with the system).
-function pickedInstall(setup) {
+async function pickedInstall(setup) {
   const sent = [];
   const c = context({
     render: () => {},
@@ -135,23 +135,26 @@ function pickedInstall(setup) {
     byId: () => null,
   });
   c.buildPill = () => '';
+  c.buildFile = () => null;
+  c.redAgreed = async () => true;
   c.window.tvPickBuild = (title, say, choices, go) => { go('windows'); return true; };
   setup(c.S);
   vm.runInContext(fn('pickBuild'), c);
   c.pickBuild('longshot', { linux: 'Longshot.AppImage', windows: 'Longshot.zip' });
+  await new Promise(setImmediate);
   assert.deepEqual(c.S.dlArgs.longshot, sent[0][1], 'Resume carries on with the same build');
   return sent[0][1];
 }
 
-test('changing the build keeps the version installed', () => {
-  const args = pickedInstall((S) => { S.library.longshot = { tag: 'nightly-680' }; });
+test('changing the build keeps the version installed', async () => {
+  const args = await pickedInstall((S) => { S.library.longshot = { tag: 'nightly-680' }; });
   assert.equal(args.tag, 'nightly-680');
   assert.equal(args.dir, null);
   assert.equal(args.system, 'windows');
 });
 
-test('picking the build of a first install keeps its version and folder', () => {
-  const args = pickedInstall((S) => { S.dlArgs.longshot = { id: 'longshot', dir: 'D:/Games', tag: 'nightly-681' }; });
+test('picking the build of a first install keeps its version and folder', async () => {
+  const args = await pickedInstall((S) => { S.dlArgs.longshot = { id: 'longshot', dir: 'D:/Games', tag: 'nightly-681' }; });
   assert.equal(args.tag, 'nightly-681');
   assert.equal(args.dir, 'D:/Games');
 });

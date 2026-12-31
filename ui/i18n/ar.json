@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "وجد فحص الفيروسات شيئًا في هذا الملف.",
  "The store scanned this file for viruses and cleared it.": "فحص المتجر هذا الملف بحثًا عن الفيروسات وأجازه.",
  "The store hasn't finished checking this file yet.": "لم ينتهِ المتجر من التحقق من هذا الملف بعد.",
+ "This File Has a Virus Warning": "يوجد تحذير من فيروس لهذا الملف",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "وجد فحص الفيروسات شيئًا في هذا الملف. قد يكون إنذارًا كاذبًا، لكن لا تثبّته إلا إذا كنت تثق بمطوّره.",
  "Up Next": "التالي",
  "Patch Notes": "ملاحظات التحديث",
  "Recent": "الأخيرة",

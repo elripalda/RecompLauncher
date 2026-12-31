@@ -21,7 +21,7 @@ function check(noWindow, ids = ['hopper'], setupJobs = {}) {
     S, updateCheckRevision: 0, window: {}, invoke: async () => ({ updates: releases, needs_files: [] }),
     document: { body: { classList: { contains: () => false } } },
     holdUpdates() {}, renderSide() {}, render() {}, toast() {}, checkModUpdates() {},
-    updatingLine: () => '', readyLine: () => '', badVersion: () => false,
+    updatingLine: () => '', readyLine: () => '', redUpdates: async () => new Set(), badVersion: () => false,
     byId: (id) => ({ id }), parentId: (id) => id.split('--')[0], autoUpdates: () => true,
     updateGame: (id) => { started.push(id); },
   });

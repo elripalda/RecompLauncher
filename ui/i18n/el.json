@@ -782,6 +782,8 @@
  "The virus scan found something in this file.": "Ο έλεγχος για ιούς βρήκε κάτι σε αυτό το αρχείο.",
  "The store scanned this file for viruses and cleared it.": "Το store έλεγξε αυτό το αρχείο για ιούς και το ενέκρινε.",
  "The store hasn't finished checking this file yet.": "Το store δεν έχει ολοκληρώσει ακόμα τον έλεγχο αυτού του αρχείου.",
+ "This File Has a Virus Warning": "Αυτό το αρχείο έχει προειδοποίηση για ιό",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "Ο έλεγχος για ιούς βρήκε κάτι σε αυτό το αρχείο. Μπορεί να είναι λάθος συναγερμός, αλλά εγκατάστησέ το μόνο αν εμπιστεύεσαι τον δημιουργό του.",
  "Each game gets its own folder in a library. Add folders on other drives to spread games out; new games go to the default one unless you pick another when you install.": "Κάθε παιχνίδι έχει τον δικό του φάκελο μέσα σε μια βιβλιοθήκη. Πρόσθεσε φακέλους σε άλλους δίσκους για να μοιράσεις τα παιχνίδια· τα νέα παιχνίδια πηγαίνουν στον προεπιλεγμένο, εκτός αν διαλέξεις άλλον κατά την εγκατάσταση.",
  "Each game gets its own folder in your Recomp Library. Updates always go to the same place, and you can move a game to another drive later.": "Κάθε παιχνίδι έχει τον δικό του φάκελο στη Recomp Library σου. Οι ενημερώσεις πηγαίνουν πάντα στο ίδιο σημείο, και μπορείς αργότερα να μεταφέρεις ένα παιχνίδι σε άλλο δίσκο.",
  "Each game is its own app. Android asks once before RecompLauncher can install them: turn on Allow from this source, then come back here.": "Κάθε παιχνίδι είναι ξεχωριστή εφαρμογή. Το Android ρωτά μία φορά πριν μπορέσει το RecompLauncher να τις εγκαταστήσει: ενεργοποίησε το «Να επιτρέπεται από αυτήν την πηγή» και μετά γύρνα εδώ.",

@@ -134,6 +134,8 @@
  "The virus scan found something in this file.": "The virus scan found something in this file.",
  "The store scanned this file for viruses and cleared it.": "The store scanned this file for viruses and cleared it.",
  "The store hasn't finished checking this file yet.": "The store hasn't finished checking this file yet.",
+ "This File Has a Virus Warning": "This File Has a Virus Warning",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.",
  "Not yet": "Not yet",
  "Nothing matches. Try another search or clear the filters.": "Nothing matches. Try another search or clear the filters.",
  "OLED": "OLED",

@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "De virusscan heeft iets in dit bestand gevonden.",
  "The store scanned this file for viruses and cleared it.": "De store heeft dit bestand op virussen gescand en goedgekeurd.",
  "The store hasn't finished checking this file yet.": "De store is nog niet klaar met het controleren van dit bestand.",
+ "This File Has a Virus Warning": "Dit bestand heeft een viruswaarschuwing",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "De virusscan heeft iets in dit bestand gevonden. Het kan vals alarm zijn, maar installeer het alleen als je de ontwikkelaar vertrouwt.",
  "Up Next": "Hierna",
  "Patch Notes": "Patchnotes",
  "Recent": "Recent",

@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "病毒掃描在此檔案中發現了問題。",
  "The store scanned this file for viruses and cleared it.": "商店已對此檔案進行病毒掃描並確認通過。",
  "The store hasn't finished checking this file yet.": "商店尚未完成對此檔案的檢查。",
+ "This File Has a Virus Warning": "此檔案有病毒警告",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "病毒掃描在此檔案中發現了問題。這可能是誤判，但請只在你信任其開發者時安裝。",
  "Up Next": "即將下載",
  "Patch Notes": "更新說明",
  "Recent": "最近",

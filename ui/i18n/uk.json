@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "Антивірусна перевірка знайшла щось у цьому файлі.",
  "The store scanned this file for viruses and cleared it.": "Магазин перевірив цей файл на віруси та схвалив його.",
  "The store hasn't finished checking this file yet.": "Магазин ще не закінчив перевіряти цей файл.",
+ "This File Has a Virus Warning": "Для цього файлу є попередження про вірус",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "Антивірусна перевірка знайшла щось у цьому файлі. Це може бути хибна тривога, але встановлюйте його, лише якщо довіряєте розробнику.",
  "Up Next": "Далі",
  "Patch Notes": "Список змін",
  "Recent": "Нещодавні",

@@ -21,7 +21,7 @@ async function goBack(uninstall, { tag = 'v0.1.11', os = 'android', picks = 'go'
   const S = { os, library: { 'mkw-recomp': { tag: 'v0.2.0', repo: 'x/mkw' } }, updates: {}, jobs: {}, running: new Set(), settings: { asked_location: true, ui: { auto_update_skip: waits } } };
   const rels = { list: ['v0.3.0', 'v0.2.0', 'v0.1.11'].map((tag_name) => ({ tag_name })) };
   const c = vm.createContext({
-    S, window: {}, t: String, tf: (x, o) => x.replace('{v}', o.v), esc: String, render: () => {}, dlArgs: () => {},
+    S, window: {}, installFile: () => null, redAgreed: async () => true, t: String, tf: (x, o) => x.replace('{v}', o.v), esc: String, render: () => {}, dlArgs: () => {},
     parentId: (id) => id, subOf: () => false, byId: () => ({ repo: 'x/mkw', tag: store }), viaPx: () => false, gamesOf: () => [], hasGames: () => false, relsFor: () => rels,
     ask: async (title) => { asked.push(title); return picks; },
     invoke: async (cmd, x) => { if (cmd === 'uninstall') return uninstall(S); installs.push([x.id, x.tag, !!S.library[x.id]]); },

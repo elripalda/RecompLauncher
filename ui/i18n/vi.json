@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "Lần quét virus đã phát hiện điều gì đó trong tệp này.",
  "The store scanned this file for viruses and cleared it.": "Cửa hàng đã quét virus tệp này và xác nhận tệp an toàn.",
  "The store hasn't finished checking this file yet.": "Cửa hàng chưa kiểm tra xong tệp này.",
+ "This File Has a Virus Warning": "Tệp này có cảnh báo virus",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "Lần quét virus đã phát hiện điều gì đó trong tệp này. Có thể là báo động nhầm, nhưng chỉ cài đặt nếu bạn tin tưởng nhà phát triển.",
  "Up Next": "Tiếp theo",
  "Patch Notes": "Ghi chú bản vá",
  "Recent": "Gần đây",

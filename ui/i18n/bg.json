@@ -3124,6 +3124,8 @@
  "The virus scan found something in this file.": "Проверката за вируси откри нещо в този файл.",
  "The store scanned this file for viruses and cleared it.": "Магазинът провери този файл за вируси и го одобри.",
  "The store hasn't finished checking this file yet.": "Магазинът още не е приключил с проверката на този файл.",
+ "This File Has a Virus Warning": "Този файл има предупреждение за вирус",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "Проверката за вируси откри нещо в този файл. Може да е фалшива тревога, но го инсталирай само ако имаш доверие на разработчика му.",
  "The start-up sound and a soft click as you move around": "Звук при стартиране и тихо щракване при навигация",
  "The start-up sound and a soft click as you move around.": "Звук при стартиране и тихо щракване при навигация.",
  "Sounds can't play: GStreamer's base or good plugins are missing.": "Звуците не могат да се пуснат: липсват приставките base или good на GStreamer.",

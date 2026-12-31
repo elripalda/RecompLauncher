@@ -27,9 +27,9 @@ function world({ library = {}, bp = false } = {}) {
   const c = vm.createContext({
     S, TV: { on: bp }, window: {}, document: { body: { classList: { contains: (k) => bp && k === 'tv-on' } } },
     t: (x) => x, tf: (x) => x, esc: String, byId: (id) => ({ id, name: id }), subOf: () => '', parentId: (id) => id, gamesOf: () => [], hasGames: () => false,
-    askSwitch: async () => true, clearNewerApk: async () => true, badVersion: () => null, loadLibs: async () => {}, libChoices: () => '', render() {}, draw() {}, toast() {}, fail: (e) => { throw e; },
+    askSwitch: async () => true, clearNewerApk: async () => true, installFile: () => null, redAgreed: async () => true, badVersion: () => null, loadLibs: async () => {}, libChoices: () => '', render() {}, draw() {}, toast() {}, fail: (e) => { throw e; },
     saveSettings: async (x) => Object.assign(S.settings, x), saveUi: async (x) => Object.assign(S.settings.ui, x),
-    betaOf: (id) => ({ id: 'b1', app: id, name: id }), betaTag: async () => 'v2.0-test', buildPill: () => '',
+    betaOf: (id) => ({ id: 'b1', app: id, name: id }), betaTag: async () => 'v2.0-test', buildPill: () => '', buildFile: () => null,
     // The folder picked in the desktop's window is its checked choice.
     $: (sel, m) => (sel === 'input[name=lib]:checked' ? { value: m.folder } : { checked: false }),
     modal: (html, press) => { const m = { folder: HOME, press: (x) => press({ dataset: x }, () => {}) }; shown.push(m); return m; },
@@ -72,6 +72,7 @@ test('a release with two builds is still that release once the build is picked',
   // The core found both builds in the release and asks which one.
   w.c.pickBuild('skyracer', { tag: 'v1.0', linux: 'sky-linux.zip', windows: 'sky-win.zip' });
   w.shown.pop().press({ x: 'b', system: 'windows' });
+  await w.settle();
   assert.deepEqual(w.installs.pop(), { id: 'skyracer', dir: OTHER, tag: 'v1.0', system: 'windows' });
 });
 

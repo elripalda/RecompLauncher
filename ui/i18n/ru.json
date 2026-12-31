@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "Антивирусная проверка нашла что-то в этом файле.",
  "The store scanned this file for viruses and cleared it.": "Магазин проверил этот файл на вирусы и одобрил его.",
  "The store hasn't finished checking this file yet.": "Магазин ещё не закончил проверять этот файл.",
+ "This File Has a Virus Warning": "Для этого файла есть предупреждение о вирусе",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "Антивирусная проверка нашла что-то в этом файле. Это может быть ложная тревога, но устанавливайте его, только если доверяете разработчику.",
  "Up Next": "Далее",
  "Patch Notes": "Список изменений",
  "Recent": "Недавние",

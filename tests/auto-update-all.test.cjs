@@ -203,7 +203,7 @@ function updateCheckContext(uninstalling, needs_files = []) {
   c.S.running = new Set(); c.S.jobs = {}; c.S.uninstalling = new Set(uninstalling);
   c.S.view = 'downloads'; c.updateCheckRevision = 0;
   c.invoke = async () => ({ updates: { a: 'v2', b: 'v2' }, needs_files });
-  c.holdUpdates = () => {}; c.badVersion = () => false; c.byId = () => ({});
+  c.holdUpdates = () => {}; c.badVersion = () => false; c.redUpdates = async () => new Set(); c.byId = () => ({});
   c.renderSide = () => {}; c.checkModUpdates = () => {}; c.render = () => {}; c.toast = () => {};
   c.updatingLine = () => ''; c.readyLine = () => '';
   c.started = [];

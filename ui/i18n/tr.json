@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "Virüs taraması bu dosyada bir şey buldu.",
  "The store scanned this file for viruses and cleared it.": "Mağaza bu dosyayı virüslere karşı taradı ve onayladı.",
  "The store hasn't finished checking this file yet.": "Mağaza bu dosyayı denetlemeyi henüz bitirmedi.",
+ "This File Has a Virus Warning": "Bu Dosyada Virüs Uyarısı Var",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "Virüs taraması bu dosyada bir şey buldu. Yanlış alarm olabilir, ama yalnızca geliştiricisine güveniyorsan yükle.",
  "Up Next": "Sıradaki",
  "Patch Notes": "Yama Notları",
  "Recent": "Son",

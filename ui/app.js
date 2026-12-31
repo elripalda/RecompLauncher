@@ -7198,6 +7198,11 @@ function wasFile(h) {
 const nextFile = (id, tag, more) => Object.assign({ id: parentId(id), tag, next: true, had: (S.library[parentId(id)] || {}).asset || '' }, more);
 // The file Install gets for a game that isn't installed: from the release the store let out.
 const relFile = (a, more) => nextFile(a.id, storeTag(a) || a.version || '', more);
+// The file startInstall gets: from the version it was given, else from the one the store let out.
+function installFile(id, tag) {
+  const a = byId(id) || {};
+  return nextFile(id, tag || storeTag(a, S.library[id]) || a.version || '');
+}
 const scanKey = (h) => [h.id + '@' + h.tag, h.next ? 'next' : 'have', h.file || '', h.sha256 || h.had || ''].join('|');
 // The label: { cls, ic, text, tip }, or null while it isn't known. Asked again at most every 10
 // minutes: an answer can change (the store finishes a check, okays a file or takes the game down), and
@@ -7248,6 +7253,44 @@ function scanPill(h) {
   if (!opens) return `<span class="scan-pill ${info.cls}" ${at} title="${esc(info.tip)}">${inner}</span>`;
   const tip = info.tip + '\n' + t('Open the VirusTotal report');
   return `<button type="button" class="scan-pill ${info.cls}" ${at} data-act="scan-report" data-url="${esc(link)}" title="${esc(tip)}">${inner}</button>`;
+}
+// The files with a Virus Warning the player chose to install anyway, and the games being asked about.
+const RED_AGREED = new Set(), RED_ASKING = new Set();
+// Before a file (h, from nextFile) installs: one with a Virus Warning is asked about, once per file.
+// The core is asked first, as no label may have been drawn yet. When it can't say (no connection),
+// the install goes on. false: nothing installs.
+async function redAgreed(h) {
+  // Pressed again while the first press is still being looked into.
+  if (RED_ASKING.has(h.id)) return false;
+  RED_ASKING.add(h.id);
+  try {
+    const got = h.tag ? await askScan(h, false) : null;
+    if (!got || got.check !== 'bad') return true;
+    const file = [h.id, h.tag, got.file, got.link].join('|');
+    if (RED_AGREED.has(file)) return true;
+    if (!(await askRed(h.id))) return false;
+    RED_AGREED.add(file);
+    return true;
+  } finally {
+    RED_ASKING.delete(h.id);
+  }
+}
+async function askRed(id) {
+  const title = t('This File Has a Virus Warning');
+  // Which game it's about: Update All can ask for several, one after the other.
+  const name = esc((byId(id) || S.library[id] || { name: id }).name);
+  const why = esc(t('The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.'));
+  const tvHead = `<h3>${esc(title)}</h3><p class="tv-sreq-p"><b>${name}</b></p><p class="tv-sreq-p">${why}</p>`;
+  const buttons = [{ label: t('Cancel'), icon: 'chevL', v: null, main: true }, { label: t('Install Anyway'), icon: 'down', v: 'go' }];
+  return (await ask(title, `<p><b>${name}</b></p><p>${why}</p>`, buttons, false, tvHead)) === 'go';
+}
+// Of these updates, the ones with a Virus Warning: they never install by themselves.
+async function redUpdates(ids) {
+  const red = await Promise.all(ids.map(async (id) => {
+    const got = await askScan(nextFile(id, S.updates[id]), false);
+    return got && got.check === 'bad';
+  }));
+  return new Set(ids.filter((id, i) => red[i]));
 }
 // A Completed row's way to its patch notes: a quiet "i", so the list stays calm.
 const INFO_I = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
@@ -8966,7 +9009,10 @@ async function checkUpdates(loud, byButton, asked = loud) {
   // that's being uninstalled or set up (the core turns that down: the next check updates it).
   // Nor with no window: a shortcut started the launcher only to play, so an update would take the PC
   // from the game and be cut off when the launcher closes with it.
-  const auto = S.noWindow ? [] : Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !needsFiles.has(id) && !badVersion(byId(id), S.updates[id]));
+  // Nor to a file with a Virus Warning: that's the player's to decide, with the update's button.
+  const red = S.noWindow ? new Set() : await redUpdates(Object.keys(S.updates).filter((id) => autoUpdates(id)));
+  if (S.updBasis !== checked) return 'stale';
+  const auto = S.noWindow ? [] : Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !needsFiles.has(id) && !badVersion(byId(id), S.updates[id]) && !red.has(id));
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));
@@ -10239,6 +10285,7 @@ async function startInstall(id, dir, tag, anyway, asked) {
       [{ label: t('Keep My Version'), icon: 'chevL', v: null, main: true }, { label: t('Update Anyway'), icon: 'down', v: 'go' }], false, tvHead);
     if (v !== 'go') return;
   }
+  if (!(await redAgreed(installFile(id, tag)))) return;
   // Android: the launcher must be allowed to install apps before anything downloads. Android's page
   // for it is offered, and the install carries on by itself once the player comes back allowed.
   if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return;
@@ -10357,11 +10404,13 @@ const twoBuilds = (id) => {
 };
 // The question an install on Linux asks: "PICK_BUILD|<release>|<the Linux file>|<the Windows file>".
 const askedBuilds = (msg) => { const [, tag, linux, windows] = String(msg).split('|'); return { tag, linux, windows }; };
-// How the store checked one of the two builds, beside its name. With no release named yet (a first
+// One of the two builds, as scanPill and redAgreed ask about it. With no release named yet (a first
 // install), it's the one the store let out.
+function buildFile(id, tag, file) {
+  return tag ? nextFile(id, tag, { file }) : relFile(byId(id) || { id }, { file });
+}
 function buildPill(id, tag, file) {
-  const more = { file, plain: true };
-  return scanPill(tag ? nextFile(id, tag, more) : relFile(byId(id) || { id }, more));
+  return scanPill(Object.assign(buildFile(id, tag, file), { plain: true }));
 }
 // The Linux build or the Windows one through Proton, for a release with both. Never a list of its
 // files: each system has one, and the core picks it.
@@ -10374,7 +10423,8 @@ function pickBuild(id, builds) {
   const dir = g ? null : was.dir || null;
   // The release the files are from, which can be an older one than the newest.
   const from = builds.tag || tag;
-  const go = (system) => {
+  const go = async (system) => {
+    if (!(await redAgreed(buildFile(id, from, builds[system])))) return;
     const args = { id, dir, tag, system };
     S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
     render(true);

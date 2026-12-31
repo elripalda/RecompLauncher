@@ -18,7 +18,7 @@ function page({ os = 'linux', proton = true, game = {}, both = BOTH } = {}) {
     S: { os, settings: { proton }, library: { g: Object.assign({ id: 'g', name: 'Game', repo: 'dev/game', tag: 'v1' }, game) }, updInfo: {}, easy: new Set(), setup: {}, jobs: {} },
     shown: [], asked: [], sent: [], modals: [], window: {},
     t: (x) => x, tf: (x, v) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), esc: String,
-    byId: () => null, buildPill: () => '', render: () => {}, dlArgs: () => {}, showTab: (k) => { c.shown.push(k); },
+    byId: () => null, buildPill: () => '', buildFile: () => null, redAgreed: async () => true, render: () => {}, dlArgs: () => {}, showTab: (k) => { c.shown.push(k); },
     hostName: () => 'GitHub', fmtB: String, isHeld: () => false, autoUpdateAll: () => false, autoUpdates: () => false, rebuildAll: () => false,
     modal: (html, onClick) => { c.modals.push({ html, onClick }); },
   });
@@ -133,9 +133,10 @@ test('the question names no files', () => {
   assert.doesNotMatch(c.modals[0].html, /Game-linux|Game-windows/);
 });
 
-test('the choice installs that system\'s build of the same version', () => {
+test('the choice installs that system\'s build of the same version', async () => {
   const c = page();
   c.pickBuild('g', BOTH);
   c.modals[0].onClick({ dataset: { x: 'b', system: 'windows' } }, () => {});
+  await new Promise(setImmediate);
   assert.deepEqual({ ...c.sent[0] }, { id: 'g', dir: null, tag: 'v1', system: 'windows' });
 });

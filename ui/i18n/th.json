@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "การสแกนไวรัสพบบางอย่างในไฟล์นี้",
  "The store scanned this file for viruses and cleared it.": "ร้านค้าสแกนไวรัสในไฟล์นี้แล้วและยืนยันว่าปลอดภัย",
  "The store hasn't finished checking this file yet.": "ร้านค้ายังตรวจสอบไฟล์นี้ไม่เสร็จ",
+ "This File Has a Virus Warning": "ไฟล์นี้มีคำเตือนไวรัส",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "การสแกนไวรัสพบบางอย่างในไฟล์นี้ อาจเป็นการแจ้งเตือนผิดพลาด แต่ติดตั้งเฉพาะเมื่อคุณเชื่อถือผู้พัฒนาเท่านั้น",
  "Up Next": "ถัดไป",
  "Patch Notes": "บันทึกแพตช์",
  "Recent": "ล่าสุด",

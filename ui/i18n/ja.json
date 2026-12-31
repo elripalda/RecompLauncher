@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "ウイルススキャンがこのファイルで何かを検出しました。",
  "The store scanned this file for viruses and cleared it.": "ストアがこのファイルをウイルススキャンし、問題がないことを確認しました。",
  "The store hasn't finished checking this file yet.": "ストアはまだこのファイルの確認を終えていません。",
+ "This File Has a Virus Warning": "このファイルにはウイルスの警告があります",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "ウイルススキャンがこのファイルで何かを検出しました。誤検出の可能性もありますが、開発者を信頼できる場合にだけインストールしてください。",
  "Up Next": "次のダウンロード",
  "Patch Notes": "パッチノート",
  "Recent": "最近",

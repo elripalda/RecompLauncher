@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "바이러스 검사에서 이 파일에 무언가가 발견되었습니다.",
  "The store scanned this file for viruses and cleared it.": "스토어에서 이 파일의 바이러스를 검사하고 승인했습니다.",
  "The store hasn't finished checking this file yet.": "스토어에서 아직 이 파일의 확인을 마치지 않았습니다.",
+ "This File Has a Virus Warning": "이 파일에 바이러스 경고가 있습니다",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "바이러스 검사에서 이 파일에 무언가가 발견되었습니다. 오탐일 수 있지만 개발자를 신뢰하는 경우에만 설치하세요.",
  "Up Next": "다음 순서",
  "Patch Notes": "패치 노트",
  "Recent": "최근",

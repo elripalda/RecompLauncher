@@ -19,7 +19,7 @@ async function paused() {
     document: { body: { classList: { contains: () => false } } },
     saveUi: async (part) => { S.settings.ui = { ...S.settings.ui, ...part }; },
     renderSide() {}, checkModUpdates() {}, render() {}, toast() {}, t: (s) => s, tf: (s) => s,
-    updatingLine: () => '', readyLine: () => '', badVersion: () => false,
+    updatingLine: () => '', readyLine: () => '', redUpdates: async () => new Set(), badVersion: () => false,
     byId: (id) => ({ id }), autoUpdates: () => true,
     updateGame: (id) => { starts.push(id); }, fail: (error) => { throw error; }, parentId: (id) => id,
   });

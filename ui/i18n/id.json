@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "Pemindaian virus menemukan sesuatu di file ini.",
  "The store scanned this file for viruses and cleared it.": "Toko sudah memindai virus di file ini dan menyatakannya aman.",
  "The store hasn't finished checking this file yet.": "Toko belum selesai memeriksa file ini.",
+ "This File Has a Virus Warning": "File ini punya peringatan virus",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "Pemindaian virus menemukan sesuatu di file ini. Bisa jadi alarm palsu, tetapi instal hanya jika kamu memercayai pengembangnya.",
  "Up Next": "Berikutnya",
  "Patch Notes": "Catatan Rilis",
  "Recent": "Terbaru",

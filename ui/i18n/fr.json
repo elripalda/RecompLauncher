@@ -2799,6 +2799,8 @@
  "The virus scan found something in this file.": "L'analyse antivirus a détecté quelque chose dans ce fichier.",
  "The store scanned this file for viruses and cleared it.": "Le store a recherché des virus dans ce fichier et l'a validé.",
  "The store hasn't finished checking this file yet.": "Le store n'a pas encore fini de vérifier ce fichier.",
+ "This File Has a Virus Warning": "Ce fichier a une alerte antivirus",
+ "The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.": "L'analyse antivirus a détecté quelque chose dans ce fichier. C'est peut-être une fausse alerte, mais ne l'installez que si vous faites confiance à son développeur.",
  "Up Next": "À suivre",
  "Patch Notes": "Notes de version",
  "Recent": "Récents",
