@@ -1023,8 +1023,8 @@ body.light .ss-src.prev{color:#1f5f99}
 .ss-row:not(.on) .rm{visibility:hidden}
 /* A refused file can be removed, so setup can go on without it. */
 .ss-row.bad .rm{visibility:visible}
-/* A project's help line under a row's label, and the file its setup step said is wrong. */
-.ss-row .ss-help{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+/* A project's help line under a row's or the box's label, always whole, and the file its setup step said is wrong. */
+.ss-row .ss-help,.ss-box .k .ss-help{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .ss-bad{font-size:12px;font-weight:600;color:var(--bad);overflow-wrap:anywhere}
 .ss-row.bad .st{border:0;background:rgba(255,122,122,.14);color:var(--bad)}
 .ss-box.bad{border-color:rgba(255,122,122,.45);background:rgba(255,122,122,.06)}

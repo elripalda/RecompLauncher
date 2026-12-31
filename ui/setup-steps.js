@@ -141,9 +141,13 @@ function ssWrong(r, ns) {
   return ns.wrong.reason || t('Its setup says this isn\'t the right one.');
 }
 
+// Its project's own words on a file: where to find it, or what it's for.
+const ssHelp = (r) => (r.help ? `<span class="ss-help">${esc(r.help)}</span>` : '');
+
 // The one big box, for a game that needs one thing: what it is, the file or what to choose, and
-// where it came from or the formats it takes. A refused file's reason goes under its name and the
-// box grows with it, however long the reason or the path in it.
+// where it came from or the formats it takes, with its project's help line as in a row. A refused
+// file's reason goes under those and the box grows with it, however long the reason or the path in
+// it.
 function ssBox(id, su, ns, r, title) {
   const on = !!r.path;
   const wrong = ssWrong(r, ns);
@@ -151,8 +155,9 @@ function ssBox(id, su, ns, r, title) {
   const line = file ? baseName(file) : r.label;
   const bad = wrong ? `<p class="ss-bad" role="alert">${esc(wrong)}</p>` : '';
   const meta = on ? ssTag(r) : ssEmptyMeta(r);
+  const help = ssHelp(r);
   const icon = wrong ? SS_WARN : on ? CHECK : r.file ? DISC_L : SS_FOLDER;
-  return `<div class="ss-box${on ? ' on' : ''}${wrong ? ' bad' : ''}"><span class="ss-ic">${icon}</span><div class="k"><b>${esc(title)}</b><span title="${esc(file || r.label)}">${esc(line)}</span>${bad}</div><div class="low"><div class="meta">${meta}</div><div class="acts">${ssPickBtns(r, ns.busy)}</div></div></div>`;
+  return `<div class="ss-box${on ? ' on' : ''}${wrong ? ' bad' : ''}"><span class="ss-ic">${icon}</span><div class="k"><b>${esc(title)}</b><span title="${esc(file || r.label)}">${esc(line)}</span>${help}${bad}</div><div class="low"><div class="meta">${meta}</div><div class="acts">${ssPickBtns(r, ns.busy)}</div></div></div>`;
 }
 
 // A compact row: discs, keys, updates, add-ons. Remove keeps its place while the row is empty.
@@ -168,7 +173,7 @@ function ssRow(r, ns) {
   const rm = canRemove ? `<button type="button" class="btn sm rm" data-ss="${r.shared ? 'remove-key' : 'clear'}" data-input="${esc(r.id)}" aria-label="${esc(t('Remove') + ': ' + r.label)}" title="${esc(t('Remove'))}"${(r.path || r.refused) && !ns.busy ? '' : ' disabled'}>${XMARK}</button>` : '';
   // A shared key's path is the launcher's private copy: never shown, not even as a tooltip.
   const tip = r.shared ? '' : ` title="${esc(r.path || r.refused || '')}"`;
-  const help = r.help ? `<span class="ss-help">${esc(r.help)}</span>` : '';
+  const help = ssHelp(r);
   const bad = wrong ? `<span class="ss-bad" role="alert">${esc(wrong)}</span>` : '';
   const tag = on && !wrong ? ssTag(r) : '';
   return `<div class="ss-row${on ? ' on' : ''}${r.optional ? ' opt' : ''}${wrong ? ' bad' : ''}"><span class="st">${wrong ? SS_WARN : CHECK}</span><div class="k"><b>${esc(r.label)}</b>${help}<div class="line">${sub ? `<span${tip}>${esc(sub)}</span>` : ''}${fmts}${tag}</div>${bad}</div><div class="acts">${ssPickBtns(r, ns.busy)}${rm}</div></div>`;
@@ -287,9 +292,8 @@ function stepsShell(id, su, ns, game, tv) {
   const discs = discRows(m.own);
   const sum = discs.length > 1 ? `<p class="ni-disc-summary" role="status">${esc(tf('{ready} of {total} discs selected', { ready: discs.filter((r) => r.path).length, total: discs.length }))}</p>` : '';
   const art = gameMediaHtml(game, any ? '' : 'ghost');
-  // The drop area asks for what a drop fills (stepsDrop: the copy, else the first empty row, which
-  // is the first row while nothing is in): a folder when that's all that row takes.
-  const dropRow = m.own.find((r) => r.legacy && r.id === 'game') || m.own[0];
+  // The drop area asks for what a drop fills: a folder when that's all that box takes.
+  const dropRow = dropBox(m);
   const folderDrop = !!dropRow && ssFolderOnly(dropRow);
   const dropText = folderDrop ? t('Drop your game\'s folder here') : copyDrop(copyFormats(id));
   if (tv) return `<div class="ni-tv-layout"><div class="ni-tv-art"><div class="tv-media" aria-hidden="true">${art}</div>${sum}</div><div class="ni-tv su-r ss">${stepsView(id, su, ns, game)}</div></div>`;
@@ -322,20 +326,34 @@ async function stepsAction(id, act, input, ns) {
   if ((act === 'file' || act === 'folder') && after && after.path && after.path !== before) ns.picked = Object.assign({}, ns.picked, { [input]: true });
 }
 
-// A file dropped on the window goes into the next box that's empty: the copy first.
-async function stepsDrop(id, path, ns) {
+// The box a dropped file goes into: the game's copy while it has none, then the next file the game
+// needs that isn't in yet, its keys last. With all of those in, the player has a better copy: the
+// copy again, never an add-on.
+function dropBox(m) {
+  const main = m.own.find((r) => r.legacy && r.id === 'game');
+  const empty = (r) => !r.path && !r.included;
+  if (main && empty(main)) return main;
+  return [...m.own, ...m.keys].find(empty) || main || m.addons.find(empty);
+}
+
+// One at a time: the next drop's box is only known once the one before it is in, or has failed.
+function stepsDrop(id, path, ns) {
+  ns.dropping = Promise.resolve(ns.dropping).catch(() => {}).then(() => stepsDropOne(id, path, ns));
+  return ns.dropping;
+}
+async function stepsDropOne(id, path, ns) {
+  ns.error = '';
   const su = S.setup[id];
-  const m = stepsModel(id, su, ns);
-  const game = m.own.find((r) => r.legacy && r.id === 'game');
-  if (game) { ns.copy = path; return; }
-  const empty = m.own.find((r) => !r.path) || m.addons.find((r) => !r.path);
-  if (!empty) return;
+  const box = dropBox(stepsModel(id, su, ns));
+  if (!box) return;
+  // The copy stays on this screen until Set Up, as when it's chosen (stepsAction).
+  if (box.legacy) { ns.copy = path; return; }
   try {
-    await invoke('setup_input_set', { id, input: empty.id, path, pending: true });
+    await invoke('setup_input_set', { id, input: box.id, path, pending: true });
     forgetSetup(id);
     await loadSetup(id);
     if (SETUP_ERRORS[id]) throw SETUP_ERRORS[id];
-    ns.picked = Object.assign({}, ns.picked, { [empty.id]: true });
+    ns.picked = Object.assign({}, ns.picked, { [box.id]: true });
   } catch (e) { ns.error = String(e && e.message ? e.message : e); }
 }
 
