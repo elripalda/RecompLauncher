@@ -55,7 +55,7 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
     MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {}, modsFreeAgain: () => {},
   });
   vm.runInContext(games, c);
-  vm.runInContext([line('autoInstall'), line('rebuildAll'), line('rebuildSkipped'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), line('setupShownId'), line('setupOpen'), 'let SUPPORT_READS = 0;',
+  vm.runInContext([line('autoInstall'), line('rebuildAll'), line('rebuildSkipped'), line('setupStatus'), line('justInstalled'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), line('setupShownId'), line('setupOpen'), 'let SUPPORT_READS = 0;',
     ...['applyEasySkip', 'copyKeys', 'gameSetKey', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'setupJobsRead', 'refreshState', 'status', 'actions', 'settingUp', 'updateChainBusy', 'pumpUpdates', 'buildsAfterUpdate', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
     'const buildsQuietly = () => true; const queueBuild = (id) => { S.building = id; };', tvActs, tvMain, tvItem, installHandler].join('\n'), c);
   const run = (code) => vm.runInContext(code, c);
@@ -91,6 +91,38 @@ test('a first install whose release carries the only setup file opens Easy Setup
   assert.deepEqual(l.did.toasts, []);
   assert.deepEqual(await l.buttons('odyssey'), ['setup', 'setup']);
   assert.equal(l.supports('odyssey'), true);
+});
+
+// The game's main button, desktop and Big Picture, as a page drawn now would have it.
+const buttonNow = (l) => [l.run('actions({ id: "odyssey" }, "sm")').match(/data-act="(\w+)"/)[1], l.run('mainItem({ id: "odyssey" })').label];
+
+test('a first install says Easy Setup on every page drawn while its setup is still read', async () => {
+  const l = await launcher();
+  const held = holdCore(l, 'game_setup');
+  l.c.id = 'odyssey';
+  await l.finishInstall('odyssey', installedCopy());
+  assert.deepEqual(buttonNow(l), ['setup', 'Easy Setup']);
+  held.forEach((go) => go());
+  await settle();
+  assert.deepEqual(buttonNow(l), ['setup', 'Easy Setup']);
+  assert.equal(held.length, 1, 'its setup is read once');
+});
+
+test('a first install whose setup can\'t be read says Play', async () => {
+  const l = await launcher();
+  const { invoke } = l.c;
+  l.c.invoke = async (cmd, args) => { if (cmd === 'game_setup') throw new Error('unreadable'); return invoke(cmd, args); };
+  await l.finishInstall('odyssey', installedCopy());
+  assert.deepEqual(buttonNow(l), ['play', 'Play']);
+});
+
+test('a first install that turns out set up says Play, also when it\'s read again later', async () => {
+  const l = await launcher();
+  await l.finishInstall('odyssey', installedCopy({ setup: SET_UP }));
+  assert.deepEqual(buttonNow(l), ['play', 'Play']);
+  holdCore(l, 'game_setup');
+  l.run('forgetSetup("odyssey"); loadSetup("odyssey")');
+  assert.deepEqual(buttonNow(l), ['play', 'Play']);
 });
 
 test('with Auto-Install off it says to set it up from its page, and opens nothing', async () => {

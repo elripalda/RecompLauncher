@@ -21,7 +21,7 @@ function mediaState(m, state) {
 function namedInputRows(su) {
   const rows = (su.inputs || []).filter((r) => r.active);
   // The game's main file (the copy): the big box. Its update, discs and keys are the rows after it.
-  if (su.kind) rows.unshift({ id: 'game', legacy: true, label: su.needs, role: 'game', path: su.copy, file: su.kind !== 'folder', folder: su.kind === 'folder' || su.kind === 'iso_or_folder', extensions: su.copy_extensions || [] });
+  if (su.kind) rows.unshift({ id: 'game', legacy: true, label: su.needs, help: su.help, role: 'game', path: su.copy, file: su.kind !== 'folder', folder: su.kind === 'folder' || su.kind === 'iso_or_folder', extensions: su.copy_extensions || [] });
   return rows;
 }
 // Fetches DLSS for a setup that wants it and hasn't got it yet: once per setup window, and again

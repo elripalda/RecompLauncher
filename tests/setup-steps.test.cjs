@@ -51,6 +51,20 @@ test('the copy box is titled with the game it is based on', () => {
   assert.match(html, /<div class="k"><b>Game<\/b><span title="Your disc">Your disc<\/span>/);
 });
 
+test('the copy box shows its project\'s help line, before and after a file is in', () => {
+  const c = context();
+  const help = 'The package is the file with a long name in 58410989/000D0000.';
+  const page = (ns) => c.stepsView('g', copy({ help }), ns, { name: 'Recomp', game: 'Game' });
+  const said = /<span class="ss-help">The package is the file with a long name in 58410989\/000D0000\.<\/span>/;
+  assert.match(page({}), said);
+  assert.match(page({ copy: '/roms/Game.iso' }), said);
+});
+
+test('a copy box with no help line has no empty one', () => {
+  const c = context();
+  assert.doesNotMatch(c.stepsView('g', copy({ help: '' }), {}, { name: 'Recomp', game: 'Game' }), /ss-help/);
+});
+
 test('a single named input\'s label is said once in its box, under the game\'s name', () => {
   const c = context();
   const jar = { id: 'jar', label: 'Your copy: Game.jar', role: 'game', file: true, active: true, path: null, extensions: ['jar'] };

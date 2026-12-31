@@ -230,7 +230,7 @@ test('the setup window has no Use Them Again line', () => {
 
 test('the setup window starts with last time\'s copy in the game\'s box', () => {
   const inputs = fs.readFileSync(path.join(__dirname, '../ui/setup-inputs.js'), 'utf8');
-  assert.match(inputs, /if \(su\.kind\) rows\.unshift\(\{ id: 'game', legacy: true, label: su\.needs, role: 'game', path: su\.copy,/);
+  assert.match(inputs, /if \(su\.kind\) rows\.unshift\(\{ id: 'game', legacy: true, label: su\.needs, help: su\.help, role: 'game', path: su\.copy,/);
 });
 
 // The Your Copy row of the Starting the Game card. The core says which copy the game has (su.copy).
