@@ -2970,7 +2970,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "画像を選んでください：PNG、JPG、WebP、GIF、BMP。",
  "Pick the game's folder.": "ゲームのフォルダーを選んでください。",
  "Play the game once first: it makes its settings file then.": "先に一度プレイしてください。そのときに設定ファイルが作られます。",
- "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage or a .tar.gz as a program of its own.": "プラグインがインストールできるのは .zip、.7z、.rar ファイルと、Linux では単独のプログラムとしての AppImage または .tar.gz です。",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage, a .tar.gz or a .tar.xz as a program of its own.": "プラグインがインストールできるのは .zip、.7z、.rar ファイルと、Linux では単独のプログラムとしての AppImage、.tar.gz または .tar.xz です。",
  "Remove shared keys from the shared-key controls.": "共有キーは共有キーの操作から削除してください。",
  "Close to tray": "閉じるとトレイに格納",
  "Keep RecompLauncher running when you close the window. Turn off to exit on close. Quit still closes it, and asks first while a download or setup is running.": "ウィンドウを閉じても RecompLauncher を実行したままにします。オフにすると閉じたときに終了します。「終了」を選ぶと終了します。ダウンロードやセットアップの途中なら、先に確認します。",

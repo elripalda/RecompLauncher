@@ -2970,7 +2970,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Choisissez une image : PNG, JPG, WebP, GIF ou BMP.",
  "Pick the game's folder.": "Choisissez le dossier du jeu.",
  "Play the game once first: it makes its settings file then.": "Jouez-y d'abord une fois : c'est là qu'il crée son fichier de paramètres.",
- "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage or a .tar.gz as a program of its own.": "Les plugins peuvent installer des fichiers .zip, .7z et .rar, et sous Linux une AppImage ou un .tar.gz comme programme à part.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage, a .tar.gz or a .tar.xz as a program of its own.": "Les plugins peuvent installer des fichiers .zip, .7z et .rar, et sous Linux une AppImage, un .tar.gz ou un .tar.xz comme programme à part.",
  "Remove shared keys from the shared-key controls.": "Retirez les clés partagées depuis les commandes des clés partagées.",
  "Close to tray": "Fermer dans la zone de notification",
  "Keep RecompLauncher running when you close the window. Turn off to exit on close. Quit still closes it, and asks first while a download or setup is running.": "Garder RecompLauncher ouvert quand vous fermez la fenêtre. Désactivez pour quitter à la fermeture. Quitter le ferme quand même, et demande d'abord si un téléchargement ou une configuration est en cours.",

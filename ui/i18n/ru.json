@@ -2970,7 +2970,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Выберите картинку: PNG, JPG, WebP, GIF или BMP.",
  "Pick the game's folder.": "Выберите папку игры.",
  "Play the game once first: it makes its settings file then.": "Сначала сыграйте один раз: тогда игра создаст свой файл настроек.",
- "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage or a .tar.gz as a program of its own.": "Плагины могут устанавливать файлы .zip, .7z и .rar, а в Linux — и AppImage или .tar.gz как отдельную программу.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage, a .tar.gz or a .tar.xz as a program of its own.": "Плагины могут устанавливать файлы .zip, .7z и .rar, а в Linux — и AppImage, .tar.gz или .tar.xz как отдельную программу.",
  "Remove shared keys from the shared-key controls.": "Удаляйте общие ключи в управлении общими ключами.",
  "Close to tray": "Закрывать в трей",
  "Keep RecompLauncher running when you close the window. Turn off to exit on close. Quit still closes it, and asks first while a download or setup is running.": "Оставлять RecompLauncher запущенным после закрытия окна. Выключите, чтобы выходить при закрытии. «Выйти» всё равно завершает работу, но сначала спросит, если идёт загрузка или настройка.",

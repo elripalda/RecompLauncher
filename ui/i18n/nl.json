@@ -2970,7 +2970,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Kies een afbeelding: PNG, JPG, WebP, GIF of BMP.",
  "Pick the game's folder.": "Kies de map van de game.",
  "Play the game once first: it makes its settings file then.": "Speel de game eerst één keer: dan maakt hij zijn instellingenbestand aan.",
- "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage or a .tar.gz as a program of its own.": "Plug-ins kunnen .zip-, .7z- en .rar-bestanden installeren, en op Linux een AppImage of een .tar.gz als eigen programma.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage, a .tar.gz or a .tar.xz as a program of its own.": "Plug-ins kunnen .zip-, .7z- en .rar-bestanden installeren, en op Linux een AppImage, een .tar.gz of een .tar.xz als eigen programma.",
  "Remove shared keys from the shared-key controls.": "Verwijder gedeelde sleutels via de bediening voor gedeelde sleutels.",
  "Close to tray": "Sluiten naar systeemvak",
  "Keep RecompLauncher running when you close the window. Turn off to exit on close. Quit still closes it, and asks first while a download or setup is running.": "RecompLauncher actief houden als je het venster sluit. Zet uit om af te sluiten bij sluiten. Afsluiten sluit hem nog steeds af, en vraagt het eerst als er nog een download of installatie bezig is.",
