@@ -8991,6 +8991,9 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     let main = p.main_input().is_some_and(|m| m.id == i.id);
     if !main && i.check.is_empty() && i.dumps.is_empty() {
         i.takes_disc(&path)?;
+        if !i.fits(&path) {
+            return Err(i.not_its_kind());
+        }
         return Ok(path);
     }
     let need = i.as_copy();
@@ -9010,9 +9013,12 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
             copy = up.to_path_buf();
         }
     }
-    // Only the main file's screen has the button that makes it: another box says what it takes.
-    if let Some(offer) = plain_copy_offer(i, &copy).filter(|_| main) {
-        return Err(offer);
+    // Only the main file's screen has the button that makes a plain copy: another box says what it takes.
+    if main && plain_copy_helps(i, &need, &copy) {
+        return Err(profile::convert_offer(&copy));
+    }
+    if !main && profile::squeezed(&copy) && !i.fits(&copy) {
+        return Err(i.not_its_kind());
     }
     copy_ok(&need, &copy, &g.path, true)?;
     i.takes_disc(&copy)?;
@@ -9023,16 +9029,17 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     Ok(copy)
 }
 
-/// A compressed image of a type the input doesn't take, whose plain copy it does: the launcher can
-/// make that one (convert.rs), so it's offered. Only for one the converter reads.
-fn plain_copy_offer(i: &inputs::Input, copy: &Path) -> Option<String> {
-    let ext = copy.extension()?.to_string_lossy().to_ascii_lowercase();
-    file_types::converter(&ext)?;
-    if i.fits(copy) {
-        return None;
+/// Whether a plain copy of a compressed image is what the input needs: the copy has to be a plain
+/// one, or it's of a type the input doesn't take, whose plain copy it does. The second only for one
+/// the converter reads.
+fn plain_copy_helps(i: &inputs::Input, need: &profile::GameCopy, copy: &Path) -> bool {
+    if profile::wants_plain(need, copy) {
+        return true;
     }
-    let (plain, _) = convert::plan(copy).ok()?;
-    i.takes_file_named(&plain).then(|| profile::convert_offer(&ext))
+    if !profile::squeezed(copy) || i.fits(copy) {
+        return false;
+    }
+    convert::plan(copy).is_ok_and(|(plain, _)| i.takes_file_named(&plain))
 }
 
 /// The discs found in the player's folders for a game's empty disc boxes after the first (the
@@ -17811,6 +17818,63 @@ mod tests {
         std::fs::remove_dir_all(d).unwrap();
     }
 
+    /// What picking `file` says in one of a game's two disc boxes, the main one and `disc2`.
+    fn pick_disc(name: &str, input: &str, disc2: serde_json::Value, file: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+        let (d, game) = take_pick_dir(name);
+        let st = app_in(&d, Library::default());
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "inputs": [{ "id": "disc1", "label": "Disc 1", "role": "disc", "formats": [{ "type": "file", "extensions": ["iso"] }] }, disc2],
+            "start": { "program": ["g"] }
+        }))
+        .unwrap();
+        let g = Installed { path: game, ..Default::default() };
+        let copy = d.join(file);
+        std::fs::write(&copy, bytes).unwrap();
+        let said = super::take_pick(&st, &p, p.inputs.iter().find(|i| i.id == input).unwrap(), &g, copy);
+        let _ = std::fs::remove_dir_all(&d);
+        said
+    }
+
+    /// A second disc's box that takes `extensions`, and says how to tell its disc.
+    fn checked_disc2(label: &str, extensions: &[&str]) -> serde_json::Value {
+        serde_json::json!({ "id": "disc2", "label": label, "role": "disc", "formats": [{ "type": "file", "extensions": extensions }], "check": { "ids": ["SLUS-21133"] } })
+    }
+
+    const TAKES_ISO: &str = "That isn't something this game reads. It takes one of these files:\n.iso";
+
+    #[test]
+    fn a_compressed_image_for_the_second_disc_is_told_what_its_box_takes() {
+        for file in ["Hopper.chd", "Hopper.rvz", "Hopper.cso", "Hopper.zso", "Hopper.wbfs", "Hopper.gcz", "Hopper.wia"] {
+            let said = pick_disc("second", "disc2", checked_disc2("Disc 2 (.iso)", &["iso"]), file, b"an image").unwrap_err();
+            assert_eq!(said, TAKES_ISO, "{file}");
+        }
+        let said = pick_disc("second", "disc2", checked_disc2("Disc 2 (.iso)", &["iso"]), "Hopper.ciso", PSP_CISO).unwrap_err();
+        assert_eq!(said, TAKES_ISO);
+    }
+
+    #[test]
+    fn so_is_one_for_a_second_disc_that_isnt_checked() {
+        let disc2 = serde_json::json!({ "id": "disc2", "label": "Disc 2", "role": "disc", "formats": [{ "type": "file", "extensions": ["iso"] }] });
+        assert_eq!(pick_disc("unchecked", "disc2", disc2, "Hopper.chd", b"an image").unwrap_err(), TAKES_ISO);
+    }
+
+    #[test]
+    fn the_main_disc_is_offered_a_plain_copy_of_a_compressed_image() {
+        for file in ["Hopper.chd", "Hopper.rvz", "Hopper.cso"] {
+            let said = pick_disc("main", "disc1", checked_disc2("Disc 2 (.iso)", &["iso"]), file, b"an image").unwrap_err();
+            assert!(said.starts_with("CONVERT|"), "{file}: {said}");
+        }
+    }
+
+    #[test]
+    fn a_second_disc_that_takes_the_type_keeps_taking_it() {
+        for ext in ["chd", "rvz", "cso"] {
+            let disc2 = checked_disc2(&format!("Disc 2 (.iso or .{ext})"), &["iso", ext]);
+            assert!(pick_disc("listed", "disc2", disc2, &format!("Hopper.{ext}"), b"an image").is_ok(), "{ext}");
+        }
+    }
+
     /// What picking a PSP .ciso says, for a game that lists `extensions`.
     fn pick_ciso(name: &str, extensions: &[&str], head: &[u8]) -> Result<std::path::PathBuf, String> {
         let (d, game) = take_pick_dir(name);
@@ -17827,28 +17891,6 @@ mod tests {
         let said = super::take_pick(&st, &p, p.main_input().unwrap(), &g, copy);
         let _ = std::fs::remove_dir_all(&d);
         said
-    }
-
-    #[test]
-    fn a_ciso_for_the_second_disc_is_told_what_its_box_takes() {
-        let (d, game) = take_pick_dir("ciso-second");
-        let st = app_in(&d, Library::default());
-        let formats = serde_json::json!([{ "type": "file", "extensions": ["iso"] }]);
-        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
-            "format": 1,
-            "inputs": [
-                { "id": "disc1", "label": "Disc 1", "role": "disc", "formats": formats },
-                { "id": "disc2", "label": "Disc 2", "role": "disc", "formats": formats, "check": { "ids": ["ULUS-10002"] } }
-            ],
-            "start": { "program": ["g"] }
-        }))
-        .unwrap();
-        let g = Installed { path: game, ..Default::default() };
-        let copy = d.join("Hopper.ciso");
-        std::fs::write(&copy, PSP_CISO).unwrap();
-        let said = super::take_pick(&st, &p, &p.inputs[1], &g, copy).unwrap_err();
-        assert_eq!(said, p.inputs[1].not_its_kind());
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// The start of a PSP .ciso: its name, its header's size, the disc's size and a block's.
