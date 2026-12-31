@@ -44,7 +44,7 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
   const html = (k) => (...a) => `${k}:${a[1]}`;
   const c = vm.createContext({
     S: { library: {}, settings, jobs: {}, running: new Set(), uninstalling: new Set(), setup: {}, mods: {}, updates: {}, recent: [], updStarting: new Set(), afterUpd: new Set(), updQ: [], buildQ: [], easy: new Set(), easyAll: new Set(), view: 'library', os: 'windows' },
-    SU: {}, DLSPD: {}, ENDED: {}, invoke, setTimeout, console,
+    SU: {}, DLSPD: {}, ENDED: {}, invoke, setTimeout, console, SETUP_FIRST_MS: 200,
     window: { tvSoon: () => {} }, document: { body: { classList: { toggle: () => {}, contains: () => false } } },
     t: (s) => s, esc: String, tn: (n, one, many) => many, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]),
     onInstall: (f) => { installed = f; }, toast: (m) => did.toasts.push(m), setupModal: (id) => { did.opened.push(id); },
@@ -91,6 +91,47 @@ test('a first install whose release carries the only setup file opens Easy Setup
   assert.deepEqual(l.did.toasts, []);
   assert.deepEqual(await l.buttons('odyssey'), ['setup', 'setup']);
   assert.equal(l.supports('odyssey'), true);
+});
+
+test('a first install is never drawn with a Play button before its setup is read', async () => {
+  let l;
+  const drawn = await drawnButtons((x) => { l = x; });
+  assert.deepEqual(drawn, ['setup']);
+  assert.equal(l.core.asked.filter(([cmd]) => cmd === 'game_setup').length, 1, 'its setup is read once');
+});
+
+// Installs the game after `change`, and gives the button of each time its page was drawn.
+async function drawnButtons(change) {
+  const l = await launcher();
+  const drawn = [];
+  l.c.render = () => { if (l.c.S.library.odyssey) drawn.push(l.run('actions({ id: "odyssey" }, "sm")').match(/data-act="(\w+)"/)[1]); };
+  change(l);
+  await l.finishInstall('odyssey', installedCopy());
+  return drawn;
+}
+
+test('a first install is drawn though the core can\'t read its setup', async () => {
+  const drawn = await drawnButtons((l) => {
+    const { invoke } = l.c;
+    l.c.invoke = async (cmd, args) => { if (cmd === 'game_setup') throw new Error('unreadable'); return invoke(cmd, args); };
+  });
+  assert.deepEqual(drawn, ['play']);
+});
+
+test('a first install is drawn though the read of its setup stops with an error', async () => {
+  const drawn = await drawnButtons((l) => {
+    const { loadSetup } = l.c;
+    l.c.loadSetup = async () => { l.c.loadSetup = loadSetup; throw new Error('stopped'); };
+  });
+  assert.deepEqual(drawn, ['play']);
+});
+
+test('a first install is drawn though its setup never answers', async () => {
+  const drawn = await drawnButtons((l) => {
+    holdCore(l, 'game_setup');
+    l.c.SETUP_FIRST_MS = 0;
+  });
+  assert.deepEqual(drawn, ['play']);
 });
 
 test('with Auto-Install off it says to set it up from its page, and opens nothing', async () => {

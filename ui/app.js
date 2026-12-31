@@ -13824,6 +13824,8 @@ async function catchUpInstalls() {
 }
 setInterval(catchUpInstalls, 2000);
 
+// How long a first install's page waits for its setup status before it's drawn without it.
+const SETUP_FIRST_MS = 3000;
 onInstall(({ payload: p }) => {
   const id = p.id;
   // Paused: stopped where it got to, shown with Resume until the player carries on or cancels.
@@ -13850,7 +13852,12 @@ onInstall(({ payload: p }) => {
     const wasInstalled = !!S.library[id];
     // Asked as it started: another version can be on offer by now (Downloads' Try again).
     p.update = (S.dlUpdate || {})[id] || '';
-    const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
+    // A first install is drawn once it's known whether its files are in: before that its button would
+    // say Play, and turn into Easy Setup a moment later.
+    // A read that fails or takes too long doesn't keep the page waiting.
+    const longEnough = () => new Promise((ok) => setTimeout(ok, SETUP_FIRST_MS));
+    const setupFirst = () => (p.phase === 'done' && !wasInstalled && S.easy.has(id) ? Promise.race([loadSetup(id).catch(() => {}), longEnough()]) : null);
+    const read = refreshState().then(setupFirst).then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
       // How to reach the saves it keeps to itself is only known after a look at what's installed,
       // and its first Play already needs them for cloud saves. Not while the player is in another
@@ -13867,11 +13874,13 @@ onInstall(({ payload: p }) => {
       const busy = setupOpen;
       // Auto-Install off (Settings → Updates): nothing opens by itself; Set Up on its page starts it.
       const auto = autoInstall();
+      // Read already (setupFirst), unless it changed meanwhile.
+      const setupKnown = () => (S.setup[id] && S.setup[id] !== 'loading' ? Promise.resolve() : loadSetup(id));
       // Whether Easy Setup does it is the new release's to say, so it waits for the library (read).
       const after = () => {
         // An update never opens the setup by itself: its files were asked for when it was first set up, and Play asks again if they're missing.
         if (S.easy.has(id) && wasInstalled) afterUpdate(id, name);
-        else if (S.easy.has(id) && !busy()) loadSetup(id).then(async () => { const su = S.setup[id]; if (su && su.needs && su.status && !su.status.ready && (!auto || busy())) toast(tf('{name} is installed. Set it up from its page.', { name })); else if (su && su.needs && su.status && !su.status.ready) await setupModal(id); else toast(tf('{name} is ready to play.', { name })); });
+        else if (S.easy.has(id) && !busy()) setupKnown().then(async () => { const su = S.setup[id]; if (su && su.needs && su.status && !su.status.ready && (!auto || busy())) toast(tf('{name} is installed. Set it up from its page.', { name })); else if (su && su.needs && su.status && !su.status.ready) await setupModal(id); else toast(tf('{name} is ready to play.', { name })); });
         else if (S.easy.has(id)) toast(tf('{name} is installed. Set it up from its page.', { name }));
         else toast(tf('{name} is ready to play.', { name }));
       };
