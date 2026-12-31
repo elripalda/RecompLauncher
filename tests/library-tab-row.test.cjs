@@ -17,7 +17,7 @@ const ALL = [HOPPER, TUNDRA, EMU, EMBER];
 
 function launcher(games = ALL, { tab = 'all', filter = 'all', updates = [], favs = [], saved = [], paused = {} } = {}) {
   const S = { view: 'library', lq: '', lib: { tab, filter, sort: 'az', origin: '' }, library: Object.fromEntries(games.map((g) => [g.id, g])),
-    gameSets: { 'own-emu': { takes: ['iso'] } }, updates: Object.fromEntries(updates.map((id) => [id, 'v2'])), settings: { ui: {} }, jobs: {}, paused, running: new Set(), uninstalling: new Set() };
+    gameSets: { 'own-emu': { takes: ['iso'] } }, subs: { 'own-emu--ember': { rid: 'own-emu', game: { file: 'ember.iso' } } }, updates: Object.fromEntries(updates.map((id) => [id, 'v2'])), settings: { ui: {} }, jobs: {}, paused, running: new Set(), uninstalling: new Set() };
   const c = vm.createContext({ S, TV: { view: 'library' }, N_: (s) => s, t: (s) => s, esc: String, fmtNum: String, STAR: '',
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
     parentId: (id) => id.split('--')[0], libRecs: () => Object.values(S.library), libApp: (g) => ({ id: g.id, name: g.id }),
