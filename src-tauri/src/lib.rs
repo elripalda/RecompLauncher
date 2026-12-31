@@ -12,6 +12,7 @@ mod ach_section;
 pub mod android;
 pub mod adopt;
 pub mod xex;
+mod appdir_link;
 mod appimage;
 mod convert;
 #[cfg(target_os = "linux")]
@@ -132,6 +133,8 @@ mod update_check_tests;
 mod setup_fail_tests;
 #[cfg(test)]
 mod dropped_type_tests;
+#[cfg(test)]
+mod proven_folder_tests;
 pub mod usage;
 pub mod webview_crash;
 mod webview_end;
@@ -3446,7 +3449,8 @@ fn shortcut_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<S
     if !direct_on || game_of(st, id).is_some() {
         return None;
     }
-    direct_start(st, id, g)
+    // A start script that only works through the launcher (appdir_link) gets the launcher too.
+    direct_start(st, id, g).filter(|(exe, _)| !appdir_link::needed(exe))
 }
 
 fn make_shortcut(id: &str, p: &ShortcutParts, menu: bool, menu_too: bool) -> Result<Vec<shortcuts::Made>, Error> {
@@ -3511,12 +3515,16 @@ fn take_play_time(st: State<'_, App>, from: String, to: String) -> Res<()> {
 /// `files_stay`: the game's files are still there, so a shortcut straight to its program still
 /// starts it and stays.
 fn leave_library(st: &App, id: &str, files_stay: bool) {
-    let made = {
+    let (path, made) = {
         let mut l = st.lib.lock().unwrap();
+        let path = l.installed.get(id).map(|g| g.path.clone());
         l.forget(id);
-        l.take_shortcuts(id)
+        (path, l.take_shortcuts(id))
     };
     st.save();
+    if let Some(path) = path {
+        appdir_link::forget(&st.dir, id, &path);
+    }
     let n = shortcuts::remove_made(&made, files_stay);
     if n > 0 {
         trail::note(format!("Uninstall {id}: {n} of the launcher's shortcuts taken away"));
@@ -5030,6 +5038,10 @@ fn start_game_with_monitor_context(
     // A program in an unpacked AppImage: what its runtime would have set (APPDIR, OWD, ...).
     #[cfg(target_os = "linux")]
     appimage_env(&mut cmd, &exe, &g.path);
+    #[cfg(target_os = "linux")]
+    if let Some(link) = appdir_link::for_start(&st.dir, id, &exe, &g.path) {
+        cmd.env("APPDIR", link);
+    }
     if !player.env.is_empty() {
         let names: Vec<&str> = player.env.iter().map(|(k, _)| k.as_str()).collect();
         trail::note(format!("Play {id}: variables from its launch options: {}", names.join(", ")));
@@ -5858,7 +5870,8 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     let copy = if job.from_kept { None } else { inputs::main_path(p, g) };
     if let Some(pr) = &p.prepare {
         emit(SetupEv { step: "extras".into(), text: pr.label.clone(), ..Default::default() });
-        let pr = pr.with_inputs(&inputs::available(p, g, job.dir), pr.through_proton(&g.path));
+        let mut pr = pr.with_inputs(&inputs::available(p, g, job.dir), pr.through_proton(&g.path));
+        pr.appdir = pr.program_in(&g.path).and_then(|exe| appdir_link::for_start(job.dir, job.rid, &exe, &g.path));
         let extra = prepare_extra(job.dir, &pr, g);
         let handed = p.handed(copy.as_deref());
         let report = |pct, t| emit(SetupEv { step: "extras".into(), pct, text: t, ..Default::default() });
@@ -7116,6 +7129,9 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     #[cfg(target_os = "linux")]
     for (k, v) in appimage_vars(&exe, install, sysenv::for_games("LD_LIBRARY_PATH")) {
         c.env(k, v);
+    }
+    if let Some(link) = &pr.appdir {
+        c.env("APPDIR", link);
     }
     c.args(&args).current_dir(exe.parent().unwrap_or(install)).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     #[cfg(windows)]
@@ -8616,12 +8632,46 @@ fn may_hold(copy: &Path, x: &Path) -> bool {
     library::same_path(copy, x) || library::inside(x, copy) || steps_up(copy) || steps_up(x)
 }
 
+/// The player's own folders, and the ones their apps keep things in: never cleared, or moved to the
+/// trash, for a game. The names in the home folder stand in where the system doesn't say (a Flatpak).
+fn players_folders() -> Vec<PathBuf> {
+    let system = [dirs::home_dir(), dirs::document_dir(), dirs::data_local_dir(), dirs::config_dir(), dirs::data_dir(), dirs::desktop_dir(), dirs::download_dir()];
+    let named = dirs::home_dir().into_iter().flat_map(|h| ["Desktop", "Documents", "Downloads"].map(|n| h.join(n)));
+    system.into_iter().flatten().chain(named).collect()
+}
+
+/// Where a folder itself is: a link isn't followed, only the folders above it are.
+fn own_place(p: &Path) -> PathBuf {
+    let Some((up, name)) = p.parent().zip(p.file_name()) else { return p.to_path_buf() };
+    same_file(up).join(name)
+}
+
+/// Whether a folder is a drive, one of `keep`, or a folder around one of them. By their real paths:
+/// /home is a link on some Linux systems, and Downloads can be one to another drive. A link counts
+/// where it is too: it would go with the folder around it, and the player's Downloads would lead nowhere.
+fn holds_one_of(folder: &Path, keep: &[PathBuf]) -> bool {
+    let real = same_file(folder);
+    #[cfg(windows)]
+    let drive = real.parent().is_none();
+    #[cfg(not(windows))]
+    let drive = manage::mount_point(&real).as_ref() == Some(&real);
+    let goes = |k: PathBuf| library::same_path(&k, &real) || library::inside(&k, &real);
+    drive || keep.iter().any(|k| goes(same_file(k)) || goes(own_place(k)))
+}
+
+/// Whether Free Up Space may offer a folder: only the game's own. A pick can be any folder where the
+/// game's check says little, and a game unpacked loose into Downloads has everything else around it.
+fn folder_can_go(need: &profile::GameCopy, folder: &Path, keep: &[PathBuf]) -> bool {
+    !holds_one_of(folder, keep) && need.proves(folder)
+}
+
 /// Free Up Space: the player's copies of the game (Input::is_game_copy), when a new release can
 /// build it again without them. What else they picked, like a key or a program, stays picked.
 /// Every release builds again, so only a game whose setup step keeps what it needs
 /// (prepare.keeps_copy), set up on the release installed and not reading the files when it
 /// starts, or a disc image the launcher unpacked into the game's folder, offers it. Never a file
-/// another game, the game's own folder or a pick that stays uses.
+/// another game, the game's own folder or a pick that stays uses, nor a folder that isn't proven to
+/// be the game (folder_can_go): that one stays, and the rest is still offered.
 fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Option<SpareCopy> {
     if g.local || p.start.is_none() {
         return None;
@@ -8635,6 +8685,9 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
             // One the game reads when it starts can't go, and the rest are kept with it.
             if setup_state::start_needs(p, &i.id) {
                 return None;
+            }
+            if path.is_dir() && !folder_can_go(&i.as_copy(), &path, &players_folders()) {
+                continue;
             }
             picked.push(path);
         }
@@ -9011,17 +9064,9 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     if matches!(profile::packed(&need, &copy).as_deref(), Some("7z" | "zip" | "rar")) {
         copy = unpack_copy(st, &need, i, &copy)?;
     }
-    // A folder one level off (the one around the game's files, or one inside them): the right one
-    // is used instead of turning the player away. copy_in only looks at files of a kind the input
-    // takes: a dump's romfs or exefs is full of the game's own files, none of them one, and the
-    // right pick there is the dump folder around it.
     let picked_mac_app = !need.check.mac_bundle_ids.is_empty() && macos::is_bundle(&copy);
-    if !picked_mac_app && copy.is_dir() && copy.parent().is_some() && profile::check_copy(&need, &copy).is_err() {
-        if let Some(inner) = copy_in(&need, i, &copy).filter(|c| c != &copy) {
-            copy = inner;
-        } else if let Some(up) = copy.parent().filter(|u| u.parent().is_some() && profile::check_copy(&need, u).is_ok()) {
-            copy = up.to_path_buf();
-        }
+    if !picked_mac_app && copy.is_dir() && copy.parent().is_some() {
+        copy = one_level_off(&need, i, &copy, main).unwrap_or(copy);
     }
     // Only the main file's screen has the button that makes a plain copy: another box says what it takes.
     if main && plain_copy_helps(i, &need, &copy) {
@@ -9037,6 +9082,34 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
         return Err(i.not_its_kind());
     }
     Ok(copy)
+}
+
+/// A folder that says it's another game, for an input that takes folders. Nothing in it is looked at
+/// then: a file there whose ID can't be read would pass for this game's.
+fn another_games(need: &profile::GameCopy, folder: &Path) -> bool {
+    need.kind != "iso" && profile::wrong_copy_id(need, folder).is_some()
+}
+
+/// The game when the folder picked is one level off (the one around the game's files, or one inside
+/// them): used instead of turning the player away. A folder only when it's proven to be the game:
+/// most games' checks let nearly any folder through, so an empty folder's place would go to
+/// whatever is around it. None: the folder picked is the one that's checked.
+fn one_level_off(need: &profile::GameCopy, i: &inputs::Input, picked: &Path, main: bool) -> Option<PathBuf> {
+    if another_games(need, picked) {
+        return None;
+    }
+    let refused = profile::check_copy(need, picked).is_err();
+    // A folder inside the game's can pass too. Only the game's own box goes up from one that does:
+    // a folder with DLC can be inside the game's, and has its ID around it.
+    let look_up = refused || (main && !need.proves(picked));
+    // Before a look inside: a folder of the game's own files can hold one the input would take.
+    if let Some(up) = picked.parent().filter(|u| look_up && u.parent().is_some() && need.proves(u)) {
+        return Some(up.to_path_buf());
+    }
+    if !refused {
+        return None;
+    }
+    copy_in(need, i, picked)
 }
 
 /// Whether a plain copy of a compressed image is what the input needs: the copy has to be a plain
@@ -9129,9 +9202,9 @@ fn unpack_copy(st: &App, need: &profile::GameCopy, i: &inputs::Input, file: &Pat
     copy_in(need, i, &target).ok_or_else(|| format!("It's unpacked in {}, but the game isn't in it. Pick the game's file or folder from there.", target.display()))
 }
 
-/// The game in an unpacked folder: the folder itself or one inside it, or its biggest file of a
-/// kind the input takes that passes the copy's checks. A bigger file of another kind (an .xci
-/// beside the .nup it takes), or another disc of the set, is never the one.
+/// The game in an unpacked folder: the folder itself, one inside it that's proven to be the game, or
+/// its biggest file of a kind the input takes that passes the copy's checks. A bigger file of
+/// another kind (an .xci beside the .nup it takes), or another disc of the set, is never the one.
 fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<PathBuf> {
     if !need.check.mac_bundle_ids.is_empty() {
         // Game.app.zip unpacks to a folder named Game.app: when that is already the app, it's
@@ -9154,8 +9227,10 @@ fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<Pa
     let mut best: Option<(u64, PathBuf)> = None;
     for _ in 0..4 {
         let mut next = vec![];
-        for d in &level {
-            if need.kind != "iso" && profile::check_copy(need, d).is_ok() && i.takes_disc(d).is_ok() {
+        for d in level.iter().filter(|d| !another_games(need, d)) {
+            // One inside it is only looked at because the folder itself was refused.
+            let is_game = |d: &Path| if d == dir { profile::check_copy(need, d).is_ok() } else { need.proves(d) };
+            if need.kind != "iso" && is_game(d) && i.takes_disc(d).is_ok() {
                 return Some(d.clone());
             }
             for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
@@ -9268,8 +9343,7 @@ fn game_action(app: AppHandle, st: State<'_, App>, id: String, action: String) -
         let dir = resolve(&a.clear).ok_or_else(|| Error::Msg("That folder couldn't be found.".into()))?;
         // Only a subfolder of one of the game's folders, never a drive, home or a system folder.
         let named = a.clear.split_once('/').map(|(_, sub)| !sub.trim_matches('/').is_empty()).unwrap_or(false);
-        let system = [dirs::home_dir(), dirs::document_dir(), dirs::data_local_dir(), dirs::config_dir(), dirs::data_dir(), dirs::desktop_dir(), dirs::download_dir()];
-        if !named || dir.components().count() < 4 || dir.components().any(|c| c.as_os_str() == "..") || system.iter().flatten().any(|s| s == &dir) {
+        if !named || dir.components().count() < 4 || dir.components().any(|c| c.as_os_str() == "..") || players_folders().contains(&dir) {
             return Err(Error::Msg("That folder can't be cleared from here.".into()));
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -19504,6 +19578,36 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// A game in "one_game" with a link to its folder (appdir_link).
+    #[cfg(unix)]
+    fn one_game_with_a_link(name: &str) -> (PathBuf, App, PathBuf) {
+        let (d, st) = one_game(name);
+        let link = d.join("appdir/g");
+        std::fs::create_dir_all(d.join("appdir")).unwrap();
+        std::os::unix::fs::symlink(d.join("g"), &link).unwrap();
+        (d, st, link)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uninstalling_takes_the_link_to_the_games_folder_away() {
+        let (d, st, link) = one_game_with_a_link("appdir-uninstall");
+        uninstall_game(&st, "g".into(), true, None).unwrap();
+        assert!(!link.is_symlink());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn removing_a_game_takes_the_link_away_and_leaves_its_files() {
+        let (d, st, link) = one_game_with_a_link("appdir-remove");
+        std::fs::write(d.join("g/save"), "mine").unwrap();
+        remove_from_library(&st, "g");
+        assert!(!link.is_symlink());
+        assert!(d.join("g/save").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn uninstalling_a_game_whose_folder_isnt_there_keeps_a_direct_shortcut() {
         // An unplugged drive: the launcher deleted nothing, so the files may come back.
@@ -21464,6 +21568,7 @@ mod tests {
             env: BTreeMap::new(),
             keeps_copy: false,
             windows_build: None,
+            appdir: None,
         };
 
         let generated_file = dir.join("generated.txt");
@@ -21550,11 +21655,24 @@ mod prepare_env_tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None }
+        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None, appdir: None }
     }
 
     fn run_step(dir: &Path, pr: &profile::Prepare) -> Result<(), String> {
         run_prepare(pr, dir, None, &[], &|_, _| {}, &|| false, &|| {}, None)
+    }
+
+    /// The step says which folder it's told it's in: the link when the launcher made one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_setup_step_is_told_the_link_as_its_folder() {
+        let dir = std::env::temp_dir().join(format!("rl-step-link-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let link = PathBuf::from("/a/link");
+        let step = profile::Prepare { appdir: Some(link), ..step_named(&dir, "AppRun", "#!/bin/sh\nprintf %s \"$APPDIR\" > told\n") };
+        run_step(&dir, &step).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("told")).unwrap(), "/a/link");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A Windows setup step on Linux: its progress and its whole reason reach the launcher, without
@@ -22871,6 +22989,14 @@ mod beta54_tests {
         (d, p, g)
     }
 
+    /// The copy is the folder `name`, proven to be the game by a file in it.
+    fn copy_is_folder(p: &mut profile::Profile, g: &mut Installed, folder: PathBuf) {
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("hopper.dat"), b"game").unwrap();
+        p.inputs.iter_mut().find(|i| i.id == "game").unwrap().check.file = "hopper.dat".into();
+        g.setup_inputs.insert("game".into(), folder);
+    }
+
     fn spare_files(g: &Installed, p: &profile::Profile) -> Vec<PathBuf> {
         let Some(spare) = spare_copy(g, p, std::slice::from_ref(g)) else { return vec![] };
         std::iter::once(spare.path).chain(spare.more).collect()
@@ -22910,17 +23036,16 @@ mod beta54_tests {
 
     #[test]
     fn free_up_space_gives_no_size_when_a_folder_is_one_of_the_copies() {
-        let (d, p, mut g) = built_from("folder", &[COPY, ("update", "update", "Update.pkg")]);
-        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
-        std::fs::create_dir_all(d.join("mine/Hopper")).unwrap();
+        let (d, mut p, mut g) = built_from("folder", &[COPY, ("update", "update", "Update.pkg")]);
+        copy_is_folder(&mut p, &mut g, d.join("mine/Hopper"));
         assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)).unwrap().size, 0);
         let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
     fn free_up_space_keeps_a_copy_folder_the_program_was_picked_from() {
-        let (d, p, mut g) = built_from("inside", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
-        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        let (d, mut p, mut g) = built_from("inside", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
+        copy_is_folder(&mut p, &mut g, d.join("mine/Hopper"));
         assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -22939,9 +23064,8 @@ mod beta54_tests {
 
     #[test]
     fn free_up_space_keeps_a_copy_another_game_has_a_file_inside() {
-        let (d, p, mut g) = built_from("shared", &[COPY]);
-        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
-        std::fs::create_dir_all(d.join("mine/Hopper")).unwrap();
+        let (d, mut p, mut g) = built_from("shared", &[COPY]);
+        copy_is_folder(&mut p, &mut g, d.join("mine/Hopper"));
         let mut other = Installed { id: "skyracer".into(), path: d.join("games/skyracer"), ..Default::default() };
         assert!(spare_copy(&g, &p, &[g.clone(), other.clone()]).is_some());
         other.setup_inputs.insert("game".into(), d.join("mine/Hopper/skyracer.iso"));
@@ -22953,8 +23077,8 @@ mod beta54_tests {
     #[cfg(windows)]
     #[test]
     fn free_up_space_keeps_a_copy_folder_that_holds_the_program_in_another_letter_case() {
-        let (d, p, mut g) = built_from("case", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
-        g.setup_inputs.insert("game".into(), d.join("mine/HOPPER"));
+        let (d, mut p, mut g) = built_from("case", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
+        copy_is_folder(&mut p, &mut g, d.join("mine/HOPPER"));
         assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
         let _ = std::fs::remove_dir_all(&d);
     }

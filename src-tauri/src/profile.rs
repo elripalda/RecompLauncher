@@ -130,6 +130,10 @@ pub struct Prepare {
     /// picks the same kind of program Play starts. Supplied by the launcher, never a manifest.
     #[serde(skip)]
     pub windows_build: Option<bool>,
+    /// The link its AppImage is told as its folder, when it needs one (see appdir_link). Never in
+    /// recomplauncher.json: the launcher fills it.
+    #[serde(skip)]
+    pub appdir: Option<PathBuf>,
 }
 
 /// A path or a list of them; anything else is nothing.
@@ -3142,6 +3146,22 @@ impl GameCopy {
         self.identifies_as(folder, folder || !crate::roms::is_switch_dump(p) || nup::is_package(p))
     }
 
+    /// Whether this copy is proven to be the game: something only the game has was read in it.
+    /// `check_copy` alone says nothing speaks against it, and lets one whose ID can't be read through.
+    /// A folder's `check.file` counts too when no IDs are listed, also a name every game of the
+    /// console has: then it's all there is to go by.
+    pub fn proves(&self, p: &Path) -> bool {
+        if check_copy(self, p).is_err() {
+            return false;
+        }
+        let folder = p.is_dir();
+        let c = &self.check;
+        // An ID that isn't one of the game's was refused above.
+        let id_read = !c.ids.is_empty() && crate::roms::copy_id(p).is_some();
+        let file_there = folder && c.ids.is_empty() && !c.file.is_empty();
+        id_read || file_there || self.identifies_copy(p, folder)
+    }
+
     fn identifies_as(&self, folder: bool, build: bool) -> bool {
         let c = &self.check;
         let own = |f: &str| !f.is_empty() && !COMMON_FILES.iter().any(|x| f.eq_ignore_ascii_case(x));
@@ -5957,6 +5977,7 @@ mod tests {
             ..Default::default()
         };
         assert!(check_copy(&g("e0f3ccfa"), &d.join("dump")).is_ok());
+        assert!(g("e0f3ccfa").proves(&d.join("dump")) && !g("11223344").proves(&d.join("dump")));
         let e = check_copy(&g("11223344"), &d.join("dump")).unwrap_err();
         assert!(e.contains("e0f3ccfa") && e.contains("11223344"), "{e}");
         // The folder around it: the one inside that has exefs is named.

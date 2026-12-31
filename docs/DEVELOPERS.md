@@ -113,6 +113,7 @@ through us, and every release you publish reaches players the next time the laun
   your program lands in the game's folder either way.
 - **A Linux build packed twice is fine too.** A zip whose program is in one `.tar.gz` inside it, as
   GitHub Actions uploads often are, is unpacked all the way (RecompLauncher 0.95 Beta 3 and later).
+  On a Mac, so is a zip with one `.dmg` and a readme in it (after 0.95 Beta 3).
 - **Keep extras out of the way.** Files with `debug`, `symbols`, `pdb` or `source` in the name, and
   `.sha256`, `.sig` and `.asc` files, are never taken for the game. So a source archive you upload
   yourself says `source` in its name: `MyRecomp-v1.2.0-source.tar.gz`.
@@ -339,6 +340,9 @@ So your AppImage is, for the launcher, a way to ship a folder. It has to run fro
   release ships and backups, cloud saves and Uninstall keep only what your manifest names (see
   [Where your game writes](#where-your-game-writes)). Don't update yourself through `APPIMAGE`:
   updates come from your releases through the launcher.
+- Put quotes around `$APPDIR` in your `AppRun` and its hooks, because the player's folder can have a
+  space (the normal one, `Recomp Library`, has): `"$APPDIR/usr/bin/game"`. A script that doesn't is
+  given a link to the folder, without a space, as `APPDIR`.
 - A `start.program` or `prepare.program` that names a program inside the AppImage instead (`mkw`,
   `usr/bin/game`) starts without your `AppRun`. It gets `APPDIR` and `OWD` the same way, and the
   library folders your AppImage brings (`lib`, `lib64`, `usr/lib`, `usr/lib64` and
@@ -1769,7 +1773,10 @@ picked as in [`start`](#start): the first one made for the player's system.
   asked for it again: when a new release is installed, or a file of `done` is missing, Play builds
   the game again from what you kept, and Easy Setup runs the step the same way when no copy is picked.
   Free Up Space on the game's page offers to delete only the copies of the game the player picked (roles `game`,
-  `disc`, `update` and `dlc`): a `key` or `other` file stays picked, and your step still gets it. The
+  `disc`, `update` and `dlc`): a `key` or `other` file stays picked, and your step still gets it. A folder is
+  offered only when its `check` proves it's your game, so nobody's Downloads goes to the trash: an ID the
+  launcher can read there (`ids`), `nup_build_id`, or `file`. A `file` every game of the console has, like
+  `default.xex`, is proof only when no `ids` are listed. The
   launcher leaves out every argument (and `prepare.env` value) with `{input:game}` in it, so write the copy as one argument
   (`--game={input:game}`, not `"--game", "{input:game}"`); option args (`--fetch-ngx-sdk`) are still added. List
   `done` too, so the launcher can tell when the build is finished. When your build folder is gone,

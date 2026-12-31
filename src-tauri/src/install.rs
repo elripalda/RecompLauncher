@@ -1478,9 +1478,13 @@ fn starts_on_linux(p: &Path) -> bool {
 }
 
 /// Whether a file inside a download can be the game packed a second time on this system. Windows
-/// releases aren't looked into: a ZIP there is taken as it is.
+/// releases aren't looked into: a ZIP there is taken as it is. Only a Mac opens a disk image.
 fn wraps_a_game(name: &str, os: &str) -> bool {
-    os != "windows" && matches!(kind(name), Some("zip" | "7z" | "tar.gz" | "tar.xz" | "tar.zst"))
+    match kind(name) {
+        Some("zip" | "7z" | "tar.gz" | "tar.xz" | "tar.zst") => os != "windows",
+        Some("dmg") => os == "macos",
+        _ => false,
+    }
 }
 
 /// The one archive in `dir` that wraps the game: the only one at its top, with no application or
@@ -1488,7 +1492,11 @@ fn wraps_a_game(name: &str, os: &str) -> bool {
 fn inner_archive(dir: &Path, os: &str) -> Result<Option<PathBuf>, Error> {
     let entries = fs::read_dir(dir)?.collect::<Result<Vec<_>, _>>()?;
     let wraps = |e: &fs::DirEntry| e.file_type().is_ok_and(|t| t.is_file()) && wraps_a_game(&e.file_name().to_string_lossy(), os) && !mac_metadata(&e.path());
-    let archives: Vec<PathBuf> = entries.iter().filter(|e| wraps(e)).map(|e| e.path()).collect();
+    let mut archives: Vec<PathBuf> = entries.iter().filter(|e| wraps(e)).map(|e| e.path()).collect();
+    // An archive goes before a disk image beside it, as it does between a release's own files.
+    if archives.len() > 1 {
+        archives.retain(|p| kind(&p.to_string_lossy()) != Some("dmg"));
+    }
     let [only] = archives.as_slice() else { return Ok(None) };
     Ok((!has_game(dir, os)).then(|| only.clone()))
 }
@@ -1520,6 +1528,14 @@ fn unpack_inner(archive: &Path, to: &Path) -> Result<(), Error> {
         Some("zip") => unzip(archive, to, &mut Room::endless())?,
         Some("7z") => un7z(archive, to, &mut Room::endless())?,
         Some(k @ ("tar.gz" | "tar.xz" | "tar.zst")) => untar(archive, to, k)?,
+        #[cfg(target_os = "macos")]
+        Some("dmg") => {
+            undmg(archive, to)?;
+            // Still open, it's inside the staging folder, and its files would count as the game's.
+            if to.with_extension("mount").exists() {
+                return Err(Error::Msg(format!("Couldn't close the disk image {name}")));
+            }
+        }
         _ => return Err(Error::Msg(format!("{name} can't be unpacked"))),
     }
     #[cfg(target_os = "macos")]
@@ -1533,9 +1549,9 @@ fn unpack_inner(archive: &Path, to: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// A download that is really an archive of the game's own archive: a Mac app zipped twice, or a build
-/// whose .tar.gz (which keeps the run permission) was zipped again by GitHub Actions.
-/// Unpacked in place, up to three layers deep.
+/// A download that is really an archive of the game's own archive: a Mac app zipped twice, a Mac's
+/// disk image in a zip, or a build whose .tar.gz (which keeps the run permission) was zipped again
+/// by GitHub Actions. Unpacked in place, up to three layers deep.
 fn unwrap_inner_archive(mut from: PathBuf, staging: &Path, os: &str) -> Result<PathBuf, Error> {
     for depth in 0..=3 {
         let Some(archive) = inner_archive(&from, os)? else { return Ok(from) };
@@ -2669,6 +2685,40 @@ mod tests {
         assert!(unwrap_inner_archive(two.clone(), &d.join("stage"), "macos").unwrap().join("a.zip").is_file());
     }
 
+    #[test]
+    fn only_a_mac_takes_a_disk_image_inside_a_download_for_the_game() {
+        assert!(wraps_a_game("Game.dmg", "macos"));
+        assert!(!wraps_a_game("Game.dmg", "linux"));
+        assert!(!wraps_a_game("Game.dmg", "windows"));
+    }
+
+    #[test]
+    fn a_disk_image_beside_a_readme_is_the_inner_archive_on_a_mac_only() {
+        let d = tmp("inner-dmg");
+        fs::write(d.join("Game.dmg"), b"image").unwrap();
+        fs::write(d.join("readme.txt"), b"read me").unwrap();
+        assert_eq!(inner_archive(&d, "macos").unwrap(), Some(d.join("Game.dmg")));
+        assert_eq!(inner_archive(&d, "linux").unwrap(), None);
+        assert_eq!(inner_archive(&d, "windows").unwrap(), None);
+    }
+
+    #[test]
+    fn an_archive_goes_before_a_disk_image_beside_it() {
+        let d = tmp("inner-zip-and-dmg");
+        fs::write(d.join("Game.dmg"), b"image").unwrap();
+        fs::write(d.join("Game.zip"), b"zip").unwrap();
+        assert_eq!(inner_archive(&d, "macos").unwrap(), Some(d.join("Game.zip")));
+        assert_eq!(inner_archive(&d, "linux").unwrap(), Some(d.join("Game.zip")));
+    }
+
+    #[test]
+    fn a_disk_image_beside_an_app_stays_closed() {
+        let d = tmp("inner-dmg-and-app");
+        put(&d.join("Game.app/Contents/MacOS/Game"), 20);
+        fs::write(d.join("Extras.dmg"), b"image").unwrap();
+        assert_eq!(inner_archive(&d, "macos").unwrap(), None);
+    }
+
     /// A .tar.gz of runnable files.
     fn tar_gz_of(files: &[(&str, &[u8])]) -> Vec<u8> {
         let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
@@ -3720,10 +3770,9 @@ mod mac_archive_tests {
         zip.finish().unwrap().into_inner()
     }
 
-    #[test]
+    /// A disk image as developers make them: Game.app and the shortcut to Applications.
     #[cfg(target_os = "macos")]
-    fn a_disk_image_installs_its_app_and_leaves_the_applications_shortcut() {
-        let d = temp("dmg");
+    fn game_image(d: &Path) -> PathBuf {
         let src = d.join("volume");
         fs::create_dir_all(src.join("Game.app/Contents/MacOS")).unwrap();
         fs::write(src.join("Game.app/Contents/Info.plist"), b"metadata").unwrap();
@@ -3732,6 +3781,29 @@ mod mac_archive_tests {
         let image = d.join("Game-macOS.dmg");
         let made = std::process::Command::new("hdiutil").args(["create", "-quiet", "-fs", "HFS+", "-volname", "Game", "-srcfolder"]).arg(&src).arg(&image).status().unwrap();
         assert!(made.success());
+        image
+    }
+
+    /// A release's zip with a disk image and a readme in it.
+    #[cfg(target_os = "macos")]
+    fn zip_with_image(d: &Path, image: &[u8]) -> PathBuf {
+        let zip = d.join("Game-Mac.zip");
+        fs::write(&zip, archive(&[("Game.dmg", image, 0o644), ("readme.txt", b"read me", 0o644)], &[])).unwrap();
+        zip
+    }
+
+    /// Whether an image from the test's folder is still open: hdiutil lists each one with its path.
+    #[cfg(target_os = "macos")]
+    fn still_mounted(d: &Path) -> bool {
+        let info = std::process::Command::new("hdiutil").arg("info").output().unwrap();
+        String::from_utf8_lossy(&info.stdout).contains(d.file_name().unwrap().to_str().unwrap())
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_disk_image_installs_its_app_and_leaves_the_applications_shortcut() {
+        let d = temp("dmg");
+        let image = game_image(&d);
         let target = d.join("install");
         let files = unpack(&image, &target, &d.join("staging")).unwrap();
         assert!(files.iter().any(|f| f.ends_with("Game.app/Contents/MacOS/Game")));
@@ -3742,6 +3814,36 @@ mod mac_archive_tests {
         let junk = d.join("Junk.dmg");
         fs::write(&junk, b"not an image").unwrap();
         assert!(unpack(&junk, &d.join("install2"), &d.join("staging")).is_err());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_disk_image_in_a_zip_installs_its_app_beside_the_readme() {
+        let d = temp("dmg-in-zip");
+        let zip = zip_with_image(&d, &fs::read(game_image(&d)).unwrap());
+        let target = d.join("install");
+        let mut files = unpack(&zip, &target, &d.join("staging")).unwrap();
+        files.sort();
+        let expected = ["Game.app/Contents/Info.plist", "Game.app/Contents/MacOS/Game", "readme.txt"];
+        assert_eq!(files, expected.map(PathBuf::from));
+        assert_eq!(fs::read(target.join("Game.app/Contents/MacOS/Game")).unwrap(), b"program");
+        assert!(!still_mounted(&d));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_disk_image_in_a_zip_that_wont_open_leaves_the_old_version() {
+        let d = temp("dmg-in-zip-junk");
+        let zip = zip_with_image(&d, b"not an image");
+        let program = d.join("install/Game.app/Contents/MacOS/Game");
+        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::write(&program, b"old version").unwrap();
+        let got = unpack(&zip, &d.join("install"), &d.join("staging")).unwrap_err().to_string();
+        assert!(got.starts_with("Couldn't open the disk image: "), "{got}");
+        assert_eq!(fs::read(&program).unwrap(), b"old version");
+        assert!(!still_mounted(&d));
         let _ = fs::remove_dir_all(&d);
     }
 
