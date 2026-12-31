@@ -9,19 +9,18 @@ const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const games = fs.readFileSync(path.join(__dirname, '../ui/games.js'), 'utf8');
 const setupFileOf = games.match(/^const setupFileOf = .*$/m)[0];
+const inputsBeforeInstall = games.match(/^function inputsBeforeInstall\([^]*?^}/m)[0];
 const fn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
 const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 
 // copyFormats and copyPickOpts for one game: `setup` is what game_setup says, `entry` its catalog entry.
 function forGame({ setup = null, entry = {}, sup = {} } = {}) {
   const c = vm.createContext({
-    S: { setup: setup ? { g: setup } : {}, sup },
+    S: { setup: setup ? { g: setup } : {}, sup, fileTypes: { consoles: { nes: ['nes'], n64: ['z64'] }, disc: ['iso', 'rvz', 'gdi'], archives: ['zip', '7z', 'rar'], madePlain: ['rvz'] } },
     byId: () => ({ id: 'g', ...entry }),
     t: (s) => s, tf: (s) => s, originName: (o) => o,
-    extsFor: (origin) => (origin === 'NES' ? ['nes'] : null),
-    ROM_EXTS: { n64: ['z64'], disc: ['iso'] },
   });
-  vm.runInContext(`${setupFileOf} ${line('DISC_SHOWN')}; ${line('copyDrop')}; ${fn('inputCopyExts')} ${fn('copyFormats')} ${fn('copyPickOpts')}; this.copyFormats = copyFormats; this.copyPickOpts = copyPickOpts; this.copyDrop = copyDrop;`, c);
+  vm.runInContext(`${setupFileOf}; ${inputsBeforeInstall} ${line('extsFor')}; ${line('n64Exts')}; ${line('discShown')}; ${line('copyDrop')}; ${fn('inputCopyExts')} ${fn('copyFormats')} ${fn('copyPickOpts')}; this.copyFormats = copyFormats; this.copyPickOpts = copyPickOpts; this.copyDrop = copyDrop;`, c);
   return { formats: c.copyFormats('g'), picker: c.copyPickOpts('g'), drop: c.copyDrop(c.copyFormats('g')) };
 }
 
@@ -62,6 +61,10 @@ test('declared disc image types still read as a disc', () => {
   assert.equal(drop, 'Drop your disc image here');
 });
 
+test('a copy that is only a .gdi is asked for as a disc image', () => {
+  assert.equal(forGame({ setup: { kind: 'iso', copy_extensions: ['gdi'], inputs: [] } }).drop, 'Drop your disc image here');
+});
+
 test('a `game` block, which names no types, is worked out as before (a disc image)', () => {
   const { formats } = forGame({ setup: { kind: 'iso', needs: 'Your disc image', copy_extensions: [], inputs: [] }, entry: { boot: { files: { what: 'Your disc' } } } });
   assert.deepEqual(Array.from(formats.exts), ['iso']);
@@ -69,6 +72,6 @@ test('a `game` block, which names no types, is worked out as before (a disc imag
 });
 
 test('declared types win over the console\'s own files', () => {
-  const { formats } = forGame({ setup: { kind: 'iso', copy_extensions: ['zip'], inputs: [] }, entry: { origin: 'NES' } });
+  const { formats } = forGame({ setup: { kind: 'iso', copy_extensions: ['zip'], inputs: [] }, entry: { origin: 'nes' } });
   assert.deepEqual(Array.from(formats.exts), ['zip']);
 });

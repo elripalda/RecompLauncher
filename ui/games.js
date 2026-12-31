@@ -53,6 +53,15 @@ const editionLead = (g) => (g && g.edition_of) || (g && g.id);
 // the one good for every system, else the one for the build Install gets here, as the core picked
 // it (game_support). Null for none.
 const setupFileOf = (a) => (a && (a.launcher || ((S.sup || {})[a.parent || a.id] || {}).file)) || null;
+// The inputs that file has for a game: one of several asks for its own, and the ones no game lists
+// (as games.rs inputs_for).
+function inputsBeforeInstall(a) {
+  const file = setupFileOf(a) || {}, games = file.games || [], all = file.inputs || [];
+  const game = games.find((g) => g.id === a.sub);
+  if (!game) return all;
+  const listed = new Set(games.flatMap((g) => g.inputs || []));
+  return all.filter((i) => (game.inputs || []).includes(i.id) || !listed.has(i.id));
+}
 
 // A recomp's whole list, each edition an entry: the core's (installed), else the catalog entry's,
 // grouped as its developer's list (the games of its setup file) groups it.
@@ -646,4 +655,4 @@ async function loadGameSets() {
   expandLib();
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, setupFileOf, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consoleChoices, consolesOf, shownConsoles, filterConsoles, oneConsole, manyConsoles, consoleWords, consoleHTML, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, artId, gameArgs, idOnPage, loadGameSets });
+if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, setupFileOf, inputsBeforeInstall, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consoleChoices, consolesOf, shownConsoles, filterConsoles, oneConsole, manyConsoles, consoleWords, consoleHTML, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, artId, gameArgs, idOnPage, loadGameSets });
