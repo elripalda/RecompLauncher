@@ -269,7 +269,7 @@ pub fn id_key(s: &str) -> String {
 /// GameCube or Wii disc's ("GZLE01", also inside a WBFS, CISO, WIA or RVZ image), a 3DS game's
 /// title ID ("0004000000030100", from a .3ds, .cci, .cxi or .cia), a DS or Game Boy Advance
 /// cartridge's game code ("ACVE", "BPEE"), a PlayStation or PS2 disc's serial from its SYSTEM.CNF
-/// ("SLUS20312"), a Switch game's title ID ("0100F2C0115B6000"), an extracted PS3, PS4 or PS5
+/// ("SLUS20312"), a Switch game's title ID ("0100F2C0115B6000"), an extracted PS3, PS4, PS5 or PS Vita
 /// game's title ID ("CUSA00242"). None when the file doesn't carry one this reads (a CHD, another
 /// console).
 pub fn copy_id(p: &Path) -> Option<String> {
@@ -1107,7 +1107,7 @@ pub(crate) fn fits(rom: &RomFile, origin: &str) -> bool {
     if is_nup && rom.system == "switch2" {
         return matches!(origin, "switch" | "switch2");
     }
-    if matches!(rom.system.as_str(), "ps3" | "ps5" | "switch2") {
+    if matches!(rom.system.as_str(), "ps3" | "ps5" | "vita" | "switch2") {
         return origin == rom.system.as_str();
     }
     if origin.is_empty() || origin == "other" || origin == "arcade" {
@@ -1461,7 +1461,7 @@ fn listed_set(app: &Value, rom: &RomFile) -> bool {
 /// edition or subtitle the catalog's name doesn't ("Diablo III: Reaper of Souls – Ultimate Evil
 /// Edition" for "Diablo III"), so its ID is what tells it is this game.
 fn listed_playstation(app: &Value, rom: &RomFile) -> bool {
-    matches!(rom.system.as_str(), "ps3" | "ps4" | "ps5") && known_dump(app, &rom.path)
+    matches!(rom.system.as_str(), "ps3" | "ps4" | "ps5" | "vita") && known_dump(app, &rom.path)
 }
 
 fn sfo_title(sfo: &[u8]) -> Option<(&str, &str)> {
@@ -1604,14 +1604,31 @@ fn playstation_folder_id(folder: &Path) -> Option<String> {
     playstation_game(folder).map(|(_, id)| id)
 }
 
-/// An extracted PS3, PS4 or PS5 game, with its title ID.
+/// A PS Vita game's folder, with its title ID ("PCSE00001"; a homemade game picks any nine letters and
+/// digits). Its update ("gp") and DLC ("ac") have the ID too, but are no game of their own.
+fn identify_vita(folder: &Path) -> Option<(RomFile, String)> {
+    let sfo = read_sfo(&game_path(folder, "sce_sys/param.sfo")?)?;
+    // Only a Vita's says this. A PS4 game has the same files.
+    sfo_text(&sfo, b"PSP2_DISP_VER")?;
+    let (title, id) = sfo_title(&sfo)?;
+    let valid_id = id.len() == 9 && id.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
+    if !valid_id || sfo_text(&sfo, b"CATEGORY") != Some("gd") {
+        return None;
+    }
+    // Some titles have a line break in them.
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let game = RomFile { path: folder.to_path_buf(), system: "vita".into(), title, region: String::new(), size: 0 };
+    Some((game, id.to_string()))
+}
+
+/// An extracted PS3, PS4, PS5 or PS Vita game, with its title ID.
 fn playstation_game(folder: &Path) -> Option<(RomFile, String)> {
     let has_file = |relative| game_path(folder, relative).is_some_and(|path| path.is_file());
     if has_file("eboot.bin") {
         let ps4 = game_path(folder, "sce_sys/param.sfo").and_then(|path| {
             identify_sfo(folder, &path, "ps4", |id| id.starts_with("CUSA") && valid_playstation_id(id))
         });
-        if let Some(game) = ps4.or_else(|| identify_ps5(folder)) {
+        if let Some(game) = ps4.or_else(|| identify_ps5(folder)).or_else(|| identify_vita(folder)) {
             return Some(game);
         }
     }
@@ -4238,6 +4255,54 @@ pub(crate) mod tests {
     fn a_ps3_update_says_so_and_a_psn_game_does_not() {
         assert!(update_with("sfo-ps3-gd", "PARAM.SFO", "GD"));
         assert!(!update_with("sfo-ps3-hg", "PARAM.SFO", "HG"));
+    }
+
+    /// An installed PS Vita folder (eboot.bin and sce_sys/param.sfo) of this category.
+    pub(crate) fn vita_folder(at: &Path, title: &str, id: &str, category: &str) {
+        fs::create_dir_all(at.join("sce_sys")).unwrap();
+        fs::write(at.join("eboot.bin"), b"").unwrap();
+        let texts = [("CATEGORY", category), ("PSP2_DISP_VER", "03.600"), ("TITLE", title), ("TITLE_ID", id)];
+        fs::write(at.join("sce_sys/param.sfo"), sfo_of(&texts)).unwrap();
+    }
+
+    #[test]
+    fn a_ps_vita_game_is_found_by_its_folder() {
+        let root = tmp("vita");
+        let game = root.join("ux0/app/PCSE00001");
+        vita_folder(&game, "Koi\nPond", "PCSE00001", "gd");
+        let found = scan(&[root.clone()]);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].path.clone(), found[0].system.as_str(), found[0].title.as_str()), (game, "vita", "Koi Pond"));
+        assert!(fits(&found[0], "vita") && !fits(&found[0], ""));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_ps_vita_folder_id_is_read_from_its_param_sfo() {
+        let root = tmp("vita-id");
+        let game = root.join("KOIPOND01");
+        vita_folder(&game, "Koi Pond", "KOIPOND01", "gd");
+        assert_eq!(copy_id(&game).as_deref(), Some("KOIPOND01"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_ps_vita_update_and_dlc_are_no_games() {
+        let root = tmp("vita-update");
+        vita_folder(&root.join("ux0/patch/PCSE00001"), "Koi Pond", "PCSE00001", "gp");
+        vita_folder(&root.join("ux0/addcont/PCSE00001/MORE"), "More Koi", "PCSE00001", "ac");
+        assert!(scan(&[root.clone()]).is_empty());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_ps_vita_folder_is_matched_by_a_title_id_the_catalog_lists() {
+        let root = tmp("vita-listed");
+        let game = root.join("PCSE00001");
+        vita_folder(&game, "Koi Pond: The Whole Long Story Edition", "PCSE00001", "gd");
+        let cat = serde_json::json!({"apps": [{"id": "koi", "game": "Koi Pond", "origin": "vita", "copy_ids": ["PCSE00001"]}]});
+        assert_eq!(match_catalog(&cat, &scan(&[root.clone()]), &any_type)["koi"].path, game);
+        fs::remove_dir_all(root).unwrap();
     }
 
     const DIABLO: &str = "Diablo III: Reaper of Souls – Ultimate Evil Edition";
