@@ -911,7 +911,7 @@
     const said = (info.problem || {}).kind === 'too-big-folder' || bigSave(info) ? `<p class="ph-svwhy" role="status">${esc(t(info.problem.text))}</p>` : '';
     const body = said + (local.length ? `<p class="ph-eyebrow">${esc(t('On This Phone'))}</p>${local.map((c) => line(c, false)).join('')}` : '')
       + (cloud.length ? `<p class="ph-eyebrow" style="margin-top:14px">${esc(t('Cloud Saves'))}</p>${cloud.map((c) => line(c, true)).join('')}` : '')
-      + away + (!local.length && !cloud.length && !away ? `<p class="ph-mut">${esc(t('No copies yet. One is made after you play.'))}</p>` : '');
+      + away + (!local.length && !cloud.length && !away ? `<p class="ph-mut">${esc(bigSave(info) ? t('No backups yet.') : t('No copies yet. One is made after you play.'))}</p>` : '');
     paint(el.sheet, '<div class="ph-grab"></div>' + sheetHead(a) + body);
   }
   function restoreAsk(b) {

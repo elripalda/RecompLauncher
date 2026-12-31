@@ -45,6 +45,12 @@ test('a game with no copies anywhere still says so', async () => {
   assert.ok(!html.includes(NOT_REACHED));
 });
 
+test('a game whose only save is too big to back up isn\'t promised a copy', async () => {
+  const html = await sheetFor({ local: [], cloud: [], offline: false, problem: { kind: 'too-big-file-here', text: 'world.sav is too big.' } });
+  assert.ok(html.includes('No backups yet.'));
+  assert.ok(!html.includes(NONE));
+});
+
 test('a save file too big to back up is said above the copies', async () => {
   const text = 'world.sav is too big to back up (over 64 MB). It\'s only on this PC.';
   const html = await sheetFor({ local: [{ name: '1.zip', when: 1, size: 1 }], cloud: [], offline: false, problem: { kind: 'too-big-file-here', text } });
