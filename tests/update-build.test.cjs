@@ -55,7 +55,7 @@ test('the update module loads after Easy Setup\'s steps, which it uses', () => {
 });
 
 test('a build kept from the copy counts as set up for an option the update added', () => {
-  const opts = new Function(`${fn(app, 'newPrepOpts')} return newPrepOpts;`)();
+  const opts = new Function(`${['hasItsFiles', 'addedPrepOpts', 'newPrepOpts'].map((n) => fn(app, n)).join('\n')} return newPrepOpts;`)();
   const su = { kept: true, prepare_options: [{ id: 'fsr', new: true }, { id: 'hd', new: false }] };
   assert.deepEqual(opts(su).map((o) => o.id), ['fsr']);
 });

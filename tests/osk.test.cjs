@@ -396,7 +396,7 @@ test('a password is typed as dots, a note with its line breaks', async () => {
 function pressA(lit) {
   const did = [];
   const dlg = { contains: () => true };
-  const c = vm.createContext({ dlg, document: { activeElement: lit }, $: () => null, $$: () => [], typeInto: () => did.push('keyboard'), dialogReads: () => false, window: { deskPad: () => did.push('desktop') } });
+  const c = vm.createContext({ dlg, TV: { on: true }, document: { activeElement: lit }, $: () => null, $$: () => [], typeInto: () => did.push('keyboard'), dialogReads: () => false, window: { deskPad: () => did.push('desktop') } });
   vm.runInContext(`${fieldLine}\n${fn('textIn')}\n${fn('dialogPad')}\ndialogPad(dlg, 'a')`, c);
   return did;
 }
