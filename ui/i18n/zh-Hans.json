@@ -4536,6 +4536,5 @@
  "Needs {need}": "需要 {need}",
  "{need} is recommended": "推荐 {need}",
  "Can't check {need}": "无法检查 {need}",
- "Meets {need}": "满足 {need}",
- "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "此磁盘映像在打开前要求同意许可证，因此启动器无法解压它。"
+ "Meets {need}": "满足 {need}"
 }

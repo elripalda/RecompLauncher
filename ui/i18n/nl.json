@@ -4536,6 +4536,5 @@
  "Needs {need}": "Vereist {need}",
  "{need} is recommended": "{need} aanbevolen",
  "Can't check {need}": "Kan {need} niet controleren",
- "Meets {need}": "Voldoet aan {need}",
- "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "Deze schijfkopie vraagt je eerst akkoord te gaan met een licentie, dus de launcher kan hem niet uitpakken."
+ "Meets {need}": "Voldoet aan {need}"
 }

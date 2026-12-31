@@ -4536,6 +4536,5 @@
  "Needs {need}": "{need} が必要",
  "{need} is recommended": "{need} を推奨",
  "Can't check {need}": "{need} は確認できません",
- "Meets {need}": "{need} を満たしています",
- "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "このディスクイメージは開く前にライセンスへの同意を求めるため、ランチャーでは展開できません。"
+ "Meets {need}": "{need} を満たしています"
 }

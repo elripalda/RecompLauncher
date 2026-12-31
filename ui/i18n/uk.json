@@ -4536,6 +4536,5 @@
  "Needs {need}": "Потрібно: {need}",
  "{need} is recommended": "Рекомендовано: {need}",
  "Can't check {need}": "Не вдається перевірити: {need}",
- "Meets {need}": "Відповідає: {need}",
- "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "Цей образ диска перед відкриттям просить прийняти ліцензію, тому лаунчер не може його розпакувати."
+ "Meets {need}": "Відповідає: {need}"
 }

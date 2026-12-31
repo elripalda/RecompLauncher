@@ -4536,6 +4536,5 @@
  "Needs {need}": "Richiede {need}",
  "{need} is recommended": "Consigliato: {need}",
  "Can't check {need}": "Impossibile verificare {need}",
- "Meets {need}": "Soddisfa {need}",
- "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "Questa immagine disco chiede di accettare una licenza prima di aprirsi, quindi il launcher non può estrarla."
+ "Meets {need}": "Soddisfa {need}"
 }

@@ -4280,6 +4280,5 @@
  "Needs {need}": "Изисква {need}",
  "{need} is recommended": "Препоръчва се {need}",
  "Can't check {need}": "Не може да се провери: {need}",
- "Meets {need}": "Покрива {need}",
- "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "Този дисков образ иска да приемеш лиценз, преди да се отвори, затова стартерът не може да го разархивира."
+ "Meets {need}": "Покрива {need}"
 }

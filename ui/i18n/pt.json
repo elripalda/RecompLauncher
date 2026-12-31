@@ -4536,6 +4536,5 @@
  "Needs {need}": "Precisa de {need}",
  "{need} is recommended": "Recomendado: {need}",
  "Can't check {need}": "Não é possível verificar {need}",
- "Meets {need}": "Cumpre {need}",
- "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "Esta imagem de disco pede-te que aceites uma licença antes de abrir, por isso o launcher não a consegue descompactar."
+ "Meets {need}": "Cumpre {need}"
 }

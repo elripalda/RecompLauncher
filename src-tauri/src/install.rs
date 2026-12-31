@@ -1378,11 +1378,6 @@ fn appimages_in(dir: &Path) -> Vec<PathBuf> {
 /// ditto so the bundle stays whole, then closed again.
 #[cfg(target_os = "macos")]
 pub(crate) fn undmg(file: &Path, staging: &Path) -> Result<(), Error> {
-    // Asked before it's opened: hdiutil would show the license and wait for an answer nobody gives.
-    let about = std::process::Command::new("/usr/bin/hdiutil").args(["imageinfo", "-plist"]).arg(file).stdin(std::process::Stdio::null()).output()?;
-    if asks_to_agree(&about.stdout) {
-        return Err(Error::Msg("This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.".into()));
-    }
     let mount = staging.with_extension("mount");
     let _ = fs::remove_dir(&mount);
     fs::create_dir_all(&mount)?;
@@ -1423,14 +1418,6 @@ pub(crate) fn undmg(file: &Path, staging: &Path) -> Result<(), Error> {
     }
     let _ = fs::remove_dir(&mount);
     copied
-}
-
-/// Whether what hdiutil says about a disk image (`imageinfo -plist`) has a license to agree to.
-#[cfg(any(test, target_os = "macos"))]
-fn asks_to_agree(about: &[u8]) -> bool {
-    let read = plist::Value::from_reader(io::Cursor::new(about)).ok();
-    let properties = read.as_ref().and_then(|v| v.as_dictionary()?.get("Properties")?.as_dictionary());
-    properties.and_then(|p| p.get("Software License Agreement")?.as_boolean()).unwrap_or(false)
 }
 
 /// What a disk image carries for its Finder window, not the game: the background picture, Finder's
@@ -2726,18 +2713,6 @@ mod tests {
         assert_eq!(inner_archive(&d, "macos").unwrap(), None);
     }
 
-    /// What hdiutil says about an image (`imageinfo -plist`), as far as it's read.
-    fn image_info(license: &str) -> String {
-        format!("<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Properties</key><dict><key>Software License Agreement</key><{license}/></dict></dict></plist>")
-    }
-
-    #[test]
-    fn a_disk_image_with_a_license_question_is_told_apart() {
-        assert!(asks_to_agree(image_info("true").as_bytes()));
-        assert!(!asks_to_agree(image_info("false").as_bytes()));
-        assert!(!asks_to_agree(b""));
-    }
-
     /// A .tar.gz of runnable files.
     fn tar_gz_of(files: &[(&str, &[u8])]) -> Vec<u8> {
         let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
@@ -3862,47 +3837,6 @@ mod mac_archive_tests {
         let got = unpack(&zip, &d.join("install"), &d.join("staging")).unwrap_err().to_string();
         assert!(got.starts_with("Couldn't open the disk image: "), "{got}");
         assert_eq!(fs::read(&program).unwrap(), b"old version");
-        assert!(!still_mounted(&d));
-        let _ = fs::remove_dir_all(&d);
-    }
-
-    /// The license question a developer can put in a disk image: its languages (LPic), its buttons
-    /// (STR#) and its text, the way hdiutil takes them.
-    #[cfg(target_os = "macos")]
-    fn add_license(d: &Path, image: &Path) {
-        let part = |id: &str, bytes: &[u8]| {
-            let mut entry = plist::Dictionary::new();
-            entry.insert("Attributes".into(), "0x0000".into());
-            entry.insert("Data".into(), plist::Value::Data(bytes.to_vec()));
-            entry.insert("ID".into(), id.into());
-            entry.insert("Name".into(), "English".into());
-            plist::Value::Array(vec![entry.into()])
-        };
-        let mut buttons = vec![0, 6];
-        for text in ["English", "Agree", "Disagree", "Print", "Save", "Agree to the license?"] {
-            buttons.push(text.len() as u8);
-            buttons.extend(text.as_bytes());
-        }
-        let mut license = plist::Dictionary::new();
-        license.insert("LPic".into(), part("5000", &[0, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
-        license.insert("STR#".into(), part("5000", &buttons));
-        license.insert("TEXT".into(), part("5000", b"The license."));
-        let parts = d.join("license.plist");
-        plist::Value::Dictionary(license).to_file_xml(&parts).unwrap();
-        let added = std::process::Command::new("hdiutil").args(["udifrez", "-xml"]).arg(&parts).args(["", "-quiet"]).arg(image).status().unwrap();
-        assert!(added.success());
-    }
-
-    #[test]
-    #[cfg(target_os = "macos")]
-    fn a_disk_image_with_a_license_question_is_refused_with_words() {
-        let d = temp("dmg-license");
-        let image = game_image(&d);
-        add_license(&d, &image);
-        let zip = zip_with_image(&d, &fs::read(&image).unwrap());
-        let got = unpack(&zip, &d.join("install"), &d.join("staging")).unwrap_err().to_string();
-        assert!(got.contains("agree to a license"), "{got}");
-        assert!(!d.join("install").exists());
         assert!(!still_mounted(&d));
         let _ = fs::remove_dir_all(&d);
     }

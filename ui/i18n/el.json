@@ -4290,6 +4290,5 @@
  "Needs {need}": "Χρειάζεται {need}",
  "{need} is recommended": "Συνιστάται {need}",
  "Can't check {need}": "Δεν ελέγχεται: {need}",
- "Meets {need}": "Καλύπτει {need}",
- "This disk image asks you to agree to a license before it opens, so the launcher can't unpack it.": "Αυτή η εικόνα δίσκου ζητά να αποδεχτείς μια άδεια χρήσης πριν ανοίξει, οπότε ο launcher δεν μπορεί να την αποσυμπιέσει."
+ "Meets {need}": "Καλύπτει {need}"
 }
