@@ -5932,7 +5932,7 @@ function gameSettingRows(id, su, seg) {
     const g = o.group || '', head = g && g !== last ? `<div class="set-sub">${esc(g)}</div>` : '';
     last = g;
     if (o.bindings) return head + bindRows(id, o);
-    const ctl = o.slider ? `<div class="gslider"><input type="range" min="${o.slider.min}" max="${o.slider.max}" step="${o.slider.step}" value="${esc(parseFloat(o.slider.value) || o.slider.min)}" data-gslide data-id="${esc(id)}" data-k="${esc(o.id)}" aria-label="${esc(o.label)}"${o.applies ? '' : ' disabled'}><output>${esc(o.slider.value)}</output></div>` : seg(o);
+    const ctl = o.slider ? `<div class="gslider"><input type="range" min="${o.slider.min}" max="${o.slider.max}" step="${o.slider.step}" value="${slideAt(o.slider)}" data-gslide data-id="${esc(id)}" data-k="${esc(o.id)}" aria-label="${esc(o.label)}"${o.applies ? '' : ' disabled'}><output>${esc(o.slider.value)}</output></div>` : seg(o);
     return `${head}<div class="set-row${o.applies ? '' : ' off'}"><div class="k"><b>${esc(o.label)}</b><span>${esc(optionHelp(o))}</span></div>${ctl}</div>`;
   }).join('');
   return rows + (hasAdv ? `<div class="set-adv"><button type="button" class="btn" data-act="gadv" data-id="${esc(id)}">${esc(open ? t('Hide Advanced Options') : t('Show Advanced Options'))}</button></div>` : '');
@@ -6044,38 +6044,62 @@ window.bindSet = bindSet;
 window.bindDupes = bindDupes;
 // A slider moved: written at once (by drag, on release; by keys, a moment after the last press).
 const stepPlaces = (st) => { const d = String(st).split('.')[1]; return d ? Math.min(10, d.length) : 0; };
+const slidePlaces = (sl) => Math.max(stepPlaces(sl.step), stepPlaces(sl.min));
+// Where a slider stands: at its lowest while the game has no number for it. 0 is a number.
+function slideAt(sl) {
+  const v = parseFloat(sl.value);
+  return Number.isFinite(v) ? v : sl.min;
+}
+const slideWithin = (sl, v) => Math.min(sl.max, Math.max(sl.min, v));
+// One step up or down from the value it really has (one set in the game, off the step, goes to the
+// next step up or down).
+function slideStep(sl, up) {
+  const k = (slideAt(sl) - sl.min) / sl.step, m = 10 ** slidePlaces(sl);
+  const n = up ? Math.floor(k + 1e-9) + 1 : Math.ceil(k - 1e-9) - 1;
+  return slideWithin(sl, Math.round((sl.min + n * sl.step) * m) / m);
+}
 function sliderOf(el) {
   const su = S.setup[el.dataset.id];
   return su && su !== 'loading' ? (su.settings || []).find((o) => o.id === el.dataset.k && o.slider) : null;
 }
-const slideWrites = {};
+const slideWrites = {}; // the moves the game doesn't have yet, by game and setting
+// Shows a slider's new value at once and writes it: now, or `wait` ms after the last press. A value
+// that can't be saved goes back to the one the game has.
+function slideSave(id, o, v, wait, show) {
+  const sl = o.slider, key = id + '|' + o.id, before = slideWrites[key];
+  const move = slideWrites[key] = { kept: before ? before.kept : sl.value };
+  if (before) clearTimeout(before.timer);
+  sl.value = v.toFixed(slidePlaces(sl));
+  show(sl.value);
+  const write = async () => {
+    try { move.kept = await invoke('set_game_slider', { id, setting: o.id, value: v }); } catch (e) { fail(e); }
+    // Moved again meanwhile: that move shows its own value.
+    const newer = slideWrites[key];
+    if (newer !== move) { if (newer) newer.kept = move.kept; return; }
+    delete slideWrites[key];
+    sl.value = move.kept;
+    show(sl.value);
+  };
+  if (wait) move.timer = setTimeout(write, wait); else write();
+}
 function slideTo(el, v, later) {
   const o = sliderOf(el);
   if (!o) return;
-  const sl = o.slider, out = el.parentNode.querySelector('output');
-  v = Math.min(sl.max, Math.max(sl.min, v));
-  const shown = v.toFixed(Math.max(stepPlaces(sl.step), stepPlaces(sl.min)));
-  el.value = v;
-  if (out) out.textContent = shown;
-  const key = el.dataset.id + '|' + el.dataset.k;
-  clearTimeout(slideWrites[key]);
-  const write = async () => {
-    try { const txt = await invoke('set_game_slider', { id: el.dataset.id, setting: el.dataset.k, value: v }); sl.value = txt; if (out) out.textContent = txt; } catch (e) { fail(e); }
-  };
-  if (later) slideWrites[key] = setTimeout(write, 300); else write();
+  const out = el.parentNode.querySelector('output');
+  const show = (text) => { el.value = slideAt(o.slider); if (out) out.textContent = text; };
+  slideSave(el.dataset.id, o, slideWithin(o.slider, v), later ? 300 : 0, show);
 }
 document.addEventListener('input', (e) => {
   const el = e.target.closest && e.target.closest('input[data-gslide]');
   if (!el) return;
   const o = sliderOf(el), out = el.parentNode.querySelector('output');
-  if (o && out) out.textContent = Number(el.value).toFixed(Math.max(stepPlaces(o.slider.step), stepPlaces(o.slider.min)));
+  if (o && out) out.textContent = Number(el.value).toFixed(slidePlaces(o.slider));
 });
 document.addEventListener('change', (e) => {
   const el = e.target.closest && e.target.closest('input[data-gslide]');
   if (el) slideTo(el, Number(el.value));
 });
-// Left and right: one step from the value it really has (one set in the game, off the step,
-// goes to the next step up or down).
+// Left and right: one step.
 document.addEventListener('keydown', (e) => {
   const el = e.target.closest && e.target.closest('input[data-gslide]');
   if (!el || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
@@ -6083,11 +6107,7 @@ document.addEventListener('keydown', (e) => {
   if (!o || el.disabled) return;
   e.preventDefault();
   e.stopPropagation();
-  const sl = o.slider, cur = parseFloat((el.parentNode.querySelector('output') || {}).textContent) || parseFloat(sl.value) || sl.min;
-  const up = e.key === 'ArrowRight' || e.key === 'ArrowUp', k = (cur - sl.min) / sl.step;
-  const n = up ? Math.floor(k + 1e-9) + 1 : Math.ceil(k - 1e-9) - 1;
-  const m = 10 ** Math.max(stepPlaces(sl.step), stepPlaces(sl.min));
-  slideTo(el, Math.round((sl.min + n * sl.step) * m) / m, true);
+  slideTo(el, slideStep(o.slider, e.key === 'ArrowRight' || e.key === 'ArrowUp'), true);
 }, true);
 async function setGameSetting(id, k, i) {
   try { await invoke('set_game_setting', { id, setting: k, choice: Number(i) }); } catch (e) { return fail(e); }
