@@ -15,7 +15,7 @@ const innerLine = (src, name) => src.match(new RegExp(`^  const ${name} = .*$`, 
 function kit(rep) {
   const item = (x) => `<i>${x.id}</i>`;
   const c = vm.createContext({
-    S: { reports: { g: rep }, library: {} }, P: {}, SITE: 'https://site', last: '',
+    S: { reports: { g: rep }, library: {} }, P: {}, siteGame: (id) => 'https://site/game/' + id, web: () => '', last: '',
     esc: String, t: (s) => s, N_: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => many.replace('{n}', n),
     fmtNum: String, ic: () => '', repItem: item, revItem: item, myReviewBlock: () => '', myReviewOf: () => null, runsLine: () => '', revScore: () => '', revSay: () => '',
     reviewable: () => true, asked: () => true, revLoad() {}, appOf: (id) => ({ id, name: id }),

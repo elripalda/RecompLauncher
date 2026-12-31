@@ -134,7 +134,7 @@ function bigPicture(game) {
   const a = { id: 'sky', name: 'Sky' }, none = () => '', nothing = () => null, empty = () => [];
   const c = vm.createContext({
     S: { library: game.library || {}, setup: { sky: game.su }, shots: { sky: [] }, mods: { sky: null }, info: { sky: null }, updates: {} },
-    window: { followLink: nothing }, GENRES: {}, DISC_S: '', byId: () => a, parentId: (id) => id, updateOf: nothing, heldOf: nothing, readyRows: () => rows,
+    window: { followLink: nothing }, GENRES: {}, DISC_S: '', pageApp: () => a, byId: () => a, parentId: (id) => id, updateOf: nothing, heldOf: nothing, readyRows: () => rows,
     t: (s) => s, esc: String, tf: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
     haveFile: () => ({}), relFile: () => ({}), region: (html) => html, status: () => (game.library ? 'installed' : 'get'), playInside: (icon, word) => word,
     ...Object.fromEntries(['wantCounts', 'conChip', 'glyph', 'svg', 'startingAttrs', 'wantTag', 'backdrop', 'gameBar', 'titleOf', 'tvPartOf', 'gameNoteTV', 'tvRuns', 'tvSysReq', 'ownAbout', 'achGameTV', 'hints', 'date', 'storeVersion', 'notesLine'].map((k) => [k, none])),

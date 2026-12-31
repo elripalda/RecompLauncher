@@ -3370,9 +3370,10 @@ const libConsoles = () => [...new Set([...libRecs().map(libApp), ...savedItems()
 function savedItems() {
   return Object.entries(saved()).filter(([id]) => !S.library[id] && byId(id)).map(([id, when]) => ({ g: { id, name: byId(id).name, installed_at: when }, a: byId(id), saved: true }));
 }
-// The room a game takes: measured in its folder, or on Android, where a game is an app whose folder
-// only Android sees, the size of that app's download.
-const roomOf = (id, measured) => measured || (S.os === 'android' ? parseSize((byId(id) || {}).size) : 0);
+// The room a game takes: measured in its folder. On Android a game is an app whose folder only Android
+// sees, so it's the size of that app's download: the folder the launcher has for it holds at most a
+// copy of its saves.
+const roomOf = (id, measured) => (S.os === 'android' ? parseSize((byId(id) || {}).size) : measured || 0);
 // The room the installed games take (S.disk, as on a game's page), for the Library sorted by it.
 // Measuring looks at every file of every game, so it waits until the player sorts this way, and runs
 // again only once the core's list was read again (a game installed, updated, set up, played or moved).
@@ -4092,7 +4093,7 @@ function runsCard(a) {
   const shown = from.list.slice(0, 3);
   const rest = items.length > shown.length
     ? `<button type="button" class="btn" data-act="rep-all" data-id="${esc(a.id)}">${esc(tf('All {n} reviews', { n: all.n }))}</button>`
-    : `<button type="button" class="btn" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(a.id))}">${esc(t('On recomplauncher.com'))}</button>`;
+    : `<button type="button" class="btn" data-act="url" data-url="${esc(siteGame(a.id))}">${esc(t('On recomplauncher.com'))}</button>`;
   const acts = `<div class="acts${say ? ' grid2' : ''}">${say}${rest}</div>`;
   if (!all.n) return `<div class="card runs">${head(rep.error ? t('Can\'t be reached right now') : t('No reviews yet'))}${myReviewBlock(a.id)}<p class="runs-empty">${esc(inst ? t('Be the first: after you play, say how it ran on your PC.') : t('Nobody has said how it runs yet. Players who try it can say so from the launcher.'))}</p>${say ? `<div class="acts">${say}</div>` : ''}</div>`;
   // The first three from the player's own system: those from PCs like this one, then the newest. The
@@ -4133,7 +4134,7 @@ function reviewsModal(id, verdict) {
   const sysChip = (all, label) => `<button type="button" class="chip${everyone === all ? ' on' : ''}" id="rva-sys-${all ? 'all' : 'own'}" data-x="sys" data-on="${all ? '1' : ''}">${esc(label)}</button>`;
   const sysChips = () => (from().pick ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}">${sysChip(false, t('Your OS'))}${sysChip(true, t('Every OS'))}</div>` : '');
   const chips = () => (cur() ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
-  const site = SITE + '/game/' + encodeURIComponent(id);
+  const site = siteGame(id);
   // Not on the player's own system's reviews: more of the rest are under Every OS, not only on the site.
   const restNote = all.n > items.length ? `<p class="rva-rest"${from().ownOnly ? ' hidden' : ''}>${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
   const html = `<div class="rva-h"><div><small>${esc(tn(all.n, '1 review', '{n} reviews'))}</small><h2>${esc(name)}</h2></div><button type="button" class="rva-x" data-x="no" aria-label="${esc(t('Close'))}">${XMARK}</button></div>
@@ -7923,10 +7924,10 @@ function morphNode(o, n) {
     // Inline styles the layout code sets after a draw (grid columns, title sizes) stay until it sets them again.
     if (!n.hasAttribute(a.name) && a.name !== 'style') o.removeAttribute(a.name);
   }
-  // The controller's highlight stays on through a redraw.
-  const lit = o.classList.contains('pad-focus');
+  // The controller's highlight stays on through a redraw (the phone has two of its own).
+  const lit = ['pad-focus', 'ph-padon', 'ph-bpon'].filter((c) => o.classList.contains(c));
   for (const a of Array.from(n.attributes)) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
-  if (lit && !o.classList.contains('pad-focus')) o.classList.add('pad-focus');
+  for (const c of lit) if (!o.classList.contains(c)) o.classList.add(c);
   if (shown && !o.classList.contains('ld')) o.classList.add('ld');
   if (soft && !o.classList.contains('soft')) o.classList.add('soft');
   const tag = o.tagName;
