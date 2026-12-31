@@ -1825,6 +1825,8 @@
  "{plugin} wants to download {file} from {site} and add it to {game}'s folder.": "{plugin} muốn tải {file} từ {site} và đưa vào thư mục của {game}.",
  "{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.": "{plugin} muốn tải {file} từ {site} và thêm vào {game}, trong thư mục {folder} của trò chơi.",
  "{plugin} wants to download {file} from {site} and put it in your Library as a game.": "{plugin} muốn tải {file} từ {site} và đưa vào Thư viện của bạn như một trò chơi.",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} muốn tải {file} từ {site} và thay cho phiên bản bạn đang có.",
+ "A plugin can only update a program it installed itself.": "Plugin chỉ có thể cập nhật chương trình do chính nó cài đặt.",
  "{speed}/s": "{speed}/giây",
  "{time} played": "Đã chơi {time}",
  "{time} played · last played {when}": "Đã chơi {time} · lần cuối {when}",

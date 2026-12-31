@@ -1803,6 +1803,8 @@
  "{plugin} wants to download {file} from {site} and add it to your Library.": "{plugin} quiere descargar {file} de {site} y ponerlo en tu biblioteca.",
  "{plugin} wants to download {file} from {site} and add it to {game}'s folder.": "{plugin} quiere descargar {file} de {site} y ponerlo en la carpeta de {game}.",
  "{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.": "{plugin} quiere descargar {file} de {site} y agregarlo a {game}, en su carpeta {folder}.",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} quiere descargar {file} de {site} y ponerlo en lugar de la versión que tienes.",
+ "A plugin can only update a program it installed itself.": "Un plugin solo puede actualizar un programa que haya instalado él mismo.",
  "{plugin} wants to download {file} from {site} and put it in your Library as a game.": "{plugin} quiere descargar {file} de {site} y ponerlo en tu biblioteca como juego.",
  "{speed}/s": "{speed}/s",
  "{time} played": "{time} de juego",

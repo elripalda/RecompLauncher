@@ -3027,6 +3027,26 @@ mod tests {
     }
 
     #[test]
+    fn an_update_leaves_a_file_the_player_put_beside_the_releases_own() {
+        let d = tmp("update-players-file");
+        let zpath = d.join("Player-v2.zip");
+        fs::write(&zpath, zip_of(&[("Player.exe", b"new")])).unwrap();
+        let target = d.join("lib/player");
+        fs::create_dir_all(target.join("games")).unwrap();
+        fs::write(target.join("Player.exe"), b"old").unwrap();
+        fs::write(target.join("games/readme.txt"), b"old").unwrap();
+        fs::write(target.join("games/hopper.iso"), b"the game").unwrap();
+
+        let staged = stage(&zpath, &d.join("lib/.staging/player")).unwrap();
+        let old = paths(&["Player.exe", "games/readme.txt"]);
+        let gone = dropped(&target, &old, &staged.files, later(), None);
+        crate::swap::put_in_place(&target, &staged.root, &staged.files, "sha", &gone, &old).unwrap().finish();
+
+        assert!(!target.join("games/readme.txt").exists(), "the old release's file beside it goes");
+        assert_eq!(fs::read(target.join("games/hopper.iso")).unwrap(), b"the game");
+    }
+
+    #[test]
     fn the_old_release_waiting_in_an_update_is_never_the_game() {
         let target = tmp("swap-folder-not-the-game");
         put(&target.join(crate::swap::FOLDER).join("old/SkyRacer.exe"), 4096);

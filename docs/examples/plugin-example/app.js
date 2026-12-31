@@ -61,5 +61,7 @@ rl.on('menu', (d) => { if (d.item === 'note') pick(d.game.id); });
 // A plugin that gives a tool (with "install" in its permissions) names the exact file with its
 // SHA-256, so another file is never installed:
 //   await rl.install.zip('https://example.com/toolkit-1.2.zip', 'Toolkit', { sha256: '...' });
+// A later version goes in its place, with the id that call gave:
+//   await rl.install.zip('https://example.com/toolkit-1.3.zip', 'Toolkit', { game: id, update: true, sha256: '...' });
 
 load();

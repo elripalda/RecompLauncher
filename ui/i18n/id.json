@@ -1825,6 +1825,8 @@
  "{plugin} wants to download {file} from {site} and add it to {game}'s folder.": "{plugin} ingin mengunduh {file} dari {site} dan menaruhnya di folder {game}.",
  "{plugin} wants to download {file} from {site} and add it to {game}, in its {folder} folder.": "{plugin} ingin mengunduh {file} dari {site} dan menambahkannya ke {game}, di folder {folder} milik game itu.",
  "{plugin} wants to download {file} from {site} and put it in your Library as a game.": "{plugin} ingin mengunduh {file} dari {site} dan menaruhnya di Pustaka sebagai game.",
+ "{plugin} wants to download {file} from {site} and put it in place of the version you have.": "{plugin} ingin mengunduh {file} dari {site} dan menggantikan versi yang kamu punya.",
+ "A plugin can only update a program it installed itself.": "Plugin hanya bisa memperbarui program yang dipasangnya sendiri.",
  "{speed}/s": "{speed}/dtk",
  "{time} played": "{time} dimainkan",
  "{time} played · last played {when}": "{time} dimainkan · terakhir dimainkan {when}",

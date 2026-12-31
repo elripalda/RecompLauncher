@@ -355,7 +355,7 @@ fn copy_all(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// A file, link or folder removed; one that isn't there is fine.
-fn remove_any(p: &Path) -> io::Result<()> {
+pub(crate) fn remove_any(p: &Path) -> io::Result<()> {
     let Ok(meta) = fs::symlink_metadata(p) else { return Ok(()) };
     if meta.is_dir() {
         return fs::remove_dir_all(p);

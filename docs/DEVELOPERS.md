@@ -442,12 +442,14 @@ The first entry that exists on the player's system runs, so one file covers a Ma
 If your game updates itself (Sparkle, say), skip that when `RECOMPLAUNCHER` is set: the
 launcher installs your releases over the app, and two updaters on one app fight.
 
-Two examples are worth reading:
+Three examples are worth reading:
 
 - [fifawc14.json](examples/fifawc14.json): 2014 FIFA World Cup (Xbox 360), with a settings file
   and eight settings
 - [streetball.json](examples/streetball.json): NBA Street Vol. 2 (PS2), with settings passed on
   the command line
+- [achievements.json](examples/achievements.json): a made-up game with [achievements](#achievements)
+  and leaderboards
 
 Add `"$schema": "https://recomplauncher.com/schema/recomplauncher.json"` at the top and your
 editor will complete fields and flag mistakes as you type. The schema is also in this folder:
@@ -1075,6 +1077,9 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
+- `achievements`: this game's own [achievement list](#achievements-your-list-in-the-file). It needs
+  `args`: without them the launcher can't tell which game is played, and nothing unlocks. Its
+  [leaderboards](#leaderboards-scores-and-times) go beside it.
 - `console`: this game's console: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
   recomplauncher.com uses. Shown on its tile and page. In a release with several games, give each
   game its own: a pack has no console itself, so the launcher works it out from its games ("Xbox
@@ -2158,9 +2163,138 @@ Stuck? Open an issue and we'll help.
 
 ## Achievements
 
-Recomp Achievements is RecompLauncher's achievement system: achievements pop up as players earn them, whole games can be Mastered, and Ranked points go on the leaderboards. It's separate from `recomplauncher.json`: a small C library in your recomp reports unlocks to the launcher, using the game's own achievements (Xbox 360), rules on console memory, or events you fire from your code.
+Recomp Achievements is RecompLauncher's achievement system: achievements pop up as players earn them, whole games can be Mastered, and Ranked points go on the leaderboards. A small C library in your recomp reports unlocks to the launcher, using the game's own achievements (Xbox 360), rules on console memory, or events you fire from your code. The list of achievements can ship in your `recomplauncher.json`, and so can your game's own leaderboards.
 
 Everything you need is in the [Recomp Achievements repository](https://github.com/elripalda/RecompAchievements). Xbox 360 recomps on a recent ReXGlue build may already work without any change.
+
+### `achievements`: your list in the file
+
+You add an achievement to your code and to your file, and both reach players with the same release:
+
+```c
+rl_ach_event("beat_final_boss");
+```
+
+```json
+"achievements": [
+  { "id": 1, "title": "Off We Go", "description": "Finish the tutorial", "type": "progression", "event": "tutorial_done", "icon": "flag" },
+  { "id": 2, "title": "Credits Roll", "description": "Beat the game", "points": 50, "type": "win", "event": "beat_final_boss", "icon": "crown" },
+  { "id": 3, "title": "Untouchable", "description": "Beat the game without taking a hit", "points": 50, "bonus": true, "event": "no_hit_run" }
+]
+```
+
+| Field | Needed | What it is |
+| --- | --- | --- |
+| `id` | Yes | The achievement's number: a whole number from 1 to 2147483647, used once in the list |
+| `title` | Yes | Its name, in English, up to 80 letters |
+| `description` | Yes | What the player has to do, in English, up to 240 letters |
+| `event` | This or `trigger` | The name your game fires: letters, digits and `_ . : -`, up to 80 |
+| `trigger` | This or `event` | A rule on the console's memory, written as an rcheevos condition, up to 4000 letters. Not for Xbox 360 and Dreamcast games |
+| `points` | No | What it's worth: 5, 10, 25 or 50. Left out: 5 |
+| `type` | No | `progression` (a step of the story), `win` (finishes the game) or `missable` |
+| `bonus` | No | `true`: not needed for Mastered. A `win` can't be a bonus |
+| `icon` | No | A built-in icon, with a colour if you like: `trophy`, `trophy:blue`. The names are in the [list format](https://github.com/elripalda/RecompAchievements/blob/main/docs/SPEC.md) |
+
+A list has 1 to 300 achievements. [examples/achievements.json](examples/achievements.json) is a whole file with a list.
+
+**A number never changes.** Players' unlocks are stored by `id`, not by title. Give number 3 to another achievement and everyone who had the old one now has the new one, without earning it. So keep every number as it is, give a new achievement a number you never used, and don't use a removed one's number again. Titles, descriptions, icons and points can change.
+
+**Nobody checks the list before it goes live.** It's live with its release, like everything else in the file, so check the numbers yourself before you publish.
+
+**Your game already has a list on our website?** Start from that one: **Copy as a section** there gives you the whole list for your file, with the numbers players' unlocks are stored under. Don't number it again by hand.
+
+**Where the list goes:**
+
+| Your release | Where |
+| --- | --- |
+| One game | At the top of the file |
+| A pack ([`games`](#games-several-games-or-one-game-for-several-consoles)) | In each game's own entry. One at the top counts for nothing |
+| One game in editions | In each edition's own entry. Editions share nothing, so an edition without a list has no achievements |
+
+In a pack it looks like this. The second game has no leaderboards, so it leaves them out:
+
+```json
+"games": [
+  {
+    "id": "one", "name": "My Game", "args": ["--game=one"],
+    "achievements": [
+      { "id": 1, "title": "Credits Roll", "description": "Beat the game", "points": 50, "type": "win", "event": "beat_final_boss" }
+    ],
+    "leaderboards": [
+      { "id": 1, "title": "Fastest Run", "format": "millisecs" }
+    ]
+  },
+  {
+    "id": "two", "name": "My Game 2", "args": ["--game=two"],
+    "achievements": [
+      { "id": 1, "title": "The Sequel", "description": "Beat the second game", "points": 50, "type": "win", "event": "beat_second_game" }
+    ]
+  }
+]
+```
+
+Each list has its own numbers, so two games of a pack can both have a number 1.
+
+**Xbox 360 games.** The game's own achievements work without a list. You can add achievements of your own beside them: number them from 100001, because the lower numbers are the game's, and unlock them with `event`; `trigger` doesn't work there. They count for Mastered, together with the game's own, unless you mark them `bonus`.
+
+**Mistakes.** One wrong entry and the whole list isn't used, because a list that's one short would hand out Mastered too early. The rest of the file still works, and players can still install and play your game. A missing comma or quote is worse: then the whole file can't be read, and your game has no Easy Setup until it's fixed. The launcher's Developer tab finds both, so [check your file](#checking-your-file) before every release.
+
+**Other launchers may read the list and show it**, like the rest of the file. Nobody has to ask us or you.
+
+#### `leaderboards`: scores and times
+
+Your game can have leaderboards of its own, for a score or a time. Write them beside `achievements`, in the same place, and send the results from your code:
+
+```c
+rl_ach_lboard(1, run_in_milliseconds);
+```
+
+```json
+"leaderboards": [
+  { "id": 1, "title": "Fastest Run", "description": "From the first level to the credits", "format": "millisecs" },
+  { "id": 2, "title": "Most Coins", "format": "score" }
+]
+```
+
+| Field | Needed | What it is |
+| --- | --- | --- |
+| `id` | Yes | The leaderboard's number: a whole number from 1 to 2147483647, used once among the leaderboards. An achievement can have the same one |
+| `title` | Yes | Its name, in English, up to 80 letters |
+| `description` | No | What counts, in English, up to 240 letters |
+| `format` | Yes | What a result is. `score` and `value`: a number. `millisecs`, `seconds` and `minutes`: a time in that unit. `frames` and `time`: a time in frames, 60 a second |
+| `lower_is_better` | No | `true` or `false`. Left out: `true` for a time, `false` for `score` and `value` |
+| `mem` | No | A rule on the console's memory that finds the result by itself, in one string as the List Builder writes it: `STA:...::CAN:...::SUB:...::VAL:...`, up to 4000 letters. Left out: your code sends the results. Not for Xbox 360 and Dreamcast games |
+
+A game can have 1 to 100 leaderboards, and they need `achievements` beside them. One mistake in either and none of the list is used. Both together are in [examples/achievements.json](examples/achievements.json).
+
+**Only what a leaderboard is goes in the file.** Players' results, their ranks and what counts as Ranked stay on our website. Another launcher can read the same leaderboards and keep results of its own players.
+
+**A number never changes here either.** Results are stored by it. Give number 1 to another leaderboard, or change its `format` or `lower_is_better`, and the old results are compared with new ones that mean something else. Take a leaderboard out and it's no longer shown; its results are kept, and are back when its number is.
+
+**Leaderboards you already have on our website** stay there, and work as before, until your file has `leaderboards`. From then on the file decides, also when you leave them out again. **Copy as a section** gives you the ones you have, with their numbers, so every player's results stay.
+
+#### Try it on your own PC
+
+**Without the launcher.** Start your game with `RL_ACH_TEST` set to your file. This works for a list at the top of the file, not for the lists in `games`. On Windows, set the same variable before you start your game.
+
+```sh
+RL_ACH_TEST=recomplauncher.json ./your-recomp
+```
+
+Each unlock is written to the console and to `rl_achievements_test.log`, with the achievement's title, and each leaderboard result with its number. An event that isn't on your list is marked PROBLEM.
+
+**In the launcher.** The launcher doesn't take the list from a build you added, so put it where it looks for lists being tried:
+
+1. Sign in with an account that has achievements, and [add your build](#checking-your-file).
+2. Copy your `recomplauncher.json` to `achievements/dev-lists/<game id>.json` in the [launcher's data folder](TROUBLESHOOTING.md). The game id is the one in your game's links (`recomplauncher://game/<game id>`). For a game that isn't listed yet it's `local-` and the build's name, like `local-hopper`. For an Xbox 360 game, add `"console": "x360"` beside `achievements` in this copy.
+3. For a game of a pack or an edition, always use the build's name and the `id` of its entry in `games`, like `local-hopper-collection--one.json`, and put only that entry's lists in it: `{ "achievements": [ ... ], "leaderboards": [ ... ] }`. For an Xbox 360 game: `{ "console": "x360", "achievements": [ ... ], "leaderboards": [ ... ] }`.
+4. Press Play. What you unlock shows on the game's Achievements tab. An achievement without `points` shows 0 there while you test, and 5 once it's live.
+
+That `"console"` line is only for the test list: don't add it beside `achievements` at the top of your `recomplauncher.json`. Without it the launcher doesn't know in a test that the game has achievements of its own, so those can be missing and Mastered can come too early. Once your list is live, the website takes care of it.
+
+Take the file out again when you're done: it goes before the website's list. In a game that's listed, what you unlock this way can count on your account like any other unlock.
+
+### A list made by players
 
 You don't have to write the list yourself. Players who know your game can build it with the [List Builder](https://recomplauncher.com/achievements/make) on the website: achievements, leaderboards and the Now Playing line shown on their profiles. Each game has a post in the achievement-sets forum on our [Discord](https://discord.gg/FUzqGM2cvf), where you can plan it with them. The team checks every list before it goes live.
 

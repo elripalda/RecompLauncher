@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "start": {
+    "program": ["mossling.exe", "mossling"]
+  },
+  "achievements": [
+    { "id": 1, "title": "Out of the Burrow", "description": "Finish the first level", "type": "progression", "event": "level_1_done", "icon": "flag" },
+    { "id": 2, "title": "Full Basket", "description": "Carry 50 acorns at once", "points": 10, "event": "acorns_50" },
+    { "id": 3, "title": "Dry Paws", "description": "Cross the marsh without touching the water", "points": 25, "bonus": true, "event": "marsh_dry" },
+    { "id": 4, "title": "Home Before Winter", "description": "Finish the last level", "points": 50, "type": "win", "event": "last_level_done", "icon": "crown" }
+  ],
+  "leaderboards": [
+    { "id": 1, "title": "Fastest Run", "description": "From the first level to the last", "format": "millisecs" },
+    { "id": 2, "title": "Most Acorns", "description": "In one run", "format": "score" }
+  ]
+}
