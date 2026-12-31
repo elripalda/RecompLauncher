@@ -140,6 +140,9 @@ async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: boo
     if r.status() == reqwest::StatusCode::FORBIDDEN && url.contains(ANDROID_LIST) {
         return Err(Error::Msg(if token.is_some() { NOT_TESTER } else { SIGN_IN_TESTER }.into()));
     }
+    if r.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(Error::NotThere(format!("{} answered 404", host_of(url))));
+    }
     if !r.status().is_success() {
         return Err(Error::Net(format!("{} answered {}", host_of(url), r.status().as_u16())));
     }
@@ -190,6 +193,15 @@ async fn cached(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64, wa
 /// `cached`, signed in as the player (`token`).
 #[allow(clippy::too_many_arguments)]
 async fn cached_as(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64, wait: Duration, player: bool, check: fn(&Value) -> bool, token: Option<&str>) -> Result<Fetched, Error> {
+    let got = cached_or_why(http, url, file, fresh, wait, player, check, token).await;
+    got.or_else(|(why, have)| have.map(|h| Fetched { offline: true, ..h }).ok_or(why))
+}
+
+/// `cached_as` for a caller that needs to know why there's no new answer: the error, and the copy on
+/// disk when there is one.
+#[allow(clippy::too_many_arguments)]
+async fn cached_or_why(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64, wait: Duration, player: bool, check: fn(&Value) -> bool, token: Option<&str>) -> Result<Fetched, (Error, Option<Fetched>)> {
+    let unexpected = || Error::Net(format!("{} sent something unexpected", host_of(url)));
     let have = on_disk(&file, check);
     if let Some(h) = &have {
         if h.age < fresh || crate::net::resting(url, player) {
@@ -202,7 +214,7 @@ async fn cached_as(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64,
             touch(&file);
             match have {
                 Some(h) => Ok(Fetched { offline: false, age: 0, ..h }),
-                None => Err(Error::Net(format!("{} sent something unexpected", host_of(url)))),
+                None => Err((unexpected(), None)),
             }
         }
         Ok(Some((v, headers))) if check(&v) => {
@@ -214,12 +226,9 @@ async fn cached_as(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64,
         }
         Ok(Some(_)) => {
             crate::net::bad_answer(url, crate::net::NOT_ASKED);
-            have.map(|h| Fetched { offline: true, ..h }).ok_or_else(|| Error::Net(format!("{} sent something unexpected", host_of(url))))
+            Err((unexpected(), have))
         }
-        Err(e) => match have {
-            Some(h) => Ok(Fetched { offline: true, ..h }),
-            None => Err(e),
-        },
+        Err(e) => Err((e, have)),
     }
 }
 
@@ -956,8 +965,10 @@ pub fn interest_n(v: &Value) -> u64 {
 
 /// How a release's files were checked before the store offered them (ClamAV on the website's server,
 /// or VirusTotal): for Downloads, beside each finished download. Kept an hour.
-/// `force`: asked again (a release still being checked, which turns Verified once the team okays it).
-pub async fn scan(http: &reqwest::Client, dir: &Path, id: &str, tag: &str, force: bool) -> Result<Fetched, Error> {
+/// `force`: asked again (a release still being checked, or one the team can okay any moment).
+/// None: the store doesn't have this recomp, or not any more. What it said about it before is
+/// deleted then, so a game that was taken down never keeps its old Safe.
+pub async fn scan(http: &reqwest::Client, dir: &Path, id: &str, tag: &str, force: bool) -> Result<Option<Value>, Error> {
     let ok_id = !id.is_empty() && id.len() <= 120 && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
     let ok_tag = !tag.is_empty() && tag.len() <= 120 && tag.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c));
     if !ok_id || !ok_tag {
@@ -965,7 +976,16 @@ pub async fn scan(http: &reqwest::Client, dir: &Path, id: &str, tag: &str, force
     }
     let url = format!("{}/api/pc.php?a=scan&id={id}&tag={}", base(), tag.replace('+', "%2B"));
     let file = dir.join("cache/scans").join(format!("{id}@{}.json", tag.replace('+', "_")));
-    cached(http, &url, file, if force { 0 } else { 3600 }, crate::net::QUICK, true, |v| v.get("files").map(Value::is_array).unwrap_or(false)).await
+    let fresh = if force { 0 } else { 3600 };
+    let got = cached_or_why(http, &url, file.clone(), fresh, crate::net::QUICK, true, |v| v.get("files").is_some_and(Value::is_array), None).await;
+    match got {
+        Ok(f) => Ok(Some(f.data)),
+        Err((Error::NotThere(_), _)) => {
+            let _ = std::fs::remove_file(&file);
+            Ok(None)
+        }
+        Err((why, have)) => have.map(|h| Some(h.data)).ok_or(why),
+    }
 }
 
 /// A project on GitLab, as the launcher keeps it: `gitlab:group/project` (subgroups too:
@@ -1367,6 +1387,13 @@ pub fn app_in_list<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {
     }
     let mut newer = newer_apps(list.get("apps_min")?, env!("CARGO_PKG_VERSION"));
     newer.find(|a| a.get("id").and_then(Value::as_str) == Some(id))
+}
+
+/// Whether the store took a game down: the list keeps only its name and pictures then, for players
+/// who have it, marked `custom` as the player's own recomps are. Those have their project (`repo`).
+pub fn taken_down(entry: &Value) -> bool {
+    let custom = entry.get("custom").and_then(Value::as_bool).unwrap_or(false);
+    custom && entry.get("repo").and_then(Value::as_str).unwrap_or("").is_empty()
 }
 
 pub fn mark_hosts(cat: &mut Value) {
@@ -2528,6 +2555,28 @@ mod tests {
 }
 
 #[cfg(test)]
+mod taken_down_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_game_the_list_keeps_without_its_project_was_taken_down() {
+        let list = json!({ "apps": [], "apps_min": [{ "min": "0.0.1", "gone": true, "apps": [{ "id": "gone-game", "name": "Gone Game", "custom": true }] }] });
+        assert!(taken_down(app_in_list(&list, "gone-game").unwrap()));
+    }
+
+    #[test]
+    fn a_recomp_the_player_added_was_not_taken_down() {
+        assert!(!taken_down(&json!({ "id": "gh-me-game", "repo": "me/game", "custom": true })));
+    }
+
+    #[test]
+    fn a_game_in_the_store_was_not_taken_down() {
+        assert!(!taken_down(&json!({ "id": "game", "repo": "me/game" })));
+    }
+}
+
+#[cfg(test)]
 mod slow_list_tests {
     //! The list on a slow connection: read for as long as it keeps coming, given up when it stops.
     use super::*;
@@ -2688,6 +2737,52 @@ mod slow_list_tests {
             }
         });
         (site, asked)
+    }
+
+    /// A site on this PC that gives each answer in turn: its status and what it says.
+    fn site_answering(answers: Vec<(u16, &'static str)>) -> String {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for (mut c, (status, body)) in l.incoming().flatten().zip(answers) {
+                let _ = c.read(&mut [0u8; 4096]);
+                let _ = write!(c, "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        site
+    }
+
+    const SAFE: &str = r#"{"ok":true,"files":[{"name":"Game.zip","verdict":"green"}]}"#;
+    const NOT_LISTED: &str = r#"{"ok":false,"error":"That recomp isn't on RecompLauncher."}"#;
+
+    /// Asks about one release twice, the second time again from the site, and gives back both answers.
+    fn scan_twice(name: &str, answers: Vec<(u16, &'static str)>) -> [Option<Value>; 2] {
+        std::env::set_var("RL_API", site_answering(answers));
+        let dir = temp(name);
+        let (rt, http) = (runtime(), client());
+        let got = [false, true].map(|force| rt.block_on(scan(&http, &dir, "game", "v1", force)).unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
+        got
+    }
+
+    #[test]
+    fn a_game_the_store_took_down_loses_its_kept_safe() {
+        if isolated("a_game_the_store_took_down_loses_its_kept_safe") {
+            return;
+        }
+        let [before, after] = scan_twice("scan-taken-down", vec![(200, SAFE), (404, NOT_LISTED)]);
+        assert!(before.is_some());
+        assert_eq!(after, None);
+    }
+
+    #[test]
+    fn a_kept_scan_stays_when_the_site_has_trouble() {
+        if isolated("a_kept_scan_stays_when_the_site_has_trouble") {
+            return;
+        }
+        let [before, after] = scan_twice("scan-trouble", vec![(200, SAFE), (500, "")]);
+        assert!(before.is_some());
+        assert_eq!(after, before);
     }
 
     async fn ask_reviews(dir: &Path, force: bool) {
