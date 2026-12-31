@@ -10,7 +10,7 @@
 
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
-use crate::profile::{self, GameCopy, Profile};
+use crate::profile::{self, GameCopy};
 use crate::roms::{self, RomFile};
 use serde::Serialize;
 use serde_json::Value;
@@ -171,8 +171,7 @@ pub fn check(app: &Value, p: &Path) -> std::io::Result<Checked> {
 
 /// The rules of each copy the project's file asks for: its games and discs, not keys, updates or DLC.
 fn copy_boxes(app: &Value) -> Vec<GameCopy> {
-    let Some(mut prof) = app.get("launcher").and_then(|l| serde_json::from_value::<Profile>(l.clone()).ok()) else { return vec![] };
-    prof.lift_game();
+    let Some(prof) = profile::listed(app) else { return vec![] };
     prof.inputs.iter().filter(|i| i.picked() && (i.role == "game" || i.role == "disc")).map(|i| i.as_copy()).collect()
 }
 
