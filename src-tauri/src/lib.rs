@@ -1176,7 +1176,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         mods_auto: false,
         local: false,
         look: prev.as_ref().map(|p| p.look.clone()).unwrap_or_default(),
-        look_amount: prev.as_ref().map(|p| p.look_amount).unwrap_or(50),
+        look_amount: prev.as_ref().map(|p| p.look_amount).unwrap_or_default(),
         cloud: prev.as_ref().and_then(|p| p.cloud),
         save_place: prev.as_ref().and_then(|p| p.save_place.clone()),
         save_override: prev.as_ref().and_then(|p| p.save_override.clone()),
@@ -4825,7 +4825,7 @@ fn start_game_with_monitor_context(
             let (api, route) = looks::route_for(&st.dir, id, api);
             // "only": a game with one way in, looked at after the run all the same (did ReShade start?).
             look_route = if cfg!(windows) { Some(route.unwrap_or("only")) } else { None };
-            match if cfg!(windows) { looks::prepare(&st.dir, id, &exe, look, g.look_amount, lines, api) } else { looks::prepare_vkbasalt(&st.dir, id, look, g.look_amount, lines) } {
+            match if cfg!(windows) { looks::prepare(&st.dir, id, &exe, look, g.look_amount.0, lines, api) } else { looks::prepare_vkbasalt(&st.dir, id, look, g.look_amount.0, lines) } {
                 Ok(r) => Some(r),
                 Err(e) => {
                     let _ = app.emit("toast", &e);
@@ -7481,7 +7481,7 @@ struct LooksInfo {
     /// Why not, when they can't.
     why: String,
     look: String,
-    amount: u8,
+    amount: library::LookAmount,
     /// Lines for the CRT shaders.
     lines: u32,
     /// The ReShade the launcher has.
@@ -7561,7 +7561,7 @@ fn set_look(st: State<'_, App>, id: String, look: String, amount: Option<u8>) ->
         let g = l.installed.get_mut(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
         g.look = look;
         if let Some(a) = amount {
-            g.look_amount = a.min(100);
+            g.look_amount = library::LookAmount(a.min(100));
         }
         g.clone()
     };
@@ -9533,7 +9533,7 @@ fn note_run(st: &App, id: &str, g: &Installed, exe: &Path, args: &[String], cwd:
         l.push("Program: picked by the player".into());
     }
     if look {
-        l.push(format!("Look: {} at {}%", g.look, g.look_amount));
+        l.push(format!("Look: {} at {}%", g.look, g.look_amount.0));
     }
     if !g.args.trim().is_empty() {
         l.push(format!("Player's launch options: {}", hide(g.args.clone())));

@@ -108,6 +108,7 @@ test('a copy found on this PC, the game not set up yet, is a tick and not a thin
 
 test('before a pack is installed, one of its games says the same about its copy as the pack', () => {
   const pack = card({ owned: {} }), game = card({ owned: {}, a: { id: 'sky--one', name: 'One', parent: 'sky', needs: 'x' } });
+  assert.match(pack.html, /You insert it after it installs/);
   assert.equal(game.html, pack.html);
 });
 

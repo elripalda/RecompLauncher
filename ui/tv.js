@@ -546,9 +546,9 @@
   // Pinned games (Settings: Home Shows Pinned Games).
   const pins = () => ((S.settings.ui || {}).tv_pins || []).filter((id) => byId(id) || S.library[id]);
   const homePinned = () => (S.settings.ui || {}).tv_home === 'pinned';
-  const installed = () => libRecs().sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map((g) => ({ g, a: libApp(g) }));
+  const installed = () => libRecs().sort(byPlayed).map((g) => ({ g, a: libApp(g) }));
   // The dock and Continue Playing: a recomp of several games brings only its played ones (jumpRecs).
-  const recent = () => jumpRecs().sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map((g) => ({ g, a: libApp(g) }));
+  const recent = () => jumpRecs().sort(byPlayed).map((g) => ({ g, a: libApp(g) }));
   // Coming Soon games have a tab of their own, so only a search finds them here.
   const findable = () => visible().filter(forOS);
   const pool = () => findable().filter((a) => !a.soon);
@@ -1070,7 +1070,7 @@
     return k.label ? [k.label, k.fact].filter(Boolean).join(' · ') : '';
   }
   // The line over a game's title: what's going on with it for you.
-  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : updateOf(a.id) ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || t('Popular Right Now'));
+  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : updateOf(a.id) ? t('Update ready') : g ? (lastPlayed(a.id) ? tf('Played {when}', { when: ago(lastPlayed(a.id)) }) : t('In your library')) : bannerWords(a) || t('Popular Right Now'));
   function heroText(a, g, home) {
     const kick = heroKick(a, g);
     const play = gamePlaytime(a), time = g && play?.played_secs ? playedFor(play) : '';
@@ -2762,23 +2762,13 @@
     a.keys.forEach((key, i) => items.push({ label: tf('Clear {key}', { key }), gap: i === 0, run: () => { TV.focusKey = `gb:${k}:${ai}`; return window.bindSet(id, k, ai, a.keys.filter((_, j) => j !== i)); } }));
     sheet(a.label, items);
   }
-  // A slider, one step from the value it really has; written a moment after the last press.
-  const tvSlideWrites = {};
+  // A slider, one step up or down; written a moment after the last press.
   function stepSlider(el, o, step) {
-    const sl = o.slider, cur = parseFloat(sl.value);
-    const k = ((Number.isFinite(cur) ? cur : sl.min) - sl.min) / sl.step;
-    const n = step > 0 ? Math.floor(k + 1e-9) + 1 : Math.ceil(k - 1e-9) - 1;
-    const places = Math.max(stepPlaces(sl.step), stepPlaces(sl.min)), m = 10 ** places;
-    const v = Math.min(sl.max, Math.max(sl.min, Math.round((sl.min + n * sl.step) * m) / m));
-    sl.value = v.toFixed(places);
     const b = el.querySelector('.tv-cycle b');
-    if (b) { b.textContent = sl.value; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
-    setPanel(el);
-    const id = el.dataset.id, key = id + '|' + o.id;
-    clearTimeout(tvSlideWrites[key]);
-    tvSlideWrites[key] = setTimeout(async () => {
-      try { sl.value = await invoke('set_game_slider', { id, setting: o.id, value: v }); if (b) b.textContent = sl.value; } catch (e) { fail(e); }
-    }, 300);
+    // The panel too, unless the player went on to another setting before the value was saved.
+    const show = (text) => { if (b) b.textContent = text; if (el.classList.contains('f')) setPanel(el); };
+    slideSave(el.dataset.id, o, slideStep(o.slider, step > 0), 300, show);
+    if (b) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
   }
   function pageGameSettings(id) {
     const a = byId(id) || { id, name: (S.library[id] || {}).name || id };
@@ -4456,7 +4446,7 @@
       const o = (su.settings || []).find((x) => x.id === k);
       if (!o) return;
       if (o.slider) {
-        const sl = o.slider, pct = Math.max(0, Math.min(100, ((parseFloat(sl.value) - sl.min) / ((sl.max - sl.min) || 1)) * 100)) || 0;
+        const sl = o.slider, pct = Math.max(0, Math.min(100, ((slideAt(sl) - sl.min) / ((sl.max - sl.min) || 1)) * 100));
         html = `<span class="k">${esc(o.applies ? t('Setting') : t('Not used right now'))}</span><h3>${esc(o.label)}</h3>
           <div class="val">${svg('chevL', 34)}<b>${esc(sl.value)}</b>${svg('chevR', 34)}</div>
           <div class="tv-slbar"><i style="width:${pct.toFixed(1)}%"></i></div><p>${esc(o.help)}</p>`;
@@ -5157,11 +5147,18 @@
   // A dialog from the desktop view (one without a sheet of its own): the desktop's own controller
   // handling moves the highlight between its buttons, switches and lists, so every choice in it
   // can be picked, not just its main button.
+  function dialogTook(name) {
+    const dlg = [...document.querySelectorAll('.scrim')].pop();
+    if (dlg) dialogPad(dlg, name);
+    return !!dlg;
+  }
+  window.dialogTook = dialogTook;
   function dialogPad(dlg, name) {
     // A list open over it (a drop-down's choices) has the controller first, and B closes only that.
     const list = $$('.menu', document).pop();
     const field = name === 'a' && textIn(list || dlg);
-    if (field) { typeInto(field); return; }
+    // The phone layout has the phone's own keyboard.
+    if (field) { if (TV.on) typeInto(field); else field.focus(); return; }
     if (list && window.deskPad) { window.deskPad(name); return; }
     if (name === 'b') { if (!dlg.dataset.busy) dlg.remove(); return; }
     const dir = { up: -1, down: 1, left: 0, right: 0 }[name];
@@ -5190,11 +5187,7 @@
     if (window.osk.press(name)) return true;
     // A dialog on top (Restart Steam, Switch games): the d-pad moves between its choices, A picks,
     // B closes it. The newest one, when one opened another.
-    const dlg = [...document.querySelectorAll('.scrim')].pop();
-    if (dlg) {
-      dialogPad(dlg, name);
-      return true;
-    }
+    if (dialogTook(name)) return true;
     if (startTook()) return true;
     if (TV.shot != null && $('.tv-viewer', root)) { shotAct(name); return true; }
     // Just after picking from a sheet, the page under it is changing: a press then is the same
@@ -5475,6 +5468,8 @@
       S.padKind = kind;
       if (TV.on && !$('.tv-boot', root)) draw(true); // the button icons follow the controller
     }
+    // The phone layout and its Big Picture ask with the desktop's dialogs too.
+    if (!TV.on && window.phoneOn && window.phoneOn() && dialogTook(b)) return;
     const pb = !TV.on && phoneBp();
     if (pb && pb.on()) return void pb.pad(b, kind);
     // Android, the phone layout up: it asks whether to switch to the controller view, switches, or
