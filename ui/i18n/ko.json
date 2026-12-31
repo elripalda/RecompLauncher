@@ -3242,6 +3242,7 @@
  "You can play with this PC's save instead. Your cloud save stays in the cloud, and nothing replaces it without asking you.": "대신 이 PC의 저장 데이터로 플레이할 수 있습니다. 클라우드 저장 데이터는 클라우드에 그대로 남으며, 묻지 않고 대체되는 일은 없습니다.",
  "Play with this PC's save": "이 PC의 저장 데이터로 플레이",
  "The save couldn't be written to its folder.": "저장 데이터를 폴더에 쓸 수 없습니다.",
+ "This copy has two different saves for the same folder, and the launcher can't tell which one is newer. Nothing was changed.": "이 사본에는 같은 폴더의 서로 다른 저장 데이터가 두 개 있으며, 런처가 어느 쪽이 더 최신인지 알 수 없습니다. 아무것도 변경되지 않았습니다.",
  "The cloud save couldn't be kept on this PC.": "클라우드 저장 데이터를 이 PC에 보관할 수 없습니다.",
  "Main": "기본",
  "Main Display": "기본 디스플레이",
