@@ -24,6 +24,76 @@ for (const bigPicture of [false, true]) {
     assert.deepEqual([w.windows, w.questions, w.toasts], [0, [], []]);
   });
 
+  test(`${where}: a build minimized and opened again is the update's window, and still starts the game`, async () => {
+    const w = open();
+    await w.play();
+    await w.prints(0.1, 'Compiling');
+    await w.prints(0.2, 'Compiling');
+    await w.wait(1000);
+    await (bigPicture ? w.pick(0) : w.press('up', 'hide'));
+    assert.equal(w.isOpen(), false);
+    await w.prints(0.3, 'Compiling');
+    await w.change();
+    assert.match(w.html, /Updating Game/);
+    await w.ends();
+    assert.equal(w.count('play'), 1);
+  });
+
+  test(`${where}: minimized while the launcher reads its state again, it's still the update's window`, async () => {
+    const w = open();
+    await w.play();
+    await w.prints(0.1, 'Compiling');
+    await w.prints(0.2, 'Compiling');
+    await w.wait(1000);
+    await (bigPicture ? w.pick(0) : w.press('up', 'hide'));
+    w.c.S.setupJobs = w.c.setupJobsRead({ g: { id: 'g', step: 'extras', pct: 0.1, copy: '/game.iso' } });
+    await w.change();
+    assert.match(w.html, /Updating Game/);
+    await w.ends();
+    assert.equal(w.count('play'), 1);
+  });
+
+  test(`${where}: the update's window says how long is left`, async () => {
+    const w = open();
+    await w.play();
+    await w.prints(0.1, 'Compiling');
+    await w.prints(0.2, 'Compiling');
+    await w.wait(1000);
+    await w.prints(0.3, 'Compiling');
+    await w.wait(60000);
+    await w.prints(0.5, 'Linking');
+    assert.match(w.html, /Linking · [^<]* left/);
+  });
+
+  test(`${where}: a copy that couldn't be read is taken out of its box, not built from again`, async () => {
+    const w = open();
+    await w.play();
+    await w.event({ step: 'error', text: 'Couldn\'t read the disc image.', bad_copy: true });
+    assert.match(w.html, /Try another copy/);
+    await (bigPicture ? w.pick(0) : w.press('up', 'again'));
+    assert.equal(w.stage(), 'steps');
+    assert.equal(w.copyInBox(), '');
+    assert.equal(w.builds(), 1);
+  });
+
+  test(`${where}: nor does the same file in the player's folders come back into the box`, async () => {
+    const w = open();
+    w.c.S.owned.g = { path: '/game.iso' };
+    await w.play();
+    await w.event({ step: 'error', text: 'Couldn\'t read the disc image.', bad_copy: true });
+    await (bigPicture ? w.pick(0) : w.press('up', 'again'));
+    assert.equal(w.copyInBox(), '');
+  });
+
+  test(`${where}: that same file chosen again goes in`, async () => {
+    const w = open();
+    await w.play();
+    await w.event({ step: 'error', text: 'Couldn\'t read the disc image.', bad_copy: true });
+    await (bigPicture ? w.pick(0) : w.press('up', 'again'));
+    (bigPicture ? w.c.TS : w.c.SU).named.copy = '/game.iso';
+    assert.equal(w.copyInBox(), '/game.iso');
+  });
+
   test(`${where}: a check that takes three seconds still shows no window`, async () => {
     const w = open();
     await w.play();

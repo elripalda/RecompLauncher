@@ -224,8 +224,8 @@ pub struct Installed {
     #[serde(default)]
     pub look: String,
     /// How strong it is, 0 to 100.
-    #[serde(default = "half")]
-    pub look_amount: u8,
+    #[serde(default)]
+    pub look_amount: LookAmount,
     /// Cloud saves for this game, when the player switched them for it (its Manage tab). None:
     /// what they picked for every game (see `cloud_on`).
     #[serde(default)]
@@ -362,8 +362,16 @@ impl Installed {
     }
 }
 
-fn half() -> u8 {
-    50
+/// How strong a game's look is, 0 to 100: half for a game whose player never moved it, however the
+/// game came into the Library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LookAmount(pub u8);
+
+impl Default for LookAmount {
+    fn default() -> LookAmount {
+        LookAmount(50)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -994,7 +1002,7 @@ impl Settings {
     pub fn all_libraries(&self) -> Vec<PathBuf> {
         let mut out = vec![self.library_dir.clone()];
         for d in &self.library_dirs {
-            if !out.contains(d) {
+            if !out.iter().any(|known| same_path(known, d)) {
                 out.push(d.clone());
             }
         }
@@ -1002,10 +1010,14 @@ impl Settings {
     }
 }
 
-/// The same folder, however it's written: letter case and a trailing slash don't matter.
+/// The same folder, however it's written: a trailing slash doesn't matter, nor does letter case but
+/// on Linux, where Recomps and recomps are two folders. A backslash stands between folders on Windows
+/// only; elsewhere it's a letter of a name.
 pub fn same_path(a: &Path, b: &Path) -> bool {
-    let n = |x: &Path| x.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase();
-    n(a) == n(b)
+    let sep = |s: &str| if cfg!(windows) { s.replace('\\', "/") } else { s.to_string() };
+    let n = |x: &Path| sep(&x.to_string_lossy()).trim_end_matches('/').to_string();
+    let (a, b) = (n(a), n(b));
+    a == b || (!cfg!(target_os = "linux") && a.to_lowercase() == b.to_lowercase())
 }
 
 /// The player's library folders (Settings → Library), kept here so every place that decides where a
@@ -1317,6 +1329,24 @@ pub fn folder_name(id: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_backslash_stands_between_folders_on_windows_only() {
+        assert_eq!(super::same_path("/games/a\\b".as_ref(), "/games/a/b".as_ref()), cfg!(windows));
+    }
+
+    #[test]
+    fn a_library_written_twice_is_listed_once_where_letter_case_doesnt_count() {
+        let s = super::Settings { library_dir: "/Games/Recomps".into(), library_dirs: vec!["/games/recomps/".into()], ..Default::default() };
+        let folders = if cfg!(target_os = "linux") { 2 } else { 1 };
+        assert_eq!(s.all_libraries().len(), folders);
+    }
+
+    #[test]
+    fn a_library_with_a_slash_at_its_end_is_listed_once() {
+        let s = super::Settings { library_dir: "/games".into(), library_dirs: vec!["/games/".into()], ..Default::default() };
+        assert_eq!(s.all_libraries().len(), 1);
+    }
+
     #[test]
     fn a_game_saved_with_fields_since_removed_still_loads() {
         // boot_hash (the old boot profile's start fingerprint) and one_road (the one-time move), as

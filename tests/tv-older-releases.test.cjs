@@ -19,14 +19,14 @@ function bigPicture({ list, error = '', info = {}, S = {}, tag = 'v1.0', store =
   const c = vm.createContext({
     TV: { on: true, view: 'game', arg: 'g' },
     S: { os: 'windows', library: { g: { id: 'g', tag, repo: 'x/g' } }, jobs: {}, updates: {}, running: new Set(), updInfo: {}, settings: { ui: {} }, ...S },
-    t: (s) => s, date: () => '', parentId: (id) => id.split('--')[0], libAppOf: () => ({ id: 'g', repo: 'x/g', tag: store }), relsFor: () => ({ list, error }), viaPx: () => false,
+    t: (s) => s, date: () => '', parentId: (id) => id.split('--')[0], updateIdOf: (id) => id.split('--')[0], libAppOf: () => ({ id: 'g', repo: 'x/g', tag: store }), relsFor: () => ({ list, error }), viaPx: () => false,
     scanTag: () => '', haveFile: () => ({}), nextFile: () => ({}), toast: (s) => did.push(s), showTab() {},
     invoke: async () => ({ offered: null, checked: null, builds: list.map((x) => x.tag_name), ...info }),
     saveUi: async (patch) => { Object.assign(c.S.settings.ui, patch); },
     sheet: (title, items) => sheets.push(items), updateGame: (id) => did.push(['update', id]), startInstall: (id, dir, v) => did.push(['install', id, v]),
   });
   vm.runInContext([
-    ...['askUpdInfo', 'relOffer', 'storeTag', 'latestRel', 'stableOnly', 'setStableOnly', 'relChipsNeeded', 'relPickOn', 'shownRels'].map(fn), ...['relKey', 'relBusy'].map(line),
+    ...['askUpdInfo', 'relOffer', 'storeTag', 'latestRel', 'stableOnly', 'setStableOnly', 'relChipsNeeded', 'relPickOn', 'shownRels'].map(fn), ...['relKey', 'relBusy', 'updateOf'].map(line),
     tv.match(/^  async function versionsSheet\([^]*?^  }/m)[0],
   ].join('\n'), c);
   const open = async (id = 'g') => { await c.versionsSheet(id); return sheets.at(-1); };

@@ -14,8 +14,9 @@ html.droid #app{display:none}
    face at heavier files rather than restyling each part. */
 @font-face{font-family:FigtreeBold;font-weight:400;font-display:swap;src:url(fonts/figtree-600.woff2) format("woff2")}
 @font-face{font-family:FigtreeBold;font-weight:500 900;font-display:swap;src:url(fonts/figtree-700.woff2) format("woff2")}
-#phone{--ff:Figtree,system-ui,sans-serif}
-#phone.ph-bold{--ff:FigtreeBold,Figtree,system-ui,sans-serif}
+/* The island holds the short messages and stands beside #phone, not in it. */
+#phone,#phone~.island{--ff:Figtree,system-ui,sans-serif}
+#phone.ph-bold,#phone.ph-bold~.island{--ff:FigtreeBold,Figtree,system-ui,sans-serif}
 #phone{--z:1;--pt:0px;--pnl:0px;--pnr:0px;--sb:0px;--nvl:0px;--nvr:0px;
   --nb:max(19px,calc(var(--sb) + 3px));--pb:calc(115px + var(--nb));
   --gl:calc(16px + var(--pnl) + var(--nvl));--gr:calc(16px + var(--pnr) + var(--nvr));--ol:calc(20px + var(--pnl));--or:calc(20px + var(--pnr));
@@ -446,7 +447,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* Easy Setup's sheet right after an install: what the game needs, then Play or Not Now. */
 .ph-sheet [data-easy] .ph-copy{margin-top:14px}
 .ph-easyacts{gap:10px;margin-top:16px}
-.ph-copy .ph-row{margin-top:10px}
+.ph-copy .ph-row{margin-top:10px;gap:8px;flex-wrap:wrap}
 .ph-copy.failed .ib{background:rgba(255,107,107,.16);color:#ff6b6b}
 .ph-copy.failed small{white-space:pre-line;overflow-wrap:anywhere}
 .ph-copy .ph-btn .ph-spin,.ph-copyacts .ph-btn .ph-spin{width:14px;height:14px;margin-right:6px}
@@ -650,10 +651,12 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 body.phone-on #toasts{position:fixed;left:0;right:0;top:auto;bottom:calc(var(--ph-toast,120) * 1px);z-index:170;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;padding:0 16px}
 body.phone-on #toasts .toast{max-width:100%;padding:11px 18px;border-radius:22px;border:0;background:#F4F8FC;color:#0B1220;font:600 13.5px/1.35 var(--ff);box-shadow:0 14px 34px rgba(0,0,0,.45);text-align:center;animation:ph-toast 420ms cubic-bezier(.34,1.56,.64,1) both}
 body.phone-on #toasts .toast.bad{background:#ffe1e1;color:#7a1218}
-body.phone-on #toasts .toast.out{opacity:0;transition:opacity 220ms}
+body.phone-on #toasts .toast.out{animation:islOut .25s ease forwards}
 @keyframes ph-toast{from{opacity:0;transform:translateY(30px) scale(.9)}to{opacity:1;transform:none}}
 /* The launcher's own windows (signing in, a question) fit a phone. */
-body.phone-on .island{display:none}
+/* The downloads button makes way for the phone's own; the short messages in the same box stay. No box of its own, so they are placed by the screen. */
+body.phone-on .island{display:contents}
+body.phone-on #isl{display:none}
 body.phone-on .scrim{z-index:160}
 body.phone-on .modal{max-height:86vh;max-width:calc(100vw - 32px);border-radius:28px}
 body.phone-on .signin-two{grid-template-columns:1fr}
@@ -1201,14 +1204,14 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-gpt .tags .ph-tag{height:auto;padding:0;border-radius:0;background:none;color:var(--acc);font:800 10.5px/1.4 var(--ff);letter-spacing:.11em;text-transform:uppercase}
 .ph-gpt .tags .ph-tag+.ph-tag::before{content:"·";margin-right:8px;opacity:.7}
 /* Play time: one panel with dividers, like the launcher's */
-.ph-gpb>.ph-play{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:var(--p2);border:1px solid var(--edge);overflow:hidden}
-.ph-gpb>.ph-play>div,.ph-gpb>.ph-play>div:nth-child(n+4){grid-column:auto;background:none;border:0;border-radius:0;padding:11px 12px;border-left:1px solid var(--edge)}
-.ph-gpb>.ph-play>div:nth-child(3n+1){border-left:0}
-.ph-gpb>.ph-play>div:nth-child(n+4){border-top:1px solid var(--edge)}
-.ph-gpb>.ph-play::after{content:"";border-left:1px solid var(--edge);border-top:1px solid var(--edge)}
+.ph-gpb .ph-play{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:var(--p2);border:1px solid var(--edge);overflow:hidden}
+.ph-gpb .ph-play>div,.ph-gpb .ph-play>div:nth-child(n+4){grid-column:auto;background:none;border:0;border-radius:0;padding:11px 12px;border-left:1px solid var(--edge)}
+.ph-gpb .ph-play>div:nth-child(3n+1){border-left:0}
+.ph-gpb .ph-play>div:nth-child(n+4){border-top:1px solid var(--edge)}
+.ph-gpb .ph-play::after{content:"";border-left:1px solid var(--edge);border-top:1px solid var(--edge)}
 /* Only the time played (no session counted yet): one box across the row, not one cell and an empty filler beside it. */
-.ph-gpb>.ph-play.one{grid-template-columns:1fr}
-.ph-gpb>.ph-play.one::after{display:none}
+.ph-gpb .ph-play.one{grid-template-columns:1fr}
+.ph-gpb .ph-play.one::after{display:none}
 /* What's In It: the recomp's features as one even list with their icons, after About */
 .ph-win{display:flex;flex-direction:column;gap:8px}
 .ph-win h2{font:700 17px var(--ff);margin:0}

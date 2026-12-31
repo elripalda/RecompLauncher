@@ -15,7 +15,7 @@ const REPORT = 'https://www.virustotal.com/gui/file/ba0b';
 function page(answer = () => null, library = {}) {
   const asked = [];
   const c = vm.createContext({
-    S: { library, updates: {} }, asked, t: (s) => s, esc: String, CSS: { escape: String }, window: {},
+    S: { library, updates: {} }, updateOf: (id) => c.S.updates[id], asked, t: (s) => s, esc: String, CSS: { escape: String }, window: {},
     document: { body: { classList: { contains: () => false } }, querySelectorAll: () => [] },
     storeTag: (a) => a.tag || '', byId: (id) => ({ id, tag: 'v1.7.0' }),
     invoke: async (cmd, args) => { asked.push(args); return answer(args); },
@@ -58,6 +58,14 @@ test('with nobody to ask there is no label, and never a Safe one', async () => {
 test('an update\'s scanned file is a Safe Update', async () => {
   const c = page(() => ({ check: 'ok', link: '' }));
   assert.match(await c.label(c.run("nextFile('g', 'v2', { update: true })")), /Safe Update/);
+});
+
+test('the update of one game of a pack is asked about as the pack, from the build the pack has', async () => {
+  const c = page(() => ({ check: 'ok', link: '' }), { p: { id: 'p', tag: 'v1', asset: 'p-linux.zip' } });
+  c.S.subs = { 'p--one': { rid: 'p' } };
+  assert.match(await c.label(c.run("nextFile('p--one', 'v2', { update: true })")), /Safe Update/);
+  assert.equal(c.asked[0].id, 'p');
+  assert.equal(c.run("nextFile('p--one', 'v2').had"), 'p-linux.zip');
 });
 
 test('inside a row that is pressed as a whole the label is no button', async () => {

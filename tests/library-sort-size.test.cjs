@@ -29,7 +29,7 @@ function library(games, sort = 'size') {
     invoke: async (cmd) => { asked.push(cmd); return { sizes }; }, window: {},
   });
   c.updateLibrary = () => { drawn.push([]); c.libraryGrid(); };
-  vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), line('SIZE_UNITS'), line('fmtB'), line('MEASURE'), fn('measureGames'), fn('sortBySize'), fn('sizeLine'), fn('libFilterOk'), fn('sortLib'), fn('libList'), fn('libraryGrid')].join('\n'), c);
+  vm.runInContext([require('./play-order.cjs'), require('./added-games.cjs'), require('./library-tabs.cjs'), line('SIZE_UNITS'), line('fmtB'), line('MEASURE'), fn('measureGames'), fn('sortBySize'), fn('sizeLine'), fn('libFilterOk'), fn('sortLib'), fn('libList'), fn('libraryGrid')].join('\n'), c);
   c.updateLibrary();
   return { c, S, asked, drawn, done: () => new Promise(setImmediate) };
 }

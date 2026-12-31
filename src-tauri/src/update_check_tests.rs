@@ -419,6 +419,32 @@ fn the_news_shows_the_releases_of_the_project_a_game_moved_to() {
     assert_eq!(tags, ["v2.3.2"]);
 }
 
+#[test]
+fn a_picked_version_the_list_lacks_is_looked_up_by_its_tag() {
+    if isolated("update_check_tests::a_picked_version_the_list_lacks_is_looked_up_by_its_tag") { return; }
+    // Asked for, and the project hasn't got it.
+    assert_eq!(found_to_install(2, Some("v0")).unwrap_err().to_string(), NOT_AVAILABLE);
+}
+
+/// Whether the page says there's a build for Linux: v2 has none, v1 does when `older`.
+fn linux_build(older: bool) -> Option<bool> {
+    let entry = json!({ "id": "game", "assets": { "linux": "*linux*" } });
+    let release = |tag: &str, file: &str| json!({ "tag_name": tag, "assets": [{ "name": file, "browser_download_url": "https://example.invalid/x", "size": 1 }] });
+    let first = if older { "game-linux.tar.gz" } else { "game-windows-x64.zip" };
+    let rels: Vec<Release> = serde_json::from_value(json!([release("v2", "game-windows-x64.zip"), release("v1", first)])).unwrap();
+    installs_here(&entry, &rels, "linux")
+}
+
+#[test]
+fn the_release_before_counts_as_a_build_when_an_install_would_take_it() {
+    assert_eq!(linux_build(true), Some(true));
+}
+
+#[test]
+fn no_release_with_a_build_is_no_build() {
+    assert_eq!(linux_build(false), Some(false));
+}
+
 /// What the problem check says about the player's copy, by title and level, when the copy is gone.
 fn copy_checks(app: &App) -> Vec<(&'static str, &'static str)> {
     let about_copy = ["The game's files are in its folder", "Your copy of the game isn't there anymore", "It hasn't been built from your copy yet", "Builds when you press Play", "The game built from your copy isn't there anymore"];
@@ -476,8 +502,55 @@ fn the_problem_check_says_a_missing_build_is_made_again_without_the_copy() {
     let mut file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     file["prepare"]["done"] = json!(["{install}/build/game", "{install}/build/data.pak"]);
     std::fs::write(path, file.to_string()).unwrap();
-    assert_eq!(copy_checks(&st), [("bad", "The game built from your copy isn't there anymore")]);
+    let checks = troubleshoot_game(&st, "game".into(), None).unwrap();
+    let gone = checks.iter().find(|c| c.title == "The game built from your copy isn't there anymore").unwrap();
+    assert_eq!((gone.level, gone.fix), ("bad", "setup"));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// What the setup builds is the game's own program here.
+#[test]
+fn the_problem_check_says_a_program_the_setup_makes_was_not_built() {
+    let (dir, st) = built_game("check-no-program", true);
+    std::fs::create_dir(dir.join("source")).unwrap();
+    std::fs::write(dir.join("source/data.bin"), b"copy").unwrap();
+    std::fs::remove_file(dir.join("game/build/game")).unwrap();
+    let checks = troubleshoot_game(&st, "game".into(), None).unwrap();
+    let wrong: Vec<_> = checks.iter().filter(|c| c.level == "bad").map(|c| (c.title, c.fix)).collect();
+    assert_eq!(wrong, [("The game built from your copy isn't there anymore", "setup")]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The release brought the program, and the player hasn't picked a copy yet: both are said.
+#[test]
+fn the_problem_check_still_says_a_program_of_the_release_is_gone() {
+    let (dir, st) = built_game("check-shipped-program", true);
+    std::fs::remove_file(dir.join("game/build/game")).unwrap();
+    let path = dir.join("game/recomplauncher.json");
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    file.as_object_mut().unwrap().remove("prepare");
+    std::fs::write(path, file.to_string()).unwrap();
+    change_game(&st, |g| {
+        g.setup_inputs.clear();
+        g.files = vec!["build/game".into()];
+    });
+    let checks = troubleshoot_game(&st, "game".into(), None).unwrap();
+    let wrong: Vec<_> = checks.iter().filter(|c| c.level == "bad").map(|c| c.title).collect();
+    assert_eq!(wrong, ["The program it starts isn't there", "Your copy of the game isn't set yet"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The copy is there and the folder built from it isn't: Easy Setup builds it, picking the copy again doesn't.
+#[test]
+fn the_problem_check_offers_easy_setup_for_a_build_folder_that_is_gone() {
+    let p: profile::Profile = serde_json::from_value(json!({
+        "game": { "kind": "folder", "label": "Your copy" },
+        "prepare": { "program": ["builder"] },
+        "start": { "program": ["game"], "args": ["--play", "{home}/Games/Hookshot"] }
+    })).unwrap();
+    let status = setup_state::Status { ready: false, reason: "build_missing", detail: "/home/ada/Games/Hookshot".into(), changed: false };
+    let checks = setup_checks(&p, &Installed::default(), &status);
+    assert_eq!(checks.iter().map(|c| (c.detail.as_str(), c.fix)).collect::<Vec<_>>(), [("/home/ada/Games/Hookshot", "setup")]);
 }
 
 /// Wii U's common key, which only one format of the copy needs: Play leaves it out too.

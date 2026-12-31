@@ -55,7 +55,7 @@ test('the update module loads after Easy Setup\'s steps, which it uses', () => {
 });
 
 test('a build kept from the copy counts as set up for an option the update added', () => {
-  const opts = new Function(`${fn(app, 'newPrepOpts')} return newPrepOpts;`)();
+  const opts = new Function(`${['hasItsFiles', 'addedPrepOpts', 'newPrepOpts'].map((n) => fn(app, n)).join('\n')} return newPrepOpts;`)();
   const su = { kept: true, prepare_options: [{ id: 'fsr', new: true }, { id: 'hd', new: false }] };
   assert.deepEqual(opts(su).map((o) => o.id), ['fsr']);
 });
@@ -78,10 +78,10 @@ test('every new text is in every language', () => {
 // The steps in the update window, at the step it's on. shown: the elements its last draw left.
 function steps(step, shown = []) {
   const bar = { style: {} }, pct = {};
-  const c = { SU: { el: {}, id: 'g', step, extras: true, path: 'Game.iso', steps: { verify: { text: 'Files selected.' }, extras: { pct: 0.5, text: 'Compiling' } } } };
-  const deps = { ...c, t: (s) => s, esc, baseName: (s) => s, verifyLine: (v) => v.text, setupWaits: () => false, CHECK: '✓', $: (s) => (s === '.su-bar i' ? bar : pct), $$: () => shown };
+  const c = { SU: { el: {}, id: 'g', step, extras: true, path: 'Game.iso', steps: { verify: { text: 'Files selected.' }, extras: { pct: 0.5, whole: 70, text: 'Compiling' } } } };
+  const deps = { ...c, t: (s) => s, esc, baseName: (s) => s, verifyLine: (v) => v.text, setupWaits: () => false, stepLeft: () => '', CHECK: '✓', $: (s) => (s === '.su-bar i' ? bar : pct), $$: () => shown };
   const upd = read('ui/update-build.js');
-  return { updRun: new Function(...Object.keys(deps), `${fn(upd, 'updRun')} return updRun;`)(...Object.values(deps)), bar, pct };
+  return { updRun: new Function(...Object.keys(deps), `${fn(read('ui/app.js'), 'setupSteps')} ${fn(upd, 'updRun')} return updRun;`)(...Object.values(deps)), bar, pct };
 }
 
 test('another line of the same step moves its words and numbers, and draws nothing again', () => {

@@ -103,12 +103,35 @@ fn payload(file: &mut File) -> io::Result<(u64, Packed)> {
     let mut magic = [0u8; 6];
     file.read_exact(&mut magic)?;
     if &magic[..4] == b"hsqs" {
-        return Ok((end, Packed::SquashFs));
+        let behind = dwarfs_behind(file, end, length)?;
+        return Ok(behind.map_or((end, Packed::SquashFs), |at| (at, Packed::DwarFs)));
     }
     if &magic == b"DWARFS" {
         return Ok((end, Packed::DwarFs));
     }
     Err(invalid("Unsupported AppImage filesystem"))
+}
+
+/// pkgforge's appimagetool puts a tiny SquashFS in front of a DwarFS AppImage, with only an icon and
+/// an AppRun that says it isn't the real one, for tools that can't read DwarFS. It has a slot of
+/// this size, and the game's files start right after it.
+const SLOT: u64 = 128 * 1024;
+
+/// Where the DwarFS behind such a SquashFS (at `at`) starts. None for a SquashFS that holds the
+/// game itself.
+fn dwarfs_behind(file: &mut File, at: u64, length: u64) -> io::Result<Option<u64>> {
+    // SquashFS says its own size, little-endian on any system.
+    file.seek(SeekFrom::Start(at + 40))?;
+    let mut size = [0u8; 8];
+    file.read_exact(&mut size)?;
+    let behind = at + SLOT;
+    if u64::from_le_bytes(size) > SLOT || behind + 6 > length {
+        return Ok(None);
+    }
+    file.seek(SeekFrom::Start(behind))?;
+    let mut magic = [0u8; 6];
+    file.read_exact(&mut magic)?;
+    Ok((&magic == b"DWARFS").then_some(behind))
 }
 
 /// Check a launcher update's container and native runtime before making it executable.
@@ -784,6 +807,62 @@ pub(crate) mod tests {
         fs::write(&image, dwarfs_game_image()).unwrap();
         assert_eq!(manifest(&image).unwrap(), br#"{"format":1}"#);
         assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+    }
+
+    /// A tiny SquashFS in its 128 KiB slot after the runtime, then `behind`.
+    #[cfg(unix)]
+    fn with_slot(behind: &[u8]) -> Vec<u8> {
+        let mut bytes = image(Some(br#"{"format":1,"name":"not the game"}"#), Compressor::Gzip);
+        assert!(bytes.len() < 128 + 128 * 1024);
+        bytes.resize(128 + 128 * 1024, 0);
+        bytes.extend(behind);
+        bytes
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dwarfs_behind_a_tiny_squashfs_is_the_game() {
+        let dir = TempDir::new();
+        let image = dir.0.join("Game-anylinux-x86_64.AppImage");
+        fs::write(&image, with_slot(&dwarfs_game_image()[128..])).unwrap();
+        assert_eq!(manifest(&image).unwrap(), br#"{"format":1}"#);
+        let to = dir.0.join("game");
+        unpack(&image, &to).unwrap();
+        assert_eq!(fs::read(to.join("usr/data.bin")).unwrap(), b"data");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_small_squashfs_with_something_else_behind_it_is_the_game() {
+        let dir = TempDir::new();
+        let image = dir.0.join("Game.AppImage");
+        fs::write(&image, with_slot(b"a signature, or anything else")).unwrap();
+        assert_eq!(manifest(&image).unwrap(), br#"{"format":1,"name":"not the game"}"#);
+    }
+
+    /// Only the size a SquashFS gives for itself says whether it fits in the slot.
+    #[cfg(unix)]
+    #[test]
+    fn a_squashfs_bigger_than_the_slot_is_the_game() {
+        let dir = TempDir::new();
+        let path = dir.0.join("Game.AppImage");
+        let mut bytes = with_slot(&dwarfs_game_image()[128..]);
+        bytes[128 + 40..128 + 48].copy_from_slice(&(128 * 1024 + 1u64).to_le_bytes());
+        fs::write(&path, bytes).unwrap();
+        assert!(payload(&mut File::open(&path).unwrap()).unwrap() == (128, Packed::SquashFs));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_ends_before_or_at_the_end_of_the_slot_is_read_as_it_is() {
+        let dir = TempDir::new();
+        let path = dir.0.join("Game.AppImage");
+        for more in [0, 1, 5] {
+            fs::write(&path, with_slot(&b"DWARFS"[..more])).unwrap();
+            assert!(payload(&mut File::open(&path).unwrap()).unwrap() == (128, Packed::SquashFs), "{more} bytes after it");
+        }
+        fs::write(&path, image(None, Compressor::Gzip)).unwrap();
+        assert!(payload(&mut File::open(&path).unwrap()).unwrap() == (128, Packed::SquashFs));
     }
 
     #[cfg(unix)]

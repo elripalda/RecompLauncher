@@ -24,7 +24,7 @@ function launcher(games = ALL, { tab = 'all', filter = 'all', updates = [], favs
     savedItems: () => saved.map((id) => ({ g: { id }, a: { id, name: id }, saved: true })), favs: () => favs, libConsoles: () => [],
     needsCopySetup: (g) => !!g.setup, readyToPlay: (g) => !g.setup, index: () => ({ titles: new Map() }), updateLibrary: () => {},
     media: (u) => u, backdrop: () => '', bar: () => '', hints: () => '', region: String, libView: (list) => list.map((a) => `<i data-game="${a.id}"></i>`).join('') });
-  vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), line(app, 'PUZZLE'), line(app, 'plugMarkSay'),
+  vm.runInContext([require('./play-order.cjs'), require('./added-games.cjs'), require('./library-tabs.cjs'), line(app, 'PUZZLE'), line(app, 'plugMarkSay'),
     ...['plugMark', 'gameCount', 'readyGames', 'plugRecs', 'libFilterOk', 'sortLib', 'libList', 'libCountLine', 'libChips'].map((n) => fn(app, n)),
     line(tv, 'installed'), line(tv, 'plugIcon'), fn(tv, 'libTabRow'), fn(tv, 'pageLibrary')].join('\n'), c);
   c.libFilterOk();
