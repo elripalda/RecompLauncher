@@ -1653,9 +1653,9 @@ const QUICK_WORDS: [&str; 3] = ["play", "quick", "direct"];
 
 /// The version of find_exe's rules. Raise it when they pick better, and installs picked by older
 /// rules get looked at again on their next Play (repick::look_again).
-pub const EXE_RULES: u8 = 24;
+pub const EXE_RULES: u8 = 25;
 /// Rules newer than these only find programs these missed (23: a Linux one with a dot in its name,
-/// 24: one named for the game, where the recomp and its repo have another name).
+/// 24: one named for the game, where the recomp and its repo have another name, 25: a Flatpak).
 /// A game these found a program for keeps it, so one that works is never traded for a new find.
 /// Raise it too when newer rules choose better between the programs that were already found.
 pub const RULES_THAT_CHOOSE: u8 = 22;
@@ -1774,11 +1774,26 @@ pub fn find_game_exe(dir: &Path, os: &str, names: &[&str]) -> Option<PathBuf> {
         Programs::Given(p) => return p.filter(|e| !looks_like_tool(e, names)),
         Programs::Weighed(list) => list,
     };
+    if list.is_empty() {
+        return only_a_flatpak(dir, os);
+    }
     let top = best(&list).filter(|c| !c.tool)?;
     if only_a_guess(&list, top) {
         return None;
     }
     Some(top.rel.clone())
+}
+
+/// The Flatpak bundle of a folder with nothing else this system can start. With two there's no
+/// telling which is the game.
+fn only_a_flatpak(dir: &Path, os: &str) -> Option<PathBuf> {
+    if os != "linux" || !program_files(dir, os).is_empty() {
+        return None;
+    }
+    match crate::flatpak::bundles_in(dir).as_slice() {
+        [only] => only.file_name().map(PathBuf::from),
+        _ => None,
+    }
 }
 
 /// Whether the program find_game_exe would start is only a guess, so it says None for it.
@@ -2367,6 +2382,47 @@ mod tests {
         runnable(&d.join("Harbor.syms"), &symbols);
         runnable(&d.join("Engine"), &elf(2, None, 200));
         assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Engine")));
+    }
+
+    #[test]
+    fn a_flatpak_that_is_all_there_is_is_the_program() {
+        let d = tmp("flatpak-alone");
+        fs::write(d.join("harbor.flatpak"), b"flatpak").unwrap();
+        fs::write(d.join("README.txt"), b"read me").unwrap();
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("harbor.flatpak")));
+    }
+
+    #[test]
+    fn a_flatpak_is_never_the_program_on_windows_or_a_mac() {
+        let d = tmp("flatpak-elsewhere");
+        fs::write(d.join("harbor.flatpak"), b"flatpak").unwrap();
+        assert_eq!(find_game_exe(&d, "windows", &["Harbor"]), None);
+        assert_eq!(find_game_exe(&d, "macos", &["Harbor"]), None);
+    }
+
+    #[test]
+    fn an_appimage_goes_ahead_of_a_flatpak() {
+        let d = tmp("flatpak-appimage");
+        fs::write(d.join("harbor.flatpak"), b"flatpak").unwrap();
+        fs::write(d.join("Harbor.AppImage"), b"appimage").unwrap();
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Harbor.AppImage")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_native_program_goes_ahead_of_a_flatpak() {
+        let d = tmp("flatpak-native");
+        fs::write(d.join("harbor.flatpak"), b"flatpak").unwrap();
+        runnable(&d.join("Engine"), &elf(2, None, 200));
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Engine")));
+    }
+
+    #[test]
+    fn two_flatpaks_are_the_players_to_pick_from() {
+        let d = tmp("flatpak-two");
+        fs::write(d.join("harbor.flatpak"), b"flatpak").unwrap();
+        fs::write(d.join("editor.flatpak"), b"flatpak").unwrap();
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), None);
     }
 
     #[cfg(unix)]
