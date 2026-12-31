@@ -1662,7 +1662,8 @@ async fn copy_and_send(app: &AppHandle, id: &str, at_start: bool) -> Res<Option<
     let copied = copy_now(&st, id, &g, &spots).await;
     note_copy(&st.dir, id, &g, copied.as_ref().err());
     // Before the error below: there's no copy at all when that save is the game's only one.
-    if let Some(why) = big_file_to_say(&st.dir, id, &g, &spots, at_start) {
+    let (dir, id2, g2, spots2) = (st.dir.clone(), id.to_string(), g.clone(), spots.clone());
+    if let Some(why) = blocking(move || big_file_to_say(&dir, &id2, &g2, &spots2, at_start)).await? {
         let _ = app.emit("toast", why);
     }
     let (copy, (_, _, _, too_big)) = copied?;
@@ -2371,7 +2372,8 @@ pub async fn saves_info(app: AppHandle, id: String) -> Res<Value> {
     let st = app.state::<App>();
     let g = game(&st, &id)?;
     let places = spots_of(&st, &id, &g);
-    let state = state_now(&st.dir, &id, &g, &places);
+    let (dir, id2, g2, places2) = (st.dir.clone(), id.clone(), g.clone(), places.clone());
+    let state = blocking(move || state_now(&dir, &id2, &g2, &places2)).await?;
     let spots: Vec<SpotInfo> = places
         .into_iter()
         .map(|s| {
@@ -2519,7 +2521,8 @@ pub async fn saves_peek(app: AppHandle, id: String) -> Res<Value> {
     if g.cloud != Some(true) || !signed_in(&st.dir) || spots.is_empty() || can_reach(&spots).is_err() {
         return Ok(Value::Null);
     }
-    let state = state_now(&st.dir, &id, &g, &spots);
+    let (dir, id2) = (st.dir.clone(), id.clone());
+    let state = blocking(move || state_now(&dir, &id2, &g, &spots)).await?;
     let who = account_uid(&st.dir);
     let list = match peeked(&id, &state.synced_hash, &who) {
         Some(list) => list,

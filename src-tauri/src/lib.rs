@@ -502,9 +502,10 @@ fn all_save_spots(st: &App, g: &Installed) -> Vec<saves::Spot> {
     cloud::save_ids(st, g).iter().flat_map(|id| cloud::spots_of(st, id, g)).collect()
 }
 
-/// The saves of an installed game and its games that the launcher had before (saves::had).
-fn all_had_saves(st: &App, g: &Installed) -> Vec<saves::SaveName> {
-    cloud::save_ids(st, g).iter().flat_map(|id| saves::had(&st.dir, id, g)).collect()
+/// The saves of a game and its games (`ids`: cloud::save_ids) that the launcher had before
+/// (saves::had). Reads the copies, so not on the async runtime.
+fn all_had_saves(app_dir: &Path, ids: &[String], g: &Installed) -> Vec<saves::SaveName> {
+    ids.iter().flat_map(|id| saves::had(app_dir, id, g)).collect()
 }
 
 // ---------- installing ----------
@@ -1041,8 +1042,9 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // An update: keep a copy of its saves in its folder first (only the known save folders).
     if let (Some(p), true) = (&prev, backup_first) {
         report(Progress::new(id, "backup", 0, 0));
-        let (g, spots, had, bdir) = (p.clone(), all_save_spots(st, p), all_had_saves(st, p), backups_dir(&st.dir, p));
-        let made = tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &had, &bdir)).await;
+        let (g, spots, ids) = (p.clone(), all_save_spots(st, p), cloud::save_ids(st, p));
+        let (dir, bdir) = (st.dir.clone(), backups_dir(&st.dir, p));
+        let made = tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &all_had_saves(&dir, &ids, &g), &bdir)).await;
         if let Ok(Err(e)) = made {
             trail::note(format!("Install {id}: no backup of its saves before the update ({e})"));
         }
@@ -2517,8 +2519,8 @@ async fn backup_now(st: State<'_, App>, id: String) -> Res<Option<manage::Backup
     if spots.is_empty() {
         return Err(Error::Msg(cloud::SAVES_UNKNOWN.into()));
     }
-    let (had, bdir) = (all_had_saves(&st, &g), backups_dir(&st.dir, &g));
-    tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &had, &bdir)).await.map_err(|e| Error::Msg(e.to_string()))?
+    let (ids, dir, bdir) = (cloud::save_ids(&st, &g), st.dir.clone(), backups_dir(&st.dir, &g));
+    tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &all_had_saves(&dir, &ids, &g), &bdir)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
 /// The backup before an update, of the saves in the game's folder. An error also when a place there
