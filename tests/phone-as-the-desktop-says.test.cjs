@@ -59,6 +59,11 @@ test("half a day away isn't a session: not counted and not asked about", () => {
   assert.deepEqual(backAfter(13), []);
 });
 
+test('a session of less than ten minutes is counted, but not asked about', () => {
+  assert.deepEqual(backAfter(9 / 60), ['counted']);
+  assert.deepEqual(backAfter(11 / 60), ['counted', 'asked']);
+});
+
 // ---------- Your Reviews ----------
 function reviews(list, { library = {}, answer = true } = {}) {
   const shown = [], sent = [];
