@@ -205,6 +205,8 @@ For raw copies, put the file name after
 - **`retroachievements` only when it's already true.** Set it only when the game already signs in
   to RetroAchievements through the Recomp Achievements library. Don't add RetroAchievements to a
   project yourself.
+- **`achievements_of` only when both projects agreed on it,** and the game already sends the other
+  recomp's event names and leaderboard numbers.
 - **`achievements` and `leaderboards` only when the game already sends them.** Write them only when
   its code already reports to the Recomp Achievements library, with the numbers and event names
   from that code or from its list on the website. Never make up an achievement or a leaderboard, and

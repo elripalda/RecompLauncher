@@ -22,7 +22,7 @@ test('it explains Score next to Points, here and in Big Picture', () => {
 test("a game's page lists its achievements, under Play, and redraws when they come in", () => {
   assert.match(phone, /\$\{playBox\(a\)\}<\/div>\r?\n\s*<div class="ph-achbox" data-achbox="\$\{id\}">\$\{achBox\(a\)\}<\/div>/);
   assert.match(phone, /\[data-achbox\]/);
-  assert.match(phone, /case 'ach-all': return achAllSheet\(id\);/);
+  assert.match(phone, /case 'ach-all': return achAllSheet\(id, !!b\.dataset\.offered\);/);
 });
 
 test("a game's achievements: the counted ones, the player's, and Mastered only when every one is theirs", () => {

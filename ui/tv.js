@@ -1933,12 +1933,14 @@
 
   // A game page's Achievements block: the banner, progress, every achievement with its tag and
   // rarity, the Bonus group and the leaderboards. Only for testers, and only when it has a list.
-  function achGameTV(id) {
+  function achGameTV(id, note = '') {
     const AT = window.achTV;
-    const d = AT && AT.game(id);
+    const read = AT && AT.game(id);
+    const d = read && note ? AT.asOffered(read) : read;
     if (!d || d.allowed === false) return '';
     const { shown, main, bonus, has, got, canHide, hideGot, need, of } = AT.partsOf(d);
-    if (!shown.length) return '';
+    // Without a list, the one another recomp of the same game has. (`note` is set: that's the one drawn.)
+    if (!shown.length) return d.offer && !note ? achGameTV(d.offer.id, AT.offerLine()) : '';
     const mine = d.mine || {};
     const { mastered, beaten } = AT.standing(d);
     const TYPE = { win: t('Win'), progression: t('Progression'), missable: t('Missable') };
@@ -1949,21 +1951,25 @@
     };
     const banner = mastered || beaten ? `<div class="tv-ach-banner ${mastered ? 'gold' : 'silver'}">${ACH_STAR}<b>${esc(mastered ? t('Mastered') : t('Beaten'))}</b></div>` : '';
     const hide = canHide ? `<div class="tv-list"><button type="button" class="tv-item" data-f data-key="ach-hide" data-tvact="ach-hide" role="switch" aria-checked="${hideGot}"><span class="k">${esc(t('Hide Unlocked'))}<small>${esc(t('Show only the achievements you still need.'))}</small></span><span class="switch" aria-hidden="true" aria-checked="${hideGot}"></span></button></div>` : '';
-    const boards = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : [];
+    const boards = !note && d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : [];
     const web = (AT.A.web[id] || {}).leaderboards || [];
     const me = (S.account && S.account.user && S.account.user.username) || '';
     const lb = boards.map((b, i) => {
       const w = web.find((x) => String(x.id) === String(b.id)) || {}, fmt = b.format || w.format || 'score';
       const best = AT.myBest((mine.boards || []).find((x) => String(x.id) === String(b.id)), w);
       const top = AT.topOf(w).slice(0, 10);
-      return `<div class="tv-ach-board" data-f data-key="ach-b:${i}"><b>${esc(b.title || w.title || t('Leaderboard'))}</b><p class="best"><span>${esc(t('Your Best'))}</span><em>${best ? esc(AT.fmtValue(best.value, fmt)) : '—'}</em></p>${top.length ? `<ol>${top.map((r, j) => `<li class="${AT.nameIn(r) === me ? 'you' : ''}"><span>${esc(String(r.rank || j + 1))}</span><b>${esc(AT.nameIn(r))}</b><em>${esc(r.display || AT.fmtValue(r.value, fmt))}</em></li>`).join('')}</ol>` : `<p class="none">${esc(t('Nobody has an entry yet.'))}</p>`}</div>`;
+      return `<div class="tv-ach-board" data-f data-key="ach-b:${i}"><b>${esc(b.title || w.title || t('Leaderboard'))}</b><p class="best"><span>${esc(t('Your Best'))}</span><em>${best ? esc(AT.fmtValue(best.value, fmt)) : '—'}</em></p>${top.length ? `<ol>${top.map((r, j) => `<li class="${AT.nameIn(r) === me ? 'you' : ''}"><span>${esc(String(r.rank || j + 1))}</span><b>${esc(AT.nameIn(r))}</b><em>${esc(r.display || AT.fmtValue(r.value, fmt))}</em>${AT.madeIn(r) ? `<small>${esc(AT.madeIn(r))}</small>` : ''}</li>`).join('')}</ol>` : `<p class="none">${esc(t('Nobody has an entry yet.'))}</p>`}</div>`;
     });
-    return `<section class="tv-block tv-ach-game"><h3>${esc(t('Achievements'))} <small>${esc(tf('{n} of {total}', { n: got, total: of }))}${d.total ? ' · ' + esc(tf('{n} of {total} points', { n: d.points, total: d.total })) : ''}</small></h3>
-      ${banner}${achBar(got, of, mastered)}
+    const points = d.total ? ' · ' + tf('{n} of {total} points', { n: d.points, total: d.total }) : '';
+    const count = note ? AT.offerCount(d) : tf('{n} of {total}', { n: got, total: of }) + points;
+    return `<section class="tv-block tv-ach-game"><h3>${esc(t('Achievements'))} <small>${esc(count)}</small></h3>
+      ${banner}${note ? '' : achBar(got, of, mastered)}
+      ${note ? `<p class="tv-note">${esc(note)}</p>` : ''}
+      ${AT.sharedLine(d) ? `<p class="tv-note">${esc(AT.sharedLine(d))}</p>` : ''}
       ${hide}${need.length || !main.length ? `<div class="tv-ach-rows">${need.map(item).join('')}</div>` : `<p class="tv-note">${esc(t('You have every achievement here. Turn off Hide Unlocked to see them.'))}</p>`}
       ${bonus.length ? `<h4 class="tv-lh">${esc(t('Bonus'))}</h4><p class="tv-note">${esc(t('Bonus achievements don\'t count for Beaten or Mastered.'))}</p><div class="tv-ach-rows">${bonus.map(item).join('')}</div>` : ''}
       ${lb.length ? `<h4 class="tv-lh">${esc(t('Leaderboards'))}</h4><div class="tv-ach-boards">${lb.join('')}</div>` : ''}
-      ${android() ? '' : `<p class="tv-note">${esc(t('Report problems from the desktop view'))}</p>`}</section>`;
+      ${android() || note ? '' : `<p class="tv-note">${esc(t('Report problems from the desktop view'))}</p>`}</section>`;
   }
   // What Catalog shows for a search: its games in order (`list`), how many recomps they are (`count`) and
   // the ended projects "Hide Ended" takes out (`gone`). A console, a tag and the rest of Sort & Filter count.

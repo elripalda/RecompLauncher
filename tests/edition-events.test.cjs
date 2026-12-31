@@ -136,7 +136,8 @@ test("an edition's own saves: their sync and their new copies show on the game's
 });
 
 test("an edition's achievements are read again when they change", () => {
-  const c = page({ A: { games: { solo: {} } }, onTab: () => false });
+  const c = page({ A: { games: { solo: {} } }, onTab: () => false, uniq: (a) => [...new Set(a)] });
+  vm.runInContext(read('achievements.js').match(/^  function pagesFor\([^]*?^  \}/m)[0], c);
   c.hear('achievements.js', 'ach-changed')({ game: 'solo--ps' });
   assert.deepEqual(said(c, 'load'), ['solo']);
 });

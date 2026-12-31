@@ -4543,5 +4543,7 @@
  "Needs {need}": "Cần {need}",
  "{need} is recommended": "Nên có {need}",
  "Can't check {need}": "Không thể kiểm tra {need}",
- "Meets {need}": "Đáp ứng {need}"
+ "Meets {need}": "Đáp ứng {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Dùng chung với {name}: mở khóa ở một bản được tính cho cả hai.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Đã có sẵn một danh sách thành tựu cho tựa game này. Nhà phát triển có thể thêm hỗ trợ để mở khóa chúng với bản recomp này."
 }

@@ -19,7 +19,8 @@ function page(d, ui = {}) {
     ${arrow('rarityOf')}
     ${fn(ach, 'partsOf')}
     ${fn(ach, 'standing')}
-    const window = { achTV: { game: () => d, partsOf, standing, rarityOf, topOf: () => [], A: { web: {} } } };
+    ${fn(ach, 'sharedLine')}
+    const window = { achTV: { game: () => d, partsOf, standing, sharedLine, rarityOf, topOf: () => [], A: { web: {} } } };
     ${fn(tv, 'achGameTV')}
     return achGameTV('g');`);
   return make({ settings: { ui } }, d);

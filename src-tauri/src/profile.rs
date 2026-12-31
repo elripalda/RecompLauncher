@@ -80,6 +80,9 @@ pub struct Profile {
     /// mistake in it costs only the Mods tab, never the whole file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mods: Option<Value>,
+    /// The game on recomplauncher.com whose achievements and leaderboards it shares (ach::shares).
+    #[serde(default, deserialize_with = "text_lenient", skip_serializing_if = "String::is_empty")]
+    pub achievements_of: String,
     /// What it needs from the PC, by system (sysneeds.rs). Left out of the profile when it isn't
     /// given, so setups fingerprinted before it existed stay as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -596,6 +599,11 @@ impl Opens {
         let all_say_game = !lines.is_empty() && lines.iter().all(|l| *l == Some(Opens::Game));
         all_say_game.then_some(Opens::Game)
     }
+}
+
+/// A text, or none when it's written as something else: that never costs the rest of the file.
+pub fn text_lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(Value::deserialize(d)?.as_str().unwrap_or_default().to_string())
 }
 
 /// `opens` as written. Anything this launcher doesn't know counts as no line, so a word added later

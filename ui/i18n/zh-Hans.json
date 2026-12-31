@@ -4543,5 +4543,7 @@
  "Needs {need}": "需要 {need}",
  "{need} is recommended": "推荐 {need}",
  "Can't check {need}": "无法检查 {need}",
- "Meets {need}": "满足 {need}"
+ "Meets {need}": "满足 {need}",
+ "Shared with {name}: an unlock in one counts in both.": "与 {name} 共享：在其中一个解锁，两个都算。",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "这款游戏已有现成的成就列表。开发者可能会添加支持，以便在此重编译版中解锁。"
 }

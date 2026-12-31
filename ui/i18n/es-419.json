@@ -4431,5 +4431,7 @@
  "Needs {need}": "Necesita {need}",
  "{need} is recommended": "Se recomienda {need}",
  "Can't check {need}": "No se puede comprobar {need}",
- "Meets {need}": "Cumple {need}"
+ "Meets {need}": "Cumple {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Compartidos con {name}: lo que desbloqueas en uno cuenta en los dos.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Ya existe una lista de logros para este título. El desarrollador puede agregar compatibilidad para que se puedan desbloquear con este recomp."
 }

@@ -4543,5 +4543,7 @@
  "Needs {need}": "يتطلب {need}",
  "{need} is recommended": "يوصى بـ {need}",
  "Can't check {need}": "تعذّر التحقق من {need}",
- "Meets {need}": "يستوفي {need}"
+ "Meets {need}": "يستوفي {need}",
+ "Shared with {name}: an unlock in one counts in both.": "مشتركة مع {name}: ما تفتحه في إحداهما يُحتسب في كلتيهما.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "توجد بالفعل قائمة إنجازات لهذه اللعبة. قد يضيف المطوّر الدعم ليصبح فتحها ممكنًا مع هذا الـ recomp."
 }

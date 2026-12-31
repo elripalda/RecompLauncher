@@ -4297,5 +4297,7 @@
  "Needs {need}": "Χρειάζεται {need}",
  "{need} is recommended": "Συνιστάται {need}",
  "Can't check {need}": "Δεν ελέγχεται: {need}",
- "Meets {need}": "Καλύπτει {need}"
+ "Meets {need}": "Καλύπτει {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Κοινά με το {name}: ό,τι ξεκλειδώνεις στο ένα μετράει και στα δύο.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Υπάρχει ήδη μια λίστα επιτευγμάτων για αυτόν τον τίτλο. Ο προγραμματιστής μπορεί να προσθέσει υποστήριξη ώστε να ξεκλειδώνουν με αυτό το recomp."
 }

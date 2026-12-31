@@ -4543,5 +4543,7 @@
  "Needs {need}": "Perlu {need}",
  "{need} is recommended": "{need} disarankan",
  "Can't check {need}": "Tidak dapat memeriksa {need}",
- "Meets {need}": "Memenuhi {need}"
+ "Meets {need}": "Memenuhi {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Dibagi dengan {name}: yang terbuka di satu versi dihitung di keduanya.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Sudah ada daftar pencapaian untuk judul ini. Pengembang dapat menambahkan dukungan agar pencapaian itu bisa dibuka dengan recomp ini."
 }

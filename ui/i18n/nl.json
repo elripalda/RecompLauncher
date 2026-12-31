@@ -4543,5 +4543,7 @@
  "Needs {need}": "Vereist {need}",
  "{need} is recommended": "{need} aanbevolen",
  "Can't check {need}": "Kan {need} niet controleren",
- "Meets {need}": "Voldoet aan {need}"
+ "Meets {need}": "Voldoet aan {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Gedeeld met {name}: wat je in de ene ontgrendelt, telt in allebei.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Er bestaat al een lijst met prestaties voor deze titel. De ontwikkelaar kan ondersteuning toevoegen, zodat je ze met deze recomp kunt ontgrendelen."
 }

@@ -452,5 +452,7 @@
  "Caps": "Caps",
  "Move Left": "Move Left",
  "Move Right": "Move Right",
- "Nothing to paste.": "Nothing to paste."
+ "Nothing to paste.": "Nothing to paste.",
+ "Shared with {name}: an unlock in one counts in both.": "Shared with {name}: an unlock in one counts in both.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp."
 }

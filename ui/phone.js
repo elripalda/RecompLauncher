@@ -1753,12 +1753,14 @@
     return `<div class="ph-achsum"><b>${esc(tf('{n} of {total}', { n: p.got, total: p.of }))}</b>${d.total ? `<small>${esc(tf('{n} of {total} points', { n: fmtN(d.points || 0), total: fmtN(d.total) }))}</small>` : ''}</div><div class="ph-achbar${p.mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}"><i style="width:${p.pct}%"></i></div>`;
   }
   const achWin = (p) => (p.mastered || p.beaten ? `<div class="ph-achwin${p.mastered ? ' gold' : ''}">${ic('trophy', 's')}<span class="ph-col"><b>${esc(p.mastered ? t('Mastered') : t('Beaten'))}</b><small>${esc(p.mastered ? t('Every achievement in this game is yours.') : t('You\'ve beaten this game. Mastered is every achievement.'))}</small></span></div>` : '');
-  function achBox(a) {
+  const achOffered = (d) => `<p class="ph-achn">${esc(achAT().offerCount(d))}</p>`;
+  function achBox(a, note = '') {
     const AT = achAT();
     if (!AT || !a || a.pc_only || a.soon) return '';
     if (!asked(a) && AT.A.allowed && AT.A.games[a.id] === undefined) return '';
-    const set = achSet(a.id), d = achData(a.id), id = esc(a.id);
-    const head = `<h2>${esc(t('Achievements'))}</h2>`;
+    const set = achSet(a.id), read = achData(a.id), id = esc(a.id);
+    const d = read && note ? AT.asOffered(read) : read;
+    const head = `<h2>${esc(t('Achievements'))}</h2>${note ? `<p class="ph-mut">${esc(note)}</p>` : ''}`;
     if (!d) {
       if (!set) return '';
       const signed = !!(S.account && S.account.signedIn), st = AT.A.status || {};
@@ -1768,19 +1770,22 @@
       return `<div class="ph-panel ph-ach" data-key="ach:${id}">${head}${count}<p class="ph-mut">${esc(line)}</p>${signed ? '' : `<div class="ph-row acts"><button type="button" class="ph-btn sec ph-press" data-act="signin">${esc(t('Sign In'))}</button></div>`}</div>`;
     }
     const p = achParts(d);
+    // Without a list, the one another recomp of the same game has. (`note` is set: that's the one drawn.)
+    if (!p.of && d.offer && !note) return achBox({ id: d.offer.id }, AT.offerLine());
     if (!p.of && !set) return '';
-    const more = p.rows.length + p.bonus.length > ACH_FIRST ? `<div class="ph-row acts"><button type="button" class="ph-btn sec ph-press" data-act="ach-all" data-id="${id}">${esc(t('See All'))}</button></div>` : '';
-    return `<div class="ph-panel ph-ach" data-key="ach:${id}">${head}${achWin(p)}${achSum(p, d)}<div class="ph-achl">${p.rows.slice(0, ACH_FIRST).map((x) => achRow(x, d, p.have, false)).join('')}</div>${more}</div>`;
+    const more = p.rows.length + p.bonus.length > ACH_FIRST ? `<div class="ph-row acts"><button type="button" class="ph-btn sec ph-press" data-act="ach-all" data-id="${id}"${note ? ' data-offered="1"' : ''}>${esc(t('See All'))}</button></div>` : '';
+    return `<div class="ph-panel ph-ach" data-key="ach:${id}">${head}${note ? achOffered(d) : achWin(p) + achSum(p, d)}${AT.sharedLine(d) ? `<p class="ph-mut">${esc(AT.sharedLine(d))}</p>` : ''}<div class="ph-achl">${p.rows.slice(0, ACH_FIRST).map((x) => achRow(x, d, p.have, false)).join('')}</div>${more}</div>`;
   }
-  // Every achievement of a game, with how rare each one is.
-  function achAllSheet(id) {
-    const a = appOf(id), d = achData(id);
-    if (!a || !d) return;
+  // Every achievement of a game, with how rare each one is. `offered`: shown for a recomp without a list.
+  function achAllSheet(id, offered) {
+    const a = appOf(id), read = achData(id);
+    if (!a || !read) return;
+    const d = offered ? achAT().asOffered(read) : read;
     const p = achParts(d);
     const bonus = p.bonus.length ? `<p class="ph-eyebrow" style="margin-top:18px">${esc(t('Bonus'))}</p><div class="ph-achl">${p.bonus.map((x) => achRow(x, d, p.have, true)).join('')}</div>` : '';
-    sheet(`<p class="ph-eyebrow">${esc(t('Achievements'))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${achWin(p)}${achSum(p, d)}
+    sheet(`<p class="ph-eyebrow">${esc(t('Achievements'))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${offered ? achOffered(d) : achWin(p) + achSum(p, d)}
       <div class="ph-achl">${p.rows.map((x) => achRow(x, d, p.have, true)).join('')}</div>${bonus}
-      <button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/achievements/' + encodeURIComponent(id))}" style="margin-top:14px">${ic('globe', 's')}${esc(t('View on the Web'))}</button>`);
+      <button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/achievements/' + encodeURIComponent(d.goes_by || id))}" style="margin-top:14px">${ic('globe', 's')}${esc(t('View on the Web'))}</button>`);
   }
   // How a review says the game ran, in the phone's title case (the desktop keeps its own wording).
   const RV_WORD = { runs: N_('Plays Great'), issues: N_('Has Problems'), broken: N_('Won\'t Run') };
@@ -2799,7 +2804,7 @@
       case 'rel-channel': buzz(); await setStableOnly(id, !!b.dataset.on); return relsSheet(id);
       case 'rel-pick': return relPick(id, b.dataset.tag);
       case 'url': return invoke('open_url', { url: b.dataset.url }).catch(fail);
-      case 'ach-all': return achAllSheet(id);
+      case 'ach-all': return achAllSheet(id, !!b.dataset.offered);
       case 'notes': return notesSheet(id);
       case 'vers': return versSheet(id);
       case 'rels': return relsSheet(id);
@@ -4624,9 +4629,12 @@
   T.event.listen('game', () => soon());
   // New unlocks or a new list for a game whose achievements are showing.
   T.event.listen('ach-changed', ({ payload }) => {
-    const id = payload && idOnPage(payload.game), AT = achAT();
-    if (!id || !AT || AT.A.games[id] === undefined) return;
-    invoke('ach_game', { id, fresh: false }).then((r) => { AT.A.games[id] = r; soon(); }, () => {});
+    const AT = achAT();
+    if (!payload || !AT) return;
+    for (const id of AT.pagesFor(payload.game)) {
+      if (AT.A.games[id] === undefined) continue;
+      invoke('ach_game', { id, fresh: false }).then((r) => { AT.A.games[id] = r; soon(); }, () => {});
+    }
   });
   // A copy made or sent after a game: the Saves tab reads the numbers again.
   for (const ev of ['saves', 'save-sync']) T.event.listen(ev, () => { S.savesAll = null; soon(); });

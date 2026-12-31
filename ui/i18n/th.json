@@ -4543,5 +4543,7 @@
  "Needs {need}": "ต้องมี {need}",
  "{need} is recommended": "แนะนำ {need}",
  "Can't check {need}": "ตรวจสอบ {need} ไม่ได้",
- "Meets {need}": "ผ่าน {need}"
+ "Meets {need}": "ผ่าน {need}",
+ "Shared with {name}: an unlock in one counts in both.": "ใช้ร่วมกับ {name}: ปลดล็อกในเวอร์ชันหนึ่งนับทั้งสองเวอร์ชัน",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "มีรายการความสำเร็จสำหรับเกมนี้อยู่แล้ว ผู้พัฒนาอาจเพิ่มการรองรับเพื่อให้ปลดล็อกได้ด้วยรีคอมป์นี้"
 }

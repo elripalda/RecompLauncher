@@ -4287,5 +4287,7 @@
  "Needs {need}": "Изисква {need}",
  "{need} is recommended": "Препоръчва се {need}",
  "Can't check {need}": "Не може да се провери: {need}",
- "Meets {need}": "Покрива {need}"
+ "Meets {need}": "Покрива {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Споделени с {name}: отключеното в едното се брои и в двете.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "За това заглавие вече има списък с постижения. Разработчикът може да добави поддръжка, за да се отключват с този recomp."
 }

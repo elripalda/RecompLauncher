@@ -4543,5 +4543,7 @@
  "Needs {need}": "Gerekli: {need}",
  "{need} is recommended": "Önerilen: {need}",
  "Can't check {need}": "Denetlenemiyor: {need}",
- "Meets {need}": "Karşılıyor: {need}"
+ "Meets {need}": "Karşılıyor: {need}",
+ "Shared with {name}: an unlock in one counts in both.": "{name} ile ortak: birinde açtığın başarım ikisinde de sayılır.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Bu oyun için hazır bir başarım listesi var. Geliştirici, bu recomp ile açılabilmeleri için destek ekleyebilir."
 }

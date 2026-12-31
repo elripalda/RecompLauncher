@@ -4543,5 +4543,7 @@
  "Needs {need}": "Потрібно: {need}",
  "{need} is recommended": "Рекомендовано: {need}",
  "Can't check {need}": "Не вдається перевірити: {need}",
- "Meets {need}": "Відповідає: {need}"
+ "Meets {need}": "Відповідає: {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Спільні з {name}: відкрите в одній версії зараховується в обох.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Для цієї гри вже є список досягнень. Розробник може додати підтримку, щоб їх можна було відкривати в цьому рекомпі."
 }

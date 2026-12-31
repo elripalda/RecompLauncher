@@ -4543,5 +4543,7 @@
  "Needs {need}": "需要 {need}",
  "{need} is recommended": "建議 {need}",
  "Can't check {need}": "無法檢查 {need}",
- "Meets {need}": "符合 {need}"
+ "Meets {need}": "符合 {need}",
+ "Shared with {name}: an unlock in one counts in both.": "與 {name} 共用：在其中一個解鎖，兩個都算。",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "這款遊戲已有現成的成就清單。開發者可能會加入支援，以便在此重編譯版中解鎖。"
 }

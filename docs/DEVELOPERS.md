@@ -1099,6 +1099,8 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
 - `achievements`: this game's own [achievement list](#achievements-your-list-in-the-file). It needs
   `args`: without them the launcher can't tell which game is played, and nothing unlocks. Its
   [leaderboards](#leaderboards-scores-and-times) go beside it.
+- `achievements_of`: another game whose achievements and leaderboards this one
+  [shares](#achievements_of-share-another-recomps-achievements), in place of lists of its own.
 - `console`: this game's console: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
   recomplauncher.com uses. Shown on its tile and page. In a release with several games, give each
   game its own: a pack has no console itself, so the launcher works it out from its games ("Xbox
@@ -2219,7 +2221,7 @@ A list has 1 to 300 achievements. [examples/achievements.json](examples/achievem
 | --- | --- |
 | One game | At the top of the file |
 | A pack ([`games`](#games-several-games-or-one-game-for-several-consoles)) | In each game's own entry. One at the top counts for nothing |
-| One game in editions | In each edition's own entry. Editions share nothing, so an edition without a list has no achievements |
+| One game in editions | In each edition's own entry. Editions share nothing by themselves: an edition without a list has no achievements, unless it names another's in [`achievements_of`](#achievements_of-share-another-recomps-achievements) |
 
 In a pack it looks like this. The second game has no leaderboards, so it leaves them out:
 
@@ -2282,6 +2284,25 @@ A game can have 1 to 100 leaderboards, and they need `achievements` beside them.
 **A number never changes here either.** Results are stored by it. Give number 1 to another leaderboard, or change its `format` or `lower_is_better`, and the old results are compared with new ones that mean something else. Take a leaderboard out and it's no longer shown; its results are kept, and are back when its number is.
 
 **Leaderboards you already have on our website** stay there, and work as before, until your file has `leaderboards`. From then on the file decides, also when you leave them out again. **Copy as a section** gives you the ones you have, with their numbers, so every player's results stay.
+
+#### `achievements_of`: share another recomp's achievements
+
+Is there another recomp of the same game that has achievements already? Yours can use the same ones, so players keep their progress whichever they play, and everyone is on the same leaderboards. Name that game by the id in its link (`recomplauncher.com/game/<id>`):
+
+```json
+"achievements_of": "my-game-recomp"
+```
+
+For one game of a pack, or one edition, the id is `<recomp id>--<id>`, and your own pack or editions name it in each entry of `games`.
+
+- **Agree on it with the other project first.** Their list is what your players see, and it can change.
+- **Send what their list asks for.** The library has to be in your recomp too. Fire the same event names, and send results to the same leaderboard numbers, in the same format. Rules on memory (`trigger`, `mem`) only work when your recomp gives the library the same console memory: the launcher sends them whatever the list says in `versions`, because those are the other recomp's versions. So check them in yours.
+- **Name the game that has the list**, not one that shares it too.
+- **Don't write `achievements` or `leaderboards` beside it.** Yours would count for nothing.
+
+**You may not have to look for one.** When your file has no achievements and another recomp of the same game has a list yours could use, the launcher's Developer tab names it with the line to add, and your game's Achievements tab shows that list. Nothing in it unlocks in your recomp until you add the line and send its events. Lists of an Xbox 360 game's own achievements aren't offered, and lists with memory rules only to recomps from the same console.
+
+Each result is sent with your recomp's id and version, so a leaderboard can say which one it was made in. An unlock counts once, wherever it was earned first, and Reset Achievements clears it for every recomp that shares the list. Unlocks players earned under your recomp's own id before you added `achievements_of` aren't moved over.
 
 #### Try it on your own PC
 

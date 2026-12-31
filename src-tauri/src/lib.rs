@@ -568,6 +568,52 @@ fn listing_for_copy(cat: &Value, repo: &str, disc: impl FnOnce() -> Option<Strin
     if let [one] = hits.as_slice() { Some((str_of(one, "id").to_string(), "title id")) } else { None }
 }
 
+/// The game a recomp is of, by the game's own name, and its console: the list's, or what a game the
+/// player added says. One game of several goes by its own.
+pub(crate) fn game_and_console(st: &App, id: &str) -> (String, String) {
+    let pick = game_of(st, id);
+    let recomp = pick.as_ref().map_or(id, |p| p.recomp.as_str());
+    let entry = cached_entry(&st.dir, recomp);
+    let origin = str_of(&entry, "origin").to_string();
+    if let Some(p) = &pick {
+        let console = if p.game.console.is_empty() { origin } else { p.game.console.clone() };
+        return (p.game.name.clone(), console);
+    }
+    let listed = str_of(&entry, "game").trim().to_string();
+    if !listed.is_empty() {
+        return (listed, origin);
+    }
+    let added = st.lib.lock().unwrap().installed.get(id).map(|g| g.game.clone());
+    (added.unwrap_or_default(), origin)
+}
+
+/// The game whose achievements a game shares, as its release's file says (`achievements_of`): its own
+/// entry's in a file with "games", else the file's. None: it has its own.
+fn achievements_of(st: &App, id: &str, g: &Installed) -> Option<String> {
+    if let Some(pick) = game_of(st, id) {
+        return ach::shares(&pick.game.achievements_of, id);
+    }
+    let entry = cached_entry(&st.dir, id);
+    if !installed_games(g, &entry).is_empty() {
+        return None;
+    }
+    // No game has a profile on a phone: the list's copy of the file says it there.
+    let file = if cfg!(target_os = "android") { profile::listed(&entry) } else { profile::find_for(g, &entry) };
+    ach::shares(&file?.achievements_of, id)
+}
+
+/// The same, read again and kept. A game that can't be read now (uninstalled, on an unplugged drive)
+/// goes by what its file said last, so its unlocks still show.
+pub(crate) fn shared_achievements(st: &App, id: &str) -> Option<String> {
+    let release = recomp_of(st, id);
+    let g = st.lib.lock().unwrap().installed.get(&release).cloned();
+    let readable = |g: &Installed| cfg!(target_os = "android") || g.path.is_dir();
+    if let Some(g) = g.filter(readable) {
+        ach::set_shared(&st.dir, id, achievements_of(st, id, &g).as_deref());
+    }
+    ach::shared_with(&st.dir, id)
+}
+
 fn catalog_title(entry: &Value) -> Option<String> {
     let ok = |t: &&str| t.trim().len() == 8 && t.trim().chars().all(|c| c.is_ascii_hexdigit());
     ["/title_id", "/achievements/title_id"].iter().filter_map(|k| entry.pointer(k).and_then(Value::as_str)).find(ok).map(|t| t.trim().to_ascii_uppercase())
@@ -5107,6 +5153,11 @@ fn start_game_with_monitor_context(
                 ach_id = lid;
             }
         }
+        let recomp = ach_id.clone();
+        if let Some(shared) = shared_achievements(&st, &full_id) {
+            trail::note(format!("Achievements {full_id}: its file says it shares {shared}'s"));
+            ach_id = shared;
+        }
         let origin = entry.map(|e| str_of(e, "origin").to_string()).unwrap_or_default();
         let folder = entry.and_then(|e| e.get("achievements_folder").and_then(Value::as_str).or_else(|| e.pointer("/achievements/folder").and_then(Value::as_str))).map(str::to_string);
         let mut roots = vec![g.path.clone()];
@@ -5122,9 +5173,9 @@ fn start_game_with_monitor_context(
             Some(_) if menu => None,
             Some(pk) => {
                 let title = Some(pk.game.title_id.clone()).filter(|t| !t.is_empty());
-                ach::start(app, ach::Start { id: &full_id, play_id: id, name: &pk.game.name, version: &g.tag, install: &g.path, origin: &origin, prof: prof.as_ref(), catalog_folder: folder, title, roots })
+                ach::start(app, ach::Start { id: &ach_id, recomp: &recomp, play_id: id, name: &pk.game.name, version: &g.tag, install: &g.path, origin: &origin, prof: prof.as_ref(), catalog_folder: folder, title, roots })
             }
-            None => ach::start(app, ach::Start { id: &ach_id, play_id: id, name: &g.name, version: &g.tag, install: &g.path, origin: &origin, prof: prof.as_ref(), catalog_folder: folder, title, roots }),
+            None => ach::start(app, ach::Start { id: &ach_id, recomp: &recomp, play_id: id, name: &g.name, version: &g.tag, install: &g.path, origin: &origin, prof: prof.as_ref(), catalog_folder: folder, title, roots }),
         }
     };
     if let Some(p) = &ach_session {
@@ -5231,6 +5282,7 @@ fn start_game_with_monitor_context(
     // Which of its games is being played (a recomp that carries several), for the window.
     let game_full = pick.as_ref().map(|_| full_id.clone());
     let ach_game = ach_id.clone();
+    let ach_channel = ach_session.clone();
     // Picked in the release's menu: the time is only the release's, which counts every session.
     let game_sub = pick.as_ref().filter(|_| !menu).map(|p| p.game.id.clone());
     PLAYING_GAME.lock().unwrap().get_or_insert_with(HashMap::new).insert(id.clone(), full_id.clone());
@@ -5358,7 +5410,9 @@ fn start_game_with_monitor_context(
             st.started.lock().unwrap().remove(&id);
             #[cfg(windows)]
             win::forget_game_process(&id);
-            ach::end(&app2, &ach_game);
+            if let Some(channel) = &ach_channel {
+                ach::end(&app2, &ach_game, channel);
+            }
             if let Some(m) = PLAYING_GAME.lock().unwrap().as_mut() {
                 m.remove(&id);
             }
@@ -19998,6 +20052,27 @@ mod tests {
         assert!(st.moving.lock().unwrap().is_empty());
         assert!(free_to_move(&st, "move-in-setup").is_ok());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn hopper_with_file(name: &str, file: Value) -> Installed {
+        let d = std::env::temp_dir().join(format!("rl-shared-ach-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("recomplauncher.json"), file.to_string()).unwrap();
+        Installed { id: "hopper-pc".into(), path: d, ..Default::default() }
+    }
+
+    #[test]
+    fn a_release_that_shares_achievements_says_so_in_its_file() {
+        let g = hopper_with_file("named", json!({ "format": 1, "achievements_of": "hopper-recomp" }));
+        assert_eq!(profile::find_for(&g, &Value::Null).unwrap().achievements_of, "hopper-recomp");
+    }
+
+    #[test]
+    fn a_wrong_achievements_of_costs_nothing_else_of_the_file() {
+        let g = hopper_with_file("wrong", json!({ "format": 1, "achievements_of": 7, "saves": ["{data}/saves"] }));
+        let p = profile::find_for(&g, &Value::Null).unwrap();
+        assert_eq!((p.achievements_of.as_str(), p.saves.len()), ("", 1));
     }
 
     #[test]

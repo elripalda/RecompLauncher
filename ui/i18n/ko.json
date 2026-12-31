@@ -4543,5 +4543,7 @@
  "Needs {need}": "{need} 필요",
  "{need} is recommended": "{need} 권장",
  "Can't check {need}": "{need} 확인 불가",
- "Meets {need}": "{need} 충족"
+ "Meets {need}": "{need} 충족",
+ "Shared with {name}: an unlock in one counts in both.": "{name}와(과) 공유: 한쪽에서 달성하면 양쪽 모두에 반영됩니다.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "이 타이틀에는 이미 업적 목록이 있습니다. 개발자가 지원을 추가하면 이 리컴프에서도 달성할 수 있습니다."
 }
