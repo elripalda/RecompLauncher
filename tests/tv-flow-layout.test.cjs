@@ -141,12 +141,13 @@ test('on Linux each case has a 3D space of its own, stacked nearest the one in f
 
 test("Linux's view of the row is the view .tv-flow gives elsewhere (worked out from where the row stands)", () => {
   // The Linux rule's perspective point, 0.06 * (H - 216) / fk + 369px down the row, comes from these.
-  assert.match(css, /\.tv-flow\{height:calc\(var\(--H,1080px\) - 216px\);margin:0;perspective:1200px;perspective-origin:50% 56%\}/);
-  assert.ok(css.includes('top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2)}'));
+  assert.match(css, /\.tv-flow\{height:calc\(var\(--H,1080px\) - 216px\);margin:0;perspective:1200px;perspective-origin:50% calc\(56% \+ var\(--tabs,0px\) \/ 2\)\}/);
+  assert.ok(css.includes('top:calc((var(--H,1080px) - 216px + var(--tabs,0px) - 738px * var(--fk,1)) / 2)}'));
   assert.ok(css.includes('.tv-flow-row{transform-origin:50% 0;scale:var(--fk,1) var(--fk,1) var(--fk,1);'));
-  for (const [H, fk] of [[1080, 1], [1000, 0.93], [800, 0.68], [1440, 1]]) {
-    const hf = H - 216, rowTop = (hf - 738 * fk) / 2;
-    assert.ok(Math.abs((0.56 * hf - rowTop) / fk - (0.06 * hf / fk + 369)) < 1e-9);
+  // The Library's tabs over it move the row and the point it's seen from down together.
+  for (const [H, fk, tabs] of [[1080, 1, 0], [1000, 0.93, 0], [800, 0.68, 0], [1440, 1, 0], [1080, 0.88, 92]]) {
+    const hf = H - 216, rowTop = (hf + tabs - 738 * fk) / 2;
+    assert.ok(Math.abs((0.56 * hf + tabs / 2 - rowTop) / fk - (0.06 * hf / fk + 369)) < 1e-9);
   }
 });
 

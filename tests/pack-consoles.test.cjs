@@ -120,9 +120,9 @@ test('Big Picture\'s console choices count what the Catalog finds under each', (
 test('every console the Library offers keeps when picked, and finds a game', () => {
   const library = { duo: { id: 'duo' }, ghc: { id: 'ghc' }, solo: { id: 'solo' } };
   const c = load([DUO, GHC, SOLO], { gameSets: EDITIONS, library });
-  Object.assign(c, { savedItems: () => [], needsCopySetup: () => false, favs: () => [] });
+  Object.assign(c, { savedItems: () => [], N_: (s) => s, gameCount: (l) => l.length, parentId: (id) => id.split('--')[0], needsCopySetup: () => false, favs: () => [] });
   c.expandLib();
-  vm.runInContext(['libFilterOk', 'libList'].map((name) => fn(app, name)).join('\n') + line(app, 'libConsoles'), c);
+  vm.runInContext(require('./library-tabs.cjs') + ['libFilterOk', 'libList'].map((name) => fn(app, name)).join('\n') + line(app, 'libConsoles'), c);
   const offered = [...vm.runInContext('libConsoles()', c)].sort();
   assert.deepEqual(offered, ['n64', 'ps2', 'ps4', 'switch', 'x360']);
   for (const o of offered) {
@@ -134,9 +134,9 @@ test('every console the Library offers keeps when picked, and finds a game', () 
 
 test('the Library offers the console of a game that is saved but not installed', () => {
   const c = load([DUO, SOLO], { gameSets: EDITIONS, library: { solo: { id: 'solo' } } });
-  Object.assign(c, { savedItems: () => [{ g: { id: 'duo' }, a: c.byId('duo'), saved: true }], needsCopySetup: () => false, favs: () => [] });
+  Object.assign(c, { savedItems: () => [{ g: { id: 'duo' }, a: c.byId('duo'), saved: true }], N_: (s) => s, gameCount: (l) => l.length, parentId: (id) => id.split('--')[0], needsCopySetup: () => false, favs: () => [] });
   c.expandLib();
-  vm.runInContext(['libFilterOk', 'libList'].map((name) => fn(app, name)).join('\n') + line(app, 'libConsoles'), c);
+  vm.runInContext(require('./library-tabs.cjs') + ['libFilterOk', 'libList'].map((name) => fn(app, name)).join('\n') + line(app, 'libConsoles'), c);
   assert.deepEqual([...vm.runInContext('libConsoles()', c)].sort(), ['n64', 'ps4', 'switch']);
   c.S.lib.origin = 'ps4';
   assert.deepEqual([...c.libList().map((x) => x.a.id)], ['duo']);
