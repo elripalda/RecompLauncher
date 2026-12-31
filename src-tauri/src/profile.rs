@@ -1947,7 +1947,8 @@ fn key_line(format: &str, key: &str) -> regex_lite::Regex {
         regex_lite::Regex::new(&format!(r"^(\s*{k}\s*=\s*)([^;#]*?)(\s*(?:[;#].*)?)$")).unwrap()
     } else {
         // A text can be in '...' or '''...''' too, and a path in it can have a space or a #.
-        regex_lite::Regex::new(&format!(r#"^(\s*{k}\s*=\s*)((?:'''.*?'''|"[^"]*"|'[^']*'|[^#\s])*)(.*)$"#)).unwrap()
+        // A \" inside "..." is part of the text.
+        regex_lite::Regex::new(&format!(r#"^(\s*{k}\s*=\s*)((?:'''.*?'''|"(?:\\.|[^"])*"|'[^']*'|[^#\s])*)(.*)$"#)).unwrap()
     }
 }
 
@@ -5873,6 +5874,18 @@ mod tests {
         f.set("three", "'''D:/x y'''");
         f.save().unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "one = 'D:/x y' # mine\nthree = '''D:/x y'''\n");
+    }
+
+    #[test]
+    fn toml_escaped_quotes_are_part_of_their_value() {
+        let d = tmp("toml-escaped-quotes");
+        let p = d.join("a.toml");
+        std::fs::write(&p, r#"k = "say \"'hello\"' later" # mine"#).unwrap();
+        let mut f = File::open(p.clone(), "toml");
+        assert_eq!(f.get("k").as_deref(), Some(r#""say \"'hello\"' later""#));
+        f.set("k", r#""x""#);
+        f.save().unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "k = \"x\" # mine\n");
     }
 
     #[test]
