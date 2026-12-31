@@ -687,7 +687,7 @@ struct Live {
     /// The game connected (with the key) at least once.
     ever: bool,
     #[cfg(all(unix, not(target_os = "android")))]
-    socket: Option<PathBuf>,
+    socket: SessionSocket,
 }
 
 static LIVE: Mutex<Option<HashMap<String, Live>>> = Mutex::new(None);
@@ -772,13 +772,17 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     let voids: Vec<String> = list.as_ref().and_then(|l| l.get("voids")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
     let voided = voided(s.prof, s.install, &voids);
     let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-    let (name, listener, key) = match open_channel(&session) {
+    let (channel, listener, key) = match open_channel(&session) {
         Ok(x) => x,
         Err(e) => {
             crate::trail::note(format!("Achievements {}: no channel ({e})", s.id));
             return None;
         }
     };
+    #[cfg(all(unix, not(target_os = "android")))]
+    let name = channel.path.to_string_lossy().into_owned();
+    #[cfg(any(windows, target_os = "android"))]
+    let name = channel;
     with_store(&st.dir, |d| {
         d.sessions.insert(session.clone(), Session { id: session.clone(), game: s.id.into(), version: s.version.into(), started, checkins: vec![started], casual: (!voided.is_empty()).then(|| format!("voids:{}", voided.join(","))), ..Default::default() });
         // Old sessions with nothing left to send.
@@ -798,7 +802,7 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
             session: session.clone(), name: s.name.into(), version: s.version.into(), paused: None, tx: None, connected: false, hello: None, log: VecDeque::new(), peeks: HashMap::new(), list: list.clone(), fresh: fresh_rx, voided: voided.clone(),
             casual: None, save_loaded: None, stop: vec![stop_tx], burst: vec![], rex_done: None, channel: name.clone(), key, ever: false,
             #[cfg(all(unix, not(target_os = "android")))]
-            socket: Some(PathBuf::from(&name)),
+            socket: channel,
         })
     });
     log_line(s.id, "*", &format!("session {session} on {}{}", shown_channel(&name), if voided.is_empty() { String::new() } else { format!(" (Casual: {} on)", voided.join(", ")) }));
@@ -901,9 +905,7 @@ fn end_now(app: &AppHandle, game: &str) -> Option<(String, Option<tokio::sync::o
         let _ = s.send(());
     }
     #[cfg(all(unix, not(target_os = "android")))]
-    if let Some(p) = &l.socket {
-        let _ = std::fs::remove_file(p);
-    }
+    drop(l.socket);
     with_store(&app.state::<App>().dir, |d| {
         if let Some(x) = d.sessions.get_mut(&l.session) {
             x.ended = Some(now());
@@ -980,19 +982,53 @@ fn same_key(line: &[u8], key: &str) -> bool {
 }
 
 #[cfg(all(unix, not(target_os = "android")))]
-fn open_channel(session: &str) -> std::io::Result<(String, Listener, Option<String>)> {
-    // Short: a socket's path has to fit in about 100 characters (Mac's temp folder is long).
-    let dir = std::env::temp_dir().join("RecompLauncher");
-    std::fs::create_dir_all(&dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+struct SessionSocket {
+    path: PathBuf,
+    private: Option<PathBuf>,
+}
+
+#[cfg(all(unix, not(target_os = "android")))]
+impl Drop for SessionSocket {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+        // A normal temp folder may hold other sessions. Only the fallback belongs to this one.
+        if let Some(root) = &self.private {
+            let _ = std::fs::remove_dir(root.join("RecompLauncher"));
+            let _ = std::fs::remove_dir(root);
+        }
     }
-    let path = dir.join(format!("{}.sock", &session[..12.min(session.len())]));
-    let _ = std::fs::remove_file(&path);
-    let l = tokio::net::UnixListener::bind(&path)?;
-    Ok((path.to_string_lossy().into_owned(), l, None))
+}
+
+#[cfg(all(unix, not(target_os = "android")))]
+fn open_channel(session: &str) -> std::io::Result<(SessionSocket, Listener, Option<String>)> {
+    open_channel_in(&std::env::temp_dir(), session)
+}
+
+#[cfg(all(unix, not(target_os = "android")))]
+fn open_channel_in(temp: &Path, session: &str) -> std::io::Result<(SessionSocket, Listener, Option<String>)> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
+    let id = &session[..12.min(session.len())];
+    let file = format!("{id}.sock");
+    let dir = temp.join("RecompLauncher");
+    let path = dir.join(&file);
+    // The whole socket path must fit in about 100 bytes on Macs, and games get it as text.
+    let socket = if path.to_str().is_some_and(|s| s.len() < 100) {
+        std::fs::create_dir_all(&dir)?;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        let _ = std::fs::remove_file(&path);
+        SessionSocket { path, private: None }
+    } else {
+        // /tmp can be shared. Create a private folder and never reuse someone else's.
+        let root = Path::new("/tmp").join(format!("rl-{id}"));
+        std::fs::DirBuilder::new().mode(0o700).create(&root)?;
+        let dir = root.join("RecompLauncher");
+        let socket = SessionSocket { path: dir.join(file), private: Some(root) };
+        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        socket
+    };
+    let listener = Listener::bind(&socket.path)?;
+    Ok((socket, listener, None))
 }
 
 /// Waits for the game to connect (it may never), then reads its lines until it goes. A game that
@@ -4485,7 +4521,8 @@ mod tests {
         rt.block_on(async {
             let sid = new_session_id();
             assert_eq!(sid.len(), 16);
-            let (name, listener, key) = open_channel(&sid).unwrap();
+            let (socket, listener, key) = open_channel(&sid).unwrap();
+            let name = socket.path.to_string_lossy().into_owned();
             assert!(name.len() < 100);
             // A PC channel is a socket only this user can reach: no key to send first.
             assert!(key.is_none());
@@ -4512,8 +4549,38 @@ mod tests {
             read_line(&mut r, &mut b).await.unwrap();
             assert_eq!(serde_json::from_slice::<Value>(&b).unwrap()["id"], 3);
             client.await.unwrap();
-            let _ = std::fs::remove_file(&name);
+            drop(socket);
+            assert!(!Path::new(&name).exists());
         });
+    }
+
+    #[cfg(all(unix, not(target_os = "android")))]
+    #[test]
+    fn a_long_temp_folder_still_allows_an_achievement_connection() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let sid = new_session_id();
+            let long = std::env::temp_dir().join("long".repeat(40));
+            let (socket, listener, _) = open_channel_in(&long, &sid).unwrap();
+            let root = socket.private.clone().unwrap();
+            assert!(socket.path.ends_with(format!("RecompLauncher/{}.sock", &sid[..12])));
+            let _client = tokio::net::UnixStream::connect(&socket.path).await.unwrap();
+            let (_conn, _) = listener.accept().await.unwrap();
+            drop(socket);
+            assert!(!root.exists());
+        });
+    }
+
+    #[cfg(all(unix, not(target_os = "android")))]
+    #[test]
+    fn the_short_channel_path_never_reuses_an_existing_folder() {
+        let sid = new_session_id();
+        let root = Path::new("/tmp").join(format!("rl-{}", &sid[..12]));
+        std::fs::create_dir(&root).unwrap();
+        let long = std::env::temp_dir().join("long".repeat(40));
+        let err = open_channel_in(&long, &sid).err().unwrap();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        std::fs::remove_dir(root).unwrap();
     }
 
     #[test]
