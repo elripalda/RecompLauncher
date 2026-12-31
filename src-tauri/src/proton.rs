@@ -88,12 +88,12 @@ pub fn windows_path(p: &Path) -> String {
 
 /// The other way: a file a Windows program named, on this PC. A name without a drive stays as it is.
 pub fn on_this_pc(name: &str) -> PathBuf {
-    let slashed = name.replace('\\', "/");
-    match slashed.split_once(':') {
-        Some(("Z" | "z", rest)) => PathBuf::from(rest),
-        Some(("C" | "c", rest)) => drive_c().map_or_else(|| PathBuf::from(name), |c| c.join(rest.trim_start_matches('/'))),
-        _ => PathBuf::from(name),
+    if let Some(p) = linux_path(name) {
+        return PathBuf::from(p);
     }
+    let on_c = name.strip_prefix("C:").or_else(|| name.strip_prefix("c:")).zip(drive_c());
+    let Some((rest, drive)) = on_c else { return PathBuf::from(name) };
+    drive.join(rest.replace('\\', "/").trim_start_matches('/'))
 }
 
 fn drive_c() -> Option<PathBuf> {
@@ -627,7 +627,6 @@ pub fn windows_program_file(pid: u32) -> Option<PathBuf> {
 
 /// A Windows path as Linux has it: Wine's Z: is the whole PC. None on another drive. One without a
 /// drive stays relative.
-#[cfg(any(target_os = "linux", test))]
 fn linux_path(windows: &str) -> Option<String> {
     let path = windows.replace('\\', "/");
     match path.split_once(':') {
