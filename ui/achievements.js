@@ -225,6 +225,14 @@
     }, t('Reset achievements'));
   }
 
+  // Whether the player has Mastered or Beaten a game, as its page says it on every screen.
+  // Mastered is the core's own count against today's list, not the website's award, which stays
+  // once given even after a list grows: one achievement unlocked of a list that has more since
+  // isn't Mastered here.
+  function standing(d) {
+    const mastered = !!d.mastered;
+    return { mastered, beaten: !mastered && !!(d.mine || {}).beaten };
+  }
   // What a game's page shows of its achievements, on the desktop and in Big Picture.
   function partsOf(d) {
     const list = d.list && Array.isArray(d.list.achievements) ? d.list.achievements : [];
@@ -259,7 +267,7 @@
     const boards = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : [];
     if (boards.length && A.web[id] === undefined) { A.web[id] = null; loadWeb(id); }
     const pct = of ? Math.round((got / of) * 100) : 0;
-    const mastered = !!(d.mastered || mine.mastered), beaten = !mastered && !!mine.beaten;
+    const { mastered, beaten } = standing(d);
     // A ReXGlue game is watched through its own unlock file, not the library's channel.
     const live = d.rex === true ? t('Watching the game\'s unlock file: unlocks show as the game saves them.') : d.rex === false ? t('Waiting for the game\'s first unlock.') : d.connected ? t('The game is connected: unlocks show as they happen.') : t('The game is running. It hasn\'t connected (it may not have achievements built in yet).');
     const testing = d.testing ? t('You\'re testing your draft list from the List Builder. Unlocks here don\'t count toward your points, and they clear when testing ends.') : '';
@@ -1270,6 +1278,7 @@ Your account's Terms and Privacy still apply.`;
     rarityText,
     rarityOf,
     partsOf,
+    standing,
     hideUnlocked,
     isBonus,
     topOf,

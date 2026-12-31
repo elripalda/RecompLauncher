@@ -94,7 +94,7 @@ test('Big Picture takes the best from there too', () => {
   const d = { list: { leaderboards: [board] } }, web = { leaderboards: [{ id: 7, ...BOARD }] };
   const c = vm.createContext({ ...words, S: { account: { user: { username: 'Ada' } } }, achBar: () => '', android: () => false });
   vm.runInContext([line(ach, 'topOf', '  '), line(ach, 'nameIn', '  '), fn(ach, 'myBest', '  '), fn(tv, 'achGameTV', '  ')].join('\n'), c);
-  c.window = { achTV: { game: () => d, partsOf: () => parts, topOf: vm.runInContext('topOf', c), nameIn: vm.runInContext('nameIn', c), myBest: c.myBest, fmtValue: String, A: { web: { hopper: web } } } };
+  c.window = { achTV: { game: () => d, partsOf: () => parts, standing: () => ({}), topOf: vm.runInContext('topOf', c), nameIn: vm.runInContext('nameIn', c), myBest: c.myBest, fmtValue: String, A: { web: { hopper: web } } } };
   assert.match(c.achGameTV('hopper'), /Your Best<\/span><em>70<\/em>/);
 });
 

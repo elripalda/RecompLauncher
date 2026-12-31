@@ -18,7 +18,8 @@ function page(d, ui = {}) {
     ${arrow('rarityText')}
     ${arrow('rarityOf')}
     ${fn(ach, 'partsOf')}
-    const window = { achTV: { game: () => d, partsOf, rarityOf, topOf: () => [], A: { web: {} } } };
+    ${fn(ach, 'standing')}
+    const window = { achTV: { game: () => d, partsOf, standing, rarityOf, topOf: () => [], A: { web: {} } } };
     ${fn(tv, 'achGameTV')}
     return achGameTV('g');`);
   return make({ settings: { ui } }, d);
