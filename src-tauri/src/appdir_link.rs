@@ -44,16 +44,16 @@ fn places(data: &Path) -> Vec<PathBuf> {
 fn link_in(places: &[PathBuf], id: &str, exe: &Path, install: &Path) -> Option<PathBuf> {
     let root = exe.parent()?;
     let name = link_name(id, root, install);
-    let mut usable = places.iter().filter(|p| p.is_absolute() && !cut_by_scripts(p)).map(|p| p.join(&name));
-    if needed(exe) {
-        return usable.find(|link| point(link, root));
+    let links: Vec<PathBuf> = places.iter().filter(|p| p.is_absolute() && !cut_by_scripts(p)).map(|p| p.join(&name)).collect();
+    // Every link the game had follows it, also to a folder that needs none: a settings file can have
+    // the link's path in it.
+    for link in links.iter().filter(|link| link.is_symlink()) {
+        point(link, root);
     }
-    // The game was moved to a folder that needs none: a link it had follows it, for a settings file
-    // the game wrote the link's path into.
-    usable.filter(|link| link.is_symlink()).for_each(|link| {
-        point(&link, root);
-    });
-    None
+    if !needed(exe) {
+        return None;
+    }
+    links.into_iter().find(|link| point(link, root))
 }
 
 /// The same name at every start, wherever the library is. An AppImage in a folder of the game's
@@ -95,16 +95,29 @@ fn cut_by_scripts(p: &Path) -> bool {
 /// Whether the AppImage's start script, or one of the hooks it reads, uses $APPDIR where nothing
 /// quotes it: as a word of its own or right after a bracket, `$($APPDIR/tool)`.
 fn used_without_quotes(root: &Path) -> bool {
-    let start = std::fs::read(root.join("AppRun")).unwrap_or_default();
-    if !start.starts_with(b"#!") {
+    if !is_script(&root.join("AppRun")) {
         return false;
     }
+    let start = std::fs::read(root.join("AppRun")).unwrap_or_default();
     let hooks = root.join("apprun-hooks").read_dir().into_iter().flatten().flatten().filter_map(|e| std::fs::read(e.path()).ok());
     std::iter::once(start).chain(hooks).any(|script| {
         let text = String::from_utf8_lossy(&script);
-        let mut uses = text.match_indices("$APPDIR").chain(text.match_indices("${APPDIR"));
-        uses.any(|(at, _)| text[..at].ends_with(|c: char| c.is_whitespace() || c == '(' || c == '`'))
+        text.lines().filter(|line| !line.trim_start().starts_with('#')).any(line_uses_it_without_quotes)
     })
+}
+
+fn line_uses_it_without_quotes(line: &str) -> bool {
+    let starts_a_word = |c: char| c.is_whitespace() || "(`;|&".contains(c);
+    let mut uses = line.match_indices("$APPDIR").chain(line.match_indices("${APPDIR"));
+    uses.any(|(at, _)| at == 0 || line[..at].ends_with(starts_a_word))
+}
+
+/// Only the first two bytes: an AppRun can be the game itself, hundreds of megabytes big.
+fn is_script(file: &Path) -> bool {
+    use std::io::Read;
+    let mut first = [0; 2];
+    let read = std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut first));
+    read.is_ok() && first == *b"#!"
 }
 
 #[cfg(all(test, unix))]
@@ -280,6 +293,32 @@ mod tests {
         fs::remove_file(&link).unwrap();
         assert_eq!(p.link(&root).unwrap(), link, "the same path");
         assert_eq!(fs::read_to_string(save).unwrap(), "42");
+    }
+
+    #[test]
+    fn a_link_in_the_second_place_follows_the_game_too() {
+        let p = Place::new("both");
+        let places = [p.0.join("data/appdir"), p.0.join("running/appdir")];
+        let old = p.image("Old Library/Game", CUT);
+        let second = link_in(&places[1..], "game", &old.join("AppRun"), &old).unwrap();
+        let new = p.image("New Library/Game", CUT);
+        assert_eq!(link_in(&places, "game", &new.join("AppRun"), &new), Some(places[0].join("game")));
+        assert_eq!(second.read_link().unwrap(), new);
+    }
+
+    #[test]
+    fn a_line_that_starts_with_it_or_has_it_after_a_semicolon_is_cut() {
+        assert!(line_uses_it_without_quotes("$APPDIR/tool"));
+        assert!(line_uses_it_without_quotes("set -e;$APPDIR/tool"));
+        assert!(line_uses_it_without_quotes("cd /&&${APPDIR}/tool"));
+        assert!(!line_uses_it_without_quotes("cd / && \"$APPDIR/tool\""));
+    }
+
+    #[test]
+    fn a_comment_about_the_folder_needs_no_link() {
+        let p = Place::new("comment");
+        let root = p.image("Recomp Library/Game", "#!/bin/sh\n  # where $APPDIR is\nexec \"$APPDIR/tool\"\n");
+        assert_eq!(p.link(&root), None);
     }
 
     #[test]
