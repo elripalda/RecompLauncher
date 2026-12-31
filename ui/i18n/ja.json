@@ -1266,6 +1266,8 @@
  "Take it off this device": "この端末から削除",
  "Taken before every update: the saves in its folder.": "アップデートのたびに作成されます：フォルダー内のセーブデータ。",
  "Taken out of your Library. Your folder is still there.": "ライブラリから外しました。フォルダーはそのまま残っています。",
+
+ "{name} is out of your Library. The app itself stays.": "{name} をライブラリから外しました。アプリ自体はそのまま残ります。",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "ブラウザーで 1 分ほどで済みます。recompstore.com と同じアカウントです。",
  "Takes it out of your Library. You choose whether its folder goes too.": "ライブラリから外します。フォルダーも削除するかどうかを選べます。",
  "Talk about the beta with the other testers and see what's coming next.": "ほかのテスターとベータ版について話したり、次に何が来るかを確認したりできます。",

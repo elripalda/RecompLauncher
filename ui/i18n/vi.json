@@ -1266,6 +1266,8 @@
  "Take it off this device": "Gỡ khỏi thiết bị này",
  "Taken before every update: the saves in its folder.": "Được tạo trước mỗi lần cập nhật: dữ liệu lưu trong thư mục của trò chơi.",
  "Taken out of your Library. Your folder is still there.": "Đã gỡ khỏi Thư viện. Thư mục của bạn vẫn còn đó.",
+
+ "{name} is out of your Library. The app itself stays.": "{name} không còn trong Thư viện của bạn. Bản thân ứng dụng vẫn còn.",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "Chỉ mất một phút trong trình duyệt. Đây là cùng tài khoản với recompstore.com.",
  "Takes it out of your Library. You choose whether its folder goes too.": "Gỡ khỏi Thư viện. Bạn chọn có xóa luôn thư mục hay không.",
  "Talk about the beta with the other testers and see what's coming next.": "Trò chuyện về bản beta với những người thử nghiệm khác và xem điều gì sắp đến.",

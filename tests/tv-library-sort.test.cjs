@@ -93,7 +93,7 @@ function sizedPage({ sizes = {}, known = null, view = 'library', many = 0 } = {}
     ...Object.fromEntries(['expandLib', 'ambient', 'fit', 'fitAll', 'movePill', 'moveTabPill', 'setTone', 'growGrid', 'edBar', 'keepInView', 'conTipSide', 'flowFront'].map((n) => [n, () => {}])),
   });
   c.window = c;
-  const appCode = [line(app, 'saved'), line(app, 'MEASURE'), app.match(/^async function measureGames\([^]*?^}/m)[0], ...['savedItems', 'sortBySize', 'sortLib'].map((n) => fn(app, n))];
+  const appCode = [line(app, 'saved'), line(app, 'MEASURE'), line(app, 'roomOf'), app.match(/^async function measureGames\([^]*?^}/m)[0], ...['savedItems', 'sortBySize', 'sortLib'].map((n) => fn(app, n))];
   const tvCode = [line(tv, 'installed'), fn(tv, 'libTabRow'), fn(tv, 'pageLibrary'), fn(tv, 'draw'), fn(tv, 'focus'), 'let lazyN = 0;', fn(tv, 'grid'), (tv.match(/^  window\.tvMeasured = [^]*?^  };$/m) || [''])[0], 'VIEWS.library = pageLibrary;'];
   vm.runInContext([require('./play-order.cjs'), require('./added-games.cjs'), require('./library-tabs.cjs'), ...appCode, ...tvCode].join('\n'), c);
   c.draw();

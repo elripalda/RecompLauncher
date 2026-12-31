@@ -1266,6 +1266,8 @@
  "Take it off this device": "Le retirer de cet appareil",
  "Taken before every update: the saves in its folder.": "Faites avant chaque mise à jour : les sauvegardes de son dossier.",
  "Taken out of your Library. Your folder is still there.": "Retiré de votre bibliothèque. Votre dossier est toujours là.",
+
+ "{name} is out of your Library. The app itself stays.": "{name} n'est plus dans votre bibliothèque. L'application elle-même reste.",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "Ça prend une minute dans votre navigateur. C'est le même compte que sur recompstore.com.",
  "Takes it out of your Library. You choose whether its folder goes too.": "Le retire de votre bibliothèque. Vous choisissez si son dossier est supprimé aussi.",
  "Talk about the beta with the other testers and see what's coming next.": "Discutez de la bêta avec les autres testeurs et découvrez ce qui arrive.",

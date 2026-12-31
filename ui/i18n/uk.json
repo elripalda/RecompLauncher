@@ -1266,6 +1266,8 @@
  "Take it off this device": "Видалити з цього пристрою",
  "Taken before every update: the saves in its folder.": "Створюються перед кожним оновленням: збереження в папці гри.",
  "Taken out of your Library. Your folder is still there.": "Прибрано з бібліотеки. Твоя папка на місці.",
+
+ "{name} is out of your Library. The app itself stays.": "{name} більше немає в бібліотеці. Сам застосунок залишається.",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "Це займе хвилину в браузері. Це той самий обліковий запис, що й на recompstore.com.",
  "Takes it out of your Library. You choose whether its folder goes too.": "Прибирає її з бібліотеки. Видаляти її папку чи ні, вирішуєш ти.",
  "Talk about the beta with the other testers and see what's coming next.": "Обговорюй бету з іншими тестувальниками й дізнавайся, що буде далі.",

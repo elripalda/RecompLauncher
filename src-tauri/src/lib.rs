@@ -7,6 +7,7 @@
 #![cfg_attr(mobile, allow(dead_code, unused_assignments))]
 
 pub mod ach;
+mod ach_section;
 #[cfg(target_os = "android")]
 pub mod android;
 pub mod adopt;
