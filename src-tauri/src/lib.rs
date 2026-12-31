@@ -1435,11 +1435,12 @@ async fn ig_view(st: State<'_, App>, id: String, variant: String, round: u64) ->
 }
 
 /// How the store checked one exact file of a release: `{check, link, file}` (see scans.rs), for the
-/// label beside it everywhere, with the name of the file it's about. `file` and `sha256`: the file the player has, as its record says. With
-/// `next`, the file an install of that release would get (or `file`, the Linux or the Windows build
-/// to choose from), looked up in the release itself. None when the store doesn't have the recomp (any
-/// more): the window shows no label then, whatever it said before. An error when it can't be told
-/// (offline with nothing kept): the window leaves the label as it was.
+/// label beside it everywhere, with the name of the file it's about. `file` and `sha256`: the file
+/// the player has, as its record says. With `next`, the file an install of that release would get (or
+/// `file`, the Linux or the Windows build to choose from), looked up in the release itself. None when
+/// the store doesn't have the recomp (any more): the window shows no label then, whatever it said
+/// before. An error when it can't be told (offline with nothing kept): the window leaves the label as
+/// it was.
 #[tauri::command]
 async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<String>, sha256: Option<String>, next: Option<bool>, force: Option<bool>) -> Res<Option<Value>> {
     let said = |v: scans::Verdict, link: String, file: String| Ok(Some(json!({ "check": v.word(), "link": link, "file": file })));
