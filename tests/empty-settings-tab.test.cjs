@@ -50,7 +50,7 @@ function settingsPage(looks, failed = false) {
   const env = {
     S: { os: 'windows', setup: { g: { ...EMPTY, actions: [] } }, looks: { g: looks }, library: {} }, Looks, window: { Looks }, looksHere: () => true,
     byId: () => ({ id: 'g', name: 'G' }), loadSetup() {}, loadLooks() {}, tvSettingRows: () => [], t: String, tf: String, esc: String, svg: () => '',
-    backdrop: () => '', gameBar: () => '', region: String, pageHead: (title, sub) => sub, hints: () => '',
+    backdrop: () => '', gameBar: () => '', region: String, pageHead: (title, sub) => sub, hints: () => '', settingName: String, changeDot: () => '',
   };
   return new Function(...Object.keys(env), `${src}\nreturn pageGameSettings('g');`)(...Object.values(env));
 }

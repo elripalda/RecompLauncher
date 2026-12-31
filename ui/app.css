@@ -106,7 +106,8 @@ body.mac .topbar{padding-right:14px}
 .offline-pill{height:26px;padding:0 10px;border-radius:999px;display:inline-flex;align-items:center;font:700 11px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#f3d48f;background:rgba(245,184,61,.12);border:1px solid rgba(245,184,61,.35)}
 main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;position:relative;scroll-behavior:auto}
 /* Room at the bottom while the download pill floats there, so nothing stays hidden under it. */
-body.isl-on main::after{content:'';display:block;height:84px}
+body:is(.isl-on,.setbar-on) main::after{content:'';display:block;height:84px}
+body.isl-on.setbar-on main::after{height:148px}
 .page{width:100%;max-width:2400px;margin:0 auto;padding:46px 40px 110px;display:flex;flex-direction:column;gap:30px}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap}
 .head h1{font-size:34px}
@@ -806,6 +807,15 @@ button.prog.su-prog:focus-visible,.prog.su-prog:focus-visible{outline:2px solid 
 @keyframes islIn{from{opacity:0;transform:translateY(14px) scale(.94)}}
 @keyframes islOut{to{opacity:0;transform:translateY(8px) scale(.96)}}
 .isl{display:flex;align-items:center;gap:12px;width:min(440px,80vw);padding:8px 14px 8px 8px;border-radius:24px;background:rgba(20,31,51,.94);backdrop-filter:blur(20px);border:1px solid var(--line2);box-shadow:0 18px 44px -12px rgba(0,0,0,.8);text-align:left;position:relative;overflow:hidden;animation:islIn .4s var(--ease) both;transition:background .2s}
+/* A game's settings that aren't saved yet, and the dot on each row that changed. */
+.setbar{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 20px;border-radius:24px;background:var(--card2);border:1px solid var(--line2);box-shadow:0 18px 44px -12px rgba(0,0,0,.8);animation:islIn .36s var(--ease) both}
+.setbar[hidden]{display:none}
+/* The island lies over an open window, but the bar belongs to the page under that window. */
+body:has(.scrim) .setbar{opacity:.22;pointer-events:none}
+.setbar b{font-size:14px;margin-inline-end:10px;white-space:nowrap}
+.setbar .btn{min-width:84px}
+body.light .setbar{box-shadow:0 12px 40px rgba(14,22,38,.18)}
+.set-new{display:inline-block;width:7px;height:7px;margin-inline-start:8px;border-radius:50%;background:var(--cyan);vertical-align:2px}
 .isl:hover{background:rgba(34,39,50,.96)}
 .isl .th{width:34px;height:46px;border-radius:9px;overflow:hidden;flex:none;background:var(--card3)}
 .isl .th img{width:100%;height:100%;object-fit:cover;display:block}

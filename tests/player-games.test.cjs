@@ -121,7 +121,7 @@ test('Play starts the game once its file is picked again', async () => {
   const env = {
     S: { uninstalling: new Set(), running: new Set(), library: {}, os: 'windows' },
     STARTING: new Map(), STARTING_SHOWS_MS: 1000, paintStarting: () => {},
-    parentId: () => 'emu', subOf: () => true, isMissing: () => false, updateBuildDue: () => false, askNewOpts: async () => false,
+    parentId: () => 'emu', subOf: () => true, isMissing: () => false, updateBuildDue: () => false, askNewOpts: async () => false, saveGameSettings: async () => true,
     document: { body: { classList: { contains: () => false } } }, window: {},
     invoke: async (cmd) => { starts.push(cmd); if (starts.length === 1) throw new Error('NEED_FILE|D:/old/one.iso'); },
     fileGone: async (id, file, play) => play(),

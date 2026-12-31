@@ -1,5 +1,6 @@
-//! What the launcher has under way that closing it would cut short. The question before it closes
-//! (closing.rs), also for its own update, says each one in a line of its own.
+//! What the launcher has under way that closing it would cut short, and what would be lost. The
+//! question before it closes (closing.rs), also for its own update, says each one in a line of its
+//! own.
 //!
 //! Left out, because closing loses nothing of it: a save being copied or sent to the cloud after a
 //! game (marked, and finished at the next start), a paused download, and what the launcher fetches
@@ -30,6 +31,8 @@ pub enum Kind {
     /// Files of a save going where the game reads them.
     Save,
     Convert,
+    /// Settings of a game the player changed and hasn't saved.
+    Settings,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -67,6 +70,15 @@ impl Drop for Doing {
     }
 }
 
+/// The games with settings that aren't saved: those changes are only in the page
+/// (settings-draft.js), which says so each time it's another list.
+static UNSAVED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[tauri::command]
+pub fn settings_unsaved(ids: Vec<String>) {
+    *UNSAVED.lock().unwrap() = ids;
+}
+
 /// Everything under way now, by kind and then by id, so the list reads the same each time.
 pub fn now(st: &App) -> Vec<Work> {
     let mut out = setups();
@@ -77,6 +89,7 @@ pub fn now(st: &App) -> Vec<Work> {
     out.extend(ids(&st.uninstalling).into_iter().map(|id| Work::new(Kind::Uninstall, id)));
     out.extend(mods());
     out.extend(DOING.lock().unwrap().iter().map(|(_, w)| w.clone()));
+    out.extend(UNSAVED.lock().unwrap().iter().map(|id| Work::new(Kind::Settings, id)));
     out.sort_by(|a, b| (a.kind as u8, &a.id).cmp(&(b.kind as u8, &b.id)));
     out
 }
@@ -266,5 +279,14 @@ mod tests {
         assert_eq!(found(&st, "unf-disc.rvz"), [Work::new(Kind::Convert, "unf-disc.rvz")]);
         drop(one);
         assert!(found(&st, "unf-disc.rvz").is_empty());
+    }
+
+    #[test]
+    fn unsaved_settings_are_listed_until_the_page_says_they_arent() {
+        let st = app("unfinished-settings");
+        settings_unsaved(vec!["unf-settings".into()]);
+        assert_eq!(found(&st, "unf-settings"), [Work::new(Kind::Settings, "unf-settings")]);
+        settings_unsaved(vec![]);
+        assert!(found(&st, "unf-settings").is_empty());
     }
 }

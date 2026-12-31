@@ -5,7 +5,7 @@
 
 const T = window.__TAURI__;
 // A game of a recomp that carries several is asked about as its recomp, except for what's its own (games.js).
-const invoke = (cmd, args) => { args = gameArgs(cmd, args); return cmd === 'game_setup' ? T.core.invoke(cmd, args).then(screenLabels) : T.core.invoke(cmd, args); };
+const invoke = (cmd, args) => { args = gameArgs(cmd, args); return /^game_(setup|settings_try)$/.test(cmd) ? T.core.invoke(cmd, args).then(screenLabels) : T.core.invoke(cmd, args); };
 // A game's settings: Match My Screen, the launcher's own last choice, in the player's language.
 function screenLabels(su) {
   for (const o of (su && su.settings) || []) if (o.screen && o.choices.length) o.choices[o.choices.length - 1] = tf('Match my screen · {size}', { size: o.screen });
@@ -4735,6 +4735,8 @@ async function readSetup(id, quiet) {
   if (!quiet) S.setup[id] = 'loading';
   let found = null, error = null;
   try { found = await invoke('game_setup', { id }); } catch (e) { error = e; }
+  // What the player changed and hasn't saved stays on the page.
+  if (!error && draftOf(id)) await layChanges(id, found);
   // A newer read started, or the copy changed meanwhile: whoever waits gets the newer answer.
   if (SETUP_READ_NO[id] !== n) return SETUP_READS[id] || loadSetup(id);
   S.setup[id] = found;
@@ -6008,7 +6010,7 @@ function gameSettingRows(id, su, seg) {
     last = g;
     if (o.bindings) return head + bindRows(id, o);
     const ctl = o.slider ? `<div class="gslider"><input type="range" min="${o.slider.min}" max="${o.slider.max}" step="${o.slider.step}" value="${slideAt(o.slider)}" data-gslide data-id="${esc(id)}" data-k="${esc(o.id)}" aria-label="${esc(o.label)}"${o.applies ? '' : ' disabled'}><output>${esc(o.slider.value)}</output></div>` : seg(o);
-    return `${head}<div class="set-row${o.applies ? '' : ' off'}"><div class="k"><b>${esc(o.label)}</b><span>${esc(optionHelp(o))}</span></div>${ctl}</div>`;
+    return `${head}<div class="set-row${o.applies ? '' : ' off'}"><div class="k"><b>${esc(o.label)}${changeDot(id, o.id)}</b><span>${esc(optionHelp(o))}</span></div>${ctl}</div>`;
   }).join('');
   return rows + (hasAdv ? `<div class="set-adv"><button type="button" class="btn" data-act="gadv" data-id="${esc(id)}">${esc(open ? t('Hide Advanced Options') : t('Show Advanced Options'))}</button></div>` : '');
 }
@@ -6080,7 +6082,7 @@ function bindRows(id, o) {
     const chips = a.keys.map((k, i) => `<span class="kchip${at(i) ? ' cap' : ''}"><button type="button" class="kc" data-act="bindcap" data-id="${esc(id)}" data-k="${esc(o.id)}" data-a="${ai}" data-i="${i}"${off}>${at(i) ? waiting(a) : esc(k)}</button><button type="button" class="kx" data-act="bindclear" data-id="${esc(id)}" data-k="${esc(o.id)}" data-a="${ai}" data-i="${i}" aria-label="${esc(tf('Clear {key}', { key: k }))}"${off}>${XMARK}</button></span>`);
     if (a.keys.length < b.max) chips.push(`<button type="button" class="kc kadd${at(a.keys.length) ? ' cap' : ''}" data-act="bindcap" data-id="${esc(id)}" data-k="${esc(o.id)}" data-a="${ai}" data-i="${a.keys.length}" aria-label="${esc(tf('Add a key for {action}', { action: a.label }))}"${off}>${at(a.keys.length) ? waiting(a) : '+'}</button>`);
     const d = dupes(a);
-    return `<div class="set-row kb-row"><div class="k"><b>${esc(a.label)}</b>${d.length ? `<span class="kdup">${esc(tf('Also used by {action}', { action: d.join(', ') }))}</span>` : ''}</div><div class="kchips">${chips.join('')}</div></div>`;
+    return `<div class="set-row kb-row"><div class="k"><b>${esc(a.label)}${changeDot(id, `${o.id}|${a.key}`)}</b>${d.length ? `<span class="kdup">${esc(tf('Also used by {action}', { action: d.join(', ') }))}</span>` : ''}</div><div class="kchips">${chips.join('')}</div></div>`;
   }).join('');
   return `<div class="kb${o.applies ? '' : ' off'}"><div class="set-row kb-head"><div class="k"><b>${esc(o.label)}</b><span>${esc(o.help)}</span></div><button type="button" class="btn" data-act="bindreset" data-id="${esc(id)}" data-k="${esc(o.id)}"${b.changed && o.applies ? '' : ' disabled'}>${esc(t('Reset to Default'))}</button></div>${rows}</div>`;
 }
@@ -6092,12 +6094,10 @@ function redrawSetup(id) {
   if (S.view === 'game' && S.arg === id && $('#g-body')) showTab(S.tab); else render(true);
   if (window.tvRefresh) window.tvRefresh();
 }
-async function bindSet(id, k, ai, keys) {
+// `pressed`: the place in `keys` of one just pressed. The core gives it the game's own name.
+async function bindSet(id, k, ai, keys, pressed) {
   const o = bindingOf(id, k), a = o && o.bindings.actions[ai];
-  if (!a) return;
-  try { a.keys = await invoke('set_game_binding', { id, setting: k, action: a.key, keys }); } catch (e) { fail(e); }
-  forgetSetup(id);
-  await loadSetup(id);
+  if (a) await changeSetting(id, { kind: 'keys', setting: k, action: a.key, keys, pressed });
 }
 // One action's key i (a new one when i is past the last): the next key pressed.
 function bindAsk(id, k, ai, i, onWait) {
@@ -6109,15 +6109,15 @@ function bindAsk(id, k, ai, i, onWait) {
     S.bindCap = null;
     if (onWait) onWait(null);
     if (!name) return redrawSetup(id);
-    const keys = [...a.keys];
-    keys[Math.min(i, keys.length)] = name;
-    bindSet(id, k, ai, keys);
+    const keys = [...a.keys], at = Math.min(i, keys.length);
+    keys[at] = name;
+    bindSet(id, k, ai, keys, at);
   });
 }
 window.bindAsk = bindAsk;
 window.bindSet = bindSet;
 window.bindDupes = bindDupes;
-// A slider moved: written at once (by drag, on release; by keys, a moment after the last press).
+// ---------- sliders: a drag counts once it is let go, a key press at once ----------
 const stepPlaces = (st) => { const d = String(st).split('.')[1]; return d ? Math.min(10, d.length) : 0; };
 const slidePlaces = (sl) => Math.max(stepPlaces(sl.step), stepPlaces(sl.min));
 // Where a slider stands: at its lowest while the game has no number for it. 0 is a number.
@@ -6137,32 +6137,18 @@ function sliderOf(el) {
   const su = S.setup[el.dataset.id];
   return su && su !== 'loading' ? (su.settings || []).find((o) => o.id === el.dataset.k && o.slider) : null;
 }
-const slideWrites = {}; // the moves the game doesn't have yet, by game and setting
-// Shows a slider's new value at once and writes it: now, or `wait` ms after the last press. A value
-// that can't be saved goes back to the one the game has.
-function slideSave(id, o, v, wait, show) {
-  const sl = o.slider, key = id + '|' + o.id, before = slideWrites[key];
-  const move = slideWrites[key] = { kept: before ? before.kept : sl.value };
-  if (before) clearTimeout(before.timer);
-  sl.value = v.toFixed(slidePlaces(sl));
-  show(sl.value);
-  const write = async () => {
-    try { move.kept = await invoke('set_game_slider', { id, setting: o.id, value: v }); } catch (e) { fail(e); }
-    // Moved again meanwhile: that move shows its own value.
-    const newer = slideWrites[key];
-    if (newer !== move) { if (newer) newer.kept = move.kept; return; }
-    delete slideWrites[key];
-    sl.value = move.kept;
-    show(sl.value);
-  };
-  if (wait) move.timer = setTimeout(write, wait); else write();
+// Shows a slider's new value at once. It waits for Save, as every setting does.
+function slideSet(id, o, v, show) {
+  o.slider.value = v.toFixed(slidePlaces(o.slider));
+  show(o.slider.value);
+  return changeSetting(id, { kind: 'slider', setting: o.id, value: v });
 }
-function slideTo(el, v, later) {
+function slideTo(el, v) {
   const o = sliderOf(el);
   if (!o) return;
   const out = el.parentNode.querySelector('output');
   const show = (text) => { el.value = slideAt(o.slider); if (out) out.textContent = text; };
-  slideSave(el.dataset.id, o, slideWithin(o.slider, v), later ? 300 : 0, show);
+  slideSet(el.dataset.id, o, slideWithin(o.slider, v), show);
 }
 document.addEventListener('input', (e) => {
   const el = e.target.closest && e.target.closest('input[data-gslide]');
@@ -6182,15 +6168,8 @@ document.addEventListener('keydown', (e) => {
   if (!o || el.disabled) return;
   e.preventDefault();
   e.stopPropagation();
-  slideTo(el, slideStep(o.slider, e.key === 'ArrowRight' || e.key === 'ArrowUp'), true);
+  slideTo(el, slideStep(o.slider, e.key === 'ArrowRight' || e.key === 'ArrowUp'));
 }, true);
-async function setGameSetting(id, k, i) {
-  try { await invoke('set_game_setting', { id, setting: k, choice: Number(i) }); } catch (e) { return fail(e); }
-  forgetSetup(id);
-  await loadSetup(id);
-  if (S.view === 'game' && S.arg === id && $('#g-body')) showTab(S.tab); else render(true);
-  if (window.tvRefresh) window.tvRefresh();
-}
 
 // ---------- looks: ReShade filters, previewed on the game's own picture ----------
 async function loadLooks(id) {
@@ -6198,19 +6177,20 @@ async function loadLooks(id) {
   S.looks[id] = 'loading';
   try { S.looks[id] = await invoke('looks_info', { id }); } catch (e) { S.looks[id] = { ok: false, why: String(e && e.message ? e.message : e) }; }
   await Looks.ready;
+  showLook(id);
   if (S.view === 'game' && S.arg === id && S.tab === 'looks') refreshGame();
   if (window.tvRefresh) window.tvRefresh();
 }
 // The same for a game whose page is up: its Looks tab stays as it is until the new answer is in,
-// and the shader picked in the window stays picked (setLook may still be saving it).
+// and a shader picked but not saved yet stays picked.
 async function rereadLooks(id) {
   if (!S.looks[id] || S.looks[id] === 'loading') return;
   let found;
   try { found = await invoke('looks_info', { id }); } catch (e) { return; }
   const li = S.looks[id];
   if (!li || li === 'loading') return;
-  const picked = 'look' in li ? { look: li.look, amount: li.amount } : {};
-  Object.assign(li, found, picked);
+  Object.assign(li, found);
+  showLook(id);
 }
 function forgetLooks(id) {
   if (S.looks[id] !== 'loading') delete S.looks[id];
@@ -6236,7 +6216,7 @@ function looksTab(a) {
   const pic = li.shot ? t('Your latest screenshot.') : t('The game\'s banner. Take a screenshot while you play (F12) to see shaders on the game itself.');
   const src = steadyText([pic, pic + ' ' + t('Drag across the picture to compare.')], look ? 1 : 0);
   const amountHint = steadyText([t('Pick a shader first.'), t('How strong the shader is.')], look ? 1 : 0);
-  const amountRow = `<div class="lk-amtrow${look ? '' : ' off'}"><div class="k"><b>${esc(t('Amount'))}</b>${amountHint}</div>
+  const amountRow = `<div class="lk-amtrow${look ? '' : ' off'}"><div class="k"><b>${esc(t('Amount'))}${changeDot(id, '@amount')}</b>${amountHint}</div>
         <div class="lk-amt"><span>${esc(t('Light'))}</span><input type="range" min="0" max="100" step="5" value="${li.amount}" data-lk-amount="${esc(id)}"${look ? '' : ' disabled'} aria-label="${esc(t('Amount'))}"><span>${esc(t('Strong'))}</span></div></div>`;
   // The picture and its strength on one side, every shader in a short list beside it: one look
   // at the tab shows them all, and picking one never scrolls the picture away.
@@ -6254,7 +6234,7 @@ function looksTab(a) {
     <p class="lk-src">${src}</p>
     ${amountRow}
     </div>
-    <div class="lk-list" role="radiogroup" aria-label="${esc(t('Shader'))}">${all.map((l) => `<button type="button" role="radio" class="lk-item" aria-checked="${l.id === cur}" data-act="look" data-id="${esc(id)}" data-look="${esc(l.id)}"><span class="lk-th"><canvas data-look-th="${esc(l.id)}"></canvas></span><span class="lk-txt"><b>${esc(t(l.name))}</b><span>${esc(t(l.blurb))}</span></span></button>`).join('')}</div>
+    <div class="lk-list" role="radiogroup" aria-label="${esc(t('Shader'))}">${all.map((l) => `<button type="button" role="radio" class="lk-item" aria-checked="${l.id === cur}" data-act="look" data-id="${esc(id)}" data-look="${esc(l.id)}"><span class="lk-th"><canvas data-look-th="${esc(l.id)}"></canvas></span><span class="lk-txt"><b>${esc(t(l.name))}${l.id === cur ? changeDot(id, '@look') : ''}</b><span>${esc(t(l.blurb))}</span></span></button>`).join('')}</div>
     </div>
     <div class="card">
       ${crt ? `<div class="set-row"><div class="k"><b>${esc(t('Scanlines'))}</b><span>${esc(origin ? tf('{n} lines, like the {console} sent to a TV.', { n: li.lines, console: origin }) : tf('{n} lines, like the console sent to a TV.', { n: li.lines }))}</span></div></div>` : ''}
@@ -6321,17 +6301,6 @@ async function paintLooks(only) {
     for (const c of $$('[data-look-th]', box)) { sizeCanvas(c, 16 / 9); Looks.draw(c, img, c.dataset.lookTh, c.dataset.lookTh === (li.look || '') ? amount : 70, li.lines, 1.7); }
   }
 }
-async function setLook(id, look, amount) {
-  const li = S.looks[id];
-  if (!li || li === 'loading') return;
-  const was = { look: li.look, amount: li.amount };
-  li.look = look;
-  if (amount != null) li.amount = amount;
-  try { await invoke('set_look', { id, look, amount: amount != null ? amount : null }); } catch (e) { Object.assign(li, was); fail(e); }
-  if (S.library[id]) { S.library[id].look = li.look; S.library[id].look_amount = li.amount; }
-  if (amount == null) refreshGame();
-  if (window.tvRefresh) window.tvRefresh();
-}
 document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.matches('[data-lk-split]')) { el.closest('.lk-view').style.setProperty('--x', el.value + '%'); return; }
@@ -6344,10 +6313,7 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.matches('[data-act="dl-limit"]')) { saveUi({ dl_limit: Number(el.value) || 0 }).then(sendLimits); return; }
   if (el.matches('[data-act="proxy-mode"]')) { if (el.value === 'custom') { S.proxyMode = 'custom'; setSection('network', false); } else saveProxy(el.value); return; }
-  if (el.matches('[data-lk-amount]')) {
-    const id = el.dataset.lkAmount, v = Number(el.value);
-    setLook(id, (S.looks[id] || {}).look || '', v).then(() => paintLooks());
-  }
+  if (el.matches('[data-lk-amount]')) changeSetting(el.dataset.lkAmount, { kind: 'amount', amount: Number(el.value) });
 });
 addEventListener('resize', () => { if (S.view === 'game' && S.tab === 'looks') { cancelAnimationFrame(lookFrame); lookFrame = requestAnimationFrame(() => paintLooks()); } });
 
@@ -8224,6 +8190,7 @@ function pinDrag() {
 pinDrag();
 // The island at the bottom: what's downloading, always in view.
 function paintIsland() {
+  paintSettingsBar();
   const el = $('#isl');
   if (!el) return;
   const ids = Object.keys(S.jobs);
@@ -8585,6 +8552,7 @@ async function refreshState() {
   S.missing = new Set(st.missing || []);
   const gk = gameSetKey();
   if (S.gameKey !== gk) { S.gameKey = gk; await loadGameSets(); S.gameSetsV = (S.gameSetsV || 0) + 1; } else expandLib();
+  dropUninstalled();
   for (const id of Object.keys(S.library)) byId(id);
   // The core's list of jobs is the truth: one it no longer has is over (unless it was only just
   // started here), and one that just ended here isn't brought back by an answer sent a moment before.
@@ -10461,12 +10429,12 @@ async function playGame(id, program, built) {
 }
 window.playGame = playGame;
 async function playGame2(id, program, built) {
-  // A look just picked in TV mode is saved before the game starts with it.
-  if (window.tvFlushLooks) await window.tvFlushLooks();
   // Cloud saves: asked once per game, and a newer save from another PC put in place first.
   if (window.beforePlay && !(await beforePlay(id))) return;
   const other = [...S.running].find((x) => x !== id && parentId(x) !== parentId(id) && !subOf(x));
   const go2 = async (replace) => {
+    // It starts with the settings on screen, or not at all: why it can't save them is said.
+    if (!(await saveGameSettings(id, true))) return;
     try {
       await invoke('play', { id, replace, bigPicture: document.body.classList.contains('tv-on'), program: program || null });
       // Android doesn't say when the game closes: the launcher coming back is the end (more.js).
@@ -12213,7 +12181,7 @@ async function crashModal(p) {
     if (x.dataset.x === 'dotnet') invoke('open_url', { url: dotnetUrl }).catch(fail);
     if (x.dataset.x === 'python') invoke('open_url', { url: S.os === 'linux' ? 'https://www.python.org/downloads/source/' : 'https://www.python.org/downloads/windows/' }).catch(fail);
     if (x.dataset.x === 'manage') { close(); S.nextTab = 'installed'; go('game', p.id); }
-    if (x.dataset.x === 'nolook') { close(); if (!S.looks[p.id] || S.looks[p.id] === 'loading') S.looks[p.id] = { look: g.look, amount: g.look_amount }; await setLook(p.id, ''); playGame(p.id); }
+    if (x.dataset.x === 'nolook') { close(); await changeSetting(p.id, { kind: 'look', look: '' }); playGame(p.id); }
     if (x.dataset.x === 'vcredist') { close(); installVcredist(); }
     if (x.dataset.x === 'dxruntime') invoke('open_url', { url: 'https://www.microsoft.com/en-us/download/details.aspx?id=35' }).catch(fail);
     if (x.dataset.x === 'geproton') { close(); geInstall(); }
@@ -13094,12 +13062,14 @@ async function act(el, e) {
     case 'about-update': return checkLauncher(el);
     case 'cl-more': S.clShown = (S.clShown || CHANGELOG_STEP) + CHANGELOG_STEP; return setSection('changelog', false);
     case 'pick-copy': return pickCopy(id, !!el.dataset.folder);
-    case 'gset': return setGameSetting(id, el.dataset.k, el.dataset.i);
+    case 'gset': return changeSetting(id, { kind: 'choice', setting: el.dataset.k, choice: Number(el.dataset.i) });
+    case 'set-save': return saveGameSettings(id);
+    case 'set-discard': return discardGameSettings(id);
     case 'bindcap': return bindAsk(id, el.dataset.k, Number(el.dataset.a), Number(el.dataset.i));
     case 'bindclear': { const o = bindingOf(id, el.dataset.k), a = o && o.bindings.actions[Number(el.dataset.a)]; if (a) bindSet(id, el.dataset.k, Number(el.dataset.a), a.keys.filter((_, j) => j !== Number(el.dataset.i))); return; }
-    case 'bindreset': { try { await invoke('reset_game_bindings', { id, setting: el.dataset.k }); } catch (e) { fail(e); } forgetSetup(id); return loadSetup(id); }
+    case 'bindreset': return changeSetting(id, { kind: 'defaults', setting: el.dataset.k });
     case 'gadv': { await saveUi({ adv_open: Object.assign({}, (S.settings.ui || {}).adv_open || {}, { [id]: !advOpen(id) }) }, true); if (S.view === 'game' && S.arg === id && $('#g-body')) showTab(S.tab); else render(true); return; }
-    case 'look': return setLook(id, el.dataset.look);
+    case 'look': return changeSetting(id, { kind: 'look', look: el.dataset.look });
     case 'gaction': {
       const run = async () => { try { const r = await invoke('game_action', { id, action: el.dataset.k }); if (r) toast(t(r)); } catch (err) { fail(err); } };
       if (!el.classList.contains('danger')) return run();
@@ -13291,7 +13261,7 @@ document.addEventListener('change', (e) => {
   const s = e.target.closest('select[data-act]');
   if (!s) return;
   if (s.dataset.act === 'tvmonitor') return saveSettings({ tv_monitor: s.value });
-  if (s.dataset.act === 'gsel') return setGameSetting(s.dataset.id, s.dataset.k, s.value);
+  if (s.dataset.act === 'gsel') return changeSetting(s.dataset.id, { kind: 'choice', setting: s.dataset.k, choice: Number(s.value) });
   if (s.dataset.act === 'lang') return setLanguage(s.value);
   if (s.dataset.act === 'clock') return saveUi({ clock: s.value });
   if (s.dataset.act === 'sort-sel') { S.find.sort = s.value; S.find.picked = true; return updateDiscover(); }
@@ -13917,7 +13887,7 @@ T.event.listen('game', ({ payload: p }) => {
     // ReShade may have been downloaded for it, and there may be new screenshots to preview on.
     forgetLooks(p.id);
     // Its own menu may have changed its settings while it ran: read again (nothing is written).
-    if (S.setup[p.id] && S.setup[p.id] !== 'loading') { forgetSetup(p.id); loadSetup(p.id); }
+    if (S.setup[p.id] && S.setup[p.id] !== 'loading') rereadSetup(p.id);
     modsFreeAgain(p.id, p.game);
   }
   refreshState().then(() => render(true));
