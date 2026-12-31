@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 const vm = require('node:vm');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
@@ -54,7 +55,7 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     ...more,
   });
   const starting = app.match(/^const STARTING = [^]*?^async function whileStarting\([^]*?^}/m)[0];
-  vm.runInContext([starting, app.match(/^const isMissing = .*$/m)[0], ...['status', 'actions', 'tile', 'playGame', 'playGame2'].map(fn), ...['mainActs', 'mainButton', 'mainItem', 'mainWords', 'heroText'].map(tvFn), tvLine('heroKick'), tvLine('playButton'), tvLine('actItem')].join('\n'), c);
+  vm.runInContext([ADDED, starting, app.match(/^const isMissing = .*$/m)[0], ...['status', 'actions', 'tile', 'playGame', 'playGame2'].map(fn), ...['mainActs', 'mainButton', 'mainItem', 'mainWords', 'heroText'].map(tvFn), tvLine('heroKick'), tvLine('playButton'), tvLine('actItem')].join('\n'), c);
   const draw = {
     page: () => c.actions({ id: 'g' }, 'big'),
     home: () => c.actions({ id: 'g' }, 'big', { lone: true }),
