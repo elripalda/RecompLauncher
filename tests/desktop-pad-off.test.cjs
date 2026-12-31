@@ -125,13 +125,13 @@ function phone(on, layout = false) {
     TV: { on: false, hinted: true },
     lastPad: { b: '', t: 0 }, padTwin: () => false, padAt: 0,
     performance: { now: () => 10000 },
-    document: { hasFocus: () => true, querySelector: () => null },
+    document: { hasFocus: () => true, querySelector: () => null, querySelectorAll: () => [] },
     window: layout ? { phoneOn: () => true, phonePad: (b) => got.push(`phone:${b}`) } : {},
     phoneBp: () => ({ on: () => on, enter: (byPad) => got.push(`enter:${byPad}`), pad: (b) => got.push(`pad:${b}`) }),
     enter: () => got.push('big-screen'),
     got,
   });
-  vm.runInContext(fn(tv, 'pad'), c);
+  vm.runInContext(fn(tv, 'dialogTook') + fn(tv, 'pad'), c);
   return c;
 }
 

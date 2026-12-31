@@ -282,6 +282,10 @@ struct Store {
 /// most likely a gamer picture): not an achievement, so no popup and nothing kept or sent.
 pub const NATIVE_ID_MAX: u32 = 0xFFFF;
 
+/// The first number for an achievement a developer adds to an Xbox 360 game: above every number the
+/// game's own can have.
+pub const X360_ADDED_FROM: u64 = 100_001;
+
 /// One-time fixes to a store written by an older launcher.
 /// 1: native unlocks marked "earlier" may have come from another game's unlock file (the watcher
 /// used to take the newest file it saw before it knew the game's title id), and the remembered
@@ -523,13 +527,25 @@ fn entries(list: &Value) -> Vec<Value> {
 /// sent (native_list), and with no list at all those names are the list.
 pub fn effective(dir: &Path, game: &str, list: Option<Value>) -> Option<Value> {
     let names = with_store(dir, |d| (d.native.get(game).cloned().unwrap_or_default(), false));
+    with_names(game, list, &names)
+}
+
+/// A list for an Xbox 360 game that only has what its developer added, none of the game's own.
+fn only_added(list: &Value) -> bool {
+    let all = entries(list);
+    let added = |a: &Value| num(a, "id").is_some_and(|id| id >= X360_ADDED_FROM) && a.get("native").is_none();
+    list.get("console").and_then(Value::as_str) == Some("x360") && !all.is_empty() && all.iter().all(added)
+}
+
+fn with_names(game: &str, list: Option<Value>, names: &[Value]) -> Option<Value> {
     if names.is_empty() {
         return list;
     }
     let mut l = list.unwrap_or_else(|| json!({"format": 1, "game": game, "source": "native", "console": "x360"}));
     let have = entries(&l);
-    let filled: Vec<Value> = if have.is_empty() {
-        names.iter().map(|n| { let mut e = n.clone(); if e.get("points").is_none() { e["points"] = json!(points_of(n)); } e }).collect()
+    let filled: Vec<Value> = if have.is_empty() || only_added(&l) {
+        let own = names.iter().map(|n| { let mut e = n.clone(); if e.get("points").is_none() { e["points"] = json!(points_of(n)); } e });
+        own.chain(have).collect()
     } else {
         have.into_iter()
             .map(|mut e| {
@@ -569,6 +585,10 @@ fn mastered_card(name: &str, list: Option<&Value>) -> Value {
 
 /// Every achievement in the game unlocked: by the list's ids, or a native list's "total".
 fn all_unlocked(list: Option<&Value>, have: &std::collections::HashSet<u32>) -> bool {
+    // The game's own count too, and which those are isn't known yet.
+    if list.is_some_and(only_added) {
+        return false;
+    }
     let all = list.map(entries).unwrap_or_default();
     let ids: Vec<u32> = all.iter().filter(|a| !is_bonus(a)).filter_map(|a| num(a, "id")).map(|x| x as u32).collect();
     if !ids.is_empty() || !all.is_empty() {
@@ -3283,10 +3303,10 @@ pub fn ach_test_toast(app: AppHandle, id: String, mastered: Option<bool>) {
     let dir = app.state::<App>().dir.clone();
     let id = achievements_id(&dir, id);
     let list = effective(&dir, &id, list_for(&dir, &id));
-    let first = list.as_ref().map(entries).unwrap_or_default().into_iter().next();
     if mastered.unwrap_or(false) {
-        toast(&app, json!({"title": id, "mastered": true, "points": list.as_ref().map(entries).unwrap_or_default().iter().map(points_of).sum::<u64>()}));
+        toast(&app, mastered_card(&game_name(&app, &id), list.as_ref()));
     } else {
+        let first = list.as_ref().map(entries).unwrap_or_default().into_iter().next();
         toast(&app, json!({"title": first.as_ref().and_then(|a| a.get("title").and_then(Value::as_str)).unwrap_or("Feather Light"), "points": first.as_ref().map(points_of).unwrap_or(10), "game": id}));
     }
 }
@@ -4283,6 +4303,65 @@ mod tests {
         // Bonus achievements don't count for Mastered.
         assert!(all_unlocked(Some(&json!({"achievements": [{"id": 1}, {"id": 2}, {"id": 9, "bonus": true}]})), &have));
         assert!(!all_unlocked(Some(&json!({"achievements": [{"id": 9, "bonus": true}]})), &have));
+    }
+
+    fn x360_list(ids: &[u32]) -> Value {
+        let list: Vec<Value> = ids.iter().map(|id| json!({"id": id, "title": format!("Achievement {id}")})).collect();
+        json!({"console": "x360", "achievements": list})
+    }
+
+    /// What a game with two achievements of its own sends.
+    fn own_names() -> [Value; 2] {
+        [json!({"id": 1, "title": "First Blood", "gamerscore": 10}), json!({"id": 2, "title": "The End", "gamerscore": 100})]
+    }
+
+    fn mastered_with(list: Value, names: &[Value], have: &[u32]) -> bool {
+        all_unlocked(with_names("hopper", Some(list), names).as_ref(), &have.iter().copied().collect())
+    }
+
+    #[test]
+    fn the_games_own_achievements_stand_beside_the_developers() {
+        let l = with_names("hopper", Some(x360_list(&[100_001])), &own_names()).unwrap();
+        let ids: Vec<u64> = entries(&l).iter().filter_map(|a| num(a, "id")).collect();
+        assert_eq!(ids, [1, 2, 100_001]);
+    }
+
+    #[test]
+    fn the_developers_own_alone_dont_make_mastered() {
+        assert!(!mastered_with(x360_list(&[100_001]), &own_names(), &[100_001]));
+    }
+
+    #[test]
+    fn the_developers_own_and_the_games_make_mastered() {
+        assert!(mastered_with(x360_list(&[100_001]), &own_names(), &[1, 2, 100_001]));
+    }
+
+    #[test]
+    fn before_the_game_sent_its_names_the_developers_own_dont_make_mastered() {
+        assert!(!mastered_with(x360_list(&[100_001]), &[], &[100_001]));
+    }
+
+    #[test]
+    fn a_list_with_some_of_the_games_own_gets_no_more_of_them() {
+        assert!(mastered_with(x360_list(&[1]), &own_names(), &[1]));
+        assert!(mastered_with(x360_list(&[1, 100_001]), &own_names(), &[1, 100_001]));
+    }
+
+    #[test]
+    fn a_high_number_naming_a_native_one_is_the_games_own() {
+        let mut list = x360_list(&[100_001]);
+        list["achievements"][0]["native"] = json!(1);
+        assert!(mastered_with(list, &own_names(), &[100_001]));
+    }
+
+    #[test]
+    fn the_mastered_popup_adds_the_games_own_points_to_the_developers() {
+        let mut list = x360_list(&[100_001, 100_002]);
+        list["achievements"][0]["points"] = json!(25);
+        list["achievements"][1]["points"] = json!(50);
+        list["achievements"][1]["bonus"] = json!(true);
+        let all = with_names("hopper", Some(list), &own_names());
+        assert_eq!(mastered_card("Hopper", all.as_ref())["points"], 5 + 50 + 25);
     }
 
     #[test]

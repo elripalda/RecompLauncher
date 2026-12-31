@@ -92,7 +92,7 @@ pub(crate) fn to_update(st: &App, m: &Manifest, id: &str) -> Res<Installed> {
 
 /// Why the program can't be updated right now: it's open, or something works on its files.
 pub(crate) fn update_blocked(st: &App, id: &str) -> Res<()> {
-    crate::mods_blocked(st, id).map_or(Ok(()), |why| Err(Error::Msg(why.into())))
+    crate::folder_busy(st, id).map_or(Ok(()), |why| Err(Error::Msg(why.into())))
 }
 
 /// A new version put in the place of a plugin's program: all of it or none (see swap). Its {data}
@@ -100,11 +100,7 @@ pub(crate) fn update_blocked(st: &App, id: &str) -> Res<()> {
 /// checked download. `manifest`: the recomplauncher.json the plugin brings for it.
 pub(crate) async fn update(st: &App, m: &Manifest, id: &str, file: PathBuf, staging: PathBuf, sha256: String, manifest: Option<Vec<u8>>) -> Res<Installed> {
     // Held before it's asked whether the program is open: a Play from now on is refused.
-    let Some(_held) = crate::start_moving(st, id) else { return Err(Error::Msg(crate::MOVING.into())) };
-    let busy = crate::game_in_use(st, id).or_else(|| crate::uninstalling(st, id).then_some(crate::UNINSTALLING));
-    if let Some(why) = busy {
-        return Err(Error::Msg(why.into()));
-    }
+    let _held = crate::free_to_move(st, id)?;
     let old = to_update(st, m, id)?;
     // The settings the player picked on its page that are kept in one of the program's own files.
     let kept = profile_of(&old).map(|p| p.kept(&old.path)).unwrap_or_default();

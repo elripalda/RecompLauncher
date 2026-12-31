@@ -16,7 +16,7 @@ const looks = [appFn('checkedAgo'), appFn('checkAllState'), app.match(/^const CH
 
 function downloadsContext(launcherUpd, updatesItself = true) {
   const c = vm.createContext({
-    ...tvDownloadsParts, parentId: (id) => id.split('--')[0],
+    ...tvDownloadsParts, parentId: (id) => id.split('--')[0], updateOf: (id) => c.S.updates[id.split('--')[0]],
     S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, updatesItself, settings: {}, version: '0.90.0-beta.39', buildQ: [] },
     // No builds here: these tests are about downloads and the launcher's own update.
     buildsNow: () => [], buildBar: () => '',
@@ -24,11 +24,11 @@ function downloadsContext(launcherUpd, updatesItself = true) {
     t: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
-    Date, CSS: { escape: String }, invoke: async () => null, storeTag: (a) => a.tag, byId: () => null, N_: (s) => s,
+    Date, CSS: { escape: String }, invoke: async () => null, storeTag: (a) => a.tag, byId: (id) => ({ id, name: id }), N_: (s) => s,
     verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
     hints: (list) => `<footer>${list.map(([k, l]) => `[${k}] ${l}`).join(' · ')}</footer>`,
-    libAppOf: (id) => ({ id, name: id }), SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', progress: () => '', cleanMsg: String,
+    SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', progress: () => '', cleanMsg: String,
     sfx: () => {}, calls: [],
   });
   c.selfUpdate = () => c.calls.push('selfUpdate');
@@ -67,7 +67,7 @@ test('pressing A on the launcher row starts the same selfUpdate as the desktop',
 
 function checkedRow(check) {
   const c = downloadsContext(null);
-  c.S.dlHist = [{ id: 'prime', tag: 'v0.0.11', file: 'prime.zip', sha256: 'aa' }];
+  c.S.dlHist = [{ id: 'prime', when: 1, tag: 'v0.0.11', file: 'prime.zip', sha256: 'aa' }];
   c.S.scans['prime@v0.0.11|have|prime.zip|aa'] = { check, link: 'https://www.virustotal.com/gui/file/aa' };
   return c.pageDownloads();
 }
@@ -129,7 +129,7 @@ function pressOn(view) {
   c.saverClose = () => false; // no screensaver up
   withKeyboard(c);
   c.startTook = () => false; // its start scene is over
-  vm.runInContext(fn(tv, 'press'), c);
+  vm.runInContext(fn(tv, 'dialogTook') + fn(tv, 'press'), c);
   return c;
 }
 
@@ -197,7 +197,7 @@ test('Update All leaves out a game that is being uninstalled', () => {
 
 test('Update All leaves out a recomp while one of its games is being set up', () => {
   const c = twoReady();
-  c.parentId = (id) => id.split('--')[0];
+  c.S.subs = { 'prime--one': { rid: 'prime' } };
   c.S.setupJobs = { 'prime--one': { step: 'extras' } };
   assert.deepEqual([...c.updatesForAll()], ['zelda']);
 });
@@ -254,6 +254,78 @@ function startsOn(html) {
   return vm.runInNewContext(`${line}\nfirst`, { $, fresh: {} }).match(/data-key="([^"]*)"/)[1];
 }
 
+// Zelda's download stopped with an error. picked: what it was started with, when the player picked it.
+function failedZelda({ update = '', picked = null } = {}) {
+  const c = twoReady();
+  c.S.recent = [{ id: 'zelda', phase: 'error', msg: 'The download stopped.', update }];
+  c.S.dlArgs = picked ? { zelda: picked } : {};
+  c.resumeDl = (id) => { c.calls.push(`${id} as picked`); };
+  return c;
+}
+
+// Its update to v6 failed. written: whether the settings can be saved.
+function skipZelda(written = true) {
+  const c = failedZelda({ update: 'v6' });
+  const toasts = [];
+  return Object.assign(c, { saveUi: async (ui) => { c.saved = ui; return written; }, toasts, toast: (m) => toasts.push(m), renderSide() {}, render() {}, window: {} });
+}
+
+test('A on a download that failed tries it again', async () => {
+  const c = failedZelda({ picked: { id: 'zelda', dir: 'E:/Games', tag: 'v4' } });
+  await pressA(c, 'r:zelda');
+  assert.deepEqual(c.calls, ['zelda as picked']);
+});
+
+test('A on an update that failed gets the one on offer', async () => {
+  const c = failedZelda({ update: 'v5', picked: { id: 'zelda', dir: null, tag: 'v5' } });
+  await pressA(c, 'r:zelda');
+  assert.deepEqual(c.calls, ['zelda v6']);
+});
+
+test('a download that failed says what A does', () => {
+  const c = failedZelda();
+  assert.match(c.pageDownloads(), /data-key="r:zelda"[^>]*>.*<span>Try Again<\/span>/);
+});
+
+test('an update that failed can be skipped, and is gone from the page', async () => {
+  const c = skipZelda();
+  assert.equal(vm.runInContext("canSkipUpdate('zelda')", c), true);
+  assert.equal(vm.runInContext("canSkipUpdate('prime')", c), false, 'nothing of it failed');
+  await c.skipUpdate('zelda', 'v6');
+  assert.deepEqual(JSON.parse(JSON.stringify(c.saved)), { skip_ver: { zelda: 'v6' } });
+  assert.doesNotMatch(c.pageDownloads(), /zelda/);
+});
+
+test('an update that came on offer after the one that failed is not the one to skip', () => {
+  const c = skipZelda();
+  c.S.updates.zelda = 'v7';
+  assert.equal(vm.runInContext("canSkipUpdate('zelda')", c), false);
+});
+
+test('a skip that could not be saved says nothing and stays to try again', async () => {
+  const c = skipZelda(false);
+  await c.skipUpdate('zelda', 'v6');
+  assert.deepEqual(c.toasts, []);
+  assert.equal(vm.runInContext("canSkipUpdate('zelda')", c), true);
+});
+
+test('skipping the version shown leaves a newer one that came on offer meanwhile', async () => {
+  const c = skipZelda();
+  c.S.updates.zelda = 'v7';
+  await c.skipUpdate('zelda', 'v6');
+  assert.deepEqual(JSON.parse(JSON.stringify(c.saved)), { skip_ver: { zelda: 'v6' } });
+  assert.equal(c.S.updates.zelda, 'v7');
+});
+
+test('a cleared history stays cleared', () => {
+  const c = downloadsContext(null);
+  c.S.dlHist = [{ id: 'new', tag: 'v2', when: 200 }, { id: 'old', tag: 'v1', when: 100 }];
+  c.S.settings = { ui: { dl_cleared: 150 } };
+  const page = c.pageDownloads();
+  assert.match(page, /data-go-game="new"/);
+  assert.doesNotMatch(page, /data-go-game="old"/);
+});
+
 test('the page starts on the first update, not on Update All above it', () => {
   const html = twoReady().pageDownloads();
   assert.ok(html.indexOf('u:@all') < html.indexOf('u:prime'), 'Update All is drawn first');
@@ -266,7 +338,7 @@ const drawBody = fn(tv, 'draw');
 const before = drawBody.match(/^    const dlOn = [^]*?dlNext = .*$/m)[0];
 const after = drawBody.slice(drawBody.indexOf('    const first = $('), drawBody.indexOf('    TV.focusKey = null;'));
 function redraw(c, key, change) {
-  const rowsOf = (html) => [...html.matchAll(/<button[^>]*data-key="([^"]*)"[^>]*>/g)].map((m) => ({ row: m[0].includes('tv-dlrow'), dataset: { key: m[1], goGame: (m[0].match(/data-go-game="([^"]*)"/) || [])[1] } }));
+  const rowsOf = (html) => [...html.matchAll(/<button[^>]*data-key="([^"]*)"[^>]*>/g)].map((m) => ({ row: m[0].includes('tv-dlrow'), dataset: { key: m[1], goGame: (m[0].match(/data-go-game="([^"]*)"/) || [])[1], plug: (m[0].match(/data-plug="([^"]*)"/) || [])[1] } }));
   const old = rowsOf(c.pageDownloads()).filter((r) => r.row);
   vm.runInContext(['dlOwnRows', 'dlGame', 'dlAfter'].map((name) => fn(tv, name)).join('\n'), c);
   Object.assign(c.TV, { view: 'downloads' });
@@ -296,6 +368,13 @@ const primeInRecent = (c) => () => { c.S.dlHist = [{ id: 'prime', tag: 'v2', whe
 test('the download in focus finishes: focus goes to its row in Recent, not to an update', () => {
   const c = primeDownloads();
   assert.equal(redraw(c, 'd:prime', () => { primeDone(c)(); primeInRecent(c)(); }), 'scan:prime@v2');
+});
+
+test('a plugin that finished downloading sends focus to the tab, not to a game\'s update', () => {
+  const c = primeDownloads();
+  Object.assign(c, { plugMan: () => null, PUZZLE: '' });
+  c.S.jobs = { 'plugin:notes': { name: 'Notes', plug: { plugin: 'notes' } } };
+  assert.equal(redraw(c, 'd:plugin:notes', primeDone(c)), 'tab:downloads');
 });
 
 test('until Recent has it, focus waits on the tab, then goes to its row there', () => {

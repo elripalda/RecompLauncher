@@ -380,7 +380,7 @@
         },
         "label": {
           "type": "string",
-          "description": "Shown under 'Getting the extras'."
+          "description": "Shown under 'Building the game'."
         },
         "done": {
           "type": "array",
@@ -511,18 +511,46 @@
           },
           "ensure": {
             "$ref": "#/definitions/values",
-            "description": "Set when missing or empty."
+            "description": "Set when missing or empty. A value with {input:<id>} is left out while the player hasn't picked that file."
           },
           "always": {
             "$ref": "#/definitions/values",
-            "description": "Set on every start."
+            "description": "Set on every start. A value with {input:<id>} is taken out while the player hasn't picked that file."
           },
           "new": {
-            "$ref": "#/definitions/values",
-            "description": "Set when the file is created."
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                }
+              ]
+            },
+            "description": "Set when the file is created. A value with {input:<id>} is left out while the player hasn't picked that file. In an INI file a list writes the key once for each entry (RecompLauncher 0.95 Beta 4 and later)."
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "format": {
+              "const": "ini"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "new": {
+              "$ref": "#/definitions/values"
+            }
+          }
+        }
       }
     },
     "folders": {
@@ -738,7 +766,7 @@
     },
     "saves": {
       "type": "array",
-      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. A * matches files in the last part of the path only ({data}/saves/*.sav), never a folder before it. Backups and cloud saves copy these. To move them in a later release, keep the same number of entries in the same order and change each path in place: copies are matched by position. Never keep the old place listed.",
+      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. A * matches files in the last part of the path only ({data}/saves/*.sav), never a folder before it. Backups and cloud saves copy these. To move them in a later release, keep the same number of entries in the same order and change each path in place: copies are matched by position. Never keep the old place listed. A folder in {data} or {install} that ends with a slash is made before every start (RecompLauncher 0.95 Beta 4 and later).",
       "items": {
         "type": "string"
       },
@@ -833,7 +861,20 @@
               "type": "string"
             },
             "description": "Where this game keeps its own saves, like the top-level saves. None: the recomp's saves are shared."
+          },
+          "achievements": {
+            "$ref": "#/definitions/achievements",
+            "description": "This game's own achievement list. Nothing is shared: each game of a pack and each edition has its own, with numbers of its own. It needs args, or the launcher can't tell which game is played and nothing unlocks."
+          },
+          "leaderboards": {
+            "$ref": "#/definitions/leaderboards",
+            "description": "This game's own leaderboards, beside its achievements."
           }
+        },
+        "dependencies": {
+          "leaderboards": [
+            "achievements"
+          ]
         }
       },
       "examples": [
@@ -878,7 +919,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The file types it opens, without the dot."
+          "description": "The file types it opens, without the dot. A whole file name, like \"eboot.bin\", takes only files called that, and each game goes by the folder it is in."
         },
         "args": {
           "type": "array",
@@ -1055,7 +1096,7 @@
       }
     },
     "system": {
-      "description": "What your game needs from the PC, for each system you ship a build for. The game's System requirements table shows the build's version (glibc on Linux) in its Operating system row and its graphics API in its Graphics card row, as pills in the Minimum column, with the same pills under Your PC marked for the player's PC: a tick when it has it, a cross when it doesn't, no mark when the launcher can't tell. The launcher also tells the player at Play when their system is older, but never stops the game. A system or a key left out is no known need. `minimum`, `recommended` and `notes` give a minimum and a recommended PC for that table, shown as written; only their `cpu_features` are checked. A system's own `minimum` or `recommended` replaces the shared one key by key.",
+      "description": "What your game needs from the PC, for each system you ship a build for. The game's System requirements table shows the build's version (glibc on Linux) in its Operating system row and its graphics API in its Graphics card row, in the Minimum column, and marks the player's own value under Your PC: a tick when the PC has it, a cross when it's below the minimum, a warning triangle when only something recommended is missing, a question mark when the launcher can't tell. The launcher also tells the player at Play when their system is older, but never stops the game. A system or a key left out is no known need. `minimum`, `recommended` and `notes` give a minimum and a recommended PC for that table, shown as written; only their `cpu_features` and a `ram` that is one plain amount (\"8 GB\") are checked. A system's own `minimum` or `recommended` replaces the shared one key by key.",
       "type": "object",
       "properties": {
         "windows": {
@@ -1094,14 +1135,218 @@
       },
       "additionalProperties": false
     },
+    "achievements": {
+      "$ref": "#/definitions/achievements",
+      "description": "Your game's achievement list for Recomp Achievements, live with the release it ships in. For a release with one game. In a file with games, each game's list goes in its own entry and one here counts for nothing. Any launcher may read and show it. See Achievements in docs/DEVELOPERS.md."
+    },
+    "leaderboards": {
+      "$ref": "#/definitions/leaderboards",
+      "description": "Your game's own leaderboards, for a score or a time, live with the release they ship in. They need achievements in the same place. Only what a leaderboard is: players' results and ranks are never in the file. See Achievements in docs/DEVELOPERS.md."
+    },
     "retroachievements": {
       "type": "boolean",
       "description": "The game signs in to RetroAchievements itself, in casual mode, through the RetroAchievements part of the Recomp Achievements library (github.com/elripalda/RecompAchievements). Its page on recomplauncher.com then shows a small \"Works with RetroAchievements (casual)\" note. Only set it when the release really does this. RetroAchievements progress is never shown in RecompLauncher.",
       "default": false
     }
   },
+  "dependencies": {
+    "leaderboards": [
+      "achievements"
+    ]
+  },
   "additionalProperties": false,
   "definitions": {
+    "achievements": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 300,
+      "description": "One game's achievements, 1 to 300 of them. One mistake in it and the whole list isn't used; the list players had stays, and the rest of the file works as before.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "event"
+            ]
+          },
+          {
+            "required": [
+              "trigger"
+            ]
+          }
+        ],
+        "not": {
+          "required": [
+            "type",
+            "bonus"
+          ],
+          "properties": {
+            "type": {
+              "const": "win"
+            },
+            "bonus": {
+              "const": true
+            }
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "A whole number from 1 to 2147483647, used once in the list. On Xbox 360 from 100001: the numbers below are the game's own achievements. Players' unlocks are stored by this number, so never change it, and never use it again for another achievement, also after you removed the first."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "\\S",
+            "description": "Its name, in English, up to 80 letters."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 240,
+            "pattern": "\\S",
+            "description": "What the player has to do, in English, up to 240 letters."
+          },
+          "event": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,80}$",
+            "description": "The name your game fires with rl_ach_event: letters, digits and _.:- only, up to 80 of them."
+          },
+          "trigger": {
+            "type": "string",
+            "maxLength": 4000,
+            "pattern": "\\S",
+            "description": "A rule on the console's memory, written as an rcheevos condition, up to 4000 letters. Not for Xbox 360 and Dreamcast games, which unlock by event."
+          },
+          "points": {
+            "enum": [
+              5,
+              10,
+              25,
+              50
+            ],
+            "default": 5,
+            "description": "What it's worth: 5, 10, 25 or 50. Left out: 5."
+          },
+          "type": {
+            "enum": [
+              "progression",
+              "win",
+              "missable"
+            ],
+            "description": "progression, win or missable. progression is a step of the story, win finishes the game, and missable can be missed for good in a playthrough. Beaten is every progression and at least one win."
+          },
+          "bonus": {
+            "type": "boolean",
+            "default": false,
+            "description": "true: not needed for Mastered. A win can't be a bonus."
+          },
+          "icon": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{2,24}(:[a-z]{3,8})?$",
+            "description": "A built-in icon's name, with a colour after a colon if you like: trophy, trophy:blue. The names are in the list format of Recomp Achievements (github.com/elripalda/RecompAchievements, docs/SPEC.md). Left out: a star."
+          }
+        }
+      },
+      "examples": [
+        [
+          {
+            "id": 1,
+            "title": "Off We Go",
+            "description": "Finish the tutorial",
+            "type": "progression",
+            "event": "tutorial_done"
+          },
+          {
+            "id": 2,
+            "title": "Credits Roll",
+            "description": "Beat the game",
+            "points": 50,
+            "type": "win",
+            "event": "beat_final_boss",
+            "icon": "crown"
+          }
+        ]
+      ]
+    },
+    "leaderboards": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "description": "One game's leaderboards, 1 to 100 of them. One mistake in them or in the achievements and none of the list is used; the one players had stays, and the rest of the file works as before.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "format"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "A whole number from 1 to 2147483647, used once among the leaderboards. An achievement can have the same one. Your code sends results to this number, and players' results are stored by it, so never change it, and never use it again for another leaderboard."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "\\S",
+            "description": "Its name, in English, up to 80 letters."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 240,
+            "description": "What counts, in English, up to 240 letters."
+          },
+          "format": {
+            "enum": [
+              "score",
+              "time",
+              "frames",
+              "millisecs",
+              "seconds",
+              "minutes",
+              "value"
+            ],
+            "description": "What a result is: score, time, frames, millisecs, seconds, minutes or value. score and value are numbers. The others are times: millisecs, seconds and minutes in that unit, frames and time in frames at 60 a second."
+          },
+          "lower_is_better": {
+            "type": "boolean",
+            "description": "true or false. Left out: true for a time, false for score and value."
+          },
+          "mem": {
+            "type": "string",
+            "maxLength": 4000,
+            "pattern": "\\S",
+            "description": "A rule on the console's memory in one string, up to 4000 letters, as the List Builder writes it: STA:...::CAN:...::SUB:...::VAL:... (when a try starts, when it's cancelled, when it's sent, and where the result is). Left out: your code sends the results with rl_ach_lboard. Not for Xbox 360 and Dreamcast games."
+          }
+        }
+      },
+      "examples": [
+        [
+          {
+            "id": 1,
+            "title": "Fastest Run",
+            "description": "From the first level to the credits",
+            "format": "millisecs"
+          },
+          {
+            "id": 2,
+            "title": "Most Coins",
+            "format": "score"
+          }
+        ]
+      ]
+    },
     "inputCheck": {
       "type": "object",
       "description": "How to tell it's the right game, checked when the player picks it and never again on Play. A wrong copy is refused with a plain reason.",
@@ -1171,20 +1416,20 @@
       }
     },
     "systemLevel": {
-      "description": "A minimum or recommended PC for the game's page, in your own words. Each value but cpu_features is plain text shown exactly as you write it, with its line breaks (no HTML or Markdown); past about 200 characters it's cut with an ellipsis. The launcher checks none of the text against the player's PC, only cpu_features, and never stops an install or Play over it. The page labels os, cpu, gpu, ram and storage in the player's language; any other key is shown with its own name as the label.",
+      "description": "A minimum or recommended PC for the game's page, in your own words. Each value but cpu_features is plain text shown exactly as you write it, with its line breaks (no HTML or Markdown); past about 200 characters it's cut with an ellipsis. Of these the launcher checks only cpu_features and a ram that is one plain amount against the player's PC, and never stops an install or Play over it. The page labels os, cpu, gpu, ram and storage in the player's language; any other key is shown with its own name as the label.",
       "type": "object",
       "properties": {
         "os": { "type": "string", "description": "The system it runs on. Example: \"Windows 10 (version 1909), or a modern Linux such as Ubuntu 22.04 LTS\"." },
         "cpu": { "type": "string", "description": "The processor. Example: \"Intel Core 2nd generation (Sandy Bridge) or AMD FX series, with AVX\"." },
-        "cpu_features": { "type": "array", "items": { "enum": ["avx2"] }, "uniqueItems": true, "description": "Instruction sets the processor needs, shown as pills in the Processor row (under this level's column) and checked against the player's processor under Your PC: a tick when it has it, a cross when it doesn't, no mark when the launcher can't tell (a processor that isn't x86-64). Only \"avx2\" for now; to ask for another, open an issue on RecompLauncher. A system's own list replaces the shared one. Example: [\"avx2\"]." },
+        "cpu_features": { "type": "array", "items": { "enum": ["avx2"] }, "uniqueItems": true, "description": "Instruction sets the processor needs, shown in the Processor row (under this level's column) and checked against the player's processor under Your PC: a tick when it has it, a cross (a warning triangle for a recommended one) when it doesn't, a question mark when the launcher can't tell (a processor that isn't x86-64). Only \"avx2\" for now; to ask for another, open an issue on RecompLauncher. A system's own list replaces the shared one. Example: [\"avx2\"]." },
         "gpu": { "type": "string", "description": "The graphics card. Never checked: the launcher keeps no list of cards, so the player compares it with their own. Example: \"NVIDIA GeForce GT 630, AMD Radeon HD 7750 or Intel HD Graphics 510, with Vulkan 1.2\"." },
-        "ram": { "type": "string", "description": "Memory, with its unit. Example: \"8 GB\"." },
+        "ram": { "type": "string", "description": "Memory. One plain amount in GB (\"8 GB\", \"16 GB RAM\", \"8 GB of memory\") is checked against the player's PC, which may report a bit less than it was sold with. A text that says more is shown as written with no mark. Example: \"8 GB\"." },
         "storage": { "type": "string", "description": "The free space it needs, with its unit. Example: \"10 GB with the DLC, 6 GB without\"." }
       },
       "additionalProperties": { "type": "string", "description": "Anything else, shown with its key as the label. Example: \"vram\": \"2 GB\"." }
     },
     "systemGraphics": {
-      "description": "The graphics API the build draws with, and the oldest version it needs: {\"vulkan\": \"1.3\"}. Shown as a pill in the Graphics card row of the game's System requirements. Only Vulkan is checked: that a driver is there and, on Windows, that its version is new enough. Where the version can't be read, a driver being there is enough. The other APIs show with no mark.",
+      "description": "The graphics API the build draws with, and the oldest version it needs: {\"vulkan\": \"1.3\"}. Shown in the Graphics card row of the game's System requirements. Only Vulkan is checked: that a driver is there and, on Windows, that its version is new enough. Where the version can't be read, a driver being there is enough. The other APIs can't be checked and get a question mark.",
       "type": "object",
       "propertyNames": { "enum": ["vulkan", "opengl", "d3d12", "d3d11", "d3d9", "metal"] },
       "additionalProperties": { "type": "string", "pattern": "^\\d+([._]\\d+)*$" }
@@ -1208,7 +1453,7 @@
       "additionalProperties": {
         "type": "string"
       },
-      "description": "Key to value, written exactly as given (TOML strings keep their quotes)."
+      "description": "Key to value, written exactly as given (TOML strings keep their quotes). An INI value can't have a line break."
     },
     "places": {
       "type": "array",

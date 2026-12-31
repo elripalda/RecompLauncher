@@ -17,14 +17,14 @@ const ALL = [HOPPER, TUNDRA, EMU, EMBER];
 
 function launcher(games = ALL, { tab = 'all', filter = 'all', updates = [], favs = [], saved = [], coming = [], paused = {} } = {}) {
   const S = { view: 'library', lq: '', lib: { tab, filter, sort: 'az', origin: '' }, library: Object.fromEntries(games.map((g) => [g.id, g])),
-    gameSets: { 'own-emu': { takes: ['iso'] } }, updates: Object.fromEntries(updates.map((id) => [id, 'v2'])), settings: { ui: {} }, jobs: {}, paused, running: new Set(), uninstalling: new Set() };
+    gameSets: { 'own-emu': { takes: ['iso'] } }, subs: { 'own-emu--ember': { rid: 'own-emu', game: { file: 'ember.iso' } } }, updates: Object.fromEntries(updates.map((id) => [id, 'v2'])), settings: { ui: {} }, jobs: {}, paused, running: new Set(), uninstalling: new Set() };
   const c = vm.createContext({ S, TV: { view: 'library' }, N_: (s) => s, t: (s) => s, esc: String, fmtNum: String, STAR: '', PLUS: '',
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
     parentId: (id) => id.split('--')[0], libRecs: () => Object.values(S.library), libApp: (g) => ({ id: g.id, name: g.id }),
     savedItems: () => [...coming, ...saved].map((id) => ({ g: { id }, a: { id, name: id }, saved: true, coming: coming.includes(id) })), favs: () => favs, libConsoles: () => [],
     needsCopySetup: (g) => !!g.setup, readyToPlay: (g) => !g.setup, index: () => ({ titles: new Map() }), updateLibrary: () => {},
     media: (u) => u, backdrop: () => '', bar: () => '', hints: () => '', region: String, libView: (list) => list.map((a) => `<i data-game="${a.id}"></i>`).join('') });
-  vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), line(app, 'PUZZLE'), line(app, 'plugMarkSay'),
+  vm.runInContext([require('./play-order.cjs'), require('./added-games.cjs'), require('./library-tabs.cjs'), line(app, 'PUZZLE'), line(app, 'plugMarkSay'),
     ...['plugMark', 'gameCount', 'readyGames', 'plugRecs', 'libFilterOk', 'sortLib', 'libList', 'libCountLine', 'libChips'].map((n) => fn(app, n)),
     line(tv, 'installed'), line(tv, 'plugIcon'), fn(tv, 'libTabRow'), fn(tv, 'pageLibrary')].join('\n'), c);
   c.libFilterOk();
@@ -110,6 +110,11 @@ test('a filter with nothing in the open tab goes back to off', () => {
   assert.equal(launcher(ALL, { tab: 'emus', filter: 'update', updates: ['hopper'] }).S.lib.filter, 'all');
 });
 
+test('Installed goes back to off in a tab where nothing is installed', () => {
+  assert.equal(launcher([EMU], { tab: 'games', filter: 'inst', saved: ['later'] }).S.lib.filter, 'all');
+  assert.equal(launcher([EMU, HOPPER], { tab: 'games', filter: 'inst', saved: ['later'] }).S.lib.filter, 'inst');
+});
+
 test('once the emulator is gone the open tab is All again', () => {
   assert.equal(launcher([HOPPER], { tab: 'emus' }).S.lib.tab, 'all');
 });
@@ -142,18 +147,41 @@ test('only a game a plugin added has the plugin on its Big Picture cover', () =>
   assert.match(icon('own-emu--ember'), /class="tv-plug plug-mark"[^>]*><img src="local:icon.svg"/);
 });
 
-// How much of its full size Cover Flow keeps on a 1920 by 1080 page, with or without the tabs over it.
-function flowSize(tabs) {
+// Cover Flow's size (--fk) and the room it leaves for the tabs (--tabs) on a page this high.
+function flowRoom(tabs, height = 1080) {
   const set = {}, style = { setProperty: (k, v) => { set[k] = v; } };
-  const c = vm.createContext({ stage: () => ({ style, classList: { toggle: () => {} } }), stageSize: () => [1920, 1080], root: { clientWidth: 1920, clientHeight: 1080, style }, CUT: {}, TV: {}, zoomed: () => false,
+  const c = vm.createContext({ stage: () => ({ style, classList: { toggle: () => {} } }), stageSize: () => [1920, height], root: { clientWidth: 1920, clientHeight: 1080, style }, CUT: {}, TV: {}, zoomed: () => false,
     $: (q) => (q === '.flowreg .tv-chips' && tabs ? {} : null), window: { osk: { fit: () => {} } } });
   vm.runInContext(fn(tv, 'fit') + '\nfit();', c);
-  return Number(set['--fk']);
+  return { size: Number(set['--fk']), tabs: set['--tabs'] };
 }
 
 test('Cover Flow keeps its size without tabs and makes room for them', () => {
-  assert.equal(flowSize(false), 1);
-  assert.ok(flowSize(true) < 0.9);
+  assert.deepEqual(flowRoom(false), { size: 1, tabs: '0px' });
+  for (const height of [800, 1000, 1080]) {
+    assert.equal(flowRoom(true, height).tabs, '92px');
+    assert.ok(flowRoom(true, height).size < flowRoom(false, height).size);
+  }
+});
+
+// Which case gets its words and colours after a redraw. `lit`: the one with focus, `last`: the one you were on.
+function wordsFor(ids, { lit, last } = {}) {
+  const cases = ids.map((id) => ({ dataset: { hero: id }, classList: { contains: () => id === lit } }));
+  const written = [], toned = [];
+  const c = vm.createContext({ TV: { flowId: last }, $$: () => cases, flowLayout: (el) => written.push(el.dataset.hero), libAppOf: (id) => ({ id }), swapBg: () => {}, setTone: (id) => toned.push(id) });
+  vm.runInContext(fn(tv, 'flowFront') + '\nflowFront({});', c);
+  assert.deepEqual(toned, written, 'its colours come with its words');
+  return written;
+}
+
+test('Cover Flow names the case in front while focus is on the tabs', () => {
+  assert.deepEqual(wordsFor(['hopper', 'tundra'], { last: 'tundra' }), ['tundra']);
+  assert.deepEqual(wordsFor(['own-emu'], { last: 'tundra' }), ['own-emu']);
+});
+
+test('Cover Flow leaves the words to a case that has focus, and to a page without cases', () => {
+  assert.deepEqual(wordsFor(['hopper', 'tundra'], { lit: 'hopper', last: 'hopper' }), []);
+  assert.deepEqual(wordsFor([]), []);
 });
 
 // A program a plugin brings says its kind itself, before the launcher has read which games it takes.

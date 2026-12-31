@@ -518,14 +518,12 @@ async fn remove_all(st: &App, restart: bool, launcher: bool) -> Res<String> {
     if games == 0 && !has_launcher {
         return Ok("none".into());
     }
-    let was_running = shortcuts::steam_running();
-    if was_running && !restart {
+    let steam_now = shortcuts::steam_now(restart)?;
+    if steam_now == shortcuts::SteamNow::Ask {
         return Ok("steam_running".into());
     }
+    let was_running = steam_now == shortcuts::SteamNow::Restart;
     if was_running {
-        if let Some(why) = shortcuts::cant_restart_steam() {
-            return Err(Error::Msg(why.into()));
-        }
         trail::note("Steam remove all: closing Steam");
         shortcuts::close_steam(&steam).await.inspect_err(|e| trail::note(format!("Steam remove all: {e}")))?;
     }
@@ -595,14 +593,12 @@ async fn sync(st: &App, restart: bool) -> Res<String> {
     if !behind(&accounts(&steam, &st.dir, &wants, &keep)) {
         return Ok("in_sync".into());
     }
-    let was_running = shortcuts::steam_running();
-    if was_running && !restart {
+    let steam_now = shortcuts::steam_now(restart)?;
+    if steam_now == shortcuts::SteamNow::Ask {
         return Ok("steam_running".into());
     }
+    let was_running = steam_now == shortcuts::SteamNow::Restart;
     if was_running {
-        if let Some(why) = shortcuts::cant_restart_steam() {
-            return Err(Error::Msg(why.into()));
-        }
         trail::note("Steam sync: closing Steam");
         shortcuts::close_steam(&steam).await.inspect_err(|e| trail::note(format!("Steam sync: {e}")))?;
     }

@@ -220,7 +220,7 @@ test('a list at the window\'s right edge stays inside it', () => {
 test('on the desktop, a pack\'s page has that line above its name', () => {
   const c = load([GDE]);
   Object.assign(c, { wantCounts: none, loadMods: none, loadSetup: none, noEditionYet: () => false, pageWall: none, packFour: none, packWall: () => [], tileThumb: () => 0, pic: none, thumbOf: none });
-  for (const name of ['gameTitle', 'actions', 'soonNote', 'replacedNote', 'betterNote', 'badNote', 'stateNote', 'includesBox', 'gameBody']) c[name] = none;
+  for (const name of ['gameTitle', 'actions', 'soonNote', 'pageNote', 'includesBox', 'gameBody']) c[name] = none;
   Object.assign(c.S, { mods: {}, setup: {} });
   c.gameTabs = () => [];
   vm.runInContext(fn(app, 'edKick') + fn(app, 'pageGame'), c);

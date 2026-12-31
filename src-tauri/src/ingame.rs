@@ -5,7 +5,7 @@
 #[cfg(mobile)]
 #[allow(unused_imports)]
 use crate::mobile::*;
-use crate::{App, Error};
+use crate::{notice, App, Error};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager};
@@ -259,9 +259,9 @@ pub fn take_screenshot(app: &AppHandle) {
                     crate::looks::note_shot(&st.dir, &id, file);
                 }
                 let _ = app2.emit("screenshot", serde_json::json!({"id": id, "file": file}));
-                notify(&app2, "Screenshot saved", &format!("In {name}'s gallery"));
+                notify(&app2, &notice::word("Screenshot saved"), &notice::fill("In {name}'s gallery", &[("name", &name)]));
             }
-            Err(e) => notify(&app2, "Screenshot didn't work", &e.to_string()),
+            Err(e) => notify(&app2, &notice::word("Screenshot didn't work"), &e.to_string()),
         }
         if overlay_up {
             show_overlay(&app2);
@@ -278,7 +278,8 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) {
 pub fn overlay_payload(app: &AppHandle) -> Option<serde_json::Value> {
     let (id, name, _, started) = current(app)?;
     let st = app.state::<App>();
-    let played = st.lib.lock().unwrap().installed.get(&id).map(|g| g.played_secs).unwrap_or(0);
+    let here = st.lib.lock().unwrap().installed.get(&id).map(|g| g.played_secs).unwrap_or(0);
+    let played = crate::cloud::played_everywhere(&st.dir, &id, here);
     Some(serde_json::json!({
         "id": id, "name": name, "session": crate::library::now().saturating_sub(started), "played": played,
         "shots": list_shots(&name).len()

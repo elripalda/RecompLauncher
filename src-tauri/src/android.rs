@@ -220,10 +220,8 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let f = crate::getting_ready(catalog::releases_within(&st.http, &st.dir, &repo, 600), &cancel).await?;
     let offline = f.offline;
     let mut rels: Vec<Release> = serde_json::from_value(f.data)?;
-    // The store's release can be older than the list, which is the newest 30 only.
-    if !picked {
-        crate::getting_ready(catalog::find_release(&st.http, &st.dir, &repo, &mut rels, &tag, offline, true), &cancel).await?;
-    }
+    // It can be older than the list, which is the newest 30 only.
+    crate::getting_ready(catalog::find_release(&st.http, &st.dir, &repo, &mut rels, &tag, offline, true), &cancel).await?;
     let rel = rels.iter().find(|r| crate::same_tag(&r.tag_name, &tag)).ok_or_else(|| Error::Msg(crate::NOT_AVAILABLE.into()))?;
     let asset = catalog::android_asset(&rel.assets, &pattern).ok_or_else(|| Error::Msg(crate::NO_BUILD_HERE.into()))?.clone();
     // Allowed to install apps before anything is downloaded (Android's settings open when not).
@@ -437,7 +435,7 @@ pub async fn copies(st: &App, look: bool) -> Res<Value> {
     };
     let files = tokio::task::spawn_blocking(move || {
         let found = crate::phone_copies::look(&root);
-        crate::phone_copies::copies(&cat, &found, &root, &crate::CopyTypes::new(&installed, proton))
+        crate::phone_copies::copies(&cat, &found, &root, &installed, proton)
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?;

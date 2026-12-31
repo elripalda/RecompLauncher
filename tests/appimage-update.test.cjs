@@ -14,6 +14,14 @@ const more = fs.readFileSync(path.join(__dirname, '../ui/more.js'), 'utf8');
 const helper = fs.readFileSync(path.join(__dirname, '../src-tauri/src/appimage_update.sh'), 'utf8');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// What the reopened launcher wrote. The helper starts it in the background and is done before it
+// runs, which can take a while on a busy computer.
+async function reopened({ marker }) {
+  const said = () => (fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8') : '');
+  for (let i = 0; i < 1000 && !said(); i++) await pause(10);
+  return said();
+}
+
 test('an update ignores duplicate clicks and allows retry', async () => {
   for (const osName of ['linux', 'windows', 'macos']) {
     const calls = [];
@@ -106,8 +114,7 @@ test('AppImage helper restores and reopens the previous image on immediate launc
   const f = await fixture(t, { next: '#!/bin/sh\nexit 7\n' });
   assert.equal((await f.exited)[0], 0);
   assert.equal(fs.readFileSync(f.target, 'utf8'), f.old);
-  for (let i = 0; i < 30 && !fs.existsSync(f.marker); i++) await pause(10);
-  assert.equal(fs.readFileSync(f.marker, 'utf8'), 'old:--bigpicture');
+  assert.equal(await reopened(f), 'old:--bigpicture');
   assert.match(fs.readFileSync(f.trail, 'utf8'), /previous version was restored/);
 });
 
@@ -141,14 +148,13 @@ test('AppImage helper leaves the original intact when replacement fails', { skip
   assert.equal(fs.existsSync(f.work), false);
   // The helper reopens the unchanged launcher in the background; let it write its marker before
   // the folder is removed, or the removal can race it and fail.
-  for (let i = 0; i < 30 && !fs.existsSync(f.marker); i++) await pause(10);
+  await reopened(f);
 });
 
 test('AppImage helper reopens the unchanged launcher when replacement fails', { skip: process.platform !== 'linux' }, async (t) => {
   const f = await fixture(t, { next: null });
   await f.exited;
-  for (let i = 0; i < 30 && !fs.existsSync(f.marker); i++) await pause(10);
-  assert.equal(fs.readFileSync(f.marker, 'utf8'), 'old:--bigpicture');
+  assert.equal(await reopened(f), 'old:--bigpicture');
 });
 
 test('A folder the AppImage cannot replace itself in gets a window, not a bare error', () => {

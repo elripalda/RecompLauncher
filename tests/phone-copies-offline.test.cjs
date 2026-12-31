@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8');
+const account = fs.readFileSync(path.join(__dirname, '..', 'ui/account.js'), 'utf8');
+const saveHistory = new Function(`${account.match(/^function saveHistory\([\s\S]*?^\}/m)[0]} return saveHistory;`)();
 const source = phone.match(/^ {2}async function copiesSheet\(id, pick\) \{[\s\S]*?^ {2}\}$/m)[0];
 
 const NOT_REACHED = 'Cloud saves can\'t be reached right now.';
@@ -15,6 +17,7 @@ async function sheetFor(info) {
   let drawn = '';
   const P = { sheet: true };
   const with_ = {
+    saveHistory, SYNCS_ON_PLAY: 'Syncs when you press Play',
     P, S: { account: { signedIn: true } }, el: { sheet: {} },
     appOf: (id) => ({ id, name: 'Example' }), sheet: () => {}, sheetHead: () => '', closeSheet: () => {},
     fail: (e) => { throw e; }, invoke: async () => info, paint: (_, html) => { drawn = html; },
@@ -35,6 +38,29 @@ test('the copies on the phone are listed with it', async () => {
   const html = await sheetFor({ local: [{ name: '1.zip', when: 1, size: 1 }], cloud: null, offline: true });
   assert.ok(html.includes('data-name="1.zip"'));
   assert.ok(html.includes(NOT_REACHED));
+});
+
+// The saves as the core lists them: the newest was made here and is in the cloud too.
+const HERE = { name: '2.zip', when: 2, size: 1, hash: 'b' }, OLD = { name: '1.zip', when: 1, size: 1, hash: 'a' };
+const UP = { v: '20', made: 2, size: 1, hash: 'b' }, OTHER = { v: '30', made: 3, size: 1, hash: 'c' };
+
+test('a save on the phone and in the cloud is one row', async () => {
+  const html = await sheetFor({ local: [HERE, OLD], cloud: [UP] });
+  assert.equal(html.split('ph-step').length - 1, 2);
+  assert.match(html, /<small[^>]*>1 · In the cloud<\/small>/);
+});
+
+test('the save in the game now has no Restore', async () => {
+  const html = await sheetFor({ local: [HERE, OLD], cloud: [], current: 'b' });
+  assert.match(html, /In the game now/);
+  assert.ok(!html.includes('data-name="2.zip"'));
+  assert.ok(html.includes('data-name="1.zip"'));
+});
+
+test('a save Play brings in by itself has no Restore', async () => {
+  const html = await sheetFor({ local: [], cloud: [OTHER], incoming: OTHER });
+  assert.match(html, /Syncs when you press Play/);
+  assert.ok(!html.includes('data-act="restore"'));
 });
 
 test('a game with no copies anywhere still says so', async () => {

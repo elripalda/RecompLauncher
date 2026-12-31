@@ -7,5 +7,6 @@ const TAKES = read('games.js').match(/^const takesGames = .*$/m)[0];
 // The program a plugin brings, in the Library or on its way there.
 const BROUGHT = ['isComing', 'comingApp', 'programOf'].map((n) => read('games.js').match(new RegExp(`^const ${n} = .*$`, 'm'))[0]);
 const COMING = read('games.js').match(/^function comingItems\([^]*?^}/m)[0];
+const UPDATES = read('games.js').match(/^const updateIdOf = .*$/m)[0];
 const LEAVES = read('player-games.js').match(/^function addedLeave\([^]*?^}/m)[0];
-module.exports = `${[TAKES, ...BROUGHT, COMING, LEAVES].join('\n')}\n`;
+module.exports = `${[TAKES, ...BROUGHT, COMING, UPDATES, LEAVES].join('\n')}\n`;
