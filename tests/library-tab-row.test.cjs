@@ -150,7 +150,7 @@ test('only a game a plugin added has the plugin on its Big Picture cover', () =>
 // Cover Flow's size (--fk) and the room it leaves for the tabs (--tabs) on a page this high.
 function flowRoom(tabs, height = 1080) {
   const set = {}, style = { setProperty: (k, v) => { set[k] = v; } };
-  const c = vm.createContext({ stage: () => ({ style, classList: { toggle: () => {} } }), stageSize: () => [1920, height], root: { clientWidth: 1920, clientHeight: 1080, style }, CUT: {}, TV: {}, zoomed: () => false,
+  const c = vm.createContext({ stage: () => ({ style, classList: { toggle: () => {} } }), stageSize: () => [1920, height], root: { clientWidth: 1920, clientHeight: height, style }, CUT: {}, TV: {}, zoomed: () => false,
     $: (q) => (q === '.flowreg .tv-chips' && tabs ? {} : null), window: { osk: { fit: () => {} } } });
   vm.runInContext(fn(tv, 'fit') + '\nfit();', c);
   return { size: Number(set['--fk']), tabs: set['--tabs'] };
@@ -161,6 +161,8 @@ test('Cover Flow keeps its size without tabs and makes room for them', () => {
   for (const height of [800, 1000, 1080]) {
     assert.equal(flowRoom(true, height).tabs, '92px');
     assert.ok(flowRoom(true, height).size < flowRoom(false, height).size);
+    // At full size the row and its words are about 800 high. The bar and the hints take 256.
+    assert.ok(flowRoom(true, height).size * 800 <= height - 256 - 92, `it fits a page ${height} high`);
   }
 });
 
