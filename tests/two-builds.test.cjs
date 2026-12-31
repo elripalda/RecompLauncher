@@ -18,7 +18,7 @@ function page({ os = 'linux', proton = true, game = {}, both = BOTH } = {}) {
     S: { os, settings: { proton }, library: { g: Object.assign({ id: 'g', name: 'Game', repo: 'dev/game', tag: 'v1' }, game) }, updInfo: {}, easy: new Set(), setup: {}, jobs: {} },
     shown: [], asked: [], sent: [], modals: [], window: {},
     t: (x) => x, tf: (x, v) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), esc: String,
-    byId: () => null, buildPill: () => '', buildFile: () => null, redAgreed: async () => true, render: () => {}, dlArgs: () => {}, showTab: (k) => { c.shown.push(k); },
+    byId: () => null, buildPill: () => '', buildFile: () => null, readyFirst: (id, look) => look(), redAgreed: async () => true, render: () => {}, dlArgs: () => {}, showTab: (k) => { c.shown.push(k); },
     hostName: () => 'GitHub', fmtB: String, isHeld: () => false, autoUpdateAll: () => false, autoUpdates: () => false, rebuildAll: () => false,
     modal: (html, onClick) => { c.modals.push({ html, onClick }); },
   });

@@ -137,6 +137,7 @@ async function pickedInstall(setup) {
   c.buildPill = () => '';
   c.buildFile = () => null;
   c.redAgreed = async () => true;
+  c.readyFirst = (id, look) => look();
   c.window.tvPickBuild = (title, say, choices, go) => { go('windows'); return true; };
   setup(c.S);
   vm.runInContext(fn('pickBuild'), c);

@@ -5435,8 +5435,9 @@ function holdUpdate(id) {
 }
 function pumpUpdates() {
   if (updateChainBusy()) return;
-  // One whose game the player is setting up meanwhile waits for that too (nextInLine).
-  const id = S.updQ.find((x) => !settingUp(x));
+  // One whose game the player is setting up meanwhile waits for that too (nextInLine), and one the
+  // player picked another version for waits until that's decided (readyFirst).
+  const id = S.updQ.find((x) => !settingUp(x) && (S.jobs[x] || {}).phase !== 'prepare');
   if (!id) return;
   S.updQ = S.updQ.filter((x) => x !== id);
   delete S.jobs[id];
@@ -5449,7 +5450,8 @@ async function pauseAll() {
   const moving = ids.filter((id) => S.jobs[id].phase !== 'queued');
   for (const id of waiting.concat(moving)) await invoke('pause', { id }).catch(() => {});
 }
-// Cancel on a download: one waiting its turn here leaves the line; the rest the core stops.
+// Cancel on a download: one the core doesn't have yet (waiting its turn, or still being looked into)
+// ends here; the rest the core stops.
 function cancelDownload(id) {
   if ((S.jobs[id] || {}).held) {
     S.updQ = S.updQ.filter((x) => x !== id);
@@ -7254,26 +7256,50 @@ function scanPill(h) {
   const tip = info.tip + '\n' + t('Open the VirusTotal report');
   return `<button type="button" class="scan-pill ${info.cls}" ${at} data-act="scan-report" data-url="${esc(link)}" title="${esc(tip)}">${inner}</button>`;
 }
-// The files with a Virus Warning the player chose to install anyway, and the games being asked about.
-const RED_AGREED = new Set(), RED_ASKING = new Set();
+// The files with a Virus Warning the player chose to install anyway.
+const RED_AGREED = new Set();
 // Before a file (h, from nextFile) installs: one with a Virus Warning is asked about, once per file.
 // The core is asked first, as no label may have been drawn yet. When it can't say (no connection),
-// the install goes on. false: nothing installs.
-async function redAgreed(h) {
+// the install goes on. false: nothing installs. `still`: the player hasn't cancelled it meanwhile.
+async function redAgreed(h, still) {
+  const got = h.tag ? await askScan(h, false) : null;
+  if (!still()) return false;
+  if (!got || got.check !== 'bad') return true;
+  const file = [h.id, h.tag, got.file, got.link].join('|');
+  if (RED_AGREED.has(file)) return true;
+  if (!(await askRed(h.id))) return false;
+  RED_AGREED.add(file);
+  return still();
+}
+// Runs what's still to be looked up or asked before the core hears of an install (`look`), which can
+// take ten seconds when the site is slow. The game says Getting ready from the press on: a job only
+// this page knows (held), so there's nothing to pause and Cancel ends it here. false: nothing
+// installs, and the game is as it was before the press.
+async function readyFirst(id, look) {
+  const had = S.jobs[id];
   // Pressed again while the first press is still being looked into.
-  if (RED_ASKING.has(h.id)) return false;
-  RED_ASKING.add(h.id);
-  try {
-    const got = h.tag ? await askScan(h, false) : null;
-    if (!got || got.check !== 'bad') return true;
-    const file = [h.id, h.tag, got.file, got.link].join('|');
-    if (RED_AGREED.has(file)) return true;
-    if (!(await askRed(h.id))) return false;
-    RED_AGREED.add(file);
-    return true;
-  } finally {
-    RED_ASKING.delete(h.id);
-  }
+  if (had && had.held && had.phase === 'prepare') return false;
+  const job = { id, phase: 'prepare', held: true, done: 0, total: 0, at: Date.now() };
+  S.jobs[id] = job;
+  render(true);
+  if (window.tvSoon) window.tvSoon();
+  // Not the same job anymore: cancelled meanwhile, or its game was uninstalled.
+  const still = () => S.jobs[id] === job;
+  let go = false;
+  try { go = await look(still); } finally { if (!go && still()) takeBack(id, had); }
+  if (!go || !still()) return false;
+  // It takes the place of an update of the game that waited its turn.
+  S.updQ = S.updQ.filter((x) => x !== id);
+  return true;
+}
+// `had`: the job the game had before the press. An update waiting its turn goes back in the line.
+function takeBack(id, had) {
+  if (!S.updQ.includes(id)) return cancelDownload(id);
+  S.jobs[id] = had;
+  render(true);
+  if (window.tvSoon) window.tvSoon();
+  // Its turn may have come meanwhile.
+  setTimeout(pumpUpdates, 0);
 }
 async function askRed(id) {
   const title = t('This File Has a Virus Warning');
@@ -10070,6 +10096,8 @@ function sayUninstalled(g, r, del) {
 async function uninstallNow(id, del, keep) {
   const g = S.library[id];
   if (!g || S.uninstalling.has(id)) return null;
+  // An update the core doesn't have yet would install the game again once it's gone.
+  if ((S.jobs[id] || {}).held) cancelDownload(id);
   S.uninstalling.add(id);
   render(true);
   let r = {};
@@ -10285,11 +10313,14 @@ async function startInstall(id, dir, tag, anyway, asked) {
       [{ label: t('Keep My Version'), icon: 'chevL', v: null, main: true }, { label: t('Update Anyway'), icon: 'down', v: 'go' }], false, tvHead);
     if (v !== 'go') return;
   }
-  if (!(await redAgreed(installFile(id, tag)))) return;
-  // Android: the launcher must be allowed to install apps before anything downloads. Android's page
-  // for it is offered, and the install carries on by itself once the player comes back allowed.
-  if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return;
-  if (!(await clearNewerApk(id, tag))) return;
+  const ready = await readyFirst(id, async (still) => {
+    if (!(await redAgreed(installFile(id, tag), still))) return false;
+    // Android: the launcher must be allowed to install apps before anything downloads. Android's page
+    // for it is offered, and the install carries on by itself once the player comes back allowed.
+    if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return false;
+    return clearNewerApk(id, tag);
+  });
+  if (!ready) return;
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
   dlArgs(id, { id, dir: dir || null, tag: tag || null }, updating);
@@ -10424,7 +10455,7 @@ function pickBuild(id, builds) {
   // The release the files are from, which can be an older one than the newest.
   const from = builds.tag || tag;
   const go = async (system) => {
-    if (!(await redAgreed(buildFile(id, from, builds[system])))) return;
+    if (!(await readyFirst(id, (still) => redAgreed(buildFile(id, from, builds[system]), still)))) return;
     const args = { id, dir, tag, system };
     S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
     render(true);

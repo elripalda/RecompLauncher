@@ -68,7 +68,7 @@ function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe', clo
     refreshState: async () => {}, render: () => {}, keepOut: async () => {},
     window: {},
     subOf: () => false, parentId: (x) => x, gamesOf: () => [], hasGames: () => false,
-    installFile: () => null, redAgreed: async () => true, badVersion: () => null, dlArgs: () => {},
+    installFile: () => null, readyFirst: (id, look) => look(), redAgreed: async () => true, badVersion: () => null, dlArgs: () => {},
   });
   vm.runInContext([line(app, 'recompName'), line(app, 'otherInstalled'), line(account, 'switchFrom'), line(account, 'switchWords'), 'const errText = (e) => String(e && e.message ? e.message : e).replace(/^[A-Z_]+\\|/, "");', account.match(/^const SWITCH_CANT = \{[\s\S]*?^\};$/m)[0]].join('\n'), c);
   vm.runInContext(FROM_APP.map((n) => fn(app, n)).join('\n'), c);
