@@ -2,6 +2,7 @@
 //! a disc image, a game folder or where games go. The window draws it (in TV mode too), so it
 //! works with a controller and can say which disc images are games that have recomps.
 
+use crate::file_types::{is_cartridge, is_disc};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -124,12 +125,12 @@ fn kind_of(p: &Path, dir: bool) -> &'static str {
     }
     let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
-        "iso" | "xiso" | "gcm" | "rvz" | "wbfs" | "ciso" | "chd" | "img" | "bin" | "cue" | "gdi" | "m3u" => "disc",
-        "z64" | "n64" | "v64" => "rom",
         // Most zips aren't games: only one holding a ROM, or an arcade set, is shown as one.
         "zip" | "7z" if crate::roms::identify(p, 0).is_some() => "rom",
-        "wua" | "wux" | "wud" => "disc",
-        "wia" => "disc",
+        // Most .md files are Markdown.
+        "md" if !crate::roms::mega_drive_file(p) => "file",
+        e if is_disc(e) => "disc",
+        e if is_cartridge(e) => "rom",
         "exe" | "appimage" | "app" | "sh" => "program",
         _ => "file",
     }
@@ -346,6 +347,31 @@ mod tests {
         assert_eq!(names, vec![("B folder", "folder"), ("Halo 3", "game"), ("a.iso", "disc"), ("mario.z64", "rom")]);
         assert!(!l.denied);
         assert!(list(&d.join("nope")).denied);
+    }
+
+    #[test]
+    fn a_game_of_any_console_is_marked_as_one() {
+        let kind = |name: &str| kind_of(Path::new(name), false);
+        for name in ["hopper.nes", "hopper.sfc", "hopper.gba", "hopper.nsp", "hopper.3ds"] {
+            assert_eq!(kind(name), "rom", "{name}");
+        }
+        for name in ["hopper.cso", "hopper.gcz", "hopper.wia", "hopper.gdi"] {
+            assert_eq!(kind(name), "disc", "{name}");
+        }
+        assert_eq!(kind("hopper.app"), "program");
+    }
+
+    #[test]
+    fn a_readme_isnt_marked_as_a_mega_drive_game() {
+        let d = std::env::temp_dir().join(format!("rl-files-md-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (readme, game) = (d.join("README.md"), d.join("Hopper.md"));
+        std::fs::write(&readme, vec![b'#'; 16 * 1024]).unwrap();
+        let mut rom = vec![0u8; 16 * 1024];
+        rom[0x100..0x10f].copy_from_slice(b"SEGA MEGA DRIVE");
+        std::fs::write(&game, rom).unwrap();
+        assert_eq!((kind_of(&readme, false), kind_of(&game, false)), ("file", "rom"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
