@@ -3344,9 +3344,10 @@ const libConsoles = () => [...new Set([...libRecs().map(libApp), ...savedItems()
 function savedItems() {
   return Object.entries(saved()).filter(([id]) => !S.library[id] && byId(id)).map(([id, when]) => ({ g: { id, name: byId(id).name, installed_at: when }, a: byId(id), saved: true }));
 }
-// The room a game takes: measured in its folder, or on Android, where a game is an app whose folder
-// only Android sees, the size of that app's download.
-const roomOf = (id, measured) => measured || (S.os === 'android' ? parseSize((byId(id) || {}).size) : 0);
+// The room a game takes: measured in its folder. On Android a game is an app whose folder only Android
+// sees, so it's the size of that app's download: the folder the launcher has for it holds at most a
+// copy of its saves.
+const roomOf = (id, measured) => (S.os === 'android' ? parseSize((byId(id) || {}).size) : measured || 0);
 // The room the installed games take (S.disk, as on a game's page), for the Library sorted by it.
 // Measuring looks at every file of every game, so it waits until the player sorts this way, and runs
 // again only once the core's list was read again (a game installed, updated, set up, played or moved).

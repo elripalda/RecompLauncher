@@ -114,6 +114,14 @@ test("on Android, where no folder can be measured, a game takes its download's s
   assert.equal(roomOn('android', 'undefined'), 20 * 1048576);
 });
 
+test("on Android the launcher's own folder for a game, with only its saves in it, isn't the game's size", () => {
+  assert.equal(roomOn('android', 40 * 1024), 20 * 1048576);
+});
+
+test('on a PC the measured folder counts', () => {
+  assert.equal(roomOn('windows', 40 * 1024), 40 * 1024);
+});
+
 test("on a PC a folder that can't be measured stays unknown", () => {
   assert.equal(roomOn('windows', 'undefined'), 0);
 });
