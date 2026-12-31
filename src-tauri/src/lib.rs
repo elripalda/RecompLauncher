@@ -7110,6 +7110,9 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     for (k, v) in appimage_vars(&exe, install, sysenv::for_games("LD_LIBRARY_PATH")) {
         c.env(k, v);
     }
+    // No input, said outright: on Windows the launcher has no console, and a step that passes on the
+    // empty handle it would get can't start its own tools (Python: "[WinError 6] The handle is invalid").
+    c.stdin(std::process::Stdio::null());
     c.args(&args).current_dir(exe.parent().unwrap_or(install)).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     #[cfg(windows)]
     {
