@@ -2222,7 +2222,13 @@ impl Profile {
             }
             for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
                 // Its file was picked once and isn't any more: the path of then goes too.
-                let Some(v) = value(v) else { f.remove(k); continue };
+                let Some(v) = value(v) else {
+                    if f.get(k).is_some() {
+                        f.remove(k);
+                        set = true;
+                    }
+                    continue;
+                };
                 f.set(k, &v);
                 set = true;
             }
@@ -2238,10 +2244,10 @@ impl Profile {
                 f.set(&c.game_path, &path_value(&c.format, g));
                 set = true;
             }
-            // A file that isn't there yet, with nothing to put in it, is left for the game: an
-            // empty one would stop a game that writes its own defaults only when it's missing
-            // (PrimeRecomp's primerecomp.ini).
-            if !f.existed && !set {
+            // With nothing to put in it the file is left as it is. An empty new one would stop a game
+            // that writes its own defaults only when it's missing (PrimeRecomp's primerecomp.ini), and
+            // one the game wrote in a form that isn't read here would lose everything in it.
+            if !set {
                 continue;
             }
             f.save()?;
@@ -4061,6 +4067,25 @@ mod tests {
         let p: Profile = serde_json::from_value(serde_json::json!({ "format": 1, "config": config })).unwrap();
         p.prepare(&dir, None).unwrap();
         std::fs::read_to_string(dir.join(file)).unwrap()
+    }
+
+    #[test]
+    fn a_settings_file_that_cannot_be_read_is_left_alone_with_nothing_to_set() {
+        let dir = tmp("config-unread");
+        let config = serde_json::json!([{ "format": "json", "file": [{ "path": "{install}/game.yml" }], "new": { "a": "1" } }]);
+        let p: Profile = serde_json::from_value(serde_json::json!({ "format": 1, "config": config })).unwrap();
+        std::fs::write(dir.join("game.yml"), "a: 2\nb: 3\n").unwrap();
+        p.prepare(&dir, None).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("game.yml")).unwrap(), "a: 2\nb: 3\n");
+    }
+
+    #[test]
+    fn a_path_taken_out_does_not_stop_a_new_settings_file() {
+        let dir = tmp("config-taken-out");
+        let config = serde_json::json!([{ "format": "json", "file": [{ "path": "{install}/new.json" }], "ensure": { "a": "1" }, "always": { "rom": "{input:rom}" } }]);
+        let p: Profile = serde_json::from_value(serde_json::json!({ "format": 1, "config": config })).unwrap();
+        p.prepare(&dir, None).unwrap();
+        assert!(std::fs::read_to_string(dir.join("new.json")).unwrap().contains("\"a\": 1"));
     }
 
     #[test]
