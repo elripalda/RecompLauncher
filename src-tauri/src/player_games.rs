@@ -504,6 +504,16 @@ mod tests {
             add(&mut list, &[], &by_name(), &plain_game(&d.join(name)), "");
         }
         let _ = std::fs::remove_dir_all(&d);
+    #[test]
+    fn a_ps_vita_update_beside_its_game_is_left_out() {
+        let d = folder("vita-update");
+        crate::roms::tests::vita_folder(&d.join("app/PCSE00001"), "Koi Pond", "PCSE00001", "gd");
+        crate::roms::tests::vita_folder(&d.join("patch/PCSE00001"), "Koi Pond", "PCSE00001", "gp");
+        let files = files_in(&d, &by_name()).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(files, [d.join("app/PCSE00001/eboot.bin")]);
+    }
+
         assert_eq!(list.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["One 1.5", "Two"]);
         assert_eq!(list.iter().map(|g| g.id.clone()).collect::<Vec<_>>(), [hash_id("one 1.5"), hash_id("two")]);
     }
