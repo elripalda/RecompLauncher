@@ -163,13 +163,13 @@ fn fill_storage(t: &str, root: Option<&Path>) -> String {
     }
 }
 
-/// A template on this PC, for a game in `install` (`in_prefix`: see there).
-pub fn resolve(template: &str, install: &Path, in_prefix: bool) -> PathBuf {
+/// A template on this PC, for a game in `install` (`user`: see `prefix_user`).
+pub fn resolve(template: &str, install: &Path, user: Option<&Path>) -> PathBuf {
     if let Some(rest) = template.strip_prefix("{door}") {
         return door_copy(install, rest);
     }
     let t = fill_storage(template, storage().as_deref());
-    let p = crate::profile::path_in(&t, install, in_prefix);
+    let p = crate::profile::path_in(&t, install, user);
     if cfg!(windows) { PathBuf::from(p.to_string_lossy().replace('/', "\\")) } else { p }
 }
 
@@ -185,9 +185,16 @@ fn door_copy(install: &Path, rest: &str) -> PathBuf {
 
 /// A Windows game on Linux, started through Proton (or Wine): its AppData and Documents are the
 /// prefix's, not Linux's. The one answer for everything of a game: its saves, settings, logs and mods.
-pub fn in_prefix(g: &Installed) -> bool {
+fn in_prefix(g: &Installed) -> bool {
     let windows_program = g.exe.as_deref().is_some_and(crate::proton::needed_for);
     !cfg!(windows) && (g.proton || windows_program)
+}
+
+/// The Windows user folder in the prefix that such a game keeps its files in. None for a game that
+/// uses this PC's own folders. This looks for the Protons on this PC, so it's asked once for a
+/// game's setup file and handed along, not for every path in it.
+pub fn prefix_user(g: &Installed) -> Option<PathBuf> {
+    in_prefix(g).then(crate::proton::windows_user).flatten()
 }
 
 /// Windows' own folders, as they are under a Windows user folder. Documents written the long way
@@ -212,18 +219,18 @@ pub fn prefix_folders(user: &Path) -> [(&'static str, PathBuf); 6] {
 /// A template on this PC, for this game: the same place on Windows and in the Proton prefix on
 /// Linux for a Windows game, so cloud saves go between a Windows PC and a Linux handheld.
 pub fn resolve_for(template: &str, g: &Installed) -> PathBuf {
-    resolve(template, &g.path, in_prefix(g))
+    resolve(template, &g.path, prefix_user(g).as_deref())
 }
 
 /// This PC's path as a template, for this game (see `resolve_for`).
 pub fn templatize_for(p: &Path, g: &Installed) -> String {
-    templatize(p, &g.path, in_prefix(g))
+    templatize(p, &g.path, prefix_user(g).as_deref())
 }
 
 /// This PC's path as a template that works on any PC: `C:\Users\Ruben\AppData\Local\X` -> `{local}/X`.
-pub fn templatize(p: &Path, install: &Path, in_prefix: bool) -> String {
-    let user = if in_prefix && !p.starts_with(install) { crate::proton::windows_user() } else { None };
-    for (k, base) in user.iter().flat_map(|u| prefix_folders(u)) {
+pub fn templatize(p: &Path, install: &Path, user: Option<&Path>) -> String {
+    let user = user.filter(|_| !p.starts_with(install));
+    for (k, base) in user.into_iter().flat_map(prefix_folders) {
         if let Ok(rest) = p.strip_prefix(&base) {
             let r = rest.to_string_lossy().replace('\\', "/");
             return if r.is_empty() { k.to_string() } else { format!("{k}/{r}") };
@@ -2213,9 +2220,9 @@ pub(crate) mod tests {
     #[test]
     fn a_folder_in_data_is_named_by_data() {
         let d = tmp("data-name");
-        assert_eq!(templatize(&d.join("recompdata").join("saves"), &d, false), "{data}/saves");
-        assert_eq!(templatize(&d.join("recompdata"), &d, false), "{data}");
-        assert_eq!(templatize(&d.join("save"), &d, false), "{install}/save");
+        assert_eq!(templatize(&d.join("recompdata").join("saves"), &d, None), "{data}/saves");
+        assert_eq!(templatize(&d.join("recompdata"), &d, None), "{data}");
+        assert_eq!(templatize(&d.join("save"), &d, None), "{install}/save");
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -4369,9 +4376,8 @@ pub(crate) mod tests {
     #[test]
     fn windows_places_inside_a_prefix() {
         let u = PathBuf::from("/data/proton/pfx/drive_c/users/steamuser");
-        let _u = crate::proton::TestUser::new(&u);
         let inst = Path::new("/games/x");
-        let at = |t: &str| resolve(t, inst, true);
+        let at = |t: &str| resolve(t, inst, Some(&u));
         assert_eq!(at("{local}/Game/saves"), u.join("AppData/Local").join("Game/saves"));
         assert_eq!(at(r"{local}\Game\saves"), u.join("AppData/Local").join("Game/saves"));
         assert_eq!(at("{config}/Game"), u.join("AppData/Roaming").join("Game"));
@@ -4385,18 +4391,17 @@ pub(crate) mod tests {
     #[test]
     fn saves_put_back_before_wines_first_start_go_to_the_players_documents() {
         let Some(own) = crate::profile::documents().filter(|d| d.is_dir()) else { return };
-        let _u = crate::proton::TestUser::new(&tmp("wine-first").join("wine/drive_c/users/player"));
-        let at = |t: &str| resolve(t, Path::new("/games/x"), true);
+        let user = tmp("wine-first").join("wine/drive_c/users/player");
+        let at = |t: &str| resolve(t, Path::new("/games/x"), Some(&user));
         assert_eq!(at("{documents}/Game"), own.join("Game"));
         assert_eq!(at("{home}/Documents/Game"), own.join("Game"));
-        assert_eq!(templatize(&own.join("Game"), Path::new("/games/x"), true), "{documents}/Game");
+        assert_eq!(templatize(&own.join("Game"), Path::new("/games/x"), Some(&user)), "{documents}/Game");
     }
 
     #[test]
     fn a_folder_in_the_prefix_is_named_as_on_windows() {
         let u = PathBuf::from("/data/proton/pfx/drive_c/users/steamuser");
-        let _u = crate::proton::TestUser::new(&u);
-        assert_eq!(templatize(&u.join("AppData/Local/Game/mods"), Path::new("/games/x"), true), "{local}/Game/mods");
+        assert_eq!(templatize(&u.join("AppData/Local/Game/mods"), Path::new("/games/x"), Some(&u)), "{local}/Game/mods");
     }
 
     #[test]
@@ -4412,11 +4417,11 @@ pub(crate) mod tests {
     #[test]
     fn templates_round_trip() {
         let inst = PathBuf::from("/games/x");
-        assert_eq!(templatize(&inst.join("save"), &inst, false), "{install}/save");
+        assert_eq!(templatize(&inst.join("save"), &inst, None), "{install}/save");
         if let Some(h) = dirs::home_dir() {
-            let t = templatize(&h.join("Some Game"), &inst, false);
+            let t = templatize(&h.join("Some Game"), &inst, None);
             assert!(t.starts_with('{'), "{t}");
-            assert_eq!(resolve(&t, &inst, false), h.join("Some Game"));
+            assert_eq!(resolve(&t, &inst, None), h.join("Some Game"));
         }
     }
 

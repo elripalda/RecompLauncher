@@ -86,19 +86,15 @@ pub fn windows_path(p: &Path) -> String {
     }
 }
 
-/// The other way: a file a Windows program named, on this PC. A name without a drive stays as it is.
-pub fn on_this_pc(name: &str) -> PathBuf {
+/// The other way: a file a Windows program of that user folder's prefix named, on this PC. A name
+/// without a drive stays as it is.
+pub fn on_this_pc(name: &str, user: &Path) -> PathBuf {
     if let Some(p) = linux_path(name) {
         return PathBuf::from(p);
     }
-    let on_c = name.strip_prefix("C:").or_else(|| name.strip_prefix("c:")).zip(drive_c());
+    let on_c = name.strip_prefix("C:").or_else(|| name.strip_prefix("c:")).zip(user.ancestors().find(|a| a.ends_with("drive_c")));
     let Some((rest, drive)) = on_c else { return PathBuf::from(name) };
     drive.join(rest.replace('\\', "/").trim_start_matches('/'))
-}
-
-fn drive_c() -> Option<PathBuf> {
-    let user = windows_user()?;
-    user.ancestors().find(|a| a.ends_with("drive_c")).map(Path::to_path_buf)
 }
 
 #[cfg(test)]
@@ -919,10 +915,10 @@ printf '%s\n' 'umu-launcher version 1.3.0'
 
     #[test]
     fn a_windows_name_is_found_on_this_pc() {
-        let _u = TestUser::new(Path::new("/data/proton/pfx/drive_c/users/steamuser"));
-        assert_eq!(on_this_pc(r"C:\users\steamuser\a.ini"), Path::new("/data/proton/pfx/drive_c/users/steamuser/a.ini"));
-        assert_eq!(on_this_pc(r"Z:\games\a.ini"), Path::new("/games/a.ini"));
-        assert_eq!(on_this_pc("/games/a.ini"), Path::new("/games/a.ini"));
+        let user = Path::new("/data/proton/pfx/drive_c/users/steamuser");
+        assert_eq!(on_this_pc(r"C:\users\steamuser\a.ini", user), Path::new("/data/proton/pfx/drive_c/users/steamuser/a.ini"));
+        assert_eq!(on_this_pc(r"Z:\games\a.ini", user), Path::new("/games/a.ini"));
+        assert_eq!(on_this_pc("/games/a.ini", user), Path::new("/games/a.ini"));
     }
 
     #[test]

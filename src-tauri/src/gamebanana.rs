@@ -76,19 +76,19 @@ impl Loader {
 pub struct Program {
     /// The folder it's in.
     pub dir: PathBuf,
-    /// A Windows program on Linux, with its user folders in the prefix (saves::in_prefix).
-    pub in_prefix: bool,
+    /// The prefix's Windows user folder, for a Windows program on Linux (saves::prefix_user).
+    pub user: Option<PathBuf>,
 }
 
 impl Program {
     /// A file as the program names it.
     fn named(&self, p: &Path) -> String {
-        if self.in_prefix { crate::proton::windows_path(p) } else { p.display().to_string() }
+        if self.user.is_some() { crate::proton::windows_path(p) } else { p.display().to_string() }
     }
 
     /// The other way: a file the program (or its mod manager) named, on this PC.
     fn found(&self, name: &str) -> PathBuf {
-        if self.in_prefix { crate::proton::on_this_pc(name) } else { PathBuf::from(name) }
+        self.user.as_deref().map_or_else(|| PathBuf::from(name), |u| crate::proton::on_this_pc(name, u))
     }
 }
 
@@ -513,8 +513,8 @@ pub fn hmm_user(user: &str, program: &Program) -> PathBuf {
     if program.dir.join("portable.txt").is_file() {
         return program.dir.clone();
     }
-    if program.in_prefix {
-        return crate::profile::path_in(&format!("{{config}}/{user}"), &program.dir, true);
+    if program.user.is_some() {
+        return crate::profile::path_in(&format!("{{config}}/{user}"), &program.dir, program.user.as_deref());
     }
     dirs::config_dir().unwrap_or_else(|| program.dir.clone()).join(user)
 }
@@ -637,7 +637,7 @@ mod tests {
 
     /// The program of a game made for this PC, in this folder.
     fn native(dir: &Path) -> Program {
-        Program { dir: dir.to_path_buf(), in_prefix: false }
+        Program { dir: dir.to_path_buf(), user: None }
     }
 
     fn tmp(n: &str) -> PathBuf {
@@ -791,8 +791,7 @@ mod tests {
     fn a_windows_games_mod_list_is_in_the_prefix() {
         let d = tmp("prefix");
         let (game, user) = (d.join("game"), d.join("pfx/drive_c/users/steamuser"));
-        let _u = crate::proton::TestUser::new(&user);
-        let program = Program { dir: game.clone(), in_prefix: true };
+        let program = Program { dir: game.clone(), user: Some(user.clone()) };
         std::fs::create_dir_all(d.join("un/Miku")).unwrap();
         std::fs::write(d.join("un/Miku/mod.ini"), b"[Main]\n").unwrap();
         let hmm = Loader::Hmm { user: "UnleashedRecomp".into() };

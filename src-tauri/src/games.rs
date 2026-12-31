@@ -340,7 +340,8 @@ pub fn scope(p: &mut crate::profile::Profile, game: &Game, all: &[Game]) {
 /// {input:...} placeholders from the player's files; one with no file is left out.
 pub fn add_args(args: &mut Vec<String>, game: &Game, g: &crate::library::Installed, copy: Option<&std::path::Path>, paths: &BTreeMap<String, std::path::PathBuf>, wine: bool) {
     let _w = crate::profile::WineFill::new(wine);
-    let filled: Vec<String> = game.args.iter().map(|a| crate::profile::fill(a, &g.path, copy, crate::saves::in_prefix(g))).collect();
+    let user = crate::saves::prefix_user(g);
+    let filled: Vec<String> = game.args.iter().map(|a| crate::profile::fill(a, &g.path, copy, user.as_deref())).collect();
     args.extend(crate::inputs::arguments(&filled, paths, wine));
 }
 
@@ -739,11 +740,11 @@ mod tests {
         // The same args written as start.args come out the same: filled under WineFill, then their files.
         let start: Vec<String> = {
             let _w = crate::profile::WineFill::new(true);
-            written.iter().map(|a| crate::profile::fill(a, install, Some(copy), false)).collect()
+            written.iter().map(|a| crate::profile::fill(a, install, Some(copy), None)).collect()
         };
         assert_eq!(args, crate::inputs::arguments(&start, &paths, true));
         // Filling is back to native paths once the game's args are done.
-        assert_eq!(crate::profile::fill("{game}", install, Some(copy), false), copy.display().to_string());
+        assert_eq!(crate::profile::fill("{game}", install, Some(copy), None), copy.display().to_string());
     }
 
     #[test]

@@ -1125,7 +1125,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     }
     // The new version's setup file, for a Windows build with its user folders in the prefix.
     let proton = os == "windows" && assets::os_now() == "linux";
-    let new_profile = || profile::find(&target, &tag_got, &entry, os).map(|p| p.kept_in(proton));
+    let user = if proton { crate::proton::windows_user() } else { None };
+    let new_profile = || profile::find(&target, &tag_got, &entry, os).map(|p| p.kept_in(user.clone()));
     if !kept.is_empty() {
         report(Progress::step(id, "settings"));
         if let Some(prof) = new_profile() {
@@ -6568,7 +6569,7 @@ fn kept_failed(said: &str) -> String {
 fn prepare_args(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, extra: &[String]) -> Vec<String> {
     let all = pr.args.iter().chain(extra.iter());
     let named = all.filter(|a| copy.is_some() || !a.contains("{game}"));
-    named.map(|a| profile::fill(a, install, copy, pr.in_prefix)).collect()
+    named.map(|a| profile::fill(a, install, copy, pr.prefix_user.as_deref())).collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -12086,7 +12087,7 @@ fn game_mods(st: &App, id: &str) -> Res<GameMods> {
 /// The folder a game's program is in, and where its user folders are.
 fn game_program(g: &library::Installed) -> gamebanana::Program {
     let dir = g.exe.as_ref().and_then(|e| g.path.join(e).parent().map(Path::to_path_buf)).unwrap_or_else(|| g.path.clone());
-    gamebanana::Program { dir, in_prefix: saves::in_prefix(g) }
+    gamebanana::Program { dir, user: saves::prefix_user(g) }
 }
 
 /// How the game reads an installed mod, and the folder it's in: what its record says, so it comes
@@ -12094,7 +12095,7 @@ fn game_program(g: &library::Installed) -> gamebanana::Program {
 /// by the game's file.
 fn mod_home(st: &App, id: &str, r: &mods::ModRec, g: &library::Installed) -> Res<(Option<gamebanana::Loader>, PathBuf)> {
     if !r.place.is_empty() {
-        return Ok((gamebanana::Loader::from_record(&r.loader), r.folder(&g.path, &g.path, saves::in_prefix(g))));
+        return Ok((gamebanana::Loader::from_record(&r.loader), r.folder(&g.path, &g.path, saves::prefix_user(g).as_deref())));
     }
     let now = game_mods(st, id)?;
     Ok((Some(now.src.loader), now.dir))
@@ -12123,8 +12124,8 @@ struct ShownMod {
 
 /// What the Mods tab shows. None: no tab. `install` and `dir`: the installed game's folder, and its
 /// mods folder when its file says. `recs`: what the launcher installed for it.
-fn mods_shown(src: Option<mods::Source>, install: &Path, in_prefix: bool, dir: Option<PathBuf>, recs: Vec<mods::ModRec>) -> Option<ModsState> {
-    let installed = mods::still_there(recs, install, dir.as_deref(), in_prefix);
+fn mods_shown(src: Option<mods::Source>, install: &Path, user: Option<&Path>, dir: Option<PathBuf>, recs: Vec<mods::ModRec>) -> Option<ModsState> {
+    let installed = mods::still_there(recs, install, dir.as_deref(), user);
     // A game that no longer names a mod store keeps the tab while its mods can still be taken out.
     if src.is_none() && installed.is_empty() {
         return None;
@@ -12132,7 +12133,7 @@ fn mods_shown(src: Option<mods::Source>, install: &Path, in_prefix: bool, dir: O
     let (community, gamebanana) = src.map(|s| (s.community, s.gamebanana)).unwrap_or_default();
     let by_hand = dir.as_ref().filter(|_| !community.is_empty());
     let others = by_hand.map(|d| mods::others(d, &installed)).unwrap_or_default();
-    let dir = dir.or_else(|| installed.first()?.home(install, None, in_prefix)).unwrap_or_default();
+    let dir = dir.or_else(|| installed.first()?.home(install, None, user)).unwrap_or_default();
     let installed = installed.into_iter().map(|rec| ShownMod { needed: rec.needed(), rec }).collect();
     Some(ModsState { community, gamebanana, dir, installed, others })
 }
@@ -12145,8 +12146,8 @@ fn mods_state(st: State<'_, App>, id: String) -> Option<ModsState> {
         let l = st.lib.lock().unwrap();
         (l.installed.get(&id).cloned(), l.mods.get(&id).cloned().unwrap_or_default())
     };
-    let Some(g) = g else { return mods_shown(src, Path::new(""), false, None, vec![]) };
-    mods_shown(src, &g.path, saves::in_prefix(&g), game_mods(&st, &id).ok().map(|m| m.dir), recs)
+    let Some(g) = g else { return mods_shown(src, Path::new(""), None, None, vec![]) };
+    mods_shown(src, &g.path, saves::prefix_user(&g).as_deref(), game_mods(&st, &id).ok().map(|m| m.dir), recs)
 }
 
 /// A GameBanana mod as the window names it for an install: from the GameBanana plugin's page of it.
@@ -12183,7 +12184,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
         return Err(Error::Msg(file.why.clone()));
     }
     let key = format!("gb:{mod_id}");
-    let place = mods::place_of(&dir, &install, program.in_prefix);
+    let place = mods::place_of(&dir, &install, program.user.as_deref());
     // What this mod put there before (it may be replaced), and what the game's other mods use.
     let (old, others) = mod_rec(&st, &id, &key);
     let owned = old.as_ref().filter(|o| o.shares(&place)).map(|o| o.files.clone()).unwrap_or_default();
@@ -12253,7 +12254,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
         let listed = if was.same_list(&src.loader, &program) { u64::MAX } else { mod_id };
         let gone = o.leftovers(&rec.files, &place);
         if !gone.is_empty() {
-            gamebanana::remove(Some(&was), &o.folder(&install, &dir, program.in_prefix), &program, listed, &gone, &others);
+            gamebanana::remove(Some(&was), &o.folder(&install, &dir, program.user.as_deref()), &program, listed, &gone, &others);
         }
     }
     Ok(rec)
@@ -12369,7 +12370,7 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
     if update == Some(true) && !have.iter().any(|m| m.full == full) {
         return Err(Error::Msg("That mod isn't installed anymore.".into()));
     }
-    let done = mods::install(&pkgs, &full, &have, &dir, &install, program.in_prefix, |p| mod_download(st.dir.clone(), plugin.clone(), p)).await?;
+    let done = mods::install(&pkgs, &full, &have, &dir, &install, program.user.as_deref(), |p| mod_download(st.dir.clone(), plugin.clone(), p)).await?;
     // The mods not installed before: who needs them is only what this install says.
     let fresh: Vec<String> = done.recs.iter().filter(|r| !have.iter().any(|h| h.full == r.full)).map(|r| r.full.clone()).collect();
     {
@@ -12532,19 +12533,19 @@ mod mods_tab_tests {
 
     #[test]
     fn a_game_with_no_mod_store_has_no_tab() {
-        assert!(mods_shown(None, Path::new("/g"), false, None, vec![]).is_none());
+        assert!(mods_shown(None, Path::new("/g"), None, None, vec![]).is_none());
     }
 
     #[test]
     fn a_game_that_isnt_installed_shows_its_stores() {
         let src = mods::Source { community: String::new(), gamebanana: 5, loader: gamebanana::Loader::Otr };
-        assert_eq!(mods_shown(Some(src), Path::new(""), false, None, vec![]).unwrap().gamebanana, 5);
+        assert_eq!(mods_shown(Some(src), Path::new(""), None, None, vec![]).unwrap().gamebanana, 5);
     }
 
     #[test]
     fn mods_left_from_a_store_the_game_dropped_keep_the_tab_and_their_folder() {
         let (game, rec) = with_mod("dropped");
-        let s = mods_shown(None, &game, false, None, vec![rec]).unwrap();
+        let s = mods_shown(None, &game, None, None, vec![rec]).unwrap();
         assert_eq!((s.installed.len(), s.gamebanana), (1, 0));
         assert_eq!(s.dir, game.join("mods"));
     }
@@ -12553,7 +12554,7 @@ mod mods_tab_tests {
     fn the_tab_goes_once_the_last_of_them_is_gone() {
         let (game, rec) = with_mod("gone");
         std::fs::remove_file(game.join("mods").join("hd.o2r")).unwrap();
-        assert!(mods_shown(None, &game, false, None, vec![rec]).is_none());
+        assert!(mods_shown(None, &game, None, None, vec![rec]).is_none());
     }
 }
 
@@ -21424,7 +21425,7 @@ mod tests {
             env: BTreeMap::new(),
             keeps_copy: false,
             windows_build: None,
-            in_prefix: false,
+            prefix_user: None,
         };
 
         let generated_file = dir.join("generated.txt");
@@ -21511,7 +21512,7 @@ mod prepare_env_tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None, in_prefix: false }
+        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None, prefix_user: None }
     }
 
     fn run_step(dir: &Path, pr: &profile::Prepare) -> Result<(), String> {

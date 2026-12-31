@@ -421,7 +421,7 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                     if error.is_empty() {
                         match read_profile(&v, &dir) {
                             Err(e) => error = e,
-                            Ok(p) => prof = Some(p.kept_in(crate::saves::in_prefix(&g))),
+                            Ok(p) => prof = Some(p.kept_in(crate::saves::prefix_user(&g))),
                         }
                     }
                 }
@@ -700,7 +700,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         }
         ids.insert(c.id.clone());
         items.extend(bad_values(p, c));
-        match profile::place(&c.file, dir, p.in_prefix) {
+        match profile::place(&c.file, dir, p.prefix_user.as_deref()) {
             Some(f) if f.is_file() => items.push(ok(format!("Settings file \"{}\": {}", c.id, f.display()))),
             Some(f) if !c.new.is_empty() => items.push(ok(format!("Settings file \"{}\": made on the first start, at {}", c.id, f.display()))),
             Some(f) => items.push(warn(format!("Settings file \"{}\" isn't there yet: {}", c.id, f.display()), "Start the game once so it writes it, or give \"new\" defaults.")),
@@ -1148,10 +1148,9 @@ mod tests {
     #[test]
     fn a_windows_games_settings_file_is_checked_in_the_prefix() {
         let user = std::path::Path::new("/launcher/pfx/drive_c/users/steamuser");
-        let _u = crate::proton::TestUser::new(user);
         let d = std::env::temp_dir();
         let file = serde_json::json!({ "format": 1, "config": [{ "id": "main", "file": [{ "path": "{documents}/Hopper/hopper.ini" }], "format": "ini" }] });
-        let p = super::read_profile(&file, &d).unwrap().kept_in(true);
+        let p = super::read_profile(&file, &d).unwrap().kept_in(Some(user.to_path_buf()));
         let mut items = vec![];
         super::check_profile(&p, &d, &Installed { path: d.clone(), ..Default::default() }, &mut items);
         let shown = user.join("Documents/Hopper/hopper.ini").display().to_string();
@@ -1798,7 +1797,7 @@ mod tests {
     #[test]
     fn every_field_a_developer_writes_is_in_the_schema() {
         // Read from profile.rs itself, so a new field can't be added without one or the other.
-        const INTERNAL: [&str; 7] = ["input_paths", "skipped_inputs", "windows_build", "in_prefix", "origin", "ours_parts", "slider_vals"];
+        const INTERNAL: [&str; 7] = ["input_paths", "skipped_inputs", "windows_build", "prefix_user", "origin", "ours_parts", "slider_vals"];
         // A Windows checkout has CRLF line endings.
         let src = include_str!("profile.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub struct Profile {").unwrap() + "pub struct Profile {".len()..];
