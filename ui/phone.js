@@ -3344,11 +3344,11 @@
   // it's based on, its version, time played and size. Moving down the rows changes it.
   function bpListAt(list) { const i = list.findIndex((a) => a.id === bp.lv); return i < 0 ? 0 : i; }
   function bpListPanel(a) {
-    const lib = S.library[a.id] || {}, play = gamePlaytime(a) || {};
+    const last = lastPlayed(a.id), play = gamePlaytime(a) || {};
     const four = fourBox(a, 560, 'hero');
     const art = four || (a.hero ? img(heroUrl(a, 560), 'bg') : a.cover ? img(coverUrl(a, 200), 'bg blur') : '');
     const title = logoOf(a) ? img(media(logoOf(a)), 'logo', 'data-logo') + `<b class="nm" dir="auto" hidden>${esc(a.name)}</b>` : `<b class="nm" dir="auto">${esc(a.name)}</b>`;
-    const when = play.last_played ? tf('Played {when}', { when: ago(play.last_played) }) : '';
+    const when = last ? tf('Played {when}', { when: ago(last) }) : '';
     const game = basedGame(a, true);
     const based = [game && game !== a.name ? esc(tf('Based on {game}', { game })) : '', consoleHTML(a)].filter(Boolean).join(' · ');
     const facts = [[t('Version'), versionOf(a)], [t('Played'), play.played_secs ? playedFor(play) : ''], [t('Size'), sizeOf(a)]].filter(([, v]) => v);
@@ -3448,9 +3448,10 @@
   function flowFacts(a) {
     const g = S.library[a.id];
     if (!g || isBusy(a)) return [];
-    const play = gamePlaytime(a);
-    const out = [['last', play.last_played ? agoCap(play.last_played) : t('Not played yet')]];
-    if (play.last_played) out.push(['time', playedFor(play)]);
+    // When: this version, as the row's order goes. How long: the game in all its versions, as on its page.
+    const last = lastPlayed(a.id);
+    const out = [['last', last ? agoCap(last) : t('Not played yet')]];
+    if (last) out.push(['time', playedFor(gamePlaytime(a))]);
     const ach = window.achTV && window.achTV.count && window.achTV.count(a.id);
     if (ach && ach.total) out.push(['ach', tf('{n} of {total}', { n: fmtN(ach.got), total: fmtN(ach.total) })]);
     if (sizeOf(a)) out.push(['size', sizeOf(a)]);
