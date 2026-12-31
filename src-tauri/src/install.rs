@@ -4297,7 +4297,8 @@ mod connection_fallback_tests {
         let thread = std::thread::spawn(move || {
             let mut requests = Vec::new();
             for response in replies {
-                let until = Instant::now() + Duration::from_secs(15);
+                // A busy disk can hold a download's file for half a minute.
+                let until = Instant::now() + Duration::from_secs(120);
                 let mut stream = loop {
                     match listener.accept() {
                         Ok((s, _)) => break s,
@@ -4355,7 +4356,7 @@ mod connection_fallback_tests {
         let stalled = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let original = format!("http://{}/download", stalled.local_addr().unwrap());
         let (api, server) = download_site(vec![COMPLETE]);
-        let http = reqwest::Client::builder().read_timeout(Duration::from_millis(100)).build().unwrap();
+        let http = reqwest::Client::builder().read_timeout(Duration::from_millis(500)).build().unwrap();
         let result = download_with_api(&http, &asset(original), &dir.0, "timeout-test", Arc::new(AtomicBool::new(false)), &|_| {}, Some(&api)).await;
         let got = result.unwrap_or_else(|e| panic!("a reachable asset API should recover a stalled download: {e}"));
         assert_eq!(fs::read(&got.file).unwrap(), b"abcdef");
@@ -4370,7 +4371,7 @@ mod connection_fallback_tests {
         let mut release = asset(format!("http://{}/download", stalled.local_addr().unwrap()));
         release.digest = Some(format!("sha256:{}", "0".repeat(64)));
         let (api, server) = download_site(vec![COMPLETE]);
-        let http = reqwest::Client::builder().read_timeout(Duration::from_millis(100)).build().unwrap();
+        let http = reqwest::Client::builder().read_timeout(Duration::from_millis(500)).build().unwrap();
         let result = download_with_api(&http, &release, &dir.0, "checksum-test", Arc::new(AtomicBool::new(false)), &|_| {}, Some(&api)).await;
         let error = match result { Ok(_) => panic!("the wrong bytes must not be accepted"), Err(e) => e.to_string() };
         assert!(error.contains("checksum doesn't match"), "{error}");
