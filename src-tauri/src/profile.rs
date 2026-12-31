@@ -1946,7 +1946,8 @@ fn key_line(format: &str, key: &str) -> regex_lite::Regex {
     if format == "ini" {
         regex_lite::Regex::new(&format!(r"^(\s*{k}\s*=\s*)([^;#]*?)(\s*(?:[;#].*)?)$")).unwrap()
     } else {
-        regex_lite::Regex::new(&format!(r#"^(\s*{k}\s*=\s*)((?:"[^"]*"|[^#\s])*)(.*)$"#)).unwrap()
+        // A text can be in '...' or '''...''' too, and a path in it can have a space or a #.
+        regex_lite::Regex::new(&format!(r#"^(\s*{k}\s*=\s*)((?:'''.*?'''|"[^"]*"|'[^']*'|[^#\s])*)(.*)$"#)).unwrap()
     }
 }
 
@@ -5858,6 +5859,20 @@ mod tests {
         f.set("new_key", "3");
         f.save().unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "# comment\nfullscreen = false # mine\nname = \"x y\"\nnew_key = 3\n");
+    }
+
+    #[test]
+    fn toml_single_quotes_with_a_space_are_one_value() {
+        let d = tmp("toml-quotes");
+        let p = d.join("a.toml");
+        std::fs::write(&p, "one = 'C:/My Games/#1' # mine\nthree = '''C:/Bob's Games/a'''\n").unwrap();
+        let mut f = File::open(p.clone(), "toml");
+        assert_eq!(f.get("one").as_deref(), Some("'C:/My Games/#1'"));
+        assert_eq!(f.get("three").as_deref(), Some("'''C:/Bob's Games/a'''"));
+        f.set("one", "'D:/x y'");
+        f.set("three", "'''D:/x y'''");
+        f.save().unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "one = 'D:/x y' # mine\nthree = '''D:/x y'''\n");
     }
 
     #[test]
