@@ -61,7 +61,7 @@ The launcher keeps `plugin.json` exactly as you wrote it. A field this launcher 
 | `library.read` | See the games in your Library | Names, folders, play time. |
 | `library.add` | Add folders to your Library | Asks the player each time. |
 | `network` | Connect to the listed sites | Asks the player the first time for each site. They can allow it once or always. |
-| `install` | Download and install add-ons from the listed sites | Mods, texture packs and other add-ons. Asks the player each time, naming the file, the site and where it goes. Shows in Downloads, where the player can cancel it. `.zip`, `.7z` and `.rar`, and on Linux an AppImage or a `.tar.gz` as a program of its own. All are unpacked for the player. |
+| `install` | Download and install add-ons from the listed sites | Mods, texture packs and other add-ons. Asks the player each time, naming the file, the site and where it goes. Shows in Downloads, where the player can cancel it. `.zip`, `.7z` and `.rar`, and on Linux an AppImage, a `.tar.gz` or a `.tar.xz` as a program of its own. All are unpacked for the player. |
 | `notify` | Show notifications in the launcher | |
 
 ## Talking to the launcher
@@ -122,7 +122,7 @@ Give `sha256` to `rl.install.zip` whenever you know which file it should be, a p
 
 Give `manifest` when the program you install has no `recomplauncher.json` of its own. It's the path of a file in your plugin's folder, in the same format a recomp uses ([DEVELOPERS.md](DEVELOPERS.md)). The launcher checks it before it downloads anything and puts it in the program's folder as `recomplauncher.json`, in place of one the download may have. It works only for a program of its own: without `game`, or with `update`.
 
-On Linux the address can also be a `.tar.gz` or an AppImage, for a program of its own too. A `.tar.gz` is unpacked like the others. The launcher never runs an AppImage as it is: it unpacks it into a plain folder, where the program to start is `AppRun`. A program for both systems lists both:
+On Linux the address can also be a `.tar.gz`, a `.tar.xz` or an AppImage, for a program of its own too. A `.tar.gz` or `.tar.xz` is unpacked like the others. The launcher never runs an AppImage as it is: it unpacks it into a plain folder, where the program to start is `AppRun`. A program for both systems lists both:
 
 ```json
 { "format": 1, "start": { "program": ["Toolkit.exe", "AppRun"] } }
@@ -198,7 +198,7 @@ A plugin of the kind `emulator` can name the program it's for, and the launcher 
 ```
 
 - **`name`, `version`:** what the player sees, like "Also downloads Example Player 2.4 (19.3 MB) from dl.example.com."
-- **`downloads`:** one for each system, named as in `platforms`. Each needs its `url` (https, on one of your `sites`; when that address sends on to another site, list that one too, like `release-assets.githubusercontent.com` for a file on GitHub Releases), the `sha256` of the file and its `size` in bytes. The file is a .zip, .7z or .rar, on Linux also a .tar.gz or an AppImage. A plugin with one that's missing or wrong can't be installed.
+- **`downloads`:** one for each system, named as in `platforms`. Each needs its `url` (https, on one of your `sites`; when that address sends on to another site, list that one too, like `release-assets.githubusercontent.com` for a file on GitHub Releases), the `sha256` of the file and its `size` in bytes. The file is a .zip, .7z or .rar, on Linux also a .tar.gz, a .tar.xz or an AppImage. A plugin with one that's missing or wrong can't be installed.
 - **`manifest`:** a recomplauncher.json in your plugin's folder that says how the program is set up, as with `rl.install.zip`. With `player_games` in it, the program's page has Add Games.
 - **`about`:** short texts for the program's page in the Library, each with a `title` and paragraphs in `text`. They're shown as plain text, and only as you wrote them: the launcher doesn't translate them.
 - **`own_downloads`:** `true` when your plugin's page downloads other things too, with `rl.install.zip`, like `"own_downloads": true` beside `name`. The player is then told that it downloads add-ons. Without it the player is told only of the program, and `rl.install.zip` is refused.
