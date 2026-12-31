@@ -4,6 +4,7 @@
 //! written, and `write_changes` writes all of them together.
 
 use super::{Bindings, File, Profile, Setting};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 impl Profile {
@@ -53,9 +54,7 @@ impl Profile {
         }
         let key = if sl.key.is_empty() { st.id.as_str() } else { sl.key.as_str() };
         let mut f = self.file_to_change(st, install)?;
-        let now = f.get(key).map(|v| v.trim().to_string()).unwrap_or_default();
-        let quote = now.chars().next().filter(|c| matches!(c, '"' | '\'') && now.len() >= 2 && now.ends_with(*c));
-        let quote = quote.map(String::from).unwrap_or_default();
+        let quote = quote_of(&f, key).map(String::from).unwrap_or_default();
         f.set(key, &format!("{quote}{text}{quote}"));
         self.keep_unsaved(install, f);
         Ok(())
@@ -92,6 +91,19 @@ impl Profile {
         Ok(actions.filter_map(|(a, now)| own(&a.key).filter(|d| *d != now).map(|d| (a.key.clone(), d))).collect())
     }
 
+    /// A value written the way its file writes them: quoted in JSON and TOML, and in an INI file
+    /// when the value there was.
+    fn bind_text(f: &File, key: &str, text: &str) -> String {
+        if f.format == "json" {
+            return Value::String(text.into()).to_string();
+        }
+        let always = (f.format == "toml").then_some('"');
+        match quote_of(f, key).or(always) {
+            Some(q) => format!("{q}{}{q}", text.replace(q, "")),
+            None => text.into(),
+        }
+    }
+
     /// Every changed settings file, or none of them when one can't be written.
     pub fn write_changes(&self) -> Result<(), String> {
         let mut files: Vec<&File> = self.config.iter().filter_map(|c| c.unsaved.as_ref()).collect();
@@ -102,6 +114,13 @@ impl Profile {
 }
 
 const NOT_KEYS: &str = "That setting isn't a list of keys.";
+
+/// The quotes a value has in its file.
+fn quote_of(f: &File, key: &str) -> Option<char> {
+    let now = f.get(key)?;
+    let now = now.trim();
+    now.chars().next().filter(|c| matches!(c, '"' | '\'') && now.len() >= 2 && now.ends_with(*c))
+}
 
 /// Each key once, and no more than `max`.
 fn keys_that_fit(b: &Bindings, named: impl Iterator<Item = String>, max: usize) -> Vec<String> {
