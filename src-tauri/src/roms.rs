@@ -1464,8 +1464,12 @@ fn listed_playstation(app: &Value, rom: &RomFile) -> bool {
     matches!(rom.system.as_str(), "ps3" | "ps4" | "ps5") && known_dump(app, &rom.path)
 }
 
-/// Read the title and title ID from the little-endian PSF index and string tables.
 fn sfo_title(sfo: &[u8]) -> Option<(&str, &str)> {
+    Some((sfo_text(sfo, b"TITLE").filter(|t| !t.is_empty())?, sfo_text(sfo, b"TITLE_ID")?))
+}
+
+/// One text of a PARAM.SFO, from its little-endian PSF index and string tables.
+fn sfo_text<'a>(sfo: &'a [u8], wanted: &[u8]) -> Option<&'a str> {
     let read_u32 = |offset: usize| Some(u32::from_le_bytes(sfo.get(offset..offset + 4)?.try_into().ok()?) as usize);
     if !sfo.starts_with(b"\0PSF") {
         return None;
@@ -1476,39 +1480,34 @@ fn sfo_title(sfo: &[u8]) -> Option<(&str, &str)> {
     if index_end > keys || keys > values || values > sfo.len() {
         return None;
     }
-    let mut title = None;
-    let mut title_id = None;
     for (i, entry) in sfo[20..index_end].chunks_exact(16).enumerate() {
         if u16::from_le_bytes([entry[2], entry[3]]) != 0x0204 {
             continue;
         }
         let key_offset = u16::from_le_bytes([entry[0], entry[1]]) as usize;
         let key = sfo.get(keys + key_offset..values)?.split(|&b| b == 0).next()?;
-        if key != b"TITLE" && key != b"TITLE_ID" {
+        if key != wanted {
             continue;
         }
         let index = 20 + i * 16;
         let len = read_u32(index + 4)?;
         let start = values.checked_add(read_u32(index + 12)?)?;
         let value = sfo.get(start..start.checked_add(len)?)?.split(|&b| b == 0).next()?;
-        let value = std::str::from_utf8(value).ok()?.trim();
-        if key == b"TITLE" {
-            title = Some(value);
-        } else {
-            title_id = Some(value);
-        }
+        return Some(std::str::from_utf8(value).ok()?.trim());
     }
-    Some((title.filter(|t| !t.is_empty())?, title_id?))
+    None
+}
+
+fn read_sfo(path: &Path) -> Option<Vec<u8>> {
+    const MAX_SFO: u64 = 64 * 1024;
+    let mut sfo = Vec::new();
+    fs::File::open(path).ok()?.take(MAX_SFO + 1).read_to_end(&mut sfo).ok()?;
+    Some(sfo).filter(|sfo| sfo.len() as u64 <= MAX_SFO)
 }
 
 /// The game in a PARAM.SFO, with its title ID.
 fn identify_sfo(folder: &Path, path: &Path, system: &str, valid_id: impl FnOnce(&str) -> bool) -> Option<(RomFile, String)> {
-    const MAX_SFO: u64 = 64 * 1024;
-    let mut sfo = Vec::new();
-    fs::File::open(path).ok()?.take(MAX_SFO + 1).read_to_end(&mut sfo).ok()?;
-    if sfo.len() as u64 > MAX_SFO {
-        return None;
-    }
+    let sfo = read_sfo(path)?;
     let (title, id) = sfo_title(&sfo)?;
     if !valid_id(id) {
         return None;
@@ -1570,6 +1569,30 @@ fn identify_ps5(folder: &Path) -> Option<(RomFile, String)> {
         .or_else(|| localized.values().find_map(title_of))?;
     let game = RomFile { path: folder.to_path_buf(), system: "ps5".into(), title: title.into(), region: String::new(), size: 0 };
     Some((game, format!("PPSA{digits}")))
+}
+
+/// The game a program file is part of: its folder, or on a PS3 disc the one above PS3_GAME/USRDIR.
+pub fn game_folder(program: &Path) -> Option<PathBuf> {
+    let mut folder = program.parent()?;
+    for inside in ["USRDIR", "PS3_GAME"] {
+        if folder.file_name().is_some_and(|n| n.eq_ignore_ascii_case(inside)) {
+            folder = folder.parent()?;
+        }
+    }
+    Some(folder.to_path_buf())
+}
+
+/// Whether a folder holds an update or DLC, which has the title ID of its game and can have a
+/// program file too. The console says so itself: "gp" and "ac" on PS4, "GD" on PS3 (a PS4 game is "gd").
+pub fn is_update(folder: &Path) -> bool {
+    let sfo = ["sce_sys/param.sfo", "PARAM.SFO"].iter().find_map(|at| read_sfo(&game_path(folder, at)?));
+    let category = sfo.as_deref().and_then(|sfo| sfo_text(sfo, b"CATEGORY")).unwrap_or_default();
+    category == "GD" || category.starts_with("gp") || category.starts_with("ac")
+}
+
+/// The game in an extracted game's folder.
+pub fn identify_extracted(folder: &Path) -> Option<RomFile> {
+    identify_playstation(folder).or_else(|| identify_switch(folder))
 }
 
 fn identify_playstation(folder: &Path) -> Option<RomFile> {
@@ -1724,7 +1747,7 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<RomFile> {
             ["eboot.bin", "ps3_disc.sfb", "param.sfo", "base", "exefs"].iter().any(|m| n.eq_ignore_ascii_case(m))
         });
         if marked {
-            if let Some(game) = identify_playstation(&dir).or_else(|| identify_switch(&dir)) {
+            if let Some(game) = identify_extracted(&dir) {
                 out.push(game);
                 continue;
             }
@@ -4143,24 +4166,27 @@ pub(crate) mod tests {
 
     /// A PARAM.SFO with just a title and a title ID.
     pub(crate) fn sfo(title: &str, id: &str) -> Vec<u8> {
-        let keys = b"TITLE\0TITLE_ID\0";
-        let title = format!("{title}\0").into_bytes();
-        let id = format!("{id}\0").into_bytes();
-        let mut sfo = b"\0PSF".to_vec();
-        for field in [0x101u32, 52, 52 + keys.len() as u32, 2] {
-            sfo.extend(field.to_le_bytes());
-        }
-        for (key, length, offset) in [(0u16, title.len(), 0), (6, id.len(), title.len())] {
-            sfo.extend(key.to_le_bytes());
-            sfo.extend(0x0204u16.to_le_bytes());
-            for field in [length, length, offset] {
-                sfo.extend((field as u32).to_le_bytes());
+        sfo_of(&[("TITLE", title), ("TITLE_ID", id)])
+    }
+
+    /// A PARAM.SFO with these texts.
+    pub(crate) fn sfo_of(texts: &[(&str, &str)]) -> Vec<u8> {
+        let keys_at = 20 + 16 * texts.len();
+        let (mut index, mut keys, mut values) = (vec![], vec![], vec![]);
+        for (key, value) in texts {
+            index.extend((keys.len() as u16).to_le_bytes());
+            index.extend(0x0204u16.to_le_bytes());
+            for field in [value.len() + 1, value.len() + 1, values.len()] {
+                index.extend((field as u32).to_le_bytes());
             }
+            keys.extend(format!("{key}\0").into_bytes());
+            values.extend(format!("{value}\0").into_bytes());
         }
-        sfo.extend(keys);
-        sfo.extend(title);
-        sfo.extend(id);
-        sfo
+        let mut sfo = b"\0PSF".to_vec();
+        for field in [0x101, keys_at, keys_at + keys.len(), texts.len()] {
+            sfo.extend((field as u32).to_le_bytes());
+        }
+        [sfo, index, keys, values].concat()
     }
 
     /// An extracted PS4 game folder: eboot.bin and sce_sys/param.sfo.
@@ -4168,6 +4194,50 @@ pub(crate) mod tests {
         fs::create_dir_all(at.join("sce_sys")).unwrap();
         fs::write(at.join("eboot.bin"), b"").unwrap();
         fs::write(at.join("sce_sys/param.sfo"), sfo(title, id)).unwrap();
+    }
+
+    #[test]
+    fn the_game_folder_is_the_one_a_program_file_lies_in() {
+        assert_eq!(game_folder(Path::new("g/One/eboot.bin")), Some("g/One".into()));
+    }
+
+    #[test]
+    fn a_ps3_discs_game_folder_is_above_ps3_game() {
+        assert_eq!(game_folder(Path::new("g/One/PS3_GAME/USRDIR/EBOOT.BIN")), Some("g/One".into()));
+        assert_eq!(game_folder(Path::new("g/One/ps3_game/usrdir/eboot.bin")), Some("g/One".into()));
+    }
+
+    #[test]
+    fn a_psn_games_folder_is_above_usrdir() {
+        assert_eq!(game_folder(Path::new("g/NPUB30467/USRDIR/EBOOT.BIN")), Some("g/NPUB30467".into()));
+    }
+
+    /// Whether a PS4 or PS3 folder with this category in its PARAM.SFO is an update or DLC.
+    fn update_with(name: &str, sfo_at: &str, category: &str) -> bool {
+        let root = tmp(name);
+        let at = root.join(sfo_at);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(at, sfo_of(&[("CATEGORY", category), ("TITLE", "One"), ("TITLE_ID", "CUSA00001")])).unwrap();
+        let update = is_update(&root);
+        let _ = fs::remove_dir_all(root);
+        update
+    }
+
+    #[test]
+    fn a_ps4_update_and_dlc_say_so() {
+        assert!(update_with("sfo-gp", "sce_sys/param.sfo", "gp"));
+        assert!(update_with("sfo-ac", "sce_sys/param.sfo", "ac"));
+    }
+
+    #[test]
+    fn a_ps4_game_is_no_update() {
+        assert!(!update_with("sfo-gd", "sce_sys/param.sfo", "gd"));
+    }
+
+    #[test]
+    fn a_ps3_update_says_so_and_a_psn_game_does_not() {
+        assert!(update_with("sfo-ps3-gd", "PARAM.SFO", "GD"));
+        assert!(!update_with("sfo-ps3-hg", "PARAM.SFO", "HG"));
     }
 
     const DIABLO: &str = "Diablo III: Reaper of Souls – Ultimate Evil Edition";
