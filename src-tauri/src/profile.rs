@@ -1913,7 +1913,7 @@ impl File {
         let text = std::fs::read_to_string(&path).ok();
         let existed = text.is_some();
         let text = text.unwrap_or_default();
-        let json = if format == "json" { serde_json::from_str::<Value>(&text).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default() } else { Default::default() };
+        let json = if format == "json" { parse_json_bytes(text.as_bytes()).and_then(|v| v.as_object().cloned()).unwrap_or_default() } else { Default::default() };
         File { path, format: format.into(), lines: text.lines().map(|l| l.trim_end_matches('\r').to_string()).collect(), json, existed }
     }
 
@@ -4061,6 +4061,18 @@ mod tests {
         let p: Profile = serde_json::from_value(serde_json::json!({ "format": 1, "config": config })).unwrap();
         p.prepare(&dir, None).unwrap();
         std::fs::read_to_string(dir.join(file)).unwrap()
+    }
+
+    // Some games write their settings with a byte order mark in front (.NET does).
+    #[test]
+    fn a_json_settings_file_with_a_byte_order_mark_keeps_what_is_in_it() {
+        let dir = tmp("config-bom");
+        let config = serde_json::json!([{ "format": "json", "file": [{ "path": "{install}/settings.json" }], "always": { "saves": "here" } }]);
+        let p: Profile = serde_json::from_value(serde_json::json!({ "format": 1, "config": config })).unwrap();
+        std::fs::write(dir.join("settings.json"), "\u{feff}{\"volume\":7}").unwrap();
+        p.prepare(&dir, None).unwrap();
+        let settings: Value = serde_json::from_slice(&std::fs::read(dir.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(settings, serde_json::json!({ "volume": 7, "saves": "here" }));
     }
 
     #[test]
