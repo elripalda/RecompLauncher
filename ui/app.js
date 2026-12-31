@@ -340,11 +340,12 @@ const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(par
 // update-build.js).
 // The core's status alone says it: a game the player sets up their own way is never `changed`.
 const updateBuildDue = (id) => { const st = setupStatus(id); return !!st && !st.ready && !!st.changed; };
-// Built from the player's copy, which isn't where it was anymore: the core says the game plays
-// without it, so its copy rows say so (desktop and Big Picture) instead of asking for it.
+// Built from the player's copy, which is gone or a file this release no longer takes: the
+// core says the game plays without it, so its copy rows say so (desktop and Big Picture) instead of
+// asking for it.
 // After an update, one built again from what its setup step kept doesn't need the copy either.
 const copyNotNeeded = (id) => { const su = S.setup[id], st = setupStatus(id); return !!(su && su !== 'loading' && !su.copy && st && ((st.ready && st.reason === 'built') || (updateBuildDue(id) && st.detail === 'kept'))); };
-const copyGoneText = (id) => updateBuildDue(id) ? t('Your copy isn\'t needed: it\'s built again from what it kept last time.') : tf('Your copy isn\'t here anymore. {name} doesn\'t need it: it\'s already built.', { name: (byId(id) || S.library[id] || { name: id }).name });
+const copyGoneText = (id) => updateBuildDue(id) ? t('Your copy isn\'t needed: it\'s built again from what it kept last time.') : t('The game was built from your copy and plays without it.');
 // The launcher hands the player's copy to the game: Easy Setup, as the core says (S.easy, from
 // game_support), and not skipped. Otherwise the game asks for it itself on its first start.
 // A game of a multi-game recomp is set up as its recomp is.
@@ -4414,8 +4415,8 @@ function manageStartRows(id, inst) {
   const rows = [easyRow(id), programRow(id, inst)];
   rows.push(`<div class="set-row"><div class="k"><b>${esc(t('Launch options'))}</b><span>${inst.args ? esc(inst.args) : esc(t('Extra options passed to the game when it starts.'))}</span></div><button type="button" class="btn" data-act="launch-opts" data-id="${esc(id)}">${esc(inst.args ? t('Change') : t('Add'))}</button></div>`);
   if (S.easy.has(id)) {
-    const picked = (inst.setup_inputs || {}).game;
-    const copy = typeof picked === 'string' ? picked : t('Easy Setup builds the game from it.');
+    const picked = su && su.copy;
+    const copy = picked || t('Easy Setup builds the game from it.');
     rows.push(`<div class="set-row"><div class="k"><b>${esc(t('Your Copy'))}</b><span>${esc(copy)}</span></div><div class="acts"><button type="button" class="btn" data-act="setup" data-id="${esc(id)}">${esc(picked ? t('Change') : t('Add'))}</button></div></div>`);
   }
   if (S.os === 'linux' && inst.proton) rows.push(`<div class="set-row"><div class="k"><b>${esc(t('Wine Tools'))}</b><span>${esc(t('Winetricks and installers for the Wine prefix every Windows game here shares, for when a game says something is missing.'))}</span></div><button type="button" class="btn" data-act="wine-tools">${esc(t('Open'))}</button></div>`);
