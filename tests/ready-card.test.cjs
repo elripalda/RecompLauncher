@@ -129,7 +129,7 @@ test('no copy found is still a thing to do on Before you play', () => {
 
 // Big Picture's page of the same game: the real pageGame, with the rows the desktop's card has and
 // stand-ins for the parts of the page around them.
-function bigPicture(game) {
+function bigPicture(game, more = {}) {
   const { rows } = card(game);
   const a = { id: 'sky', name: 'Sky' }, none = () => '', nothing = () => null, empty = () => [];
   const c = vm.createContext({
@@ -140,6 +140,7 @@ function bigPicture(game) {
     ...Object.fromEntries(['wantCounts', 'conChip', 'glyph', 'svg', 'startingAttrs', 'wantTag', 'backdrop', 'gameBar', 'titleOf', 'tvPartOf', 'gameNoteTV', 'tvRuns', 'tvSysReq', 'ownAbout', 'achGameTV', 'hints', 'date', 'storeVersion', 'notesLine'].map((k) => [k, none])),
     ...Object.fromEntries(['devOf', 'devPic', 'projectState', 'greatOnDeck', 'takesGames', 'isPackPage', 'gamePlaytime', 'verGroup', 'hasSettings', 'looksHere', 'replacedBy', 'basedGame', 'canSetUpAgain', 'isServer', 'easyNotReady', 'turnkey', 'isSaved', 'wantCount'].map((k) => [k, nothing])),
     ...Object.fromEntries(['playtimeRows', 'storeFacts', 'tagsOf', 'gamesOf', 'moreLike'].map((k) => [k, empty])),
+    ...more,
   });
   const okMark = app.match(/^const okMark = [^]*?\);$/m)[0];
   // Its buttons are the page's own too (mainActs).
@@ -168,4 +169,15 @@ test('Big Picture calls a game with a copy found on this PC ready, as the deskto
   const game = { owned: found, su: notSetUp, library: { sky: {} } };
   assert.match(card(game).html, /<h3>Ready to play<\/h3>/);
   assert.match(bigPicture(game), /<h2>Ready to play<\/h2>/);
+});
+
+// A player with a controller goes down the page: the games come before the text, as on the desktop.
+test('Big Picture has a plugin\'s program\'s games above what the plugin says about it', () => {
+  const said = [{ title: 'Controllers', text: ['Plug one in.'] }];
+  const page = bigPicture({ owned: {}, su: notSetUp, library: { sky: {} } }, {
+    window: { followLink() {}, programAbout: () => said },
+    gamesOf: () => [{ id: 'hopper' }], poster: () => '', row: (name, title) => `<h3>${title}</h3>`,
+  });
+  assert.ok(page.includes('Includes 1 Game') && page.includes('Plug one in.'));
+  assert.ok(page.indexOf('Includes 1 Game') < page.indexOf('Plug one in.'));
 });
