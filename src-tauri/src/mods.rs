@@ -530,7 +530,9 @@ where
     F: Fn(Pkg) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<u8>, Error>>,
 {
-    let (got, needs) = fetch(all, full, have, &place_of(dir, install, user), get).await?;
+    // A needed mod whose files aren't in its folder is downloaded again, whatever its record says.
+    let there = still_there(have.to_vec(), install, Some(dir), user);
+    let (got, needs) = fetch(all, full, &there, &place_of(dir, install, user), get).await?;
     let (dir, install, user, have) = (dir.to_path_buf(), install.to_path_buf(), user.map(Path::to_path_buf), have.to_vec());
     let done = tokio::task::spawn_blocking(move || put_in(got, &dir, &install, user.as_deref(), &have)).await.map_err(|e| Error::Msg(e.to_string()))?;
     done.map(|d| Installed { needs, ..d })
@@ -797,6 +799,16 @@ mod tests {
         assert!(others(&dir, &have).is_empty(), "the old record still names what's there");
     }
 
+    #[tokio::test]
+    async fn a_needed_mod_whose_files_are_gone_is_put_in_again() {
+        let (game, dir, cool) = with_cool("dep-gone");
+        let lib = ModRec { full: "B-Lib".into(), ..rec("", &["lib.nrm"]) };
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { zip_of(&["lib.nrm"]) } else { zip_of(&["cool-2.nrm"]) }) };
+        install(&all, "A-Cool", &[cool, lib], &dir, &game, None, get).await.unwrap();
+        assert!(dir.join("lib.nrm").is_file());
+    }
+
     /// A-Cool put in where these mods already are, with `cool.nrm` in the folder.
     async fn cool_over(name: &str, have: &[ModRec]) -> (PathBuf, Result<Installed, Error>) {
         let (game, dir, _) = with_cool_same_name(name);
@@ -963,9 +975,12 @@ mod tests {
         assert!(dir.join("cool-1.nrm").is_file());
     }
 
-    /// Installs A-Cool, which needs B-Lib, in a game that has `lib`. The mods that went in.
+    /// Installs A-Cool, which needs B-Lib, in a game that has `lib`, its file too. The mods that went in.
     async fn cool_with(name: &str, lib: ModRec) -> Vec<ModRec> {
         let (game, dir, _) = with_cool(name);
+        let libs = lib.folder(&game, &dir, None);
+        std::fs::create_dir_all(&libs).unwrap();
+        std::fs::write(libs.join("lib.nrm"), b"old").unwrap();
         let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool-2.nrm" }])) };
         install(&all, "A-Cool", &[lib], &dir, &game, None, get).await.unwrap().recs
