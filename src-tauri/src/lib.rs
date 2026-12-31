@@ -8624,15 +8624,23 @@ fn players_folders() -> Vec<PathBuf> {
     system.into_iter().flatten().chain(named).collect()
 }
 
+/// Where a folder itself is: a link isn't followed, only the folders above it are.
+fn own_place(p: &Path) -> PathBuf {
+    let Some((up, name)) = p.parent().zip(p.file_name()) else { return p.to_path_buf() };
+    same_file(up).join(name)
+}
+
 /// Whether a folder is a drive, one of `keep`, or a folder around one of them. By their real paths:
-/// /home is a link on some Linux systems, and Downloads can be one to another drive.
+/// /home is a link on some Linux systems, and Downloads can be one to another drive. A link counts
+/// where it is too: it would go with the folder around it, and the player's Downloads would lead nowhere.
 fn holds_one_of(folder: &Path, keep: &[PathBuf]) -> bool {
     let real = same_file(folder);
     #[cfg(windows)]
     let drive = real.parent().is_none();
     #[cfg(not(windows))]
     let drive = manage::mount_point(&real).as_ref() == Some(&real);
-    drive || keep.iter().map(|k| same_file(k)).any(|k| library::same_path(&k, &real) || library::inside(&k, &real))
+    let goes = |k: PathBuf| library::same_path(&k, &real) || library::inside(&k, &real);
+    drive || keep.iter().any(|k| goes(same_file(k)) || goes(own_place(k)))
 }
 
 /// Whether Free Up Space may offer a folder: only the game's own. A pick can be any folder where the

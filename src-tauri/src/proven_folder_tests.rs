@@ -299,6 +299,17 @@ fn a_link_to_downloads_counts_as_downloads() {
     assert!(holds_one_of(&s.at("other-drive"), &[s.at("Downloads")]));
 }
 
+/// The files behind the link would stay, but the player's Documents would lead nowhere.
+#[cfg(unix)]
+#[test]
+fn a_folder_around_the_link_to_documents_counts_too() {
+    let s = Shelf::new("link-inside");
+    s.empty("other-drive");
+    s.empty("Hopper");
+    std::os::unix::fs::symlink(s.at("other-drive"), s.at("Hopper/Documents")).unwrap();
+    assert!(holds_one_of(&s.at("Hopper"), &[s.at("Hopper/Documents")]));
+}
+
 #[test]
 fn a_whole_drive_cant_go() {
     let drive = std::env::temp_dir().ancestors().last().unwrap().to_path_buf();
