@@ -1491,15 +1491,22 @@ fn lost_for_good(man: &Manifest, places: &[Spot], skip: &HashSet<usize>, here: &
         let (folders, name) = f.rel.rsplit_once('/').unwrap_or(("", &f.rel));
         let a_save = is_save_file(name, 0) && !folders.split('/').any(skip_dir);
         let whole = place.template.trim_end_matches(['/', '\\']) == "{install}";
-        if !a_save || (whole && release.contains(&f.rel.to_lowercase())) {
+        if !a_save || !plain_save_path(&f.rel) || (whole && release.contains(&f.rel.to_lowercase())) {
             return None;
         }
         let file = file_place(place, &roots[f.spot], &f.rel);
         // Key files are never written over.
-        if !file.is_file() || crate::inputs::excluded(g, &file) {
+        if crate::inputs::excluded(g, &file) {
             return None;
         }
-        let kept = sha_file(&file).is_ok_and(|sha| held.contains(sha.as_str()));
+        let size = match fs::metadata(&file) {
+            Ok(m) if m.is_file() => m.len(),
+            Ok(_) => return None,
+            Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => return None,
+            Err(_) => return Some(file),
+        };
+        // A file that grew past the limit can't be in either copy. Don't read the whole thing.
+        let kept = size <= MAX_FILE && sha_file(&file).is_ok_and(|sha| held.contains(sha.as_str()));
         (!kept).then_some(file)
     })
 }
@@ -1593,6 +1600,9 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     let mut in_use = vec![zip_file.to_path_buf()];
     if same.iter().any(|s| s.from == "copy" && !today.contains(s.template.as_str())) {
         in_use.extend(keep_whats_in_its_folders(app_dir, id, zip_file, &man, &same, &skip, g)?);
+    } else if let Some(file) = lost_for_good(&man, &same, &skip, &now.1, g) {
+        // Today's folders can miss a save too. A folder we couldn't list can still take a write.
+        return Err(Error::Msg(format!("{CURRENT_NOT_KEPT}\n{}", file.display())));
     }
     // What's there now, kept first.
     // Kept means a copy of it exists: a new one now, or the newest one already matches (backup
@@ -2904,6 +2914,43 @@ pub(crate) mod tests {
         assert_eq!(fs::read_to_string(&slot).unwrap(), "newer");
         assert_eq!(why.lines().next(), Some(CURRENT_NOT_KEPT));
         assert!(why.contains("({install}/save)"), "{why}");
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restore_leaves_a_save_in_a_folder_it_cant_list() {
+        use std::os::unix::fs::PermissionsExt;
+        let (d, g, s, archive, slot) = played_on_since_the_copy("restore-cant-list");
+        let folder = slot.parent().unwrap();
+        // The file can still be replaced by name. An administrator can still list the folder.
+        let permissions = fs::metadata(folder).unwrap().permissions();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o300)).unwrap();
+        let result = fs::read_dir(folder).is_err().then(|| restore(&d.join("app"), "g", &archive, &s, &g));
+        fs::set_permissions(folder, permissions).unwrap();
+        if let Some(result) = result {
+            assert_eq!(fs::read_to_string(&slot).unwrap(), "newer");
+            let why = result.unwrap_err().to_string();
+            assert_eq!(why.lines().collect::<Vec<_>>(), [CURRENT_NOT_KEPT, &slot.display().to_string()]);
+        }
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn cloud_restore_leaves_a_save_that_grew_past_the_file_limit() {
+        let (d, g, s, archive, slot) = played_on_since_the_copy("restore-file-limit");
+        let app = d.join("app");
+        fs::OpenOptions::new().write(true).open(&slot).unwrap().set_len(MAX_FILE + 1).unwrap();
+        // Another save can be copied, but it wouldn't bring the bigger one back.
+        let other = slot.with_file_name("other.sav");
+        fs::write(&other, "another").unwrap();
+        let checked = current(&s, &g).2;
+        assert!(!checked.is_empty());
+        let result = restore_if_unchanged(&app, "g", &archive, &s, &g, &checked);
+        assert_eq!(fs::metadata(&slot).unwrap().len(), MAX_FILE + 1);
+        assert_eq!(fs::read_to_string(other).unwrap(), "another");
+        assert_eq!(result.unwrap_err().to_string().lines().next(), Some(CURRENT_NOT_KEPT));
+        assert_eq!(list(&app, "g", &g).len(), 1);
         fs::remove_dir_all(d).unwrap();
     }
 
