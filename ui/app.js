@@ -7878,10 +7878,10 @@ function morphNode(o, n) {
     // Inline styles the layout code sets after a draw (grid columns, title sizes) stay until it sets them again.
     if (!n.hasAttribute(a.name) && a.name !== 'style') o.removeAttribute(a.name);
   }
-  // The controller's highlight stays on through a redraw.
-  const lit = o.classList.contains('pad-focus');
+  // The controller's highlight stays on through a redraw (the phone has two of its own).
+  const lit = ['pad-focus', 'ph-padon', 'ph-bpon'].filter((c) => o.classList.contains(c));
   for (const a of Array.from(n.attributes)) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
-  if (lit && !o.classList.contains('pad-focus')) o.classList.add('pad-focus');
+  for (const c of lit) if (!o.classList.contains(c)) o.classList.add(c);
   if (shown && !o.classList.contains('ld')) o.classList.add('ld');
   if (soft && !o.classList.contains('soft')) o.classList.add('soft');
   const tag = o.tagName;

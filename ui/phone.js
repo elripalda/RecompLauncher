@@ -2170,7 +2170,7 @@
   // Android. Wrong Game Info is about a game's listing: it asks what's wrong, and no logs go along.
   const REP_KINDS = [['bug', N_('Something Broke')], ['install', N_('Won\'t Install')], ['idea', N_('An Idea')], ['info', N_('Wrong Game Info')], ['other', N_('Something Else')]];
   function reportSheet(game) {
-    P.rep = { kind: 'bug', game: game && S.library[game] ? game : '', what: '', attach: !!S.settings.share_usage };
+    P.rep = { kind: 'bug', game: game && S.library[game] ? game : '', what: '', text: '', attach: !!S.settings.share_usage };
     sheet(reportHTML());
   }
   function reportHTML() {
@@ -2190,15 +2190,17 @@
       ${chips(kinds.map(([k, n]) => chip('rep-k', k, t(n), r.kind === k)))}
       ${mine.length ? `<b class="ph-reph">${esc(t('Which game?'))}</b>${chips(games)}` : ''}
       ${info ? `<b class="ph-reph">${esc(t('What\'s wrong?'))}</b>${chips(wrong)}` : ''}
-      <b class="ph-reph">${esc(t('Tell Us About It'))}</b><textarea class="ph-rvta ph-repta" data-key="rep-text" rows="5" maxlength="1800" placeholder="${esc(info ? t('What it shows, and what it should be. Optional.') : t('What you did and what happened'))}"></textarea>
+      <b class="ph-reph">${esc(t('Tell Us About It'))}</b><textarea class="ph-rvta ph-repta" data-key="rep-text" rows="5" maxlength="1800" placeholder="${esc(info ? t('What it shows, and what it should be. Optional.') : t('What you did and what happened'))}">\n${esc(r.text)}</textarea>
       ${info ? '' : attach}
       <p class="ph-rverr" hidden></p>
       <div class="ph-row ph-rvacts"><button type="button" class="ph-btn sec ph-press" data-close="1">${esc(t('Cancel'))}</button><button type="button" class="ph-btn pri ph-press" data-act="rep-send">${esc(t('Send It'))}</button></div>`;
   }
-  // The form is drawn again around what's typed, which stays.
+  // The form is drawn again with what's typed in it. (Its box starts with a line break, which a
+  // browser leaves out: without it, one the player typed first would go.)
   function reportPick(field, value) {
     if (!P.rep || P.rep.busy) return;
     P.rep[field] = value;
+    P.rep.text = $('.ph-repta', el.sheet).value;
     buzz();
     paint(el.sheet, '<div class="ph-grab"></div>' + reportHTML());
   }
@@ -3876,7 +3878,7 @@
   // In the sheet when one is up (a README, the reviews, writing one), else on Big Picture's page.
   const bpScope = () => (P.sheet ? el.sheet : el.bpin);
   const bpItems = () => { const sc = bpScope(); return sc ? [...sc.querySelectorAll('button:not(:disabled),input,[data-f]')].filter((b) => b.offsetParent && !b.closest('[hidden]')) : []; };
-  const bpKey = (b) => b.dataset.key || [b.dataset.act || b.dataset.bp || (b.dataset.menu ? 'menu' : '') || (b.dataset.sw ? 'sw' : '') || (b.dataset.readme ? 'readme' : ''), b.dataset.id || b.dataset.menu || b.dataset.sw || b.dataset.i || b.dataset.v || b.dataset.readme || ''].join(':');
+  const bpKey = (b) => b.dataset.key || [b.dataset.act || b.dataset.bp || (b.dataset.menu ? 'menu' : '') || (b.dataset.sw ? 'sw' : '') || (b.dataset.readme ? 'readme' : ''), b.dataset.id || b.dataset.menu || b.dataset.sw || b.dataset.i || b.dataset.v || b.dataset.readme || b.dataset.k || ''].join(':');
   function bpFirst(all) {
     const pick = (sel) => all.find((b) => b.matches(sel));
     if (P.sheet) return pick('.ph-rvpick') || pick('button');
