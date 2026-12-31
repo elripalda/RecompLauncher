@@ -287,7 +287,7 @@ mod tests {
         let p = Place::new("forget");
         let data = p.0.join("data");
         let game = p.image("Recomp Library/Game", CUT);
-        let tool = p.image("Recomp Library/Game/Tool", CUT);
+        let tool = p.image("Recomp Library/Game/Setup", CUT);
         let other = p.image("Recomp Library/Game 2", CUT);
         let links = [("game", &game, &game), ("game", &tool, &game), ("before", &game, &game), ("game-2", &other, &other)];
         let made: Vec<PathBuf> = links.iter().map(|(id, root, install)| link_in(&p.data(), id, &root.join("AppRun"), install).unwrap()).collect();
