@@ -1773,7 +1773,10 @@ picked as in [`start`](#start): the first one made for the player's system.
   asked for it again: when a new release is installed, or a file of `done` is missing, Play builds
   the game again from what you kept, and Easy Setup runs the step the same way when no copy is picked.
   Free Up Space on the game's page offers to delete only the copies of the game the player picked (roles `game`,
-  `disc`, `update` and `dlc`): a `key` or `other` file stays picked, and your step still gets it. The
+  `disc`, `update` and `dlc`): a `key` or `other` file stays picked, and your step still gets it. A folder is
+  offered only when its `check` proves it's your game, so nobody's Downloads goes to the trash: an ID the
+  launcher can read there (`ids`), `nup_build_id`, or `file`. A `file` every game of the console has, like
+  `default.xex`, is proof only when no `ids` are listed. The
   launcher leaves out every argument (and `prepare.env` value) with `{input:game}` in it, so write the copy as one argument
   (`--game={input:game}`, not `"--game", "{input:game}"`); option args (`--fetch-ngx-sdk`) are still added. List
   `done` too, so the launcher can tell when the build is finished. When your build folder is gone,
