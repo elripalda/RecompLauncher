@@ -581,7 +581,10 @@ fn big_files(i: usize, spots: &[Spot], g: &Installed, had: &[SaveName]) -> Vec<L
     let root = resolve_for(&place.template, g);
     let whole_folder = place.template.trim_end_matches(['/', '\\']) == "{install}";
     let from_release = |rel: &str| whole_folder && g.files.iter().any(|f| f.to_string_lossy().replace('\\', "/").eq_ignore_ascii_case(rel));
-    let known = had.iter().filter(|n| n.place == place.template && plain_save_path(&n.rel)).map(|n| n.rel.clone());
+    // An older copy can have files from folders that aren't looked through anymore (caches, logs).
+    let in_skipped_dir = |rel: &str| rel.rsplit_once('/').is_some_and(|(folders, _)| folders.split('/').any(skip_dir));
+    let is_known = |n: &&SaveName| n.place == place.template && plain_save_path(&n.rel) && !in_skipped_dir(&n.rel);
+    let known = had.iter().filter(is_known).map(|n| n.rel.clone());
     let itself = root.file_name().filter(|_| root.is_file()).map(|n| n.to_string_lossy().to_string());
     let names: std::collections::BTreeSet<String> = known.chain(itself).collect();
     let mut out = vec![];
@@ -1472,11 +1475,14 @@ pub fn backup_current(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, n
         copied(app_dir, id);
         return Ok(None);
     }
+    // Before the new copy is the newest: a place too big to look through keeps the names it had.
+    let not_seen = |n: &SaveName| too_big.iter().any(|l| l.file.is_none() && spots[l.spot].template == n.place);
+    let kept: Vec<SaveName> = had(app_dir, id, g).into_iter().filter(not_seen).collect();
     let copy = write_copy(app_dir, id, spots, g, now, in_use)?;
     st.last_hash = hash.clone();
     st.after_play = false;
     let left = too_big.iter().filter_map(|l| Some((l.spot, l.file.as_ref()?)));
-    st.also_saves = left.map(|(i, file)| SaveName { place: spots[i].template.clone(), rel: file.rel.clone() }).collect();
+    st.also_saves = left.map(|(i, file)| SaveName { place: spots[i].template.clone(), rel: file.rel.clone() }).chain(kept).collect();
     set_state(app_dir, id, &st);
     Ok(Some(copy))
 }
@@ -3082,6 +3088,29 @@ pub(crate) mod tests {
         assert!(current(&d.join("app"), "g", &s, &g).3.is_empty());
         assert!(backup(&d.join("app"), "g", &s, &g).unwrap().unwrap().whole);
         assert!(big_file(&d, &s, &g).is_none());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_big_file_in_a_cache_that_an_older_copy_had_isnt_said() {
+        let (d, g, s, _, slot) = played_on_since_the_copy("big-cache");
+        let cache = slot.with_file_name("cache");
+        fs::create_dir_all(&cache).unwrap();
+        resize(&cache.join("state.dat"), MAX_FILE + 1);
+        let had = [SaveName { place: s[0].template.clone(), rel: "cache/state.dat".into() }];
+        assert_eq!(look(&s, &g, &had).1, vec![]);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_save_thats_too_big_is_still_known_after_its_folder_was_too_big_too() {
+        let (d, g, s, _, slot) = played_on_since_the_copy("grew-with-folder");
+        resize(&slot, MAX_FILE + 1);
+        fill_past_the_limit(slot.parent().unwrap());
+        fs::create_dir_all(g.path.join("more")).unwrap();
+        fs::write(g.path.join("more/other.sav"), "other").unwrap();
+        assert!(!backup(&d.join("app"), "g", &s, &g).unwrap().unwrap().whole);
+        assert!(big_file(&d, &s, &g).is_some());
         fs::remove_dir_all(d).unwrap();
     }
 
