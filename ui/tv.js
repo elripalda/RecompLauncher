@@ -1937,7 +1937,7 @@
     const { shown, main, bonus, has, got, canHide, hideGot, need, of } = AT.partsOf(d);
     if (!shown.length) return '';
     const mine = d.mine || {};
-    const mastered = !!(d.mastered || mine.mastered), beaten = !mastered && !!mine.beaten;
+    const { mastered, beaten } = AT.standing(d);
     const TYPE = { win: t('Win'), progression: t('Progression'), missable: t('Missable') };
     const item = (x) => {
       const on = has(x), ty = String(x.type || '').toLowerCase();

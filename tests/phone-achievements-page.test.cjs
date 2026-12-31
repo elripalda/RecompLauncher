@@ -27,7 +27,8 @@ test("a game's page lists its achievements, under Play, and redraws when they co
 
 test("a game's achievements: the counted ones, the player's, and Mastered only when every one is theirs", () => {
   const body = phone.match(/^ {2}function achParts\(d\) \{[\s\S]*?^ {2}\}$/m)[0];
-  const AT = { isBonus: (x) => !!x.bonus };
+  const standing = new Function(`${ach.match(/^ {2}function standing\(d\) \{[\s\S]*?^ {2}\}$/m)[0]} return standing;`)();
+  const AT = { isBonus: (x) => !!x.bonus, standing };
   const achParts = new Function('achAT', `${body} return achParts;`)(() => AT);
   const list = { achievements: [{ id: 1, points: 5 }, { id: 2, points: 10 }, { id: 3, points: 25, bonus: true }] };
   const p = achParts({ list, unlocked: [1, 3] });

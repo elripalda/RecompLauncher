@@ -1739,11 +1739,7 @@
     const rows = main.length ? main : (d.unlocks || []).map((u) => ({ id: u.id, title: '', points: 0 }));
     const of = main.length || Math.max(rows.length, Number(d.count) || 0);
     const got = main.length ? main.filter((x) => have.has(Number(x.id))).length : have.size;
-    // Mastered is the core's own count against today's list, not the website's award, which stays
-    // once given even after a list grows: one achievement unlocked of a list that has more since
-    // isn't Mastered here.
-    const mine = d.mine || {}, mastered = !!d.mastered;
-    return { rows, bonus, have, of, got, mastered, beaten: !mastered && !!mine.beaten, pct: of ? Math.round((got / of) * 100) : 0 };
+    return { rows, bonus, have, of, got, ...AT.standing(d), pct: of ? Math.round((got / of) * 100) : 0 };
   }
   function achRow(x, d, have, full) {
     const AT = achAT(), id = Number(x.id), got = have.has(id), pts = Number(x.points) || 0;
