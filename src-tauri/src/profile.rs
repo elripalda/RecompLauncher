@@ -14,6 +14,9 @@ use std::path::{Path, PathBuf};
 
 use crate::nup;
 
+#[path = "profile_changes.rs"]
+mod changes;
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Profile {
     /// Named disc/DLC inputs and explicit key dependencies. See docs/SETUP-INPUTS.md.
@@ -638,6 +641,9 @@ pub struct Config {
     /// Set when the file is new.
     #[serde(default)]
     pub new: BTreeMap<String, Lines>,
+    /// The file with changes that aren't saved yet (profile_changes.rs), never read from a manifest.
+    #[serde(skip)]
+    unsaved: Option<File>,
 }
 
 /// What `new` sets a key to: one value, or a list for an INI key the game reads more than once,
@@ -1933,6 +1939,7 @@ pub fn place(list: &[Place], install: &Path, user: Option<&Path>) -> Option<Path
 // ---------- settings files ----------
 
 /// A settings file, edited line by line so its comments and order stay as they are.
+#[derive(Debug, Clone)]
 pub struct File {
     path: PathBuf,
     format: String,
@@ -2099,18 +2106,16 @@ impl File {
         }
     }
 
-    pub fn save(&self) -> std::io::Result<()> {
-        if let Some(d) = self.path.parent() {
-            std::fs::create_dir_all(d)?;
+    fn text(&self) -> String {
+        if self.format == "json" {
+            return serde_json::to_string_pretty(&self.json).unwrap_or_default() + "\n";
         }
-        let text = if self.format == "json" {
-            serde_json::to_string_pretty(&self.json).unwrap_or_default() + "\n"
-        } else {
-            self.lines.iter().map(|l| format!("{l}\n")).collect()
-        };
-        let tmp = self.path.with_extension("rltmp");
-        std::fs::write(&tmp, text)?;
-        std::fs::rename(&tmp, &self.path)
+        self.lines.iter().map(|l| format!("{l}\n")).collect()
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        self.write_beside()?;
+        self.put_in_place()
     }
 }
 
@@ -2214,8 +2219,10 @@ impl Profile {
         self.start.is_some() && (self.game.is_some() || copy_input)
     }
 
+    /// A settings file, with the changes that aren't saved yet.
     pub fn config_file(&self, id: &str, install: &Path) -> Option<File> {
-        self.open_config(self.config.iter().find(|c| c.id == id)?, install)
+        let c = self.config.iter().find(|c| c.id == id)?;
+        c.unsaved.clone().or_else(|| self.open_config(c, install))
     }
 
     /// A settings file as it is, also when the game wrote it under another name (near_config).
@@ -2792,16 +2799,9 @@ impl Profile {
 
     /// Put a setting on one of its choices (a settings file's settings; "args" ones are kept by the caller).
     pub fn pick(&self, install: &Path, id: &str, choice: usize) -> Result<(), String> {
-        let st = self.settings.iter().find(|s| s.id == id).ok_or("That isn't one of its settings.")?;
-        let c = st.choices.get(choice).ok_or("That isn't one of its choices.")?;
-        if st.target == "args" {
-            return Ok(());
-        }
-        let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        for (k, v) in &c.set {
-            f.set(k, v);
-        }
-        f.save().map_err(|e| format!("Couldn't save its settings: {e}"))
+        let mut p = self.clone();
+        p.change_choice(install, id, choice)?;
+        p.write_changes()
     }
 
     pub fn folder(&self, name: &str, install: &Path) -> Option<PathBuf> {

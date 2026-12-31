@@ -41,6 +41,7 @@ pub mod gamefiles;
 pub mod games;
 pub mod flatpak;
 pub mod gamebanana;
+mod game_settings;
 pub mod get_plugins;
 pub mod info;
 pub mod inputs;
@@ -8755,7 +8756,6 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         games::scope(&mut p, &pk.game, &pk.all);
     }
     let p = p;
-    let cur = p.current(&g.path, &g.picks);
     let main = p.main_input().cloned();
     let picks_waiting = g.setup_inputs != kept.setup_inputs;
     // Picked in the window and not set up yet: its Set Up keeps them.
@@ -8780,34 +8780,7 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         rebuilds: setup_state::needs_run(&p),
         copy_extensions: main.as_ref().map(|m| m.formats.iter().flat_map(|f| f.extensions.clone()).collect()).unwrap_or_default(),
         copy,
-        settings: p
-            .settings
-            .iter()
-            .zip(cur)
-            .map(|(s, (i, applies))| {
-                // On Match My Screen, and the screen's size is also one of the listed ones: Match My Screen.
-                let last = s.choices.len().saturating_sub(1);
-                let i = if s.screen.is_some() && g.screen_fit.contains(&s.id) && i != last && s.choices.get(i).map(|c| c.set == s.choices[last].set).unwrap_or(false) { last } else { i };
-                SetupOption {
-                    id: s.id.clone(),
-                    label: s.label.clone(),
-                    help: s.help.clone(),
-                    choices: s.choices.iter().map(|c| c.label.clone()).collect(),
-                    current: i,
-                    applies,
-                    group: s.group.trim().to_string(),
-                    advanced: p.is_advanced(s),
-                    slider: s.slider.as_ref().map(|sl| SliderNow { min: sl.min, max: sl.max, step: sl.step(), value: p.slider_now(s, &g.path).unwrap_or_default() }),
-                    own: p.own_value(s, &g.path),
-                    screen: s.screen.clone(),
-                    bindings: s.bindings.as_ref().map(|b| BindNow {
-                        max: b.max(),
-                        changed: p.bindings_changed(s, &g.path),
-                        actions: b.actions.iter().zip(p.bindings_now(s, &g.path)).map(|(a, keys)| BindRow { label: a.label.clone(), key: a.key.clone(), keys, pad: a.pad }).collect(),
-                    }),
-                }
-            })
-            .collect(),
+        settings: game_settings::rows(&p, &g),
         actions: p.actions.iter().map(|a| SetupAction { id: a.id.clone(), label: a.label.clone(), help: a.help.clone(), kind: if a.clear.is_empty() { "open".into() } else { "clear".into() } }).collect(),
         prepare_options: p.prepare.as_ref().map(|pr| prepare_options_here(&st.dir, pr, &g)).unwrap_or_default(),
         prepare_label: p.prepare.as_ref().map(|pr| pr.label.clone()).filter(|l| !l.trim().is_empty()),
@@ -15329,6 +15302,7 @@ pub fn run() {
             convert_plan,
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
+            game_settings::game_settings_try, game_settings::set_game_settings,
             reset_settings, top_rated, tray::tray_words, tray::quit_launcher,
             #[cfg(desktop)] closing::closing_shown, #[cfg(desktop)] closing::closing_close, #[cfg(desktop)] closing::closing_tray, unfinished::closing_work,
             ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
