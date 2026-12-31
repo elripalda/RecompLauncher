@@ -334,7 +334,10 @@ const setupStatus = (id) => { const su = S.setup[id]; return su && su !== 'loadi
 const hasSettings = (id) => { const su = S.setup[id]; return !!su && su !== 'loading' && !!(su.needs || su.settings.length || su.actions.length); };
 // An Easy Setup game that isn't set up: its main button is Set up instead of Play.
 // One game of several is set up as its recomp is (feedsCopy), with its own status.
-const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(parentId(id)) && !!st && !st.ready && !st.changed; };
+// One just installed isn't either while its status is read (justInstalled): its button would say Play
+// first, on whichever page is drawn before that.
+const justInstalled = (id) => !!(S.justIn || {})[parentId(id)] && (S.setup[id] === undefined || S.setup[id] === 'loading');
+const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(parentId(id)) && (st ? !st.ready && !st.changed : justInstalled(id)); };
 // A new release came in since it was set up: its setup step runs again before it plays, and only that
 // step knows if there's anything to build. Play stays Play, and runs the step on the way (finishUpdate,
 // update-build.js).
@@ -13824,8 +13827,6 @@ async function catchUpInstalls() {
 }
 setInterval(catchUpInstalls, 2000);
 
-// How long a first install's page waits for its setup status before it's drawn without it.
-const SETUP_FIRST_MS = 3000;
 onInstall(({ payload: p }) => {
   const id = p.id;
   // Paused: stopped where it got to, shown with Resume until the player carries on or cancels.
@@ -13852,12 +13853,8 @@ onInstall(({ payload: p }) => {
     const wasInstalled = !!S.library[id];
     // Asked as it started: another version can be on offer by now (Downloads' Try again).
     p.update = (S.dlUpdate || {})[id] || '';
-    // A first install is drawn once it's known whether its files are in: before that its button would
-    // say Play, and turn into Easy Setup a moment later.
-    // A read that fails or takes too long doesn't keep the page waiting.
-    const longEnough = () => new Promise((ok) => setTimeout(ok, SETUP_FIRST_MS));
-    const setupFirst = () => (p.phase === 'done' && !wasInstalled && S.easy.has(id) ? Promise.race([loadSetup(id).catch(() => {}), longEnough()]) : null);
-    const read = refreshState().then(setupFirst).then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
+    if (p.phase === 'done' && !wasInstalled) (S.justIn = S.justIn || {})[id] = true;
+    const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
       // How to reach the saves it keeps to itself is only known after a look at what's installed,
       // and its first Play already needs them for cloud saves. Not while the player is in another
@@ -13874,7 +13871,7 @@ onInstall(({ payload: p }) => {
       const busy = setupOpen;
       // Auto-Install off (Settings → Updates): nothing opens by itself; Set Up on its page starts it.
       const auto = autoInstall();
-      // Read already (setupFirst), unless it changed meanwhile.
+      // The page may have read it already.
       const setupKnown = () => (S.setup[id] && S.setup[id] !== 'loading' ? Promise.resolve() : loadSetup(id));
       // Whether Easy Setup does it is the new release's to say, so it waits for the library (read).
       const after = () => {
@@ -13895,6 +13892,7 @@ onInstall(({ payload: p }) => {
       // An update's turn lasts until then: the next update's download waits for its build. A first
       // install has no build to wait for, so it holds nothing up.
       if (wasInstalled) S.afterUpd.add(id);
+      else read.then(() => (S.easy.has(id) ? setupKnown() : null)).catch(() => {}).then(() => { delete S.justIn[id]; });
       read.then(next, next).then(() => pumpUpdates());
     }
     else if (p.phase === 'error' && String(p.msg || '').startsWith('PICK_BUILD|')) { S.recent = S.recent.filter((r) => r !== p); pickBuild(id, askedBuilds(p.msg)); }
