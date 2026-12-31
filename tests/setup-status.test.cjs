@@ -8,7 +8,7 @@ const tv = read('tv.js');
 
 // The core's answer (game_setup's status) is the one rule for Set up against Play.
 const src = app.slice(app.indexOf('// Easy Setup\'s answer for a game, worked out by the core'), app.indexOf('// Turnkey:'));
-const load = (S) => new Function('S', 'tf', 'byId', 'parentId', `${src} return { setupStatus, easyNotReady, copyNotNeeded, copyGoneText };`)(S, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), () => null, (id) => id);
+const load = (S) => new Function('S', 't', 'parentId', `${src} return { setupStatus, easyNotReady, copyNotNeeded, copyGoneText };`)(S, (s) => s, (id) => id);
 
 test('a game built from its copy is not asked to set up again when the copy is gone', () => {
   const S = { easy: new Set(['hookshot']), setup: { hookshot: { needs: 'Your copy', copy: null, status: { ready: true, reason: 'built' } } } };
@@ -49,12 +49,12 @@ test('Easy Setup tells the core when its window opens and closes, in both modes'
   assert.match(tv, /setupClosed\(id\);(?:\r?\n[^\n]*){1,3}\r?\n\s*TS\.id = null;/);
 });
 
-test('a game built from a copy that is gone says it plays without it, instead of asking', () => {
+test('a game built from a copy that is gone, or of a type it no longer takes, says it plays without it', () => {
   const built = { needs: 'Your copy', copy: null, status: { ready: true, reason: 'built' } };
   const S = { easy: new Set(['hookshot']), library: { hookshot: { name: 'Hookshot' } }, setup: { hookshot: built } };
   const { copyNotNeeded, copyGoneText } = load(S);
   assert.equal(copyNotNeeded('hookshot'), true);
-  assert.equal(copyGoneText('hookshot'), "Your copy isn't here anymore. Hookshot doesn't need it: it's already built.");
+  assert.equal(copyGoneText('hookshot'), 'The game was built from your copy and plays without it.');
   // Its copy still there, or a game that isn't set up: not this case.
   S.setup.hookshot = Object.assign({}, built, { copy: 'D:/hookshot.nup' });
   assert.equal(copyNotNeeded('hookshot'), false);

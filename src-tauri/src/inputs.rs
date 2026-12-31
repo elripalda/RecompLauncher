@@ -439,8 +439,21 @@ fn file_named(f: &Format, path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     f.kind == "file" && (f.extensions.is_empty() || f.extensions.iter().any(|x| x.eq_ignore_ascii_case(ext)))
 }
-fn selected<'a>(i: &Input, g: &'a Installed) -> Option<&'a PathBuf> {
-    g.setup_inputs.get(&i.id).filter(|p| i.fits(p))
+/// Whether the launcher unpacked this input's disc image into `path` (`extract`). That folder is
+/// picked in the image's place, also for an input that only takes the image.
+pub fn unpacked(i: &Input, g: &Installed, path: &Path) -> bool {
+    !i.extract.is_empty() && path.is_dir() && crate::same_file(path) == crate::same_file(&crate::unpack_folder(i, &g.path))
+}
+/// The player's file for an input, while it counts: it's there, and the input takes it. A new
+/// release can drop a file type, so a file it took before can be there and not count: the game
+/// then goes on as if that file were gone. This is the one answer; ask `setup_inputs` itself only
+/// for whose a file is or what was picked once, never for whether an input has its file.
+pub fn picked(i: &Input, g: &Installed) -> Option<PathBuf> {
+    g.setup_inputs.get(&i.id).filter(|p| i.fits(p) || unpacked(i, g, p)).cloned()
+}
+/// The file an input has: the player's, or the one already where the game reads it.
+pub fn file_of(i: &Input, g: &Installed) -> Option<PathBuf> {
+    picked(i, g).or_else(|| i.in_place(&g.path))
 }
 /// What the player's copy holds besides the base game, when the game input takes a .nup (by its
 /// extension, or by `check.nup_build_id`) and the copy is one: a project that takes a .nup reads
@@ -515,8 +528,8 @@ fn counted<'a>(p: &'a Profile, g: &Installed) -> BTreeSet<&'a str> {
 
 /// The formats of an input its picked file is.
 fn picked_formats<'a>(i: &'a Input, g: &Installed) -> Vec<&'a Format> {
-    let Some(path) = selected(i, g) else { return vec![] };
-    i.formats.iter().filter(|f| matches(f, path)).collect()
+    let Some(path) = picked(i, g) else { return vec![] };
+    i.formats.iter().filter(|f| matches(f, &path)).collect()
 }
 
 /// counted, with what each input's file is given by `formats`.
@@ -532,9 +545,10 @@ fn counted_with<'a>(p: &'a Profile, formats: &dyn Fn(&'a Input) -> Vec<&'a Forma
     }
 }
 
-/// The inputs that count once the game's copy (`main`) is gone. Which ones it asked for went by its
-/// format, now told only by the name still picked, or not at all (Free Up Space forgets it): an
-/// input counts when every format the copy can have had asks for it.
+/// The inputs that count once the game's copy (`main`) is gone, or is a file the game no longer
+/// takes. Which ones it asked for went by its format, now told only by the name still picked, or
+/// not at all (Free Up Space forgets it): an input counts when every format the copy can have had
+/// asks for it.
 fn counted_without_copy<'a>(p: &'a Profile, g: &Installed, main: &'a Input) -> BTreeSet<&'a str> {
     let name = g.setup_inputs.get(&main.id);
     let named: Vec<&Format> = main.formats.iter().filter(|f| !f.extensions.is_empty() && name.is_some_and(|n| file_named(f, n))).collect();
@@ -568,7 +582,7 @@ pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> 
         // The game's release has its own file there (not the launcher's copy): it's used as it is.
         let ships = runtime && !i.destination.is_empty() && g.input_staged.get(&i.id) != Some(&i.destination) && g.path.join(&i.destination).is_file();
         let path = if runtime { (!off && !ships).then(|| crate::dlss::current(dir)).flatten() }
-            else if i.shared.is_empty() { selected(i, g).cloned().or_else(|| i.in_place(&g.path)) } else if active { key_path(dir, &i.shared).filter(|p| p.is_file()) } else { None };
+            else if i.shared.is_empty() { file_of(i, g) } else if active { key_path(dir, &i.shared).filter(|p| p.is_file()) } else { None };
         // A file picked for it wins over the one in the .nup.
         let in_nup = if path.is_none() { held.as_ref().is_some_and(|h| from_nup(i, h, dlc_rows)) } else { false };
         Row { id: i.id.clone(), label: i.label.clone(), help: i.help.clone(), role: i.role.clone(), optional: i.optional, shared: i.shared.clone(), active, path,
@@ -585,15 +599,9 @@ pub fn resolve(p: &Profile, g: &Installed, dir: &Path) -> Result<BTreeMap<String
     }
     Ok(paths)
 }
-/// The file the player picked for an input, while it's there.
-pub fn picked(g: &Installed, id: &str) -> Option<PathBuf> {
-    g.setup_inputs.get(id).filter(|p| p.exists()).cloned()
-}
-/// The player's copy of the game (the main input's file): picked and there, or already where the
-/// game reads it. What `{game}` fills in with.
+/// The player's copy of the game (the main input's file). What `{game}` fills in with.
 pub fn main_path(p: &Profile, g: &Installed) -> Option<PathBuf> {
-    let main = p.main_input()?;
-    picked(g, &main.id).or_else(|| main.in_place(&g.path))
+    file_of(p.main_input()?, g)
 }
 /// The files `{input:<id>}` fills in with. The main one is the file the game is given for the
 /// player's copy, as `{game}` is: a .cue's first data track unless its label names .cue.

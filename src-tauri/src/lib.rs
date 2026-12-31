@@ -130,6 +130,8 @@ mod update_rollback_tests;
 mod update_check_tests;
 #[cfg(test)]
 mod setup_fail_tests;
+#[cfg(test)]
+mod dropped_type_tests;
 pub mod usage;
 pub mod webview_crash;
 mod webview_end;
@@ -2241,7 +2243,7 @@ fn holds_players_game(g: &Installed) -> bool {
 /// can't be told from one of the player's, so it isn't taken for the launcher's.
 fn unpacked_by_launcher(p: Option<&profile::Profile>, g: &Installed, input: &str, pick: &Path) -> bool {
     let unpacks = p.and_then(|p| p.inputs.iter().find(|i| i.id == input && !i.extract.is_empty()));
-    pick.is_dir() && g.unpacked_from.contains_key(input) && unpacks.is_some_and(|i| same_file(pick) == same_file(&unpack_folder(i, &g.path)))
+    g.unpacked_from.contains_key(input) && unpacks.is_some_and(|i| inputs::unpacked(i, g, pick))
 }
 
 /// Move the player's copy out of a game folder that's about to go, to "Game Copies/<id>" beside
@@ -3578,7 +3580,7 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
         _ if own_road => {
             // A copy chosen in Easy Setup before it was skipped still goes in a variable at Play
             // (files.how "env"): only the launcher can pass it.
-            let by_env = prof.as_ref().is_some_and(|p| p.start.as_ref().is_some_and(|s| s.env.values().any(|v| v.contains("{game}"))) && p.main_input().is_some_and(|m| inputs::picked(g, &m.id).is_some()));
+            let by_env = prof.as_ref().is_some_and(|p| p.start.as_ref().is_some_and(|s| s.env.values().any(|v| v.contains("{game}"))) && p.main_input().is_some_and(|m| inputs::picked(m, g).is_some()));
             if by_env {
                 return None;
             }
@@ -4724,7 +4726,7 @@ fn start_game_with_monitor_context(
             // would start with nothing and say its data was not found.
             let p = profile_of(&st, id, &g);
             let by_env = p.as_ref().and_then(|p| p.start.as_ref()).is_some_and(|s| s.env.values().any(|v| v.contains("{game}")));
-            let copy = p.as_ref().and_then(|p| inputs::picked(&g, p.main_input()?.id.as_str()));
+            let copy = p.as_ref().and_then(|p| inputs::picked(p.main_input()?, &g));
             if let (Some(c), Some(p)) = (copy, p.filter(|_| by_env)) {
                 game_env = p.env_vars(&g.path, Some(&c));
                 trail::note(format!("Play {id}: Easy Setup skipped, its copy still goes in {}", game_env.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", ")));
@@ -5728,13 +5730,10 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
             g.setup_inputs.insert(input, taken);
         }
     }
-    // No main file now: built again from what its setup step kept, without it (the arguments
-    // naming it are left out, which is why it has to be one argument: --game={game}).
-    let main_gone = main.as_ref().is_some_and(|m| inputs::picked(&g, &m.id).is_none() && m.in_place(&g.path).is_none());
     // As Play reads its mark: an edition its own only, a game of several its own else the release's.
     let edition = pick.as_ref().is_some_and(|pk| games::is_edition(&pk.all, &pk.game.id));
     let (set_up, was_cut) = marks_of(&g, sub.as_deref(), edition);
-    let from_kept = main_gone && setup_state::builds_from_kept(&p, &g, set_up);
+    let from_kept = runs_from_kept(&p, &g, set_up);
     let copy = inputs::main_path(&p, &g).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let run_p = setup_run_profile(&p, &g, &st.dir, from_kept)?;
     if let Some(pr) = &p.prepare {
@@ -5784,6 +5783,12 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
     Ok(())
 }
 
+/// Whether a setup run has no main file now and builds again from what its setup step kept, without
+/// it (the arguments naming it are left out, which is why it has to be one argument: --game={game}).
+fn runs_from_kept(p: &profile::Profile, g: &Installed, set_up: &str) -> bool {
+    p.main_input().is_some() && inputs::main_path(p, g).is_none() && setup_state::builds_from_kept(p, g, set_up)
+}
+
 /// What one setup run works on.
 struct SetupJob<'a> {
     app: &'a AppHandle,
@@ -5811,7 +5816,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     emit(SetupEv { step: "read".into(), text: kept_text.into(), ..Default::default() });
     // 1. Each file with known good dumps, read whole and compared with them. A game on several
     // discs: one bar for all of them, each line naming the disc it's on, and a result for every disc.
-    let to_read: Vec<(&inputs::Input, PathBuf)> = p.inputs.iter().filter(|i| i.picked() && !i.dumps.is_empty()).filter_map(|i| inputs::picked(g, &i.id).filter(|x| x.is_file()).map(|x| (i, x))).collect();
+    let to_read: Vec<(&inputs::Input, PathBuf)> = p.inputs.iter().filter(|i| i.picked() && !i.dumps.is_empty()).filter_map(|i| inputs::picked(i, g).filter(|x| x.is_file()).map(|x| (i, x))).collect();
     let all: u64 = to_read.iter().map(|(_, x)| whole_files(x).map_or(0, |f| whole_size(&f))).sum();
     let several = to_read.len() > 1;
     let mut before = 0u64;
@@ -6100,7 +6105,7 @@ fn unpack_folder(i: &inputs::Input, install: &Path) -> PathBuf {
 /// place. After a setup that was cut short, that folder can be half another disc's (stopped, then
 /// that pick dropped), so the image it came from is unpacked into it again while it's there.
 fn unpack_picked(i: &inputs::Input, g: &mut Installed, was_cut: bool, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool, writing: &dyn Fn()) -> Result<(), SetupFail> {
-    let Some(pick) = inputs::picked(g, &i.id) else { return Ok(()) };
+    let Some(pick) = inputs::picked(i, g) else { return Ok(()) };
     let again = was_cut && pick == unpack_folder(i, &g.path);
     let image = if again { g.unpacked_from.get(&i.id).cloned() } else { Some(pick) };
     let Some(image) = image.filter(|x| x.is_file()) else { return Ok(()) };
@@ -6148,7 +6153,7 @@ fn place_others(p: &profile::Profile, g: &Installed) -> Res<BTreeMap<String, Vec
     let main = p.main_input().map(|i| i.id.as_str());
     let others = p.inputs.iter().filter(|i| i.picked() && Some(i.id.as_str()) != main && !i.into.trim().is_empty() && i.extract.is_empty());
     for i in others {
-        let Some(path) = inputs::picked(g, &i.id) else { continue };
+        let Some(path) = inputs::picked(i, g) else { continue };
         let what = if i.role == "update" { "the update".to_string() } else { i.label.clone() };
         let put = i.as_extra().place(&g.path, &path).map_err(|e| Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")))?;
         placed.insert(i.id.clone(), put);
@@ -8624,7 +8629,7 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
     let (files, why): (Vec<PathBuf>, &'static str) = if built {
         let mut picked = vec![];
         for i in p.inputs.iter().filter(|i| i.is_game_copy()) {
-            let Some(path) = inputs::picked(g, &i.id) else { continue };
+            let Some(path) = inputs::picked(i, g) else { continue };
             // One the game reads when it starts can't go, and the rest are kept with it.
             if setup_state::start_needs(p, &i.id) {
                 return None;
@@ -8635,9 +8640,9 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
     } else {
         // Unpacked, and the unpacked files still all there.
         let unpacked = |id: &str| {
-            let folder = inputs::picked(g, id).filter(|f| f.is_dir() && std::fs::read_dir(f).is_ok_and(|mut d| d.next().is_some()));
-            let input = p.inputs.iter().find(|i| i.id == id);
-            folder.is_some() && input.is_some_and(|i| i.is_game_copy() && profile::missing_in(&i.as_copy(), &g.path).is_empty())
+            let Some(input) = p.inputs.iter().find(|i| i.id == id && i.is_game_copy()) else { return false };
+            let folder = inputs::picked(input, g).filter(|f| f.is_dir() && std::fs::read_dir(f).is_ok_and(|mut d| d.next().is_some()));
+            folder.is_some() && profile::missing_in(&input.as_copy(), &g.path).is_empty()
         };
         let images: Vec<PathBuf> = g.unpacked_from.iter().filter(|(id, _)| unpacked(id)).map(|(_, x)| x.clone()).filter(|x| x.is_file()).collect();
         (images, "unpacked")
@@ -8649,9 +8654,10 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
     if ours(&g.path) {
         return None;
     }
-    // A key or a program picked from inside a copy's folder would go with it.
-    let mut staying = p.inputs.iter().filter(|i| !i.is_game_copy()).filter_map(|i| inputs::picked(g, &i.id));
-    if staying.any(|x| files.iter().any(|f| may_hold(f, &x))) {
+    // Whatever else the player picked from inside a copy's folder would go with it: a key, a
+    // program, or a file this release no longer takes. So this asks what's there, not what counts.
+    let mut staying = g.setup_inputs.values().filter(|x| !files.contains(x) && x.exists());
+    if staying.any(|x| files.iter().any(|f| may_hold(f, x))) {
         return None;
     }
     let used_elsewhere = others.iter().filter(|o| o.id != g.id).any(|o| o.setup_inputs.values().chain(o.unpacked_from.values()).chain(std::iter::once(&o.path)).any(|x| ours(x)));
@@ -8937,12 +8943,13 @@ fn pick_file(st: &App, id: &str, input: Option<&str>, path: Option<String>, pend
             }
             let taken = take_pick(st, &p, &declared, &g, path).map_err(Error::Msg)?;
             g.setup_inputs.insert(declared.id.clone(), taken.clone());
-            if !inputs::rows(&p, &g, &st.dir).map_err(Error::Msg)?.iter().any(|r| r.id == declared.id && r.path.is_some()) {
+            if inputs::picked(&declared, &g).is_none() {
                 return Err(Error::Msg("That file or folder isn't the kind this game asks for here.".into()));
             }
             // One file can't fill two slots (Disc 1 and Disc 2).
             let chosen = taken.canonicalize().map_err(|_| Error::Msg("Couldn't open that input.".into()))?;
-            if g.setup_inputs.iter().any(|(k, v)| k != &declared.id && v.canonicalize().ok().as_ref() == Some(&chosen)) {
+            let others = p.inputs.iter().filter(|i| i.id != declared.id).filter_map(|i| inputs::picked(i, &g));
+            if others.filter_map(|x| x.canonicalize().ok()).any(|x| x == chosen) {
                 return Err(Error::Msg("That file is already picked for another slot.".into()));
             }
             Some(taken)
@@ -8978,7 +8985,7 @@ fn pick_file(st: &App, id: &str, input: Option<&str>, path: Option<String>, pend
 /// unpacked first, a folder one level off put right, then the copy's checks. Any other file only
 /// has to be the kind the input takes. The one picked before, picked again, was checked then.
 fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, path: PathBuf) -> Result<PathBuf, String> {
-    if inputs::picked(g, &i.id).as_ref() == Some(&path) {
+    if inputs::picked(i, g).as_ref() == Some(&path) {
         return Ok(path);
     }
     if !path.exists() {
@@ -8991,6 +8998,9 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     let main = p.main_input().is_some_and(|m| m.id == i.id);
     if !main && i.check.is_empty() && i.dumps.is_empty() {
         i.takes_disc(&path)?;
+        if !i.fits(&path) {
+            return Err(i.not_its_kind());
+        }
         return Ok(path);
     }
     let need = i.as_copy();
@@ -9010,9 +9020,12 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
             copy = up.to_path_buf();
         }
     }
-    // Only the main file's screen has the button that makes it: another box says what it takes.
-    if let Some(offer) = plain_copy_offer(i, &copy).filter(|_| main) {
-        return Err(offer);
+    // Only the main file's screen has the button that makes a plain copy: another box says what it takes.
+    if main && plain_copy_helps(i, &need, &copy) {
+        return Err(profile::convert_offer(&copy));
+    }
+    if !main && profile::squeezed(&copy) && !i.fits(&copy) {
+        return Err(i.not_its_kind());
     }
     copy_ok(&need, &copy, &g.path, true)?;
     i.takes_disc(&copy)?;
@@ -9023,26 +9036,27 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     Ok(copy)
 }
 
-/// A compressed image of a type the input doesn't take, whose plain copy it does: the launcher can
-/// make that one (convert.rs), so it's offered. Only for one the converter reads.
-fn plain_copy_offer(i: &inputs::Input, copy: &Path) -> Option<String> {
-    let ext = copy.extension()?.to_string_lossy().to_ascii_lowercase();
-    file_types::converter(&ext)?;
-    if i.fits(copy) {
-        return None;
+/// Whether a plain copy of a compressed image is what the input needs: the copy has to be a plain
+/// one, or it's of a type the input doesn't take, whose plain copy it does. The second only for one
+/// the converter reads.
+fn plain_copy_helps(i: &inputs::Input, need: &profile::GameCopy, copy: &Path) -> bool {
+    if profile::wants_plain(need, copy) {
+        return true;
     }
-    let (plain, _) = convert::plan(copy).ok()?;
-    i.takes_file_named(&plain).then(|| profile::convert_offer(&ext))
+    if !profile::squeezed(copy) || i.fits(copy) {
+        return false;
+    }
+    convert::plan(copy).is_ok_and(|(plain, _)| i.takes_file_named(&plain))
 }
 
 /// The discs found in the player's folders for a game's empty disc boxes after the first (the
 /// first is the copy box, which copies_for fills): one with the box's ID that says it's that
 /// box's disc, so each disc goes in its own box. A disc that doesn't say its number is never
-/// placed by itself: it could be any disc of the set. A box whose file is gone counts as empty;
+/// placed by itself: it could be any disc of the set. A box whose file no longer counts is empty;
 /// one the player emptied in the window (`cleared`) stays empty.
 fn found_discs(found: &[roms::RomFile], p: &profile::Profile, g: &Installed, cleared: &[String]) -> BTreeMap<String, PathBuf> {
     let main = p.main_input().map(|m| m.id.as_str());
-    let filled = |i: &inputs::Input| g.setup_inputs.get(&i.id).is_some_and(|f| f.exists());
+    let filled = |i: &inputs::Input| inputs::picked(i, g).is_some();
     let empty: Vec<&inputs::Input> = p.inputs.iter().filter(|i| i.disc().is_some() && Some(i.id.as_str()) != main && !filled(i) && !cleared.contains(&i.id)).collect();
     let mut out: BTreeMap<String, PathBuf> = BTreeMap::new();
     if empty.is_empty() {
@@ -9973,9 +9987,10 @@ fn troubleshoot(st: State<'_, App>, id: String, code: Option<i64>) -> Res<Vec<Ch
 fn setup_checks(p: &profile::Profile, g: &Installed, status: &setup_state::Status) -> Vec<Check> {
     let mut out = vec![];
     let need = p.main_copy();
-    let picked = p.main_input().and_then(|m| g.setup_inputs.get(&m.id));
-    let here = picked.filter(|c| c.exists());
-    if let (Some(need), Some(c)) = (&need, here) {
+    let main = p.main_input();
+    let picked = main.and_then(|m| g.setup_inputs.get(&m.id));
+    let here = main.and_then(|m| inputs::picked(m, g));
+    if let (Some(need), Some(c)) = (&need, here.as_deref()) {
         out.push(copy_in_place_check(need, c, &g.path));
     }
     let in_place = picked.is_none() && p.already_in_place(&g.path).is_some();
@@ -9989,6 +10004,8 @@ fn setup_checks(p: &profile::Profile, g: &Installed, status: &setup_state::Statu
         ("built", _) => check("ok", "The game's files are in its folder", "The game was built from your copy and plays without it.", ""),
         ("copy", _) if here.is_some() => return out,
         ("copy", label) => match picked {
+            // Still there, so not gone: a new release takes other kinds of files.
+            Some(c) if c.exists() => check("bad", "Your copy of the game isn't the one it reads", main.map(inputs::Input::not_its_kind).unwrap_or_default(), "copy"),
             Some(c) => check("bad", "Your copy of the game isn't there anymore", c.display().to_string(), "copy"),
             // A game its setup builds from the copy: nothing to start until that's done.
             None if p.prepare.is_some() => check("bad", "It hasn't been built from your copy yet", "Press Play and pick your copy. The launcher builds the game from it before it starts.", "copy"),
@@ -17811,6 +17828,63 @@ mod tests {
         std::fs::remove_dir_all(d).unwrap();
     }
 
+    /// What picking `file` says in one of a game's two disc boxes, the main one and `disc2`.
+    fn pick_disc(name: &str, input: &str, disc2: serde_json::Value, file: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+        let (d, game) = take_pick_dir(name);
+        let st = app_in(&d, Library::default());
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "inputs": [{ "id": "disc1", "label": "Disc 1", "role": "disc", "formats": [{ "type": "file", "extensions": ["iso"] }] }, disc2],
+            "start": { "program": ["g"] }
+        }))
+        .unwrap();
+        let g = Installed { path: game, ..Default::default() };
+        let copy = d.join(file);
+        std::fs::write(&copy, bytes).unwrap();
+        let said = super::take_pick(&st, &p, p.inputs.iter().find(|i| i.id == input).unwrap(), &g, copy);
+        let _ = std::fs::remove_dir_all(&d);
+        said
+    }
+
+    /// A second disc's box that takes `extensions`, and says how to tell its disc.
+    fn checked_disc2(label: &str, extensions: &[&str]) -> serde_json::Value {
+        serde_json::json!({ "id": "disc2", "label": label, "role": "disc", "formats": [{ "type": "file", "extensions": extensions }], "check": { "ids": ["SLUS-21133"] } })
+    }
+
+    const TAKES_ISO: &str = "That isn't something this game reads. It takes one of these files:\n.iso";
+
+    #[test]
+    fn a_compressed_image_for_the_second_disc_is_told_what_its_box_takes() {
+        for file in ["Hopper.chd", "Hopper.rvz", "Hopper.cso", "Hopper.zso", "Hopper.wbfs", "Hopper.gcz", "Hopper.wia"] {
+            let said = pick_disc("second", "disc2", checked_disc2("Disc 2 (.iso)", &["iso"]), file, b"an image").unwrap_err();
+            assert_eq!(said, TAKES_ISO, "{file}");
+        }
+        let said = pick_disc("second", "disc2", checked_disc2("Disc 2 (.iso)", &["iso"]), "Hopper.ciso", PSP_CISO).unwrap_err();
+        assert_eq!(said, TAKES_ISO);
+    }
+
+    #[test]
+    fn so_is_one_for_a_second_disc_that_isnt_checked() {
+        let disc2 = serde_json::json!({ "id": "disc2", "label": "Disc 2", "role": "disc", "formats": [{ "type": "file", "extensions": ["iso"] }] });
+        assert_eq!(pick_disc("unchecked", "disc2", disc2, "Hopper.chd", b"an image").unwrap_err(), TAKES_ISO);
+    }
+
+    #[test]
+    fn the_main_disc_is_offered_a_plain_copy_of_a_compressed_image() {
+        for file in ["Hopper.chd", "Hopper.rvz", "Hopper.cso"] {
+            let said = pick_disc("main", "disc1", checked_disc2("Disc 2 (.iso)", &["iso"]), file, b"an image").unwrap_err();
+            assert!(said.starts_with("CONVERT|"), "{file}: {said}");
+        }
+    }
+
+    #[test]
+    fn a_second_disc_that_takes_the_type_keeps_taking_it() {
+        for ext in ["chd", "rvz", "cso"] {
+            let disc2 = checked_disc2(&format!("Disc 2 (.iso or .{ext})"), &["iso", ext]);
+            assert!(pick_disc("listed", "disc2", disc2, &format!("Hopper.{ext}"), b"an image").is_ok(), "{ext}");
+        }
+    }
+
     /// What picking a PSP .ciso says, for a game that lists `extensions`.
     fn pick_ciso(name: &str, extensions: &[&str], head: &[u8]) -> Result<std::path::PathBuf, String> {
         let (d, game) = take_pick_dir(name);
@@ -17827,28 +17901,6 @@ mod tests {
         let said = super::take_pick(&st, &p, p.main_input().unwrap(), &g, copy);
         let _ = std::fs::remove_dir_all(&d);
         said
-    }
-
-    #[test]
-    fn a_ciso_for_the_second_disc_is_told_what_its_box_takes() {
-        let (d, game) = take_pick_dir("ciso-second");
-        let st = app_in(&d, Library::default());
-        let formats = serde_json::json!([{ "type": "file", "extensions": ["iso"] }]);
-        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
-            "format": 1,
-            "inputs": [
-                { "id": "disc1", "label": "Disc 1", "role": "disc", "formats": formats },
-                { "id": "disc2", "label": "Disc 2", "role": "disc", "formats": formats, "check": { "ids": ["ULUS-10002"] } }
-            ],
-            "start": { "program": ["g"] }
-        }))
-        .unwrap();
-        let g = Installed { path: game, ..Default::default() };
-        let copy = d.join("Hopper.ciso");
-        std::fs::write(&copy, PSP_CISO).unwrap();
-        let said = super::take_pick(&st, &p, &p.inputs[1], &g, copy).unwrap_err();
-        assert_eq!(said, p.inputs[1].not_its_kind());
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// The start of a PSP .ciso: its name, its header's size, the disc's size and a block's.
