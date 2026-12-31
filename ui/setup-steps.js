@@ -327,16 +327,22 @@ async function stepsAction(id, act, input, ns) {
 }
 
 // The box a dropped file goes into: the game's copy while it has none, then the next file the game
-// needs that isn't in yet. With all of those in, the player has a better copy: the copy again, never
-// an add-on.
+// needs that isn't in yet, its keys last. With all of those in, the player has a better copy: the
+// copy again, never an add-on.
 function dropBox(m) {
   const main = m.own.find((r) => r.legacy && r.id === 'game');
   const empty = (r) => !r.path && !r.included;
   if (main && empty(main)) return main;
-  return m.own.find(empty) || main || m.addons.find(empty);
+  return [...m.own, ...m.keys].find(empty) || main || m.addons.find(empty);
 }
 
-async function stepsDrop(id, path, ns) {
+// One at a time: the next drop's box is only known once the one before it is in, or has failed.
+function stepsDrop(id, path, ns) {
+  ns.dropping = Promise.resolve(ns.dropping).catch(() => {}).then(() => stepsDropOne(id, path, ns));
+  return ns.dropping;
+}
+async function stepsDropOne(id, path, ns) {
+  ns.error = '';
   const su = S.setup[id];
   const box = dropBox(stepsModel(id, su, ns));
   if (!box) return;

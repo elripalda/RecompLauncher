@@ -14,7 +14,7 @@ async function dropped(copy, inputs) {
   const ns = {};
   await c.stepsDrop('g', '/new.iso', ns);
   if (ns.copy) sent.push('game');
-  assert.equal(ns.error, undefined);
+  assert.equal(ns.error, '');
   return sent.join();
 }
 
@@ -33,6 +33,54 @@ test('a game on one disc takes a better copy, never an add-on', async () => {
 
 test('with every disc in, a dropped file is the copy again', async () => {
   assert.equal(await dropped('/1.iso', [disc(2, '/2.iso'), dlc]), 'game');
+});
+
+test('with the copy in, a required key is asked for before the copy again', async () => {
+  const key = { id: 'keys', label: 'prod.keys', role: 'key', file: true, active: true, path: null };
+  assert.equal(await dropped('/1.nsp', [key]), 'keys');
+  assert.equal(await dropped('/1.nsp', [{ ...key, path: '/prod.keys' }]), 'game');
+});
+
+// A game with disc 1 in and discs 2 and 3 empty, over a core that keeps the picks and refuses /bad.iso.
+function threeDiscs() {
+  const got = {};
+  const su = () => ({ needs: 'Disc 1', kind: 'iso', copy: '/1.iso', inputs: [disc(2, got.disc2), disc(3, got.disc3)], prepare_options: [] });
+  const invoke = async (name, args) => {
+    await new Promise((ok) => setTimeout(ok, 1));
+    if (args.path === '/bad.iso') throw new Error('Not this game');
+    if (name === 'setup_input_set') got[args.input] = args.path;
+    return su();
+  };
+  const c = stepsContext({}, { invoke });
+  c.S.setup.g = su();
+  return { c, got };
+}
+
+test('two files dropped right after each other each get their own box', async () => {
+  const { c, got } = threeDiscs();
+  const ns = {};
+  await Promise.all([c.stepsDrop('g', '/2.iso', ns), c.stepsDrop('g', '/3.iso', ns)]);
+  assert.deepEqual(got, { disc2: '/2.iso', disc3: '/3.iso' });
+});
+
+test('a drop that stops with an error doesn\'t stop the next one', async () => {
+  const { c, got } = threeDiscs();
+  const ns = {};
+  const { stepsModel } = c;
+  c.stepsModel = () => { c.stepsModel = stepsModel; throw new Error('stopped'); };
+  await assert.rejects(c.stepsDrop('g', '/1.iso', ns), /stopped/);
+  await c.stepsDrop('g', '/2.iso', ns);
+  assert.deepEqual(got, { disc2: '/2.iso' });
+});
+
+test('a good file dropped after a refused one takes the refusal away', async () => {
+  const { c, got } = threeDiscs();
+  const ns = {};
+  await c.stepsDrop('g', '/bad.iso', ns);
+  assert.equal(ns.error, 'Not this game');
+  await c.stepsDrop('g', '/2.iso', ns);
+  assert.equal(ns.error, '');
+  assert.deepEqual(got, { disc2: '/2.iso' });
 });
 
 test('an update the copy already holds isn\'t an empty box', async () => {
