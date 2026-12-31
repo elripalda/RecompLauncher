@@ -349,8 +349,28 @@ test('every button a status can show does something in Big Picture, or says to u
     assert.ok(tvAct, want);
     assert.ok(tv.includes(`case '${tvAct[1]}'`), tvAct[1]);
   }
-  assert.match(tv, /step\.act === 'report' \? onThis\(` \$\{t\('Report problems from the desktop view'\)\}\.`, ''\)/);
-  assert.match(tv, /step\.act === 'url' \? ` \$\{t\('Free up space on your account page at recomplauncher\.com\.'\)\}`/);
+});
+
+// Big Picture's card with how a game's saves stand, for a status whose next step is `act`.
+function statusCard(os, act) {
+  return new Function(`
+    const S = { os: '${os}', saveStat: {}, savePhase: {}, saveNext: {}, running: new Set() }, window = { saveBadgeFor: () => ({ label: 'Not backed up' }), saveBadgeIcon: () => '' };
+    const t = (x) => x, esc = String, saveIdOf = (id) => id, parentId = (id) => id, incomingSave = () => null, statusCardText = () => 'Too big.';
+    const saveNextStep = () => ({ act: '${act}' });
+    ${line(tv, 'const android = ')}
+    ${line(tv, 'const onThis = ')}
+    ${line(tv, 'const TV_STEP = ')}
+    ${block(tv, 'function savesStatusItem(')}
+    return savesStatusItem('hopper', {});`)();
+}
+
+test('the card in Big Picture says where to report a problem, but not on Android, which has no desktop view', () => {
+  assert.match(statusCard('windows', 'report'), /<small>Too big\. Report problems from the desktop view\.<\/small>/);
+  assert.match(statusCard('android', 'report'), /<small>Too big\.<\/small>/);
+});
+
+test('the card in Big Picture says where to free up space, on Android too', () => {
+  for (const os of ['windows', 'android']) assert.match(statusCard(os, 'url'), /<small>Too big\. Free up space on your account page at recomplauncher\.com\.<\/small>/);
 });
 
 test('any cloud save but the newest can be deleted', () => {
