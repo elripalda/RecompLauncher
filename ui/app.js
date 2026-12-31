@@ -690,8 +690,11 @@ const reportUrl = (a) => (a && /^https:\/\//i.test(String(a.report_url || '')) ?
 // somewhere else (a report_url of its own) stays as it is.
 function goneLine(a, url) {
   if (!a || !a.project_gone || !a.repo) return '';
-  const home = repoHome(a.repo).replace(/\/$/, '');
-  if (!`${url}/`.startsWith(`${home}/`)) return '';
+  // The hosts don't tell capitals apart, and what comes after ? or # is on the same page.
+  // SourceForge has a project's tickets under /p/ and its home under /projects/.
+  const path = (link) => String(link).split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase();
+  const page = (link) => `${path(link).replace('//sourceforge.net/p/', '//sourceforge.net/projects/')}/`;
+  if (!page(url).startsWith(page(repoHome(a.repo)))) return '';
   return tf('This project is no longer on {host}.', { host: hostName(a.repo) });
 }
 // Such a button in a window: greyed out, with the line under its name.
