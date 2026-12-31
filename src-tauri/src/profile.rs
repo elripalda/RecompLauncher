@@ -130,6 +130,10 @@ pub struct Prepare {
     /// picks the same kind of program Play starts. Supplied by the launcher, never a manifest.
     #[serde(skip)]
     pub windows_build: Option<bool>,
+    /// The link its AppImage is told as its folder, when it needs one (see appdir_link). Never in
+    /// recomplauncher.json: the launcher fills it.
+    #[serde(skip)]
+    pub appdir: Option<PathBuf>,
 }
 
 /// A path or a list of them; anything else is nothing.
