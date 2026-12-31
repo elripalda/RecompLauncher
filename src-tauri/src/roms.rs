@@ -403,13 +403,21 @@ fn xex_at(f: &mut fs::File) -> Option<u64> {
     x360_default_xex(f)
 }
 
-/// Match the scanner on case-sensitive drives, where Default.xex and default.xex can differ.
-fn open_folder_xex(folder: &Path) -> Option<fs::File> {
+/// A folder's default.xex. Match the scanner on case-sensitive drives, where Default.xex and
+/// default.xex can differ.
+pub(crate) fn folder_xex(folder: &Path) -> Option<PathBuf> {
     let path = game_path(folder, "default.xex")?;
-    if !path.is_file() {
-        return None;
-    }
-    fs::File::open(path).ok()
+    path.is_file().then_some(path)
+}
+
+/// Whether the file browser shows a folder as a game. Unlike folder_xex it never lists the folder:
+/// it runs for every folder shown, on network drives too. These are the two names dumps have.
+pub(crate) fn has_browser_xex(folder: &Path) -> bool {
+    ["default.xex", "Default.xex"].iter().any(|name| folder.join(name).is_file())
+}
+
+fn open_folder_xex(folder: &Path) -> Option<fs::File> {
+    fs::File::open(folder_xex(folder)?).ok()
 }
 
 /// The consoles whose disc images say which disc of a set they are (set_disc reads them).
