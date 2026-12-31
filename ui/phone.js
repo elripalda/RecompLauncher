@@ -1091,7 +1091,7 @@
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
-        ${playBox(a)}
+        <div class="ph-copybox" data-playbox="${id}">${playBox(a)}</div>
         <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
         ${gameAbout(a)}
         ${tags.length ? `<div class="ph-win"><h2>${esc(t('What\'s In It'))}</h2><div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(x), 17) : ''}<span>${esc(tagWord(x, a))}</span></span>`).join('')}</div></div>` : ''}
@@ -2496,6 +2496,7 @@
     for (const box of root.querySelectorAll('[data-failed]')) { const a = appOf(box.dataset.failed); if (a) paint(box, failBox(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
     for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
+    for (const box of root.querySelectorAll('[data-playbox]')) { const a = appOf(box.dataset.playbox); if (a) paint(box, playBox(a)); }
     for (const box of root.querySelectorAll('[data-achbox]')) { const a = appOf(box.dataset.achbox); if (a) paint(box, achBox(a)); }
     if (P.search) { const q = $('#ph-q', el.so); paint($('#ph-sores', el.so), searchResults(q ? q.value : '')); }
     easyPaint();
@@ -3382,11 +3383,11 @@
   // it's based on, its version, time played and size. Moving down the rows changes it.
   function bpListAt(list) { const i = list.findIndex((a) => a.id === bp.lv); return i < 0 ? 0 : i; }
   function bpListPanel(a) {
-    const lib = S.library[a.id] || {}, play = gamePlaytime(a) || {};
+    const last = lastPlayed(a.id), play = gamePlaytime(a) || {};
     const four = fourBox(a, 560, 'hero');
     const art = four || (a.hero ? img(heroUrl(a, 560), 'bg') : a.cover ? img(coverUrl(a, 200), 'bg blur') : '');
     const title = logoOf(a) ? img(media(logoOf(a)), 'logo', 'data-logo') + `<b class="nm" dir="auto" hidden>${esc(a.name)}</b>` : `<b class="nm" dir="auto">${esc(a.name)}</b>`;
-    const when = play.last_played ? tf('Played {when}', { when: ago(play.last_played) }) : '';
+    const when = last ? tf('Played {when}', { when: ago(last) }) : '';
     const game = basedGame(a, true);
     const based = [game && game !== a.name ? esc(tf('Based on {game}', { game })) : '', consoleHTML(a)].filter(Boolean).join(' · ');
     const facts = [[t('Version'), versionOf(a)], [t('Played'), play.played_secs ? playedFor(play) : ''], [t('Size'), sizeOf(a)]].filter(([, v]) => v);
@@ -3486,9 +3487,10 @@
   function flowFacts(a) {
     const g = S.library[a.id];
     if (!g || isBusy(a)) return [];
-    const play = gamePlaytime(a);
-    const out = [['last', play.last_played ? agoCap(play.last_played) : t('Not played yet')]];
-    if (play.last_played) out.push(['time', playedFor(play)]);
+    // When: this version, as the row's order goes. How long: the game in all its versions, as on its page.
+    const last = lastPlayed(a.id);
+    const out = [['last', last ? agoCap(last) : t('Not played yet')]];
+    if (last) out.push(['time', playedFor(gamePlaytime(a))]);
     const ach = window.achTV && window.achTV.count && window.achTV.count(a.id);
     if (ach && ach.total) out.push(['ach', tf('{n} of {total}', { n: fmtN(ach.got), total: fmtN(ach.total) })]);
     if (sizeOf(a)) out.push(['size', sizeOf(a)]);
@@ -4420,16 +4422,19 @@
     buzz('back');
     bpTurn('back', () => { Object.assign(bp, { player: '', menu: '', f: '' }); bpDraw(); });
   };
-  // A keyboard works as a controller: arrows, Enter, Escape, Q and E for the sections.
+  // A keyboard works as a controller: arrows, Enter, Escape, Q and E for the sections. In the normal
+  // view only for a dialog: Android sends a controller's A as Enter too, and that one would close the
+  // dialog before the same press reaches the page behind it.
+  const asks = () => P.on && document.querySelector('.scrim');
   addEventListener('keydown', (e) => {
-    if (!bp || e.ctrlKey || e.altKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea'))) return;
+    if ((!bp && !asks()) || e.ctrlKey || e.altKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea'))) return;
     const n = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', ' ': 'a', Escape: 'b', Backspace: 'b', q: 'lb', e: 'rb', PageUp: 'lb', PageDown: 'rb', x: 'x', y: 'y' }[e.key];
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
     // The D-pad's second arrival as an arrow key (tv.js padKeyTwin).
     if (window.padKeyTwin && window.padKeyTwin(e, n)) return;
-    bpPad(n);
+    if (!window.dialogTook(n)) bpPad(n);
   }, true);
 
   // ---------- in and out ----------

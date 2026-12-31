@@ -22,7 +22,7 @@ function bigPicture({ ui = {}, ach = null } = {}) {
   const asked = [];
   const cap = { innerHTML: '' };
   const c = vm.createContext({
-    S: { settings: { ui }, library: {} },
+    S: { settings: { ui }, library: { sonic3air: GAME } },
     TV: { flowId: null, sizes: null },
     window: { achTV: { count: (id) => (ach && ach[id]) || null } },
     t: (s) => s, esc: String, isPackPage: () => false,
@@ -37,7 +37,7 @@ function bigPicture({ ui = {}, ach = null } = {}) {
     invoke: (cmd, args) => { asked.push([cmd, args]); return Promise.resolve(c.sizeOf(args.id)); },
     sizeOf: () => 0,
   });
-  vm.runInContext(line(tv, 'const htmlIn =') + fn(gamesJs, 'basedGame', '') + line(appJs, 'const htmlFill =')
+  vm.runInContext(require('./play-order.cjs') + line(tv, 'const htmlIn =') + fn(gamesJs, 'basedGame', '') + line(appJs, 'const htmlFill =')
     + line(appJs, 'const gameKey =') + fn(appJs, 'ownName', '') + fn(appJs, 'shownName', '')
     + line(tv, 'const flowDet =') + upTo(tv, 'const FACT_ICON =', '\n  };') + line(tv, 'const factIcon =')
     + fn(tv, 'flowFacts') + fn(tv, 'flowCap') + line(tv, 'const FLOWSZ =') + line(tv, 'const sizeKey =') + line(appJs, 'const parseSize =') + line(appJs, 'const roomOf =') + line(tv, 'const flowSize =') + fn(tv, 'flowSizeAsk')

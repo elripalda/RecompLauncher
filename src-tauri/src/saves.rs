@@ -88,8 +88,8 @@ fn no_slash(t: &str) -> &str {
 /// programs save only in a folder that's there. Only in the game's own folder. One that can't be made
 /// doesn't keep the game from starting.
 pub fn make_folders<'a>(places: impl Iterator<Item = &'a String>, g: &Installed) {
-    let ours = |t: &&String| (t.starts_with("{install}/") || t.starts_with("{data}/")) && !t.contains('*') && !crate::profile::climbs(t);
-    for place in places.filter(|t| t.ends_with('/')).filter(ours) {
+    let ours = |t: &&str| (t.starts_with("{install}/") || t.starts_with("{data}/")) && !t.contains('*') && !crate::profile::climbs(t);
+    for place in places.map(|t| t.trim()).filter(|t| t.ends_with('/')).filter(ours) {
         let _ = fs::create_dir_all(resolve_for(place, g));
     }
 }
@@ -3644,6 +3644,14 @@ pub(crate) mod tests {
     fn a_save_place_that_ends_with_a_slash_is_a_folder_made_before_the_start() {
         let d = tmp("save-folder");
         let made = started(&d, "{data}/saves/abc/").path.join("recompdata/saves/abc").is_dir();
+        let _ = fs::remove_dir_all(&d);
+        assert!(made);
+    }
+
+    #[test]
+    fn a_save_folder_with_spaces_around_it_is_made_too() {
+        let d = tmp("save-spaces");
+        let made = started(&d, " {data}/saves/abc/ ").path.join("recompdata/saves/abc").is_dir();
         let _ = fs::remove_dir_all(&d);
         assert!(made);
     }

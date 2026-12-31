@@ -37,6 +37,8 @@
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6A3.8 3.8 0 0 1 17.5 18z"/>',
     user: '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>',
     check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    ticked: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="m7.5 12.3 3 3 6-6.3"/>',
+    unticked: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/>',
     // A list with one item ticked: cloud saves for only the games picked (account.js cloudAllChoices).
     picklist: '<path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.5 6.5 1.5 1.5 2.5-3"/><circle cx="5.2" cy="12" r=".6"/><circle cx="5.2" cy="17.5" r=".6"/>',
     close:'<path d="m6 6 12 12M18 6 6 18"/>',
@@ -555,10 +557,11 @@
   // Coming Soon games have a tab of their own, so only a search finds them here.
   const findable = () => visible().filter(forOS);
   const pool = () => findable().filter((a) => !a.soon);
+  // When: this version, as the lists' order goes. How long: the game in all its versions.
   const timeLine = (g) => {
     if (!g) return '';
-    const play = gamePlaytime(byId(g.id)) || g;
-    return !play.last_played ? t('Not played yet') : `${ago(play.last_played).replace(/^./, (c) => c.toUpperCase())} · ${playedFor(play)}`;
+    const last = lastPlayed(g.id);
+    return !last ? t('Not played yet') : `${ago(last).replace(/^./, (c) => c.toUpperCase())} · ${playedFor(gamePlaytime(byId(g.id)) || recompPlaytime(g.id))}`;
   };
 
   const htmlIn = (text, v) => esc(text).replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
@@ -700,6 +703,8 @@
     const pick = { act: 'pickgame', label: S.library[id] ? t('Installed · Choose a Game') : t('Choose a Game'), icon: 'grid', page: true, home: t('Choose a Game') };
     const cancel = { act: 'cancel', id: rid, label: t('Cancel the download'), words: t('Cancel'), icon: 'stop' };
     const play = () => (pack ? pick : { act: 'play', label: isServer(byId(id) || { id }) ? t('Start Server') : t('Play'), icon: 'play', play: true });
+    // A program that plays files of the player's: its page is where they're added.
+    const adding = takesGames(id) ? [{ act: 'add-games', label: t('Add Games'), icon: 'plus' }] : [];
     switch (st) {
       case 'running': return [{ act: 'resume', label: t('Back to the game'), icon: 'play' }];
       case 'uninstalling': return [{ act: '', label: t('Uninstalling…') }];
@@ -716,8 +721,8 @@
         return [{ ...main, id: rid, sub: said }, ...(canCancel(rid) ? [cancel] : [])];
       }
       case 'paused': return [{ act: 'dl-resume', id: rid, label: t('Resume'), sub: progLabel(S.paused[rid])[1], icon: 'down' }, cancel];
-      case 'update': return [{ act: 'install', label: t('Update now'), sub: updateOf(id) ? tf('{v} is out', { v: updateOf(id) }) : '', icon: 'refresh' }, play()];
-      case 'installed': return [easyNotReady(id) && !pack ? { act: 'setup', label: t('Easy Setup'), sub: t('Pick your copy of the game'), icon: 'disc', cls: 'easy' } : play()];
+      case 'update': return [{ act: 'install', label: t('Update now'), sub: updateOf(id) ? tf('{v} is out', { v: updateOf(id) }) : '', icon: 'refresh' }, play(), ...adding];
+      case 'installed': return [easyNotReady(id) && !pack ? { act: 'setup', label: t('Easy Setup'), sub: t('Pick your copy of the game'), icon: 'disc', cls: 'easy' } : play(), ...adding];
       case 'soon': {
         if (a.custom) return [{ act: '', label: t('Coming soon') }];
         return [isSaved(id) ? { act: 'unsave', label: t('Saved'), icon: 'heartOn', cls: 'save-on', wants: true, page: true, home: t('Coming soon') } : { act: 'addlib', label: t('Save'), icon: 'heart', wants: true, page: true, home: t('Coming soon') }];
@@ -745,6 +750,7 @@
     'setup-reopen': (id) => tvSetup(id),
     'use-proton': (id) => useProton(id).then(() => draw(true)),
     haveit: (id) => window.haveIt(id),
+    'add-games': (id) => window.addPlayerGames(id),
     unsave: async (id) => { await removeFromLibrary(id); TV.focusKey = 'g-main'; draw(true); },
     addlib: async (id) => { await addToLibrary(id); TV.focusKey = 'g-main'; draw(true); },
     pickgame: (id) => { const p = $('[data-key^="inc:"]'); return p ? focus(p) : go('game', id); },
@@ -1070,7 +1076,7 @@
     return k.label ? [k.label, k.fact].filter(Boolean).join(' · ') : '';
   }
   // The line over a game's title: what's going on with it for you.
-  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : updateOf(a.id) ? t('Update ready') : g ? (gamePlaytime(a)?.last_played ? tf('Played {when}', { when: ago(gamePlaytime(a).last_played) }) : t('In your library')) : bannerWords(a) || t('Popular Right Now'));
+  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : updateOf(a.id) ? t('Update ready') : g ? (lastPlayed(a.id) ? tf('Played {when}', { when: ago(lastPlayed(a.id)) }) : t('In your library')) : bannerWords(a) || t('Popular Right Now'));
   function heroText(a, g, home) {
     const kick = heroKick(a, g);
     const play = gamePlaytime(a), time = g && play?.played_secs ? playedFor(play) : '';
@@ -1366,9 +1372,9 @@
   // Solid shapes with their details cut out (a clock, a gamepad, a trophy, a hard drive).
   const factIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${FACT_ICON[k]}"/></svg>`;
   function flowFacts(g) {
-    const play = gamePlaytime(byId(g.id)) || g;
-    const out = [['last', play.last_played ? agoCap(play.last_played) : t('Not played yet')]];
-    if (play.last_played) out.push(['time', playedFor(play)]);
+    const last = lastPlayed(g.id);
+    const out = [['last', last ? agoCap(last) : t('Not played yet')]];
+    if (last) out.push(['time', playedFor(gamePlaytime(byId(g.id)) || recompPlaytime(g.id))]);
     const ach = window.achTV && window.achTV.count(g.id);
     if (ach) out.push(['ach', tf('{n} of {total}', { n: fmtN(ach.got), total: fmtN(ach.total) })]);
     const size = flowSize(g);
@@ -2224,7 +2230,8 @@
   function pageStorage() {
     if (!TV.sizes) { TV.sizes = 'loading'; invoke('game_sizes').then((r) => { TV.sizes = r || { sizes: {}, drives: [] }; if (TV.on && TV.view === 'storage') draw(true); }).catch(() => { TV.sizes = { sizes: {}, drives: [] }; if (TV.on && TV.view === 'storage') draw(true); }); }
     const z = TV.sizes === 'loading' ? null : TV.sizes;
-    const list = installed().map((x) => ({ a: x.a, g: x.g, size: z ? roomOf(x.g.id, z.sizes[x.g.id]) || null : null })).sort((p, q) => (q.size || 0) - (p.size || 0) || p.a.name.localeCompare(q.a.name));
+    // A game the player added has no folder of its own: it's a file of theirs.
+    const list = installed().filter((x) => !x.g.added).map((x) => ({ a: x.a, g: x.g, size: z ? roomOf(x.g.id, z.sizes[x.g.id]) || null : null })).sort((p, q) => (q.size || 0) - (p.size || 0) || p.a.name.localeCompare(q.a.name));
     const max = Math.max(1, ...list.map((x) => x.size || 0)), total = list.reduce((n, x) => n + (x.size || 0), 0);
     const drives = z ? z.drives.map((d) => tf('{drive} has {free} free', { drive: d.drive, free: fmtB(d.free) })).join(' · ') : '';
     const items = list.map((x) => `<button type="button" class="tv-item tv-stor" data-f data-key="st:${esc(x.g.id)}" data-tvact="stor" data-id="${esc(x.g.id)}">${x.a.cover ? `<img src="${esc(media(thumbOf(x.a.cover, 400)))}" alt="" ${origAttr(x.a.cover)}>` : '<span class="ph"></span>'}<span class="k">${esc(x.a.name)}<small>${esc(x.g.path)}</small></span><span class="tv-stor-r"><b>${x.size == null ? esc(z ? '—' : t('Loading…')) : esc(fmtB(x.size))}</b><i><em style="width:${x.size ? Math.max(2, Math.round((x.size / max) * 100)) : 0}%"></em></i></span></button>`).join('');
@@ -2767,23 +2774,13 @@
     a.keys.forEach((key, i) => items.push({ label: tf('Clear {key}', { key }), gap: i === 0, run: () => { TV.focusKey = `gb:${k}:${ai}`; return window.bindSet(id, k, ai, a.keys.filter((_, j) => j !== i)); } }));
     sheet(a.label, items);
   }
-  // A slider, one step from the value it really has; written a moment after the last press.
-  const tvSlideWrites = {};
+  // A slider, one step up or down; written a moment after the last press.
   function stepSlider(el, o, step) {
-    const sl = o.slider, cur = parseFloat(sl.value);
-    const k = ((Number.isFinite(cur) ? cur : sl.min) - sl.min) / sl.step;
-    const n = step > 0 ? Math.floor(k + 1e-9) + 1 : Math.ceil(k - 1e-9) - 1;
-    const places = Math.max(stepPlaces(sl.step), stepPlaces(sl.min)), m = 10 ** places;
-    const v = Math.min(sl.max, Math.max(sl.min, Math.round((sl.min + n * sl.step) * m) / m));
-    sl.value = v.toFixed(places);
     const b = el.querySelector('.tv-cycle b');
-    if (b) { b.textContent = sl.value; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
-    setPanel(el);
-    const id = el.dataset.id, key = id + '|' + o.id;
-    clearTimeout(tvSlideWrites[key]);
-    tvSlideWrites[key] = setTimeout(async () => {
-      try { sl.value = await invoke('set_game_slider', { id, setting: o.id, value: v }); if (b) b.textContent = sl.value; } catch (e) { fail(e); }
-    }, 300);
+    // The panel too, unless the player went on to another setting before the value was saved.
+    const show = (text) => { if (b) b.textContent = text; if (el.classList.contains('f')) setPanel(el); };
+    slideSave(el.dataset.id, o, slideStep(o.slider, step > 0), 300, show);
+    if (b) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
   }
   function pageGameSettings(id) {
     const a = byId(id) || { id, name: (S.library[id] || {}).name || id };
@@ -3000,6 +2997,7 @@
       // Start With at the top, as in the desktop's "…" menu (a game with Setup Options never has it):
       // only with two or more programs to pick.
       ...(startWithList(id).length ? [{ label: t('Start With'), sub: t('Pick which of its programs starts this time'), icon: 'play', run: () => { closeSheet(); setTimeout(() => window.startWith(id), 250); } }] : []),
+      ...(g && g.added ? [{ label: t('Pick Its File Again'), sub: g.added, icon: 'page', run: () => { closeSheet(); setTimeout(() => window.movePlayerGame(id), 250); } }] : []),
       ...(canSkipUpdate(id) ? [{ label: t('Skip This Version'), sub: offered, icon: 'chevR', run: () => skipUpdate(id, offered) }] : []),
       ...(g && changeEditionOk(id) ? [{ label: t('Change Edition…'), sub: t('Play another edition of it'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => { const ed = editionsFor(id); if (ed) tvEdition(id, ed, true); }, 250); } }] : []),
       ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: a.game ? tf('Based on {game}', { game: a.game }) : '', icon: 'page', run: () => go('game', id) }] : []),
@@ -3008,7 +3006,7 @@
       ...(TV.view === 'game' && onPage && verGroup(a) ? [{ label: tn(verGroup(a).list.length, '1 version', '{n} versions'), sub: t('Pick which one this page is for'), icon: 'layers', run: () => pickVersion(id) }] : []),
       // Its pictures, as the desktop's Customize changes them (any game, installed or not).
       { label: t('Change Art'), sub: t('Its cover, Grid picture, background and logo'), icon: 'art', run: () => setTimeout(() => artSheet(id), 250) },
-      ...(byId(id) && !byId(id).custom ? [window.isHidden(id) ? { label: t('Show in Catalog'), sub: t('It shows in the Catalog and on Home again'), icon: 'search', run: async () => { closeSheet(); await window.unhideGame(id); draw(true); } } : { label: t('Hide from Catalog'), sub: t('It won\'t show in the Catalog or on Home'), icon: 'stop', run: async () => { closeSheet(); await window.hideGame(id); draw(true); } }] : []),
+      ...(byId(id) && !byId(id).custom && !(g && g.added) ? [window.isHidden(id) ? { label: t('Show in Catalog'), sub: t('It shows in the Catalog and on Home again'), icon: 'search', run: async () => { closeSheet(); await window.unhideGame(id); draw(true); } } : { label: t('Hide from Catalog'), sub: t('It won\'t show in the Catalog or on Home'), icon: 'stop', run: async () => { closeSheet(); await window.hideGame(id); draw(true); } }] : []),
       ...(g ? [
         { gap: true, label: t('Saves'), sub: t('Back them up, or restore an older one'), icon: 'save', run: () => go('gsaves', id) },
         ...(hasSettings(id) || looksHere() ? [{ label: t('Game settings'), sub: t('Its own settings, and shaders'), icon: 'gear', run: () => go('gsettings', id) }] : []),
@@ -3021,17 +3019,19 @@
         ...(S.account && S.account.signedIn ? [{ label: cloudOn(g) ? t('Turn off cloud saves') : t('Turn on cloud saves'), sub: cloudOn(g) ? onThis(t('Its saves stay on this PC from now on'), t('Its saves stay on this device from now on')) : t('Its saves go to your account after you play'), icon: 'cloud', run: async () => { try { S.library[id] = await invoke('saves_cloud', { id, on: !cloudOn(g) }); toast(cloudOn(g) ? t('Cloud saves are off for it. What\'s in the cloud stays there.') : t('Cloud saves are on for it.')); } catch (e) { fail(e); } } }] : []),
         ...(window.tvBetaItem && window.tvBetaItem(id) ? [window.tvBetaItem(id)] : []),
         // The same switch as the game's Manage tab on the desktop, and the same skip list under Settings.
-        ...(!g.local && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
-        ...buildAgainItem(id),
-        ...(!g.local && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? (heldOf(id) ? tf('{v} is out', { v: heldOf(id) }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
-        { label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
-        ...(twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
+        // Its releases are the program's, so a game the player added has nothing about them.
+        ...(!g.local && !g.added && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
+        ...(g.added ? [] : buildAgainItem(id)),
+        ...(!g.local && !g.added && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? (heldOf(id) ? tf('{v} is out', { v: heldOf(id) }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
+        ...(g.added ? [] : [{ label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) }]),
+        ...(!g.added && twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
         ...folderItem(id),
         ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: onThis(t('Its play time on this PC starts again from zero'), t('Its play time on this device starts again from zero')), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
         // As the desktop's Troubleshoot menu: about its listing, so it goes to us (no_reports too).
         ...(window.sendWrongInfo ? [{ label: t('Report Wrong Game Info'), sub: t('Its console, art, About or name is wrong'), icon: 'wrench', run: () => { closeSheet(); setTimeout(() => wrongInfoTV(id), 250); } }] : []),
         ]),
-        ...(canUninstall(id) ? [{ gap: true, label: t('Uninstall'), sub: onThis(t('Take it off this PC'), t('Take it off this device')), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
+        ...(g.added && !S.running.has(id) ? [{ gap: true, label: t('Remove from Library'), icon: 'bin', cls: 'danger', run: () => window.removePlayerGame(id) }] : []),
+        ...(!g.added && canUninstall(id) ? [{ gap: true, label: t('Uninstall'), sub: onThis(t('Take it off this PC'), t('Take it off this device')), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
       ] : []),
     ];
     const st = S.running.has(id) ? t('Playing now') : g ? timeLine(g) : a.game ? tf('Based on {game}', { game: a.game }) : '';
@@ -3356,6 +3356,38 @@
     };
     open();
   });
+  // A list to tick, for player-games.js: Add on top, then Select All, then the rows. Each press
+  // ticks and the sheet stays open. Answers true when Add is pressed.
+  window.tvTicks = (title, rows, line) => new Promise((res) => {
+    let yes = false;
+    const mark = (on) => (on ? 'ticked' : 'unticked');
+    const items = () => {
+      const n = tickedOf(rows).length;
+      const all = allTicked(rows);
+      return [
+        { label: n ? addWords(n) : t('Add'), icon: 'plus', off: !n, run: () => { yes = true; closeSheet(); } },
+        { label: t('Select All'), icon: mark(all), run: () => { tickAll(rows, !all); again(); } },
+        ...rows.map((f, i) => ({ gap: !i, raw: true, label: f.name, sub: line(f), icon: mark(f.on), off: f.have, run: () => { f.on = !f.on; again(); } })),
+      ];
+    };
+    const head = `<h3>${esc(title)}</h3>`;
+    // The same sheet drawn again, where it was scrolled to and on the same row.
+    const again = () => {
+      const el = topSheet(), box = $('.tv-sheet-in', el), top = box.scrollTop, at = $('.f', el)?.dataset.sheet;
+      TV.sheet.items = items();
+      el.innerHTML = sheetHTML(TV.sheet.items, head);
+      $('.tv-sheet-in', el).scrollTop = top;
+      focus($(`[data-sheet="${at || 1}"]`, el), true);
+    };
+    sheet(title, items(), 'sreq', head);
+    Object.assign(TV.sheet, { keep: true, asks: true, onClose: () => setTimeout(() => res(yes), 0), gone: () => res(false) });
+  });
+  // An added game left the Library while its page was open: its program's page takes its place.
+  window.tvLeaveGame = (id, to) => {
+    // B would go back to its page otherwise.
+    TV.back = TV.back.filter((b) => b.arg !== id);
+    if (TV.on && GAMEVIEWS.includes(TV.view) && TV.arg === id) { TV.arg = to; TV.focusKey = 'g-main'; }
+  };
   // An open sheet goes away with its page: a question on it is answered as if it was closed, or
   // whoever asked would wait for good, and so would the next question.
   function sheetGone() {
@@ -4434,7 +4466,7 @@
       const o = (su.settings || []).find((x) => x.id === k);
       if (!o) return;
       if (o.slider) {
-        const sl = o.slider, pct = Math.max(0, Math.min(100, ((parseFloat(sl.value) - sl.min) / ((sl.max - sl.min) || 1)) * 100)) || 0;
+        const sl = o.slider, pct = Math.max(0, Math.min(100, ((slideAt(sl) - sl.min) / ((sl.max - sl.min) || 1)) * 100));
         html = `<span class="k">${esc(o.applies ? t('Setting') : t('Not used right now'))}</span><h3>${esc(o.label)}</h3>
           <div class="val">${svg('chevL', 34)}<b>${esc(sl.value)}</b>${svg('chevR', 34)}</div>
           <div class="tv-slbar"><i style="width:${pct.toFixed(1)}%"></i></div><p>${esc(o.help)}</p>`;
@@ -5140,11 +5172,18 @@
   // A dialog from the desktop view (one without a sheet of its own): the desktop's own controller
   // handling moves the highlight between its buttons, switches and lists, so every choice in it
   // can be picked, not just its main button.
+  function dialogTook(name) {
+    const dlg = [...document.querySelectorAll('.scrim')].pop();
+    if (dlg) dialogPad(dlg, name);
+    return !!dlg;
+  }
+  window.dialogTook = dialogTook;
   function dialogPad(dlg, name) {
     // A list open over it (a drop-down's choices) has the controller first, and B closes only that.
     const list = $$('.menu', document).pop();
     const field = name === 'a' && textIn(list || dlg);
-    if (field) { typeInto(field); return; }
+    // The phone layout has the phone's own keyboard.
+    if (field) { if (TV.on) typeInto(field); else field.focus(); return; }
     if (list && window.deskPad) { window.deskPad(name); return; }
     if (name === 'b') { if (!dlg.dataset.busy) dlg.remove(); return; }
     const dir = { up: -1, down: 1, left: 0, right: 0 }[name];
@@ -5173,11 +5212,7 @@
     if (window.osk.press(name)) return true;
     // A dialog on top (Restart Steam, Switch games): the d-pad moves between its choices, A picks,
     // B closes it. The newest one, when one opened another.
-    const dlg = [...document.querySelectorAll('.scrim')].pop();
-    if (dlg) {
-      dialogPad(dlg, name);
-      return true;
-    }
+    if (dialogTook(name)) return true;
     if (startTook()) return true;
     if (TV.shot != null && $('.tv-viewer', root)) { shotAct(name); return true; }
     // Just after picking from a sheet, the page under it is changing: a press then is the same
@@ -5458,6 +5493,8 @@
       S.padKind = kind;
       if (TV.on && !$('.tv-boot', root)) draw(true); // the button icons follow the controller
     }
+    // The phone layout and its Big Picture ask with the desktop's dialogs too.
+    if (!TV.on && window.phoneOn && window.phoneOn() && dialogTook(b)) return;
     const pb = !TV.on && phoneBp();
     if (pb && pb.on()) return void pb.pad(b, kind);
     // Android, the phone layout up: it asks whether to switch to the controller view, switches, or

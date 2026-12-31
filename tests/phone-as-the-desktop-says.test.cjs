@@ -21,7 +21,7 @@ function played() {
     isBusy: () => false, agoCap: (when) => `at ${when}`, sizeOf: () => '',
   });
   const src = ['localPlaytime', 'withAccount', 'recompPlaytime', 'gamePlaytime', 'playtimeRows'].map((n) => fn(games, n));
-  vm.runInContext([line(app, 'const playedFor ='), ...src, ...['libLine', 'playBox', 'flowFacts'].map((n) => fn(phone, n, '  '))].join('\n'), c);
+  vm.runInContext([line(app, 'const playedFor ='), line(games, 'const lastPlayed ='), ...src, ...['libLine', 'playBox', 'flowFacts'].map((n) => fn(phone, n, '  '))].join('\n'), c);
   return c;
 }
 const KART = { id: 'kart', name: 'Kart' };
