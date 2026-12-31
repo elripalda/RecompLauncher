@@ -147,9 +147,9 @@ pub fn check(app: &Value, p: &Path) -> std::io::Result<Checked> {
             }
             names.extend(need.dumps.iter().map(|d| d.name.clone()).filter(|n| !n.is_empty() && !names.contains(n)).collect::<Vec<_>>());
             other = true;
-        } else if let Some(why) = refused {
+        } else if refused.is_some() {
             // A compressed image this one doesn't read isn't the wrong game.
-            if why.starts_with("CONVERT|") {
+            if profile::wants_plain(need, p) {
                 doubt = true;
             } else {
                 other = true;

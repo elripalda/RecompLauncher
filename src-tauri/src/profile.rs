@@ -3251,9 +3251,8 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     if PROGRAMS.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) {
         return Err("That's a program, not your copy of the game. Pick the game file itself.".into());
     }
-    if always_made_plain(&ext) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!("{ext} ")) {
-        // The launcher can make the plain copy itself (convert.rs): the setup offers to.
-        return Err(convert_offer(&ext));
+    if wants_plain(g, p) {
+        return Err(reads_plain_said(&ext));
     }
     // A .cue, .gdi or .m3u: what's on the disc is in its data tracks, so those are what's checked.
     // A sheet whose tracks aren't beside it is said now, rather than read as the wrong game.
@@ -3329,9 +3328,24 @@ fn check_nup_build(want: &str, have: Result<String, String>) -> Result<(), Strin
 const PROGRAMS: [&str; 9] = ["exe", "dll", "so", "appimage", "msi", "bat", "cmd", "sh", "pyd"];
 const NOT_A_GAME: [&str; 24] = ["jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "avif", "tif", "tiff", "ico", "txt", "pdf", "doc", "docx", "rtf", "html", "htm", "url", "lnk", "mp4", "mkv", "avi", "mov"];
 
-/// Said for a compressed image the launcher can make a plain copy of: the setup offers to.
-pub(crate) fn convert_offer(ext: &str) -> String {
-    format!("CONVERT|That's a compressed .{ext} image, and this recomp reads plain .iso files.")
+/// Why a compressed image is turned away.
+fn reads_plain_said(ext: &str) -> String {
+    format!("That's a compressed .{ext} image, and this recomp reads plain .iso files.")
+}
+
+/// The same, with the offer to make a plain copy of it (convert.rs). Only take_pick makes it, for
+/// the game's main file: that file's screen has the button.
+pub(crate) fn convert_offer(p: &Path) -> String {
+    format!("CONVERT|{}", reads_plain_said(&image_kind(p)))
+}
+
+/// A compressed image for a copy that has to be a plain one: its label doesn't name that kind.
+pub(crate) fn wants_plain(g: &GameCopy, p: &Path) -> bool {
+    if g.kind == "folder" || p.is_dir() {
+        return false;
+    }
+    let (ext, label) = (image_kind(p), g.label.to_lowercase());
+    always_made_plain(&ext) && !label.contains(&format!(".{ext}")) && !label.contains(&format!("{ext} "))
 }
 
 /// A compressed image a recomp only reads when its label names the type. A .ciso or .tgc isn't one:
