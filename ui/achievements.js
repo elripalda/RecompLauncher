@@ -115,7 +115,7 @@
   // '' while the website doesn't say.
   function madeIn(r) {
     const recomp = r.recomp ? byId(r.recomp) : null;
-    return [recomp && recomp.name, r.version && verText(r.version)].filter(Boolean).join(' ');
+    return [recomp && recompName(recomp), r.version && verText(r.version)].filter(Boolean).join(' ');
   }
   // The pages a core event about a game's achievements is for: its own, and those of the recomps
   // sharing them, as the event names the game they're shared with.
@@ -125,8 +125,10 @@
   }
   // Says whose achievements these are when they're another recomp's.
   function sharedLine(d) {
-    const other = d.shared ? byId(d.goes_by) : null;
-    return other ? tf('Shared with {name}: an unlock in one counts in both.', { name: other.name }) : '';
+    if (!d.shared) return '';
+    const other = byId(d.goes_by);
+    const name = other ? recompName(other) : d.shared_name || d.goes_by;
+    return tf('Shared with {name}: an unlock in one counts in both.', { name });
   }
   // A game without a list shows the one another recomp of the same game has (the core's `offer`):
   // whether that game's achievements are on the page this way, and the line that says so.

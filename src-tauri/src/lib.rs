@@ -607,11 +607,39 @@ fn achievements_of(st: &App, id: &str, g: &Installed) -> Option<String> {
 pub(crate) fn shared_achievements(st: &App, id: &str) -> Option<String> {
     let release = recomp_of(st, id);
     let g = st.lib.lock().unwrap().installed.get(&release).cloned();
+    let installed = g.is_some();
     let readable = |g: &Installed| cfg!(target_os = "android") || g.path.is_dir();
     if let Some(g) = g.filter(readable) {
         ach::set_shared(&st.dir, id, achievements_of(st, id, &g).as_deref());
+        return ach::shared_with(&st.dir, id);
     }
-    ach::shared_with(&st.dir, id)
+    let kept = ach::shared_with(&st.dir, id);
+    if kept.is_some() || installed {
+        return kept;
+    }
+    // Never installed here: its page goes by the file as the list has it.
+    let listed = listed_share(&cached_entry(&st.dir, games::split(id).map_or(id, |(recomp, _)| recomp)), id);
+    ach::set_shared(&st.dir, id, listed.as_deref());
+    listed
+}
+
+/// Whose achievements a game shares, by the copy of its release's file in the list.
+fn listed_share(entry: &Value, id: &str) -> Option<String> {
+    let file = profile::listed(entry)?;
+    let games = file.games.as_ref().map(games::parse).unwrap_or_default();
+    if let Some((_, sub)) = games::split(id) {
+        return ach::shares(&games.iter().find(|g| g.id == sub)?.achievements_of, id);
+    }
+    if !games.is_empty() {
+        return None;
+    }
+    ach::shares(&file.achievements_of, id)
+}
+
+/// The folder a game is installed in: its recomp's, for one game of several.
+pub(crate) fn install_of(st: &App, id: &str) -> Option<PathBuf> {
+    let release = recomp_of(st, id);
+    st.lib.lock().unwrap().installed.get(&release).map(|g| g.path.clone())
 }
 
 fn catalog_title(entry: &Value) -> Option<String> {
@@ -20066,6 +20094,21 @@ mod tests {
     fn a_release_that_shares_achievements_says_so_in_its_file() {
         let g = hopper_with_file("named", json!({ "format": 1, "achievements_of": "hopper-recomp" }));
         assert_eq!(profile::find_for(&g, &Value::Null).unwrap().achievements_of, "hopper-recomp");
+    }
+
+    #[test]
+    fn a_game_not_installed_shares_as_the_lists_copy_of_its_file_says() {
+        let entry = json!({ "launcher": { "format": 1, "achievements_of": "hopper-recomp" } });
+        assert_eq!(listed_share(&entry, "hopper-pc").as_deref(), Some("hopper-recomp"));
+        assert_eq!(listed_share(&Value::Null, "hopper-pc"), None);
+    }
+
+    #[test]
+    fn one_game_of_a_pack_not_installed_shares_as_its_own_entry_says() {
+        let games = json!([{ "id": "one", "name": "One", "achievements_of": "one-recomp" }, { "id": "two", "name": "Two" }]);
+        let entry = json!({ "launcher": { "format": 1, "games": games } });
+        assert_eq!(listed_share(&entry, "pack--one").as_deref(), Some("one-recomp"));
+        assert_eq!(listed_share(&entry, "pack--two"), None);
     }
 
     #[test]

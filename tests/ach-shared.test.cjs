@@ -13,7 +13,7 @@ const NAMES = { 'hopper-recomp': { name: 'Hopper Recomp' }, 'hopper-pc': { name:
 function page(games = {}, web = {}) {
   const c = vm.createContext({
     A: { games, web, reportedNow: {} }, S: { account: null }, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), esc: String, fmtValue: String,
-    byId: (id) => NAMES[id] || null, idOnPage: (id) => id, uniq: (a) => [...new Set(a.filter(Boolean))], verText: (v) => 'v' + v,
+    byId: (id) => NAMES[id] || null, recompName: (a) => a._name || a.name, idOnPage: (id) => id, uniq: (a) => [...new Set(a.filter(Boolean))], verText: (v) => 'v' + v,
   });
   vm.runInContext([line('topOf'), line('nameIn'), ...['myBest', 'madeIn', 'pagesFor', 'sharedLine', 'lbCard'].map(fn)].join('\n'), c);
   return c;
@@ -30,6 +30,18 @@ test('a change to a game nobody shares is for its own page', () => {
 
 test('shared achievements say whose they are', () => {
   assert.match(page().sharedLine({ shared: true, goes_by: 'hopper-recomp' }), /^Shared with Hopper Recomp:/);
+});
+
+test('with Show Game Names on, a recomp still goes by its own name', () => {
+  const c = page();
+  c.byId = () => ({ name: 'Hopper', _name: 'Hopper PC' });
+  assert.equal(c.madeIn({ recomp: 'hopper-pc', version: '1.2' }), 'Hopper PC v1.2');
+  assert.match(c.sharedLine({ shared: true, goes_by: 'hopper-pc' }), /^Shared with Hopper PC:/);
+});
+
+test('shared achievements say whose they are when this device\'s catalog lacks that recomp', () => {
+  assert.match(page().sharedLine({ shared: true, goes_by: 'hopper-desk', shared_name: 'Hopper Desk' }), /^Shared with Hopper Desk:/);
+  assert.match(page().sharedLine({ shared: true, goes_by: 'hopper-desk' }), /^Shared with hopper-desk:/);
 });
 
 test('a game with its own achievements says nothing', () => {
@@ -108,4 +120,31 @@ test('an offered list says what it holds, not the progress made in the other rec
     assert.match(html, /1 achievements · 5 pts/);
     assert.doesNotMatch(html, /1 of 1|<sum>|Mastered| got/);
   }
+});
+
+// See All, pressed on what the phone drew: the sheet it opens. The recomp isn't in the phone's catalog.
+function seeAll(games, id) {
+  const c = screens(games), opened = [];
+  Object.assign(c, { sheet: (html) => opened.push(html), appOf: (x) => (x === 'hopper-pc' ? { name: 'Hopper PC' } : null), ic: () => '', SITE: '' });
+  const phone = fs.readFileSync(path.join(__dirname, '..', 'ui', 'phone.js'), 'utf8');
+  const press = phone.match(/case 'ach-all': (return [^\n]*)/)[1];
+  vm.runInContext(`${from('phone.js', 'achAllSheet')}\nfunction press(id, b) { ${press} }`, c);
+  const [, on, offered] = c.achBox({ id }).match(/data-act="ach-all" data-id="([^"]*)"(?: data-offered="([^"]*)")?/);
+  c.press(on, { dataset: { offered } });
+  return opened[0];
+}
+const FIVE = { achievements: [1, 2, 3, 4, 5].map((id) => ({ id, title: `No. ${id}`, points: 5 })) };
+
+test('See All on an offered list opens all of it, without the progress made in the other recomp', () => {
+  const html = seeAll({ ...OFFERED, 'hopper-recomp': { list: FIVE, unlocked: [1] } }, 'hopper-pc');
+  assert.match(html, /<h2 class="ph-disp">Hopper Recomp<\/h2>/);
+  assert.match(html, /No\. 5/);
+  assert.doesNotMatch(html, /<sum>| got/);
+});
+
+test('See All on a game\'s own list shows the player\'s progress', () => {
+  const html = seeAll({ 'hopper-pc': { list: FIVE, unlocked: [1] } }, 'hopper-pc');
+  assert.match(html, /<h2 class="ph-disp">Hopper PC<\/h2>/);
+  assert.match(html, /<sum>/);
+  assert.match(html, /No\. 1 got/);
 });

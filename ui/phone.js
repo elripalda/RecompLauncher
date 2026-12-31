@@ -1771,19 +1771,20 @@
     }
     const p = achParts(d);
     // Without a list, the one another recomp of the same game has. (`note` is set: that's the one drawn.)
-    if (!p.of && d.offer && !note) return achBox({ id: d.offer.id }, AT.offerLine());
+    if (!p.of && d.offer && !note) return achBox({ id: d.offer.id, name: d.offer.name }, AT.offerLine());
     if (!p.of && !set) return '';
-    const more = p.rows.length + p.bonus.length > ACH_FIRST ? `<div class="ph-row acts"><button type="button" class="ph-btn sec ph-press" data-act="ach-all" data-id="${id}"${note ? ' data-offered="1"' : ''}>${esc(t('See All'))}</button></div>` : '';
+    const more = p.rows.length + p.bonus.length > ACH_FIRST ? `<div class="ph-row acts"><button type="button" class="ph-btn sec ph-press" data-act="ach-all" data-id="${id}"${note ? ` data-offered="${esc(a.name || a.id)}"` : ''}>${esc(t('See All'))}</button></div>` : '';
     return `<div class="ph-panel ph-ach" data-key="ach:${id}">${head}${note ? achOffered(d) : achWin(p) + achSum(p, d)}${AT.sharedLine(d) ? `<p class="ph-mut">${esc(AT.sharedLine(d))}</p>` : ''}<div class="ph-achl">${p.rows.slice(0, ACH_FIRST).map((x) => achRow(x, d, p.have, false)).join('')}</div>${more}</div>`;
   }
-  // Every achievement of a game, with how rare each one is. `offered`: shown for a recomp without a list.
+  // Every achievement of a game, with how rare each one is. `offered`: the name of the
+  // recomp whose list it is, shown for one without. The phone's own catalog can lack that recomp.
   function achAllSheet(id, offered) {
     const a = appOf(id), read = achData(id);
-    if (!a || !read) return;
+    if (!read || !(a || offered)) return;
     const d = offered ? achAT().asOffered(read) : read;
     const p = achParts(d);
     const bonus = p.bonus.length ? `<p class="ph-eyebrow" style="margin-top:18px">${esc(t('Bonus'))}</p><div class="ph-achl">${p.bonus.map((x) => achRow(x, d, p.have, true)).join('')}</div>` : '';
-    sheet(`<p class="ph-eyebrow">${esc(t('Achievements'))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${offered ? achOffered(d) : achWin(p) + achSum(p, d)}
+    sheet(`<p class="ph-eyebrow">${esc(t('Achievements'))}</p><h2 class="ph-disp">${esc(offered || a.name)}</h2>${offered ? achOffered(d) : achWin(p) + achSum(p, d)}
       <div class="ph-achl">${p.rows.map((x) => achRow(x, d, p.have, true)).join('')}</div>${bonus}
       <button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/achievements/' + encodeURIComponent(d.goes_by || id))}" style="margin-top:14px">${ic('globe', 's')}${esc(t('View on the Web'))}</button>`);
   }
@@ -2804,7 +2805,7 @@
       case 'rel-channel': buzz(); await setStableOnly(id, !!b.dataset.on); return relsSheet(id);
       case 'rel-pick': return relPick(id, b.dataset.tag);
       case 'url': return invoke('open_url', { url: b.dataset.url }).catch(fail);
-      case 'ach-all': return achAllSheet(id, !!b.dataset.offered);
+      case 'ach-all': return achAllSheet(id, b.dataset.offered);
       case 'notes': return notesSheet(id);
       case 'vers': return versSheet(id);
       case 'rels': return relsSheet(id);

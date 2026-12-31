@@ -786,7 +786,7 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     if !allowed() || crate::cloud::token(&st.dir).is_none() {
         return None;
     }
-    let _ = end_now(app, s.id);
+    let _ = end_now(app, s.id, None);
     let session = new_session_id();
     let started = now();
     let recomp = (s.recomp != s.id).then(|| s.recomp.to_string());
@@ -887,12 +887,17 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     Some(name)
 }
 
+/// Whether a session under `game` is the recomp's own, not another's that shares its achievements.
+fn plays(l: &Live, game: &str, recomp: &str) -> bool {
+    l.recomp.as_deref().unwrap_or(game) == recomp
+}
+
 /// What RL_SESSION says for a game whose session is live and connected: Android brings a game
 /// that's still running to the front, and it keeps the channel it was opened with. `recomp` is the
 /// one being opened: another that shares the achievements has a channel of its own.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn channel_of(game: &str, recomp: &str) -> Option<String> {
-    let its_own = |l: &&Live| l.connected && l.recomp.as_deref().unwrap_or(game) == recomp;
+    let its_own = |l: &&Live| l.connected && plays(l, game, recomp);
     live(|m| m.get(game).filter(its_own).map(|l| l.channel.clone()))
 }
 
@@ -907,14 +912,18 @@ fn shown_channel(name: &str) -> String {
 /// The game didn't start after all: its session goes without a trace on the website.
 pub fn abort(app: &AppHandle, game: &str) {
     let sid = live(|m| m.get(game).map(|l| l.session.clone()));
-    let _ = end_now(app, game);
+    let _ = end_now(app, game, None);
     if let Some(sid) = sid {
         with_store(&app.state::<App>().dir, |d| { d.sessions.remove(&sid); ((), true) });
     }
 }
 
-fn end_now(app: &AppHandle, game: &str) -> Option<(String, Option<tokio::sync::oneshot::Receiver<()>>)> {
-    let mut l = live(|m| m.remove(game))?;
+/// `channel`: only the session on it. Looked at as it's taken out, so one that started in between stays.
+fn end_now(app: &AppHandle, game: &str, channel: Option<&str>) -> Option<(String, Option<tokio::sync::oneshot::Receiver<()>>)> {
+    let mut l = live(|m| {
+        let meant = m.get(game).is_some_and(|l| channel.is_none_or(|c| l.channel == c));
+        if meant { m.remove(game) } else { None }
+    })?;
     let rex_done = l.rex_done.take();
     if TRACKER.lock().unwrap().as_ref().and_then(|t| t.get("game")).and_then(Value::as_str) == Some(game) {
         tracker(app, None);
@@ -942,10 +951,7 @@ fn end_now(app: &AppHandle, game: &str) -> Option<(String, Option<tokio::sync::o
 /// The game closed: its channel goes, a last check-in, and what's left is sent. Only the session on
 /// that `channel`: another recomp sharing the game's achievements may have started its own since.
 pub fn end(app: &AppHandle, game: &str, channel: &str) {
-    if !live(|m| m.get(game).is_some_and(|l| l.channel == channel)) {
-        return;
-    }
-    let Some((sid, rex_done)) = end_now(app, game) else { return };
+    let Some((sid, rex_done)) = end_now(app, game, Some(channel)) else { return };
     crate::trail::note(format!("Achievements {game}: session ended"));
     let a = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -1666,7 +1672,7 @@ pub async fn sync(app: &AppHandle) {
     });
     for s in starts {
         let mut body = start_body(&s);
-        if let Some(f) = with_store(&dir, |d| (d.found.get(&s.game).cloned(), false)) {
+        if let Some(f) = with_store(&dir, |d| (d.found.get(s.recomp.as_ref().unwrap_or(&s.game)).cloned(), false)) {
             body["unlock_folder"] = json!(f);
         }
         if let Some(t) = &s.title {
@@ -2920,6 +2926,12 @@ pub fn lists_for_same_game(games: &Value, id: &str, game: &str, console: &str) -
     found
 }
 
+/// A game's name, as the website lists it.
+fn listed_name(games: &Value, id: &str) -> Option<String> {
+    let game = games.as_array()?.iter().find(|g| g.get("id").and_then(Value::as_str) == Some(id))?;
+    game.get("name").and_then(Value::as_str).map(str::to_string)
+}
+
 /// Whether a game has a list of its own on the website.
 pub fn has_list(games: &Value, id: &str) -> bool {
     games.as_array().into_iter().flatten().any(|g| g.get("id").and_then(Value::as_str) == Some(id))
@@ -3023,6 +3035,8 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         });
     }
     let list = effective(&dir, &id, list_for(&dir, &id));
+    // The window's own list can lack that game: a phone's has only what runs there.
+    let shared_name = if recomp != id { listed_name(&kept_games(&dir), &id) } else { None };
     let offer = if list.is_none() { offer_for(&app.state::<App>(), &id) } else { None };
     // While a maker tests their draft, the tab shows the draft's unlocks only.
     let testing = is_draft(list.as_ref());
@@ -3039,7 +3053,7 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
             false,
         )
     });
-    let (live_now, connected, hello, session, paused) = live(|m| m.get(&id).map(|l| (true, l.connected, l.hello.clone(), Some(l.session.clone()), l.paused.clone()))).unwrap_or((false, false, None, None, None));
+    let (live_now, connected, hello, session, paused) = live(|m| m.get(&id).filter(|l| plays(l, &id, &recomp)).map(|l| (true, l.connected, l.hello.clone(), Some(l.session.clone()), l.paused.clone()))).unwrap_or((false, false, None, None, None));
     // The website's unlocks for this account (from another PC, say) count too.
     let mut ids: Vec<u32> = unlocks.iter().map(|u| u.id).collect();
     if let Some(m) = mine.as_ref().filter(|_| !testing).and_then(|m| m.get("unlocks")).and_then(Value::as_array) {
@@ -3056,7 +3070,7 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
     let broken: BTreeMap<String, String> = broken.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
     Ok(json!({
         // The id core events about it carry, and whether that's another game's (`achievements_of`).
-        "goes_by": id, "shared": recomp != id,
+        "goes_by": id, "shared": recomp != id, "shared_name": shared_name,
         // It has no list, and another recomp of the same game has one its developer could use.
         "offer": offer,
         "allowed": true, "list": list, "unlocks": unlocks, "unlocked": ids, "mine": mine, "progress": progress, "broken": broken,
@@ -3065,7 +3079,7 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         // A maker is testing their draft list: nothing here counts toward points.
         "testing": testing,
         // Watched through its ReXGlue unlock file (and whether the file has turned up yet), not the pipe.
-        "rex": rex_state(&id),
+        "rex": rex_state(&id).filter(|_| live_now),
         "native_known": with_store(&dir, |d| (d.native.contains_key(&id), false)),
         // Its unlock file wasn't found in a long session: the tab asks to be shown the folder.
         "missing_file": with_store(&dir, |d| (d.missing.get(&recomp).copied().unwrap_or(false), false)),
@@ -3256,8 +3270,21 @@ pub fn ach_log(app: AppHandle, id: String) -> Vec<Value> {
     if !dev_ok(&app) {
         return vec![];
     }
-    let id = achievements_id(&app.state::<App>().dir, id);
-    live(|m| m.get(&id).map(|l| l.log.iter().map(|(at, d, s)| json!({"at": at, "dir": d, "line": s})).collect()).unwrap_or_default())
+    let dir = app.state::<App>().dir.clone();
+    let recomp = recomp_id(&dir, &id);
+    let id = achievements_id(&dir, id);
+    live(|m| m.get(&id).filter(|l| plays(l, &id, &recomp)).map(|l| l.log.iter().map(|(at, d, s)| json!({"at": at, "dir": d, "line": s})).collect()).unwrap_or_default())
+}
+
+/// The id a recomp's session goes by, when that recomp is the one running: another that shares its
+/// achievements has memory of its own.
+fn running_id(dir: &Path, id: String) -> Res<String> {
+    let recomp = recomp_id(dir, &id);
+    let game = achievements_id(dir, id);
+    if live(|m| m.get(&game).is_some_and(|l| plays(l, &game, &recomp))) {
+        return Ok(game);
+    }
+    Err(Error::Msg("The game isn't connected.".into()))
 }
 
 /// Reads up to 256 bytes of the running game's memory through its channel (it answers "mem").
@@ -3279,7 +3306,7 @@ pub async fn ach_peek(app: AppHandle, id: String, address: u32, size: u32) -> Re
     if !dev_ok(&app) {
         return Err(Error::Msg("Not available.".into()));
     }
-    let id = achievements_id(&app.state::<App>().dir, id);
+    let id = running_id(&app.state::<App>().dir, id)?;
     let b = peek(&app, &id, address, size).await?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
@@ -3291,7 +3318,7 @@ pub async fn ach_rule(app: AppHandle, id: String, rule: String) -> Res<Value> {
         return Err(Error::Msg("Not available.".into()));
     }
     let r = rule::parse(&rule).map_err(Error::Msg)?;
-    let id = achievements_id(&app.state::<App>().dir, id);
+    let id = running_id(&app.state::<App>().dir, id)?;
     let mut cache: HashMap<u32, Vec<u8>> = HashMap::new();
     // Each address read once, in 16-byte lines.
     let needs = rule::addresses(&r);
@@ -3371,6 +3398,18 @@ fn known_unlock_file(found: &str, install: &Path, title: Option<&str>) -> Option
     }
 }
 
+/// The games whose unlocks go by `game`: itself, the one asked about, and the others sharing it.
+fn sharing(shared: &BTreeMap<String, String>, game: &str, asked: &str) -> std::collections::BTreeSet<String> {
+    let others = shared.iter().filter(|(_, with)| *with == game).map(|(id, _)| id.clone());
+    others.chain([game.to_string(), asked.to_string()]).collect()
+}
+
+/// The title id a recomp's latest session had.
+fn last_title(d: &Store, game: &str, recomp: &str) -> Option<String> {
+    let its_own = |s: &&Session| s.game == game && s.recomp.as_deref().unwrap_or(game) == recomp;
+    d.sessions.values().filter(its_own).max_by_key(|s| s.started).and_then(|s| s.title.clone())
+}
+
 /// Where a reset moves the game's unlock file: next to it, under a name the watch never reads (it
 /// only reads <TITLE ID>.toml), so nothing is lost and the player can put it back.
 fn set_aside_name(f: &Path, at: u64) -> PathBuf {
@@ -3387,7 +3426,7 @@ fn set_aside_name(f: &Path, at: u64) -> PathBuf {
 #[tauri::command]
 pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>) -> Res<Value> {
     let dir = app.state::<App>().dir.clone();
-    let recomp = recomp_id(&dir, &id);
+    let asked = id.clone();
     let id = achievements_id(&dir, id);
     if live(|m| m.contains_key(&id)) {
         return Ok(json!({"error": "running"}));
@@ -3397,7 +3436,7 @@ pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>)
         Ok((200..=299, v)) => num(v, "cleared").unwrap_or(0),
         _ => return Ok(json!({"error": "offline"})),
     };
-    let (found, title) = with_store(&dir, |d| {
+    with_store(&dir, |d| {
         // A maker's draft-test unlocks aren't the account's: the website keeps those apart too.
         d.unlocks.retain(|u| u.game != id || u.test);
         d.lboards.retain(|e| e.game != id);
@@ -3405,14 +3444,20 @@ pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>)
         d.mine.remove(&id);
         d.beaten.remove(&id);
         d.mastered_seen.remove(&id);
-        let title = d.sessions.values().filter(|s| s.game == id).max_by_key(|s| s.started).and_then(|s| s.title.clone());
-        ((d.found.get(&recomp).cloned(), title), true)
+        ((), true)
     });
-    let install = install.map(PathBuf::from).unwrap_or_default();
-    let file = found.and_then(|f| known_unlock_file(&f, &install, title.as_deref()));
+    // Each recomp sharing the list has an unlock file of its own, and any left would bring its unlocks back.
+    let together = with_store(&dir, |d| (sharing(&d.shared, &id, &asked), false));
     let mut set_aside = None;
     let mut file_error = false;
-    if let Some(f) = file {
+    for one in together {
+        let install = match &install {
+            Some(path) if one == asked => PathBuf::from(path),
+            _ => crate::install_of(&app.state::<App>(), &one).unwrap_or_default(),
+        };
+        let recomp = recomp_id(&dir, &one);
+        let (found, title) = with_store(&dir, |d| ((d.found.get(&recomp).cloned(), last_title(d, &id, &recomp)), false));
+        let Some(f) = found.and_then(|f| known_unlock_file(&f, &install, title.as_deref())) else { continue };
         let to = set_aside_name(&f, now());
         match tokio::fs::rename(&f, &to).await {
             Ok(()) => set_aside = Some(unexpand(&to, &install)),
@@ -4054,6 +4099,29 @@ mod tests {
         set_shared(&d, "my-hopper", Some("hopper-recomp"));
         assert_eq!(achievements_id(&d, "my-hopper".into()), "hopper-recomp");
         assert_eq!(recomp_id(&d, "my-hopper"), "hopper-listed");
+    }
+
+    #[test]
+    fn a_reset_is_for_every_recomp_that_shares_the_list() {
+        let shared = BTreeMap::from([("hopper-pc".to_string(), "hopper-recomp".to_string()), ("racer-pc".to_string(), "racer".to_string())]);
+        let ids: Vec<String> = sharing(&shared, "hopper-recomp", "hopper-pc").into_iter().collect();
+        assert_eq!(ids, ["hopper-pc", "hopper-recomp"]);
+    }
+
+    #[test]
+    fn a_recomps_title_is_its_own_sessions() {
+        let own = Session { id: "a".into(), game: "hopper".into(), title: Some("AAAAAAAA".into()), started: 1, ..Default::default() };
+        let other = Session { id: "b".into(), recomp: Some("hopper-pc".into()), title: Some("BBBBBBBB".into()), started: 2, ..own.clone() };
+        let d = Store { sessions: [own, other].into_iter().map(|s| (s.id.clone(), s)).collect(), ..Default::default() };
+        assert_eq!(last_title(&d, "hopper", "hopper").as_deref(), Some("AAAAAAAA"));
+        assert_eq!(last_title(&d, "hopper", "hopper-pc").as_deref(), Some("BBBBBBBB"));
+    }
+
+    #[test]
+    fn a_listed_game_is_named_as_the_website_names_it() {
+        let games = json!([{"id": "hopper-recomp", "name": "Hopper Recomp"}]);
+        assert_eq!(listed_name(&games, "hopper-recomp").as_deref(), Some("Hopper Recomp"));
+        assert_eq!(listed_name(&games, "racer"), None);
     }
 
     #[test]
