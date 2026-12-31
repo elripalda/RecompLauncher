@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
+const SHOWN_TAG = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8').match(/^const shownTag = .*$/m)[0];
 
 function fnTv(name) {
   const start = tv.indexOf(`  function ${name}(`);
@@ -36,7 +37,7 @@ function bigPicture() {
     basedGame: (a, words) => (!a.game || words ? a.game || '' : `<b>${a.game}</b>`),
     libAppOf: (id) => games[id], $: (sel) => (sel === '#tv-lpane' ? pane : null),
   });
-  vm.runInContext([line('const wideArt = '), line('const gridArt = '), line('const heroKick = '), fnTv('basedLine'), fnTv('listView'), fnTv('listPane'), fnTv('listFollow')].join('\n'), c);
+  vm.runInContext([SHOWN_TAG, line('const wideArt = '), line('const gridArt = '), line('const heroKick = '), fnTv('basedLine'), fnTv('listView'), fnTv('listPane'), fnTv('listFollow')].join('\n'), c);
   return c;
 }
 

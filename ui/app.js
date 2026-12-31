@@ -46,7 +46,7 @@ const S = {
   cat: null, offline: false, updates: {}, rels: {}, builds: {}, reports: {}, runCounts: {}, info: {}, mods: {}, modList: {}, news: null, modQ: '', setup: {}, looks: {}, gb: {}, allSt: {}, modSrc: {}, modTab: {}, modUpd: {}, easy: new Set(), easyAll: new Set(), sup: {}, shelf: {}, slide: 0, lq: '',
   view: 'home', arg: null, back: [], q: '', dev: {}, setTab: 'general', endedOpen: false,
   find: { genre: '', origin: '', sort: 'popular', mine: true, great: false, easy: false, hideEnded: false },
-  lib: { sel: null, filter: 'all', sort: 'played' },
+  lib: { sel: null, tab: 'all', filter: 'all', sort: 'played' },
   tab: 'overview',
 };
 
@@ -2098,6 +2098,8 @@ function supportCard(a) {
   const id = a.id;
   const core = supOf(a);
   if (core && core.problem) return supportProblemCard(a, String(core.problem));
+  // A plugin's program: its setup is the plugin's to bring, so there's no project to ask for more.
+  if ((S.library[id] || {}).added_by) return '';
   const sup = a.support && typeof a.support === 'object' ? a.support : null;
   const source = supportSource(a, core, sup);
   const st = supportStates(a, core);
@@ -3035,7 +3037,7 @@ function seeAll(key) {
   if (!to) return;
   // The Library's sort is the player's saved choice: this sets it for this visit only.
   if (to.lib) {
-    S.lib = Object.assign({}, S.lib, { origin: '' }, to.lib);
+    S.lib = Object.assign({}, S.lib, { tab: 'all', origin: '' }, to.lib);
     S.lq = '';
     return go('library');
   }
@@ -3283,6 +3285,9 @@ function discoverGrid() {
 }
 // The optional line under a tile's name: the latest release in Discover, the installed one in the Library.
 const showVer = () => !!(S.settings.ui || {}).show_versions;
+// The release an installed game shows. A program a plugin or the player added has none: its tag only
+// says that ("own"), so nothing is shown for it.
+const shownTag = (g) => (g.tag === 'own' ? '' : g.tag || '');
 // A Discover tile: by game, the game's name with how many versions it has under it.
 const discTile = (a) => {
   const ver = showVer() ? storeVersion(a) : null;
@@ -3322,22 +3327,43 @@ function readyToPlay(g) {
   if (needsCopySetup(g) || easyNotReady(g.id)) return false;
   return !isMissing(g.id);
 }
+// The Library's tabs, once a program the player adds games to (an emulator) is in it: its games are
+// what most visits are for, and the programs have a tab of their own. No such program, no tabs.
+const LIB_TABS = [['all', N_('All')], ['games', N_('Games')], ['emus', N_('Emulators')]];
+const inLibTab = (id, tab) => (tab === 'games' ? !takesGames(id) : tab === 'emus' ? takesGames(id) : true);
+function libTabs() {
+  const apps = [...libRecs().map(libApp), ...savedItems().map((x) => x.a)];
+  if (!apps.some((a) => takesGames(a.id))) return [];
+  return LIB_TABS.map(([k, name]) => [k, name, gameCount(apps.filter((a) => inLibTab(a.id, k)))]).filter(([, , n]) => n);
+}
+// What the open tab holds: installed, and added but not installed.
+const tabRecs = () => libRecs().filter((g) => inLibTab(g.id, S.lib.tab));
+const tabSaved = () => savedItems().filter((x) => inLibTab(x.a.id, S.lib.tab));
+// The updates that are ready in it.
+const tabUpdates = () => readyUpdates().filter((id) => inLibTab(id, S.lib.tab));
 // The Ready to play filter's games. None while every installed game is ready: it would show the same
 // games as without it.
 function readyGames() {
-  const ready = libRecs().filter(readyToPlay);
-  return ready.length < libRecs().length ? ready : [];
+  const recs = tabRecs(), ready = recs.filter(readyToPlay);
+  return ready.length < recs.length ? ready : [];
+}
+// The From Plugins filter's, by the same rule: none while everything in the open tab is from one.
+function plugRecs() {
+  const recs = tabRecs(), plug = recs.filter((g) => g.added_by);
+  return plug.length < recs.length + tabSaved().length ? plug : [];
 }
 
 // A Library filter whose games are all gone (the last update installed, the last copy set up,
 // the last favorite removed): back to All, since its chip isn't there to switch back with.
 function libFilterOk() {
+  if (!libTabs().some(([k]) => k === S.lib.tab)) S.lib.tab = 'all';
   const f = S.lib.filter;
-  const any = f === 'update' ? readyUpdates().length > 0
-    : f === 'setup' ? libRecs().some(needsCopySetup)
+  const any = f === 'update' ? tabUpdates().length > 0
+    : f === 'setup' ? tabRecs().some(needsCopySetup)
       : f === 'ready' ? readyGames().length > 0
-      : f === 'plug' ? libRecs().some((g) => g.added_by)
-      : f === 'fav' ? favs().length > 0 : f === 'saved' || f === 'inst' ? savedItems().length > 0 : true;
+      : f === 'plug' ? plugRecs().length > 0
+      : f === 'fav' ? favs().some((id) => inLibTab(id, S.lib.tab)) : f === 'saved' ? tabSaved().length > 0
+      : f === 'inst' ? tabSaved().length > 0 && tabRecs().length > 0 : true;
   if (!any) S.lib.filter = 'all';
   if (S.lib.origin && !libConsoles().includes(S.lib.origin)) S.lib.origin = '';
 }
@@ -3406,11 +3432,11 @@ function sortLib(list, by = S.lib.sort, all = list) {
 function libList() {
   libFilterOk();
   const q = S.lq.trim();
-  let list = libRecs().map((g) => ({ g, a: libApp(g) })).concat(savedItems());
+  let list = tabRecs().map((g) => ({ g, a: libApp(g) })).concat(tabSaved());
   if (S.lib.filter === 'saved') list = list.filter((x) => x.saved);
   if (S.lib.filter === 'inst') list = list.filter((x) => !x.saved);
   if (S.lib.filter === 'update') {
-    const ready = readyUpdates();
+    const ready = tabUpdates();
     list = list.filter((x) => ready.includes(updateIdOf(x.g.id)));
   }
   // Installed games still waiting for the player's copy (as its count says); saved ones are under Not Installed.
@@ -3437,32 +3463,52 @@ function libList() {
   return byTile ? sortLib(out, S.lib.sort, list) : out;
 }
 
+// The line under the title counts the games; the emulators where only those are.
+function libCountLine() {
+  const tabs = libTabs(), count = (k) => (tabs.find((x) => x[0] === k) || [])[2] || 0;
+  if (tabs.length && (S.lib.tab === 'emus' || !count('games'))) return tn(count('emus'), '1 emulator. Right-click one to pin it, add a shortcut and more.', '{n} emulators. Right-click one to pin it, add a shortcut and more.');
+  const total = tabs.length ? count('games') : gameCount([...libRecs().map(libApp), ...savedItems().map((x) => x.a)]);
+  return tn(total, '1 game. Right-click one to pin it, add a shortcut and more.', '{n} games. Right-click one to pin it, add a shortcut and more.');
+}
+// The row over the covers. With tabs, their All stands for the filters' All: pressing a filter that's
+// on turns it off. Each filter counts what's in the open tab, and is there only when that's something.
+function libChips() {
+  const tabs = libTabs(), recs = tabRecs(), nsaved = tabSaved().length;
+  const chip = (f, label, n) => (n ? `<button type="button" class="chip${S.lib.filter === f ? ' on' : ''}" data-act="libf" data-f="${f}">${label} <b>${fmtNum(n)}</b></button>` : '');
+  const tab = ([k, name, n]) => `<button type="button" role="tab" class="${S.lib.tab === k ? 'on' : ''}" aria-selected="${S.lib.tab === k}" data-act="libtab" data-tab="${k}">${esc(t(name))} <span class="tab-n">${fmtNum(n)}</span></button>`;
+  const first = tabs.length ? `<div class="tabs"><div class="tabs-in" role="tablist"><span class="tab-pill" aria-hidden="true"></span>${tabs.map(tab).join('')}</div></div>`
+    : chip('all', esc(t('All')), gameCount([...recs.map(libApp), ...savedItems().map((x) => x.a)]));
+  // Update All is about every update, whatever tab is open.
+  const all = updatesForAll().length;
+  return [first,
+    chip('inst', esc(t('Installed')), nsaved ? recs.length : 0),
+    chip('update', esc(t('Update ready')), tabUpdates().length),
+    // One for each tile the filter shows: the versions of one game share a tile.
+    chip('ready', esc(t('Ready to play')), gameCount(readyGames().map(libApp))),
+    chip('setup', esc(t('Needs your copy')), recs.filter(needsCopySetup).length),
+    chip('fav', STAR + esc(t('Favorites')), favs().filter((id) => inLibTab(id, S.lib.tab)).length),
+    chip('saved', esc(t('Not Installed')), nsaved),
+    chip('plug', esc(t('From Plugins')), plugRecs().length),
+    all > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n: all }))}</button>` : ''].join('');
+}
 function pageLibrary() {
   libFilterOk();
-  const nsaved = savedItems().length;
-  const total = gameCount([...libRecs().map(libApp), ...savedItems().map((x) => x.a)]);
-  if (!total) {
+  if (!libRecs().length && !savedItems().length) {
     return `<div class="page"><div class="head"><div><h1>${esc(t('Library'))}</h1><p>${esc(t('Your recomps, kept up to date from each developer\'s own GitHub.'))}</p></div></div>
       <div class="empty"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>
       <h2>${esc(t('Nothing installed yet'))}</h2><p>${esc(t('Pick a recomp in the Catalog and install it. It shows up here, ready to play.'))}</p><div class="acts"><button type="button" class="btn" data-act="adopt">${esc(t('Bring Your Recomps'))}</button><button type="button" class="btn main" data-go="discover">${esc(t('Browse the Catalog'))}</button>${devOn() ? `<button type="button" class="btn" data-act="dev-add">${esc(t('Add a local build'))}</button>` : ''}</div></div></div>`;
   }
-  const n = readyUpdates().length, all = updatesForAll().length;
-  const setup = libRecs().filter(needsCopySetup).length;
-  // One for each tile the filter shows: the versions of one game share a tile.
-  const ready = gameCount(readyGames().map(libApp));
-  const nf = favs().length;
-  const plug = libRecs().filter((g) => g.added_by).length;
   // Consoles the player's games are from: a filter once there's more than one.
   const origins = libConsoles().sort((x, y) => originName(x).localeCompare(originName(y)));
   const consoleSel = origins.length > 1 ? `<label class="pill-sel">${esc(t('Console'))}<select class="sel" data-act="liborigin">${[['', t('Any')], ...origins.map((o) => [o, originName(o)])].map(([k, nm]) => `<option value="${esc(k)}"${k ? ` data-ico="c:${esc(k)}"` : ''}${(S.lib.origin || '') === k ? ' selected' : ''}>${esc(nm)}</option>`).join('')}</select></label>` : '';
   // The chip row is always there, even with only All in it, so the games don't jump up and down
   // as a filter such as Update ready comes and goes.
-  return `<div class="page"><div class="head"><div><h1>${esc(t('Library'))}</h1><p>${esc(tn(total, '1 game. Right-click one to pin it, add a shortcut and more.', '{n} games. Right-click one to pin it, add a shortcut and more.'))}</p></div>
+  return `<div class="page"><div class="head"><div><h1>${esc(t('Library'))}</h1><p id="lcount">${esc(libCountLine())}</p></div>
       <div class="dctl"><label class="smallsearch"><span class="sr">${esc(t('Search your games'))}</span>${SEARCH.replace('width="20" height="20"', 'width="16" height="16"')}<input id="lq" type="search" placeholder="${esc(t('Search your games'))}" value="${esc(S.lq)}" autocomplete="off" spellcheck="false"></label>
       <button type="button" class="btn" data-act="gh-add">${BRANCH_S}${esc(t('Add a Recomp'))}</button>
       ${devOn() ? `<button type="button" class="btn" data-act="dev-add">${esc(t('Add a local build'))}</button>` : ''}
       ${consoleSel}<label class="pill-sel">${esc(t('Sort'))}<select class="sel" data-act="libsort"><option value="played"${S.lib.sort === 'played' ? ' selected' : ''}>${esc(t('Recently played'))}</option><option value="time"${S.lib.sort === 'time' ? ' selected' : ''}>${esc(t('Most played'))}</option><option value="az"${S.lib.sort === 'az' ? ' selected' : ''}>${esc(t('A to Z'))}</option><option value="game"${S.lib.sort === 'game' ? ' selected' : ''}>${esc(t('Game A to Z'))}</option><option value="console"${S.lib.sort === 'console' ? ' selected' : ''}>${esc(t('Console'))}</option><option value="size"${S.lib.sort === 'size' ? ' selected' : ''}>${esc(t('Size'))}</option></select></label></div></div>
-    <div class="chips"><button type="button" class="chip${S.lib.filter === 'all' ? ' on' : ''}" data-act="libf" data-f="all">${esc(t('All'))} <b>${fmtNum(total)}</b></button>${nsaved ? `<button type="button" class="chip${S.lib.filter === 'inst' ? ' on' : ''}" data-act="libf" data-f="inst">${esc(t('Installed'))} <b>${fmtNum(libRecs().length)}</b></button>` : ''}${n ? `<button type="button" class="chip${S.lib.filter === 'update' ? ' on' : ''}" data-act="libf" data-f="update">${esc(t('Update ready'))} <b>${fmtNum(n)}</b></button>` : ''}${ready ? `<button type="button" class="chip${S.lib.filter === 'ready' ? ' on' : ''}" data-act="libf" data-f="ready">${esc(t('Ready to play'))} <b>${fmtNum(ready)}</b></button>` : ''}${setup ? `<button type="button" class="chip${S.lib.filter === 'setup' ? ' on' : ''}" data-act="libf" data-f="setup">${esc(t('Needs your copy'))} <b>${fmtNum(setup)}</b></button>` : ''}${plug ? `<button type="button" class="chip${S.lib.filter === 'plug' ? ' on' : ''}" data-act="libf" data-f="plug">${esc(t('From Plugins'))} <b>${fmtNum(plug)}</b></button>` : ''}${nf ? `<button type="button" class="chip${S.lib.filter === 'fav' ? ' on' : ''}" data-act="libf" data-f="fav">${STAR}${esc(t('Favorites'))} <b>${fmtNum(nf)}</b></button>` : ''}${nsaved ? `<button type="button" class="chip${S.lib.filter === 'saved' ? ' on' : ''}" data-act="libf" data-f="saved">${esc(t('Not Installed'))} <b>${fmtNum(nsaved)}</b></button>` : ''}${all > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n: all }))}</button>` : ''}</div>
+    <div class="chips" id="lchips">${libChips()}</div>
     <div id="llist" class="${libWide() ? 'wide' : ''}" style="--tile:${libTile()}">${libraryGrid()}</div>
   </div>`;
 }
@@ -3496,7 +3542,7 @@ function libraryGrid() {
   // copies are 160, 400 and 640 wide: the one that covers the tile's real size on this screen.
   const px = libTile() * (devicePixelRatio || 1);
   const w = px > 420 ? 640 : px > 190 ? 400 : 0;
-  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')), inLibrary: true }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? x.g.tag || '' : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: recompName(replacedBy(x.g.id)) }))}</span>` : x.size != null && !S.running.has(x.g.id) ? esc(sizeLine(x)) : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
+  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')), inLibrary: true }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? shownTag(x.g) : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: recompName(replacedBy(x.g.id)) }))}</span>` : x.size != null && !S.running.has(x.g.id) ? esc(sizeLine(x)) : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
 }
 
 
@@ -4222,7 +4268,7 @@ function gameStatBoxes(a, inst) {
   } else {
     ver = esc(storeVersion(a) || '—') + scanPill(relFile(a));
   }
-  boxes.push([GS_IC.ver, t('Version'), ver, 'gs-ver']);
+  if (!inst || inst.tag !== 'own') boxes.push([GS_IC.ver, t('Version'), ver, 'gs-ver']);
   const n = Number(a.players) || 0;
   boxes.push([GS_IC.ply, t('Players'), n ? `<small>${gsNum(playersText(a), n)}</small>` : '—']);
   const ach = window.achStrip ? window.achStrip(id) : null;
@@ -7881,10 +7927,10 @@ function morphNode(o, n) {
     // Inline styles the layout code sets after a draw (grid columns, title sizes) stay until it sets them again.
     if (!n.hasAttribute(a.name) && a.name !== 'style') o.removeAttribute(a.name);
   }
-  // The controller's highlight stays on through a redraw.
-  const lit = o.classList.contains('pad-focus');
+  // The controller's highlight stays on through a redraw (the phone has two of its own).
+  const lit = ['pad-focus', 'ph-padon', 'ph-bpon'].filter((c) => o.classList.contains(c));
   for (const a of Array.from(n.attributes)) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
-  if (lit && !o.classList.contains('pad-focus')) o.classList.add('pad-focus');
+  for (const c of lit) if (!o.classList.contains(c)) o.classList.add(c);
   if (shown && !o.classList.contains('ld')) o.classList.add('ld');
   if (soft && !o.classList.contains('soft')) o.classList.add('soft');
   const tag = o.tagName;
@@ -8337,7 +8383,9 @@ function updateLibrary() {
   const was = S.lib.filter;
   libFilterOk();
   if (was !== S.lib.filter) return render(true);
-  for (const c of $$('.chips [data-act="libf"]')) c.classList.toggle('on', c.dataset.f === S.lib.filter);
+  $('#lcount').textContent = libCountLine();
+  morph($('#lchips'), libChips());
+  moveTabPill();
   if (window.syncDrops) window.syncDrops();
   morphList($('#llist'), libraryGrid());
 }
@@ -9631,6 +9679,9 @@ function easyRow(id) {
 // pick as it is, that the player manages the install (the pill). The way back is the Easy Setup
 // switch above it; Use Default only where that switch isn't (a game Easy Setup can't do).
 function programRow(id, inst) {
+  // A game the player added: the program is the one all its games start with, so it's changed on
+  // that program's own page.
+  if (inst.added) return '';
   const mine = selfManaged(id), easy = S.easyAll && S.easyAll.has(id);
   const path = exePath(inst);
   const sub = mine ? t('Play starts this file as it is. You manage this install, and Easy Setup is skipped.')
@@ -12952,7 +13003,9 @@ async function act(el, e) {
     case 'genre': e.preventDefault(); S.find.genre = el.dataset.g; if (S.view === 'discover') { S.anim = 'enter-soft'; render(true); } else go('discover'); return;
     case 'see-all': return seeAll(el.dataset.see);
     case 'mine': S.find.mine = !S.find.mine; return updateDiscover();
-    case 'libf': S.lib.filter = el.dataset.f; return updateLibrary();
+    case 'libf': S.lib.filter = S.lib.filter === el.dataset.f && libTabs().length ? 'all' : el.dataset.f; return updateLibrary();
+    // A filter with nothing in the tab that opens is off before the page is brought up to date.
+    case 'libtab': S.lib.tab = el.dataset.tab; libFilterOk(); return updateLibrary();
     case 'ver-menu': return verMenu(el);
     case 'follow': return toggleFollow(el.dataset.dev);
     case 'play-pick': { const a = byId(id); return menu(el, [a, ...otherInstalled(a)].map((v) => ({ act: 'play', id: v.id, label: tf('Play {name}', { name: recompName(v) }), icon: 'play' }))); }

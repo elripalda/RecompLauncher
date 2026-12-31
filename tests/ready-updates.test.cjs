@@ -17,7 +17,7 @@ const PACK = { pack: { id: 'pack' }, 'pack--a': { id: 'pack--a', _sub: true }, '
 function page(more = {}) {
   const c = vm.createContext({
     S: { library: PACK, updates: { pack: 'v2' }, jobs: {}, paused: {}, running: new Set(), uninstalling: new Set(), ...more },
-    parentId: (id) => id.split('--')[0], appOf: (id) => ({ id }),
+    parentId: (id) => id.split('--')[0], appOf: (id) => ({ id }), N_: (s) => s, libRecs: () => Object.values(PACK), libApp: (g) => ({ id: g.id }), savedItems: () => [], gameCount: (list) => list.length,
   });
   c.stateOf = (a) => (c.S.updates[c.parentId(a.id)] ? 'update' : 'installed');
   vm.runInContext([...['settingUp', 'readyUpdates', 'updatesForAll'].map(appFn), phoneFn('updatesList')].join('\n'), c);
@@ -56,7 +56,7 @@ test('the side bar leaves a paused update out', () => {
 // The Library's Update ready filter, on, as libFilterOk leaves it.
 function filterKept(more) {
   const c = page({ lib: { filter: 'update', origin: '' }, ...more });
-  vm.runInContext(appFn('libFilterOk'), c);
+  vm.runInContext([require('./added-games.cjs'), require('./library-tabs.cjs'), appFn('libFilterOk')].join('\n'), c);
   c.libFilterOk();
   return c.S.lib.filter;
 }

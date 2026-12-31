@@ -32,10 +32,12 @@ const info = new Function(`
   ${block('function sinceText(')}
   ${block('function saveBadgeInfo(')}
   ${block('function savePlace(')}
+  ${line('const bigSave = ')}
+  ${block('function noSavesLine(')}
   ${block('function problemBadge(')}
   ${block('function waitingBadge(')}
   ${line('const badgeTip = ')}
-  return { saveBadgeInfo, savePlace, sinceText, badgeTip };`)();
+  return { saveBadgeInfo, savePlace, noSavesLine, sinceText, badgeTip };`)();
 
 const now = () => Math.floor(Date.now() / 1000);
 const status = (state, more = {}) => ({ state, syncedAt: 0, waiting: 0, retryIn: null, problem: null, newest: null, ...more });
@@ -112,6 +114,21 @@ test('a copy too big to send is red and named', () => {
   assert.equal(b.tone, 'bad');
   assert.equal(b.label, 'Too big for the cloud');
   assert.equal(b.text, 'Over 95 MB.');
+});
+
+test('a save too big to copy pauses the sync, and says why', () => {
+  const b = info.saveBadgeInfo(status('problem', { problem: { kind: 'too-big-file', text: 'world.sav is too big.' } }), undefined, false);
+  assert.deepEqual([b.tone, b.label, b.text], ['bad', 'Sync paused', 'world.sav is too big.']);
+});
+
+test('a save too big to copy is said with cloud saves off, also right after playing', () => {
+  const st = status('problem', { problem: { kind: 'too-big-file-here', text: 'world.sav is too big.' } });
+  for (const phase of [undefined, 'after']) assert.equal(info.saveBadgeInfo(st, phase, false).label, 'Saves not backed up');
+});
+
+test('in Saves, a game whose only save is too big to copy never says it will be copied', () => {
+  const x = { id: 'g', found: true, ...status('problem', { problem: { kind: 'too-big-file-here', text: '' } }) };
+  assert.equal(info.noSavesLine(x), 'Saves not backed up');
 });
 
 test('a problem of a kind it does not know reads as an upload that failed', () => {

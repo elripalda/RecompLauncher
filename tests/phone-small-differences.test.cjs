@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
-const phone = read('phone.js'), tv = read('tv.js'), beta = read('beta.js'), ach = read('achievements.js'), account = read('account.js');
+const app = read('app.js'), phone = read('phone.js'), tv = read('tv.js'), beta = read('beta.js'), ach = read('achievements.js'), account = read('account.js');
 const fn = (src, name) => src.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (src, start) => src.split('\n').find((l) => l.trim().startsWith(start));
 
@@ -74,6 +74,76 @@ test('the phone\'s info stays out of a report once it is switched off', async ()
   c.reportPick('attach', false);
   await c.reportSend();
   assert.equal(c.sent[0].attach, false);
+});
+
+// Just enough of an element for a redraw: its attributes, with the classes in `class`.
+function element(tagName, attrs, more) {
+  const all = { ...attrs };
+  const classes = () => (all.class || '').split(' ').filter(Boolean);
+  return {
+    nodeType: 1, tagName, childNodes: [],
+    get attributes() { return Object.entries(all).map(([name, value]) => ({ name, value })); },
+    getAttribute: (k) => all[k] ?? null, hasAttribute: (k) => k in all,
+    setAttribute: (k, v) => { all[k] = v; }, removeAttribute: (k) => { delete all[k]; },
+    classList: { contains: (k) => classes().includes(k), add: (k) => { all.class = [...classes(), k].join(' '); } },
+    ...more,
+  };
+}
+const redraw = vm.runInNewContext(`${app.match(/^function morphNode\([^]*?^}/m)[0]} morphNode`, { document: {}, morphKids() {} });
+
+// The text box as a browser reads it from the page: a line break right after its tag isn't text.
+function textBox(html) {
+  const inside = html.match(/<textarea[^>]*>([^]*?)<\/textarea>/)[1].replace(/^\n/, '');
+  const text = inside.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  return element('TEXTAREA', {}, { textContent: text });
+}
+
+function typed(text) {
+  const c = report();
+  c.esc = vm.runInNewContext(`${line(app, 'const esc =')} esc`);
+  c.paint = (node, html) => { c.html = html; redraw(c.box, textBox(html)); };
+  Object.assign(c.box, element('TEXTAREA', {}), { value: text });
+  return c;
+}
+
+test('what the player typed stays when they pick something else', () => {
+  const c = typed('The menu is blank.');
+  c.reportPick('kind', 'install');
+  c.reportPick('game', 'kart');
+  c.reportPick('attach', true);
+  assert.equal(c.box.value, 'The menu is blank.');
+});
+
+test('typed text stays the same with a line break in front and marks in it', () => {
+  const text = '\n<b> & </textarea> "&lt;"\n';
+  const c = typed(text);
+  c.reportPick('kind', 'info');
+  c.reportPick('what', 'art');
+  assert.equal(c.box.value, text);
+});
+
+test('a new report starts empty', () => {
+  const c = typed('The menu is blank.');
+  c.reportPick('kind', 'install');
+  c.reportSheet('');
+  assert.equal(textBox(c.html).textContent, '');
+});
+
+test('a redraw keeps the controller\'s highlight, in the phone view and in Big Picture', () => {
+  for (const mark of ['ph-padon', 'ph-bpon']) {
+    const chip = element('BUTTON', { class: `ph-chip ${mark}` });
+    redraw(chip, element('BUTTON', { class: 'ph-chip on' }));
+    assert.equal(chip.getAttribute('class'), `ph-chip on ${mark}`);
+  }
+});
+
+test('Big Picture tells every choice of the report apart', () => {
+  const c = report();
+  c.reportPick('kind', 'info');
+  const bpKey = vm.runInNewContext(`${line(phone, 'const bpKey =')} bpKey`);
+  const chips = [...c.html.matchAll(/data-act="(rep-\w)" data-k="([^"]*)"/g)].map(([, act, k]) => bpKey({ dataset: { act, k } }));
+  assert.ok(chips.length > 5);
+  assert.equal(new Set(chips).size, chips.length);
 });
 
 test('Big Picture on a phone opens the website for a game the list doesn\'t have', () => {
