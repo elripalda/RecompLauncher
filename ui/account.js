@@ -468,6 +468,8 @@ function problemStep(kind, picked) {
   if (kind === 'too-big-copy') return { act: 'report', label: N_('Report a Problem') };
   // The site paused cloud saves; they start again by themselves.
   if (kind === 'paused') return null;
+  // It doesn't sync, so there's nothing to try: the file has to get smaller.
+  if (kind === 'too-big-file-here') return null;
   // The newest save of every game is kept, so room comes from another game's cloud saves: the
   // account page lists them all.
   if (kind === 'full') return { act: 'url', label: N_('Free Up Space'), url: `${SITE}/account` };
@@ -600,7 +602,7 @@ function historyCard(id, s, g, unknown) {
   const older = cloudOlder(s);
   const tidy = s.signedIn && older.length > 1 ? `<button type="button" class="btn sm" data-act="saves-cloud-delete-older" data-id="${esc(id)}" data-size="${older.reduce((n, r) => n + (Number(r.size) || 0), 0)}">${esc(t('Delete Older Cloud Saves'))}</button>` : '';
   const acts = tidy + (unknown ? (s.local.length ? backups : '') : syncs ? backups : backups + now);
-  const emptyText = unknown ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
+  const emptyText = unknown || bigSave(s) ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
   const list = rows.length ? shown.map((r) => historyRow(id, r, s)).join('') : `<p class="set-empty">${esc(emptyText)}</p>`;
   const offline = s.cloudOn === true && s.offline ? `<p class="set-note">${esc(t('The cloud can\'t be reached right now, so only the copies on this PC are listed.'))}</p>` : '';
   const toggle = historyToggle(id, rows, more);
@@ -721,12 +723,19 @@ function sinceText(ts) {
   return ago(ts);
 }
 
+// A save of the game is too big to copy, so it does have saves, whatever the copies say. x: what
+// saves_status, saves_info or saves_overview says about it.
+const bigSave = (x) => !!(x && x.problem && x.problem.kind.startsWith('too-big-file'));
+
 // What a problem kept by the last sync looks like, by its kind. The backend's own words say why
 // (in the tooltip); these say it short.
 const PROBLEM_BADGE = {
   full: { label: N_('Can\'t upload'), note: N_('cloud full'), head: N_('Your cloud saves are full') },
   'too-big-copy': { label: N_('Too big for the cloud'), head: N_('This save is too big for the cloud') },
   'too-big-folder': { label: N_('Sync paused'), head: N_('Cloud saves are paused for this game') },
+  // One save too big to copy, for a game that syncs and for one that doesn't.
+  'too-big-file': { label: N_('Sync paused'), head: N_('Cloud saves are paused for this game') },
+  'too-big-file-here': { label: N_('Saves not backed up'), head: N_('Saves not backed up') },
   paused: { label: N_('Cloud saves paused'), head: N_('Cloud saves are paused for now') },
   // The copy on this PC wasn't made: there was nothing to send.
   copy: { label: N_('Saves not backed up'), head: N_('Saves not backed up') },
@@ -750,7 +759,8 @@ const PHASE_BADGE = {
 function saveBadgeInfo(st, phase, running) {
   // The copy after a session runs for every game; it's only shown for one that syncs. Signed out
   // or with cloud saves off, the line keeps saying so instead of a sync that isn't happening.
-  const syncs = st.state !== 'signed-out' && st.state !== 'off' && st.known !== false;
+  const stays = st.problem && st.problem.kind === 'too-big-file-here';
+  const syncs = st.state !== 'signed-out' && st.state !== 'off' && st.known !== false && !stays;
   const p = syncs && PHASE_BADGE[phase];
   if (p) return { tone: 'cy', mark: p.mark, label: t(p.label), note: '', head: t(p.head), text: t(p.text), rows: [] };
   // Nobody has said where it saves: nothing is backed up or uploaded, whatever else is set. Many
@@ -907,6 +917,7 @@ function rootCard(o) {
 // A game in Saves with no copies yet. "Not played yet" only when it really hasn't been played: a game that
 // has been, but whose saves weren't found, says so, so it never reads as lost play time (as on the phone).
 function noSavesLine(x) {
+  if (bigSave(x)) return saveBadgeInfo(x).label;
   if (x.found) return t('Saves found, copied after you play');
   return (S.library[x.id] || {}).played_secs > 0 ? t('Played, but no saves found yet') : t('Not played yet');
 }
