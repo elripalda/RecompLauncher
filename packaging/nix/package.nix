@@ -32,6 +32,8 @@ rustPlatform.buildRustPackage {
       ../../ui
       # Our own plugins: the launcher reserves their ids at build time (build.rs).
       ../../plugins
+      # The Developer tab checks a file's achievements by the schema's own rules (ach_section.rs).
+      ../../docs/recomplauncher.schema.json
     ];
   };
 
