@@ -58,6 +58,29 @@ fn windows_user_in(base: &Path, r: Option<&Runner>) -> Option<PathBuf> {
     me.filter(|_| wine)
 }
 
+/// The folders of the shared prefixes that are the system's or the player's, not one game's: Wine's
+/// own, and each Windows user's Documents, Saved Games and AppData.
+pub fn shared_folders() -> Vec<PathBuf> {
+    DATA.get().map(|d| shared_folders_in(&d.join("proton"))).unwrap_or_default()
+}
+
+pub(crate) fn shared_folders_in(base: &Path) -> Vec<PathBuf> {
+    let mut out = vec![base.to_path_buf()];
+    for prefix in ["pfx", "wine"].map(|n| base.join(n)) {
+        let drive = prefix.join("drive_c");
+        let users = drive.join("users");
+        // A prefix that isn't made yet has none: the one Proton makes.
+        let made = std::fs::read_dir(&users).into_iter().flatten().flatten().map(|e| e.path());
+        for user in made.chain([users.join("steamuser"), users.join("Public")]) {
+            out.extend(["Documents", "Saved Games", "AppData", "AppData/Local", "AppData/LocalLow", "AppData/Roaming"].map(|n| user.join(n)));
+            out.push(user);
+        }
+        out.extend(["ProgramData", "Program Files", "Program Files (x86)", "windows"].map(|n| drive.join(n)));
+        out.extend([prefix, drive, users]);
+    }
+    out
+}
+
 fn on_path(name: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(name)).find(|f| f.is_file()))
 }

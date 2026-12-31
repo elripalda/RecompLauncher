@@ -9233,6 +9233,16 @@ fn reset_game_bindings(st: State<'_, App>, id: String, setting: String) -> Res<(
     p.reset_bindings(&g.path, &setting).map_err(Error::Msg)
 }
 
+/// Whether a game's button may clear this folder: not a drive, and not a folder every program
+/// shares (`shared`) or one around it, also when it's reached through a link.
+fn can_be_cleared(dir: &Path, shared: &[PathBuf]) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let dir_real = real(dir);
+    let climbs = dir.components().any(|c| c.as_os_str() == "..");
+    let holds = |s: &PathBuf| s.starts_with(dir) || real(s).starts_with(&dir_real);
+    dir.components().count() >= 4 && !climbs && !shared.iter().any(holds)
+}
+
 /// A profile's button: open a folder, or clear one (the shader cache).
 #[tauri::command(async)]
 fn game_action(app: AppHandle, st: State<'_, App>, id: String, action: String) -> Res<String> {
@@ -9251,8 +9261,9 @@ fn game_action(app: AppHandle, st: State<'_, App>, id: String, action: String) -
         let dir = resolve(&a.clear).ok_or_else(|| Error::Msg("That folder couldn't be found.".into()))?;
         // Only a subfolder of one of the game's folders, never a drive, home or a system folder.
         let named = a.clear.split_once('/').map(|(_, sub)| !sub.trim_matches('/').is_empty()).unwrap_or(false);
-        let system = [dirs::home_dir(), dirs::document_dir(), dirs::data_local_dir(), dirs::config_dir(), dirs::data_dir(), dirs::desktop_dir(), dirs::download_dir()];
-        if !named || dir.components().count() < 4 || dir.components().any(|c| c.as_os_str() == "..") || system.iter().flatten().any(|s| s == &dir) {
+        let own = [dirs::home_dir(), dirs::document_dir(), dirs::data_local_dir(), dirs::config_dir(), dirs::data_dir(), dirs::desktop_dir(), dirs::download_dir()];
+        let shared: Vec<PathBuf> = own.into_iter().flatten().chain(proton::shared_folders()).collect();
+        if !named || !can_be_cleared(&dir, &shared) {
             return Err(Error::Msg("That folder can't be cleared from here.".into()));
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -23366,5 +23377,115 @@ mod stopped_at_start_tests {
         std::fs::create_dir_all(&data).unwrap();
         trail::start(&data);
         assert_eq!(log().matches(" started on ").count(), 1, "{}", log());
+    }
+}
+
+#[cfg(test)]
+mod clear_tests {
+    use super::*;
+
+    /// A prefix as Proton makes it, in a folder of the test's own.
+    fn prefix(name: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("rl-clear-{name}-{}", std::process::id())).join("proton");
+        let _ = std::fs::remove_dir_all(&base);
+        let user = base.join("pfx/drive_c/users/steamuser");
+        for sub in ["Documents", "Saved Games", "AppData/Local/Hopper/cache", "AppData/LocalLow", "AppData/Roaming"] {
+            std::fs::create_dir_all(user.join(sub)).unwrap();
+        }
+        std::fs::create_dir_all(base.join("pfx/drive_c/users/Public")).unwrap();
+        std::fs::create_dir_all(base.join("pfx/drive_c/ProgramData")).unwrap();
+        base
+    }
+
+    /// Whether a game's button may clear this folder of the prefix.
+    fn clears(name: &str, sub: &str) -> bool {
+        let base = prefix(name);
+        can_be_cleared(&base.join(sub), &proton::shared_folders_in(&base))
+    }
+
+    #[test]
+    fn a_games_own_folder_in_the_prefix_can_be_cleared() {
+        assert!(clears("own", "pfx/drive_c/users/steamuser/AppData/Local/Hopper/cache"));
+    }
+
+    #[test]
+    fn the_prefix_is_never_cleared() {
+        assert!(!clears("prefix", "pfx"));
+    }
+
+    #[test]
+    fn drive_c_is_never_cleared() {
+        assert!(!clears("drive", "pfx/drive_c"));
+    }
+
+    #[test]
+    fn the_users_folder_is_never_cleared() {
+        assert!(!clears("users", "pfx/drive_c/users"));
+    }
+
+    #[test]
+    fn the_windows_users_folder_is_never_cleared() {
+        assert!(!clears("user", "pfx/drive_c/users/steamuser"));
+    }
+
+    #[test]
+    fn the_prefixs_documents_are_never_cleared() {
+        assert!(!clears("documents", "pfx/drive_c/users/steamuser/Documents"));
+    }
+
+    #[test]
+    fn the_prefixs_saved_games_are_never_cleared() {
+        assert!(!clears("saved", "pfx/drive_c/users/steamuser/Saved Games"));
+    }
+
+    #[test]
+    fn appdata_is_never_cleared() {
+        assert!(!clears("appdata", "pfx/drive_c/users/steamuser/AppData"));
+    }
+
+    #[test]
+    fn local_appdata_is_never_cleared() {
+        assert!(!clears("local", "pfx/drive_c/users/steamuser/AppData/Local"));
+    }
+
+    #[test]
+    fn local_low_appdata_is_never_cleared() {
+        assert!(!clears("low", "pfx/drive_c/users/steamuser/AppData/LocalLow"));
+    }
+
+    #[test]
+    fn roaming_appdata_is_never_cleared() {
+        assert!(!clears("roaming", "pfx/drive_c/users/steamuser/AppData/Roaming"));
+    }
+
+    #[test]
+    fn the_public_users_folder_is_never_cleared() {
+        assert!(!clears("public", "pfx/drive_c/users/Public"));
+    }
+
+    #[test]
+    fn programdata_is_never_cleared() {
+        assert!(!clears("programdata", "pfx/drive_c/ProgramData"));
+    }
+
+    #[test]
+    fn wines_own_prefix_is_never_cleared() {
+        assert!(!clears("wine", "wine/drive_c"));
+    }
+
+    /// Wine makes Documents a link to the player's own folder.
+    #[test]
+    #[cfg(unix)]
+    fn documents_that_are_a_link_are_never_cleared() {
+        let base = prefix("link");
+        let (own, documents) = (base.join("player"), base.join("pfx/drive_c/users/steamuser/Documents"));
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::remove_dir(&documents).unwrap();
+        std::os::unix::fs::symlink(&own, &documents).unwrap();
+        let shared = proton::shared_folders_in(&base);
+        assert!(!can_be_cleared(&documents, &shared));
+        assert!(!can_be_cleared(&own, &shared));
+        std::fs::create_dir_all(own.join("Hopper/cache")).unwrap();
+        assert!(can_be_cleared(&documents.join("Hopper/cache"), &shared));
     }
 }
