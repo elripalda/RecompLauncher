@@ -2961,6 +2961,14 @@ async fn fs_paste(from: String, to_dir: String, cut: bool) -> Res<String> {
     Ok(to.to_string_lossy().into())
 }
 
+/// The games among a folder's entries. A game folder is read by its default.xex.
+fn games_in(listing: &files::Listing) -> Vec<roms::RomFile> {
+    let marked = listing.entries.iter().filter(|e| ["disc", "rom", "game"].contains(&e.kind.as_str())).take(400);
+    marked
+        .filter_map(|e| if e.kind == "game" { roms::identify(&roms::folder_xex(&e.path)?, 0) } else { roms::identify(&e.path, e.size) })
+        .collect()
+}
+
 /// What's in a folder, with the games in it that have recomps marked.
 #[tauri::command]
 async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
@@ -2971,15 +2979,8 @@ async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
     };
     tauri::async_runtime::spawn_blocking(move || {
         let listing = files::list(Path::new(&path));
-        let found: Vec<roms::RomFile> = listing
-            .entries
-            .iter()
-            .filter(|e| ["disc", "rom", "game"].contains(&e.kind.as_str()))
-            .take(400)
-            .filter_map(|e| if e.kind == "game" { roms::identify(&e.path.join("default.xex"), 0) } else { roms::identify(&e.path, e.size) })
-            .collect();
         // A disc set's .m3u and the .cue files it lists sit side by side: the set is one game.
-        let found = roms::fold_sets(found);
+        let found = roms::fold_sets(games_in(&listing));
         let mut games = HashMap::new();
         if !found.is_empty() {
             for (id, r) in copies_for(&cat, &found, &installed, proton) {
@@ -22950,6 +22951,16 @@ mod beta54_tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn the_file_browser_reads_a_game_folder_with_a_capitalized_xex() {
+        let d = tmp("browser-xex");
+        std::fs::create_dir_all(d.join("Hopper")).unwrap();
+        std::fs::write(d.join("Hopper/Default.xex"), b"x").unwrap();
+        let found = games_in(&files::list(&d));
+        assert_eq!(found.iter().map(|g| (g.path.clone(), g.system.as_str())).collect::<Vec<_>>(), vec![(d.join("Hopper"), "x360")]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
