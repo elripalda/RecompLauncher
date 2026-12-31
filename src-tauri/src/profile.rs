@@ -3236,6 +3236,17 @@ pub(crate) fn wrong_copy_id(g: &GameCopy, p: &Path) -> Option<String> {
     (!listed).then_some(id)
 }
 
+/// A disc can spell a file's name differently on a case-sensitive drive.
+/// A folder with that name doesn't count, even when the spelling matches.
+pub(crate) fn has_required_file(folder: &Path, name: &str) -> bool {
+    if name.is_empty() || folder.join(name).is_file() {
+        return true;
+    }
+    let Ok(files) = std::fs::read_dir(folder) else { return false };
+    let name = std::ffi::OsStr::new(name);
+    files.flatten().any(|e| e.file_name().eq_ignore_ascii_case(name) && e.path().is_file())
+}
+
 pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     let folder = p.is_dir();
     // A game packed in an archive: unpacked first (set_game_copy does that for .7z, .zip and .rar).
@@ -3259,7 +3270,7 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         }
     }
     if folder {
-        if !g.check.file.is_empty() && !p.join(&g.check.file).is_file() && !std::fs::read_dir(p).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(&g.check.file)) {
+        if !has_required_file(p, &g.check.file) {
             return Err(format!("That folder doesn't have {}.", g.check.file));
         }
         if !g.check.nup_build_id.is_empty() {

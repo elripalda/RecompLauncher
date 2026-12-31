@@ -115,6 +115,21 @@ fn an_empty_folder_beside_the_real_game_is_still_empty() {
 }
 
 #[test]
+fn a_folder_named_like_the_required_file_doesnt_pass_setup() {
+    let s = Shelf::new("required-dir");
+    s.empty("Hopper/default.xex");
+    let p = recomp(json!({ "file": "default.xex", "ids": ["58410989"] }));
+    assert!(s.pick(&p, "game", "Hopper").is_err());
+}
+
+#[test]
+fn the_required_file_can_be_in_another_letter_case() {
+    let s = Shelf::new("required-case");
+    s.file("Hopper/Hopper.DAT", b"game");
+    assert_eq!(s.pick(&by_file(), "game", "Hopper"), Ok(s.at("Hopper")));
+}
+
+#[test]
 fn a_folder_inside_the_game_gives_the_game_by_its_file() {
     let s = Shelf::new("deep-file");
     s.file("Hopper/hopper.dat", b"game");
@@ -216,6 +231,13 @@ fn free_up_space_offers_a_folder_proven_by_its_id() {
     let s = Shelf::new("free-id");
     s.x360("Hopper", TITLE);
     assert_eq!(s.offered(&by_id(), &[("game", "Hopper")]), [s.at("Hopper")]);
+}
+
+#[test]
+fn a_directory_named_like_the_required_file_doesnt_prove_the_game_for_free_up_space() {
+    let s = Shelf::new("free-dir");
+    s.file("Hopper/HOPPER.DAT/part.bin", b"mine");
+    assert!(s.offered(&by_file(), &[("game", "Hopper")]).is_empty());
 }
 
 #[test]

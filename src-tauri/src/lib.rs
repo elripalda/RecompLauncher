@@ -6158,9 +6158,7 @@ fn unpack_disc(i: &inputs::Input, image: &Path, install: &Path, emit: &dyn Fn(Se
         return Err(if stopped() { "Stopped.".into() } else if extract::image_fault(&e) { SetupFail::copy(why) } else { why.into() });
     }
     let want = i.check.file.trim();
-    // Any case: discs name it default.xex or Default.xex, and Linux tells them apart.
-    let has = want.is_empty() || dest.join(want).is_file() || std::fs::read_dir(&dest).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(want));
-    if !has {
+    if !profile::has_required_file(&dest, want) {
         return Err(SetupFail::copy(format!("The disc unpacked, but it doesn't have {want}. It may be a different game.")));
     }
     Ok(dest)
@@ -8706,8 +8704,11 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
         // Unpacked, and the unpacked files still all there.
         let unpacked = |id: &str| {
             let Some(input) = p.inputs.iter().find(|i| i.id == id && i.is_game_copy()) else { return false };
-            let folder = inputs::picked(input, g).filter(|f| f.is_dir() && std::fs::read_dir(f).is_ok_and(|mut d| d.next().is_some()));
-            folder.is_some() && profile::missing_in(&input.as_copy(), &g.path).is_empty()
+            let Some(folder) = inputs::picked(input, g) else { return false };
+            if !std::fs::read_dir(&folder).is_ok_and(|mut d| d.next().is_some()) {
+                return false;
+            }
+            profile::has_required_file(&folder, input.check.file.trim()) && profile::missing_in(&input.as_copy(), &g.path).is_empty()
         };
         let images: Vec<PathBuf> = g.unpacked_from.iter().filter(|(id, _)| unpacked(id)).map(|(_, x)| x.clone()).filter(|x| x.is_file()).collect();
         (images, "unpacked")
@@ -23149,6 +23150,38 @@ mod beta54_tests {
 
     fn disc_into(into: &str) -> inputs::Input {
         serde_json::from_value(serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }], "into": into, "extract": "xdvdfs" })).unwrap()
+    }
+
+    #[test]
+    fn an_unpacked_folder_cannot_stand_in_for_the_required_file() {
+        let d = tmp("discdir");
+        let iso = d.join("disc.iso");
+        extract::tests::xiso(&iso);
+        let mut i = disc_into("data");
+        i.check.file = "MEDIA".into();
+        let got = unpack_disc(&i, &iso, &d.join("game"), &|_| {}, &|| false, &|| {});
+        assert_eq!(got.map_err(|e| e.message), Err("The disc unpacked, but it doesn't have MEDIA. It may be a different game.".into()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_keeps_the_image_if_the_required_file_is_gone() {
+        let d = tmp("discfile");
+        let iso = d.join("disc.iso");
+        extract::tests::xiso(&iso);
+        let mut i = disc_into("data");
+        i.check.file = "DEFAULT.XEX".into();
+        let mut g = Installed { id: "hopper".into(), path: d.join("game"), ..Default::default() };
+        g.setup_inputs.insert(i.id.clone(), iso);
+        unpack_picked(&i, &mut g, false, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        let p: profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1, "start": { "program": ["hopper.exe"] }, "inputs": [i]
+        })).unwrap();
+        assert!(spare_copy(&g, &p, std::slice::from_ref(&g)).is_some());
+        std::fs::remove_file(g.path.join("data/default.xex")).unwrap();
+        assert!(g.path.join("data/media/a.bin").is_file());
+        assert!(spare_copy(&g, &p, std::slice::from_ref(&g)).is_none());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// Unpacks a disc where `linked` (under the install) is a link to the player's own folder:
