@@ -6653,10 +6653,52 @@ mod win_job {
         SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const std::ffi::c_void, size)
     }
 
-    /// Whether a process is still in the job: one the step started and left running, after the
-    /// step itself ended.
+    /// Whether a program is still running in the job: one the step started and left running, after
+    /// the step itself ended.
     pub fn has_processes(job: &Job) -> bool {
-        accounting(job).is_some_and(|info| info.ActiveProcesses > 0)
+        match process_ids(job) {
+            Some(pids) => pids.into_iter().any(still_runs),
+            None => accounting(job).is_some_and(|info| info.ActiveProcesses > 0),
+        }
+    }
+
+    /// Whether this process of the job is a program that still runs. A job counts two that aren't, for
+    /// a moment after the step ended: one that has ended already, and the console host Windows starts
+    /// beside a console program, which closes after it.
+    fn still_runs(pid: u32) -> bool {
+        use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, STILL_ACTIVE};
+        use windows::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        let process = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+            Ok(process) => process,
+            // No process has this ID anymore. Any other error is about one that's there.
+            Err(e) => return e.code() != ERROR_INVALID_PARAMETER.to_hresult(),
+        };
+        // The name first: an ended process has none, and its exit code then says it ended.
+        let file = crate::win::process_file_of(process);
+        let mut code = 0;
+        let known = unsafe { GetExitCodeProcess(process, &mut code) }.is_ok();
+        unsafe {
+            let _ = CloseHandle(process);
+        }
+        let ended = known && code != STILL_ACTIVE.0 as u32;
+        let console_host = file.is_some_and(|f| f.file_name().is_some_and(|n| n.eq_ignore_ascii_case("conhost.exe")));
+        !ended && !console_host
+    }
+
+    /// The IDs of the processes in the job. None when Windows doesn't say, or there are more than fit.
+    fn process_ids(job: &Job) -> Option<Vec<u32>> {
+        use windows::Win32::System::JobObjects::{JobObjectBasicProcessIdList, QueryInformationJobObject};
+        /// JOBOBJECT_BASIC_PROCESS_ID_LIST, with room for more than its one ID.
+        #[repr(C)]
+        struct Ids {
+            assigned: u32,
+            listed: u32,
+            ids: [usize; 256],
+        }
+        let mut list = Ids { assigned: 0, listed: 0, ids: [0; 256] };
+        let size = std::mem::size_of::<Ids>() as u32;
+        unsafe { QueryInformationJobObject(Some(job.0), JobObjectBasicProcessIdList, &mut list as *mut _ as *mut std::ffi::c_void, size, None) }.ok()?;
+        Some(list.ids.iter().take(list.listed as usize).map(|id| *id as u32).collect())
     }
 
     /// The CPU time every process in the job has used so far, ended ones too (in 100 ns ticks): when
@@ -6707,6 +6749,32 @@ mod win_job {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
             step.try_wait().unwrap().is_some()
+        }
+
+        /// A step in its job that has just ended, started without a window as run_prepare does:
+        /// Windows starts a console host beside it.
+        fn ended_step(line: &str) -> super::Job {
+            use std::os::windows::process::CommandExt;
+            let mut step = std::process::Command::new("cmd").args(["/c", line]).creation_flags(0x0800_0000).spawn().unwrap();
+            let job = super::kill_on_close(&step).expect("a job");
+            step.wait().unwrap();
+            job
+        }
+
+        /// Many times: whether the console host is still there when it's asked is chance.
+        #[test]
+        fn a_console_host_closing_after_the_step_isnt_left_running() {
+            for _ in 0..20 {
+                assert!(!super::has_processes(&ended_step("exit 0")));
+            }
+        }
+
+        #[test]
+        fn a_console_program_the_step_left_running_is_counted() {
+            let job = ended_step("start /b ping -n 30 127.0.0.1 >nul");
+            let counted = super::has_processes(&job);
+            super::end_all(&job);
+            assert!(counted);
         }
 
         /// The launcher gone (Windows closes its handle to the job, nothing let go): the step ends.
