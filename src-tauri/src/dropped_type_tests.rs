@@ -341,11 +341,12 @@ fn free_up_space_still_offers_a_copy_it_takes() {
 fn free_up_space_keeps_a_copy_folder_with_an_old_pick_inside() {
     let u = Updated::new("built-inside", "dump", &[], |f| {
         f["inputs"] = json!([
-            { "id": "base", "role": "game", "label": "Your game", "formats": formats(&NUP_OR_FOLDER) },
+            { "id": "base", "role": "game", "label": "Your game", "formats": formats(&NUP_OR_FOLDER), "check": { "file": "hopper.dat" } },
             { "id": "update", "role": "update", "label": "Update", "optional": true, "formats": formats(&["nup"]) }
         ]);
     });
     built_on_v2(&u);
+    std::fs::write(u.mine("dump/hopper.dat"), b"game").unwrap();
     assert_eq!(u.spare().map(|s| s.path), Some(u.mine("dump")));
     std::fs::write(u.mine("dump/update.nsp"), b"update").unwrap();
     u.change(|g| { g.setup_inputs.insert("update".into(), u.mine("dump/update.nsp")); });
