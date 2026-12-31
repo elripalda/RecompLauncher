@@ -116,6 +116,12 @@ test('a list of editions that is cut keeps the one played, wherever it comes in 
   assert.match(html, /<span class="con-row con-rest">\+2<\/span>/);
 });
 
+test('before an edition is picked, a tile names both games, then only the one played', () => {
+  const under = (c) => text(run(c, 'tileBasedOn(a, true)'));
+  assert.equal(under(setUp()), 'Eternal Collection or Reaper of Souls');
+  assert.equal(under(setUp({ picked: true })), 'Eternal Collection');
+});
+
 test('a game on two consoles that isn\'t one game in editions keeps #1578\'s line', () => {
   const html = run(setUp({ picked: true }), 'tile(duo, {})');
   assert.equal(text(lineOnly(html, 'con-line')), 'Nintendo Switch +1');

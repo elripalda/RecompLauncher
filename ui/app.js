@@ -1662,7 +1662,8 @@ function includesBox(a) {
 function tileBasedOn(a, conShown) {
   const packGames = conShown && isPackPage(a) ? gamesOf(a.id, a).map((g) => g.name) : [];
   if (packGames.length) return `${DISC_S}<span>${esc(listOf(packGames))}</span>`;
-  if (a.game) return `${DISC_S}<span>${esc(a.game)}</span>`;
+  const game = basedGame(a, true);
+  if (game) return `${DISC_S}<span>${esc(game)}</span>`;
   return conShown ? '' : `<span>${consoleHTML(a)}</span>`;
 }
 // The console line's list on the desktop (each edition, version, or game or console of a pack): one
