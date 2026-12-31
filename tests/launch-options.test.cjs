@@ -105,6 +105,12 @@ test('Play from the tray menu says a block by Smart App Control in words too', (
   assert.equal(toastEventSays('GAME_UNSIGNED|hopper.exe'), `Smart App Control blocked hopper.exe, because it isn't signed. ${UNSIGNED_SIGN} ${UNSIGNED_OFF}`);
 });
 
+test('a Flatpak version that didn\'t go in says the one before is still there, and what Flatpak said', () => {
+  const said = failSays('FLATPAK_KEPT|error: no | network');
+  assert.match(said, /still installed.*Updates tab/);
+  assert.ok(said.endsWith('Flatpak says: error: no | network'));
+});
+
 test('an error about something else is shown as it was', () => {
   assert.equal(failSays('PICK_EXE|The launcher couldn\'t tell which program starts the game.'), 'The launcher couldn\'t tell which program starts the game.');
 });

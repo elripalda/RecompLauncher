@@ -2163,6 +2163,8 @@
  "This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.": "Ця збірка постачається як Flatpak, а Flatpak на цьому комп'ютері немає. Встанови Flatpak із центру програм своєї системи.",
  "This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.": "Цей файл Flatpak не вказує, яку програму містить, тож його не можна встановити. Повідом про це розробника.",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "Уперше встановлюємо Flatpak гри. Це може тривати кілька хвилин; гра запуститься, щойно все буде готово.",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "Встановлюємо Flatpak цієї версії. Це може тривати кілька хвилин; гра запуститься, щойно все буде готово.",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "Не вдалося встановити Flatpak цієї версії, тому гра не запустилася. Попередня версія досі встановлена. Натисніть «Грати» ще раз, коли буде інтернет, або поверніться до неї на вкладці «Оновлення» гри. Flatpak повідомляє: {error}",
  "That's inside the launcher's own folder. Pick a folder of yours, on any drive.": "Ця папка всередині власної папки лаунчера. Вибери свою папку на будь-якому диску.",
  "The launcher can't write to that folder. Pick another one.": "Лаунчер не може записувати в цю папку. Вибери іншу.",
  "Backup Folder": "Папка резервних копій",

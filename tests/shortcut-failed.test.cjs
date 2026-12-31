@@ -49,14 +49,20 @@ const windowSrc = account.slice(account.indexOf('function failedWindow('), accou
 const saidSrc = between('// What a start that didn\'t happen', '// A shortcut couldn\'t start its game');
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
 
+const flatpakSaid = (msg) => (msg === 'FLATPAK_KEPT|no network' ? 'The version you had before is still installed.' : '');
+
 // What the Game Not Started window says first, for the answer a shortcut's start gave.
 function windowSays(msg) {
   const shown = [];
   const ask = (title, text) => { shown.push(text); return Promise.resolve('ok'); };
-  const page = { t: String, tf: fill, N_: String, esc: String, ask, unsignedSaid: () => '', wrapperSaid: () => '', BUILD_CUT: 'Its last build didn\'t finish. Set it up again before you play.', cleanMsg: (m) => m.replace(/^BLOCKED\|[^|]*\|/, '') };
+  const page = { t: String, tf: fill, N_: String, esc: String, ask, unsignedSaid: () => '', wrapperSaid: () => '', flatpakSaid, BUILD_CUT: 'Its last build didn\'t finish. Set it up again before you play.', cleanMsg: (m) => m.replace(/^BLOCKED\|[^|]*\|/, '') };
   runInNewContext(`${windowSrc}\n${saidSrc}\n${src}\nshortcutFailed(${JSON.stringify(msg)})`, page);
   return shown[0].match(/^<p>(.*?)<\/p>/)[1];
 }
+
+test('a Flatpak version that didn\'t go in is said in words', () => {
+  assert.equal(windowSays('FLATPAK_KEPT|no network'), 'The version you had before is still installed.');
+});
 
 test('a copy without what the game reads names the files it lacks', () => {
   assert.equal(windowSays('NEED_COPY|Game disc|a.iso, b.bin'), 'The copy you picked doesn\'t have a.iso, b.bin. Pick the folder that holds them.');

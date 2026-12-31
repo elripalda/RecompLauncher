@@ -818,6 +818,13 @@ function wrapperSaid(e) {
   const m = String(e && e.message ? e.message : e).match(/^WRAPPER_([A-Z]+)\|([^|]*)(?:\|([^]*))?$/);
   return m && WRAPPER_SAID[m[1]] ? tf(WRAPPER_SAID[m[1]], { wrapper: m[2], error: m[3] || '' }) : '';
 }
+// Another version of a game's Flatpak didn't go in, and the one before it is still there (Play in
+// lib.rs). '' for any other error.
+const FLATPAK_KEPT = N_('This version\'s Flatpak couldn\'t be installed, so the game didn\'t start. The version you had before is still installed. Press Play again when you\'re online, or go back to it in the game\'s Updates tab. Flatpak says: {error}');
+function flatpakSaid(e) {
+  const m = String(e && e.message ? e.message : e).match(/^FLATPAK_KEPT\|([^]*)$/);
+  return m ? tf(FLATPAK_KEPT, { error: m[1] }) : '';
+}
 // A file Windows Security blocked (defender_msg in lib.rs). '' for any other error.
 const BLOCKED_SAID = N_('Windows Security blocked {file}: it thinks the file is harmful.');
 function blockedSaid(e) {
@@ -825,7 +832,7 @@ function blockedSaid(e) {
   return m ? tf(BLOCKED_SAID, { file: m[1] }) : '';
 }
 // An error as the player reads it: without its code, in their language.
-const errText = (e) => unsignedSaid(e) || wrapperSaid(e) || blockedSaid(e) || t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, ''));
+const errText = (e) => unsignedSaid(e) || wrapperSaid(e) || flatpakSaid(e) || blockedSaid(e) || t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, ''));
 const fail = (e) => toast(errText(e), true);
 
 // Markdown from README sections and release notes, made safe: HTML tags dropped, everything escaped,
@@ -10510,6 +10517,12 @@ async function playGame2(id, program, built) {
       if (file) return fileGone(id, file[1], () => go2(replace));
       // It couldn't tell which program is the game (every one looks like a tool): the player says.
       if (/^PICK_EXE\|/.test(String(err && err.message ? err.message : err))) return askProgram(id);
+      // What to do about it is more than a toast's few seconds are for.
+      const flatpak = flatpakSaid(err);
+      if (flatpak) {
+        failedWindow(t('Game Not Started'), flatpak);
+        return;
+      }
       if (!blocked(id, err)) fail(err);
       if (/program/i.test(String(err))) { S.nextTab = 'installed'; go('game', id); }
     }
@@ -10658,7 +10671,7 @@ function startSaid(e) {
   const file = msg.match(/^NEED_FILE\|(.*)$/);
   if (file) return tf(FILE_GONE, { file: file[1] });
   if (/^BLOCKED\|/.test(msg)) return cleanMsg(msg);
-  return '';
+  return flatpakSaid(msg);
 }
 
 // A shortcut couldn't start its game (a save conflict, a program that's gone): said in
@@ -12641,6 +12654,7 @@ const TS_TEXT = [
   N_('This build comes as a Flatpak, and the RecompLauncher Flatpak is not allowed to install it. Allow it with: flatpak override --user --talk-name=org.freedesktop.Flatpak com.recomplauncher.RecompLauncher.'),
   N_('This Flatpak file doesn\'t say which app it holds, so it can\'t be installed. Tell its developer.'),
   N_('Installing its Flatpak for the first time. It can take a few minutes; the game starts when it\'s done.'),
+  N_('Installing this version\'s Flatpak. It can take a few minutes; the game starts when it\'s done.'),
   N_('Unpacking the game into your Recomp Library. This happens once; it starts when it\'s done.'),
   N_('That\'s an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it\'s unpacked into your Recomp Library.'),
   N_('The launcher couldn\'t unpack this game\'s AppImage, and its release has no other Linux build to use instead. On Linux the launcher plays games only from a plain folder. Pick another version on the game\'s page, or tell its developer.'),

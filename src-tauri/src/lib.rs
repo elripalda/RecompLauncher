@@ -2060,10 +2060,10 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
     let mut deleted = false;
     if delete_files {
         // A Flatpak the launcher installed from the game's bundle goes with it.
-        if !cfg!(windows) && flatpak::available() {
-            let bundle = g.exe.as_ref().map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) }).filter(|e| e.extension().map(|x| x.eq_ignore_ascii_case("flatpak")).unwrap_or(false));
-            if let Some(app_id) = bundle.and_then(|b| flatpak::app_id(&b)).or_else(|| flatpak::bundle_in(&g.path).map(|(_, a)| a)) {
-                flatpak::remove(&app_id);
+        if let Some(pc) = flatpak::Flatpak::here().filter(|_| !cfg!(windows)) {
+            let started = g.exe.as_ref().map(|e| g.path.join(e)).filter(|e| flatpak::is_bundle(e));
+            if let Some(b) = started.into_iter().chain(flatpak::bundles_in(&g.path)).find_map(|f| flatpak::Bundle::read(&f)) {
+                pc.remove(&b.id);
             }
         }
         // Only ever a game's own folder right inside a library. A game the player brought over
@@ -4446,6 +4446,15 @@ fn cancelled_file(dir: &Path, id: &str) -> PathBuf {
     dir.join("playing").join(format!("{}.cancelled", library::folder_name(id)))
 }
 
+/// Said while Play puts a game's Flatpak in: its first one, or another version of it.
+const FLATPAK_GOES_IN: &str = "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.";
+const FLATPAK_VERSION_GOES_IN: &str = "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.";
+
+/// The version of its bundle that didn't take the installed one's place (Flatpak::ready).
+fn flatpak_left_file(dir: &Path, id: &str) -> PathBuf {
+    dir.join("flatpak-left").join(library::folder_name(id))
+}
+
 /// The player cancelled this game's start after `since`. An older cancel is another start's.
 fn cancelled_since(dir: &Path, id: &str, since: std::time::SystemTime) -> bool {
     std::fs::metadata(cancelled_file(dir, id)).and_then(|m| m.modified()).is_ok_and(|at| at >= since)
@@ -4952,26 +4961,23 @@ fn start_game_with_monitor_context(
             trail::note(format!("Play {id}: a start script without a #! line, through the shell"));
             shell_script(&exe)
         }
-        // A Flatpak bundle: Linux can't run the file itself. Installed for this user the first
-        // time (with what it needs from Flathub), then started through Flatpak.
+        // A Flatpak bundle: Linux can't run the file itself. Installed for this user (with what it
+        // needs from Flathub) when this version of it isn't yet, then started through Flatpak.
         "flatpak" if !cfg!(windows) => {
             if flatpak::host_flatpak_blocked() {
                 return Err(Error::Msg("This build comes as a Flatpak, and the RecompLauncher Flatpak is not allowed to install it. Allow it with: flatpak override --user --talk-name=org.freedesktop.Flatpak com.recomplauncher.RecompLauncher.".into()));
             }
-            if !flatpak::available() {
-                return Err(Error::Msg("This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.".into()));
+            let pc = flatpak::Flatpak::here().ok_or_else(|| Error::Msg("This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.".into()))?;
+            let bundle = flatpak::Bundle::read(&exe).ok_or_else(|| Error::Msg("This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.".into()))?;
+            let installing = |had_one: bool| {
+                trail::note(format!("Play {id}: installing its Flatpak ({})", bundle.name));
+                let _ = app.emit("note", if had_one { FLATPAK_VERSION_GOES_IN } else { FLATPAK_GOES_IN });
+            };
+            if let Err(e) = pc.ready(&bundle, &flatpak_left_file(&st.dir, id), installing) {
+                trail::note(format!("Play {id}: its Flatpak didn't install: {}", e.said));
+                return Err(Error::Msg(if e.had_one { format!("FLATPAK_KEPT|{}", e.said) } else { format!("Flatpak couldn't install it: {}", e.said) }));
             }
-            let app_id = flatpak::app_id(&exe).ok_or_else(|| Error::Msg("This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.".into()))?;
-            if !flatpak::installed(&app_id) {
-                trail::note(format!("Play {id}: installing its Flatpak ({app_id})"));
-                let _ = app.emit("note", "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.");
-                if let Err(e) = flatpak::install(&exe) {
-                    trail::note(format!("Play {id}: its Flatpak didn't install: {e}"));
-                    return Err(Error::Msg(format!("Flatpak couldn't install it: {e}")));
-                }
-                trail::note(format!("Play {id}: its Flatpak is installed"));
-            }
-            flatpak::command(&app_id)
+            pc.run(&bundle)
         }
         // A Windows program (or script) on Linux: through Proton (or Wine).
         _ if proton::needed_for(&exe) => match proton::runner() {

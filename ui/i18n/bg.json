@@ -1198,6 +1198,8 @@
  "Installing": "Инсталиране",
  "Installing and updates": "Инсталиране и обновления",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "Инсталира се за първи път чрез Flatpak. Може да отнеме няколко минути. Играта ще стартира, когато приключи.",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "Инсталира се Flatpak пакетът на тази версия. Може да отнеме няколко минути. Играта ще стартира, когато приключи.",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "Flatpak пакетът на тази версия не можа да се инсталира, затова играта не стартира. Предишната ти версия все още е инсталирана. Натисни „Играй“ отново, когато имаш интернет, или се върни към нея от раздела „Обновления“ на играта. Flatpak съобщава: {error}",
  "Installing {name}": "Инсталиране на {name}",
  "Installing {name}. Sent from recomplauncher.com.": "Инсталира се {name}. Изпратена от recomplauncher.com.",
  "Installing {version}": "Инсталиране на {version}",

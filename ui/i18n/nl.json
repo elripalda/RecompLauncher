@@ -2163,6 +2163,8 @@
  "This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.": "Deze build is een Flatpak, en Flatpak staat niet op deze pc. Installeer Flatpak via het softwarecentrum van je systeem.",
  "This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.": "Dit Flatpak-bestand zegt niet welke app erin zit, dus het kan niet worden geïnstalleerd. Laat het de ontwikkelaar weten.",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "De Flatpak van de game wordt voor het eerst geïnstalleerd. Dat kan een paar minuten duren; de game start zodra het klaar is.",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "De Flatpak van deze versie wordt geïnstalleerd. Dat kan een paar minuten duren; de game start zodra het klaar is.",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "De Flatpak van deze versie kon niet worden geïnstalleerd, dus de game is niet gestart. De versie die je eerst had, staat er nog. Druk opnieuw op Spelen als je online bent, of ga ernaar terug op het tabblad Updates van de game. Flatpak zegt: {error}",
  "That's inside the launcher's own folder. Pick a folder of yours, on any drive.": "Die map zit in de eigen map van de launcher. Kies een map van jezelf, op welke schijf dan ook.",
  "The launcher can't write to that folder. Pick another one.": "De launcher kan niet naar die map schrijven. Kies een andere.",
  "Backup Folder": "Back-upmap",

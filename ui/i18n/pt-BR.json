@@ -2159,6 +2159,8 @@
  "This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.": "Esta build vem como Flatpak, e o Flatpak não está neste PC. Instale o Flatpak pela central de software do seu sistema.",
  "This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.": "Este arquivo Flatpak não diz qual app contém, então não dá para instalar. Avise o desenvolvedor.",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "Instalando o Flatpak do jogo pela primeira vez. Pode levar alguns minutos; o jogo inicia quando terminar.",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "Instalando o Flatpak desta versão. Pode levar alguns minutos; o jogo inicia quando terminar.",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "Não foi possível instalar o Flatpak desta versão, então o jogo não iniciou. A versão que você tinha antes continua instalada. Aperte Jogar de novo quando estiver online, ou volte para ela na aba Atualizações do jogo. O Flatpak diz: {error}",
  "That's inside the launcher's own folder. Pick a folder of yours, on any drive.": "Essa pasta fica dentro da própria pasta do launcher. Escolha uma pasta sua, em qualquer unidade.",
  "The launcher can't write to that folder. Pick another one.": "O launcher não consegue gravar nessa pasta. Escolha outra.",
  "Backup Folder": "Pasta de backup",
