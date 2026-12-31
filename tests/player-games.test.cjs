@@ -17,9 +17,9 @@ const cmds = ['GAME_CMDS', 'NAMED_GAME', 'SAVE_CMDS', 'ART_CMDS'].map((name) => 
 const gameArgs = new Function('subOf', 'editionsOf', `${cmds}\n${games.match(/^function gameArgs\([^]*?^}/m)[0]}\nreturn gameArgs;`)(
   (id) => (id === 'emu--one' ? { rid: 'emu', game: { id: 'one' } } : null), () => []);
 
-const ONE = { file: 'D:/g/one.iso', name: 'One', console: '', have: false };
-const TWO = { file: 'D:/g/two.iso', name: 'Two', console: '', have: false };
-const HAD = { file: 'D:/g/had.iso', name: 'Had', console: '', have: true };
+const ONE = { file: 'D:/g/one.iso', place: 'one.iso', name: 'One', console: '', have: false };
+const TWO = { file: 'D:/g/two.iso', place: 'two.iso', name: 'Two', console: '', have: false };
+const HAD = { file: 'D:/g/had.iso', place: 'had.iso', name: 'Had', console: '', have: true };
 
 // The page with one program, "emu", and one game added to it. `answer`: what the player says to a
 // question; `found`: what the core finds; `ticks`: what they do with a folder's list.
@@ -44,6 +44,19 @@ function page({ answer = null, found = [], ticks = () => true, path: picked = 'D
   vm.runInContext(`${fn('leavePage')}\n${code}`, env);
   return Object.assign(c, { env, window });
 }
+// Pickers know a file by its type only: "eboot.bin" never matched there.
+test('a whole file name is picked by its type', async () => {
+  const c = page({ answer: 'file' });
+  c.env.S.gameSets.emu.takes = ['iso', 'bin', 'eboot.bin'];
+  await c.window.addPlayerGames('emu');
+  assert.deepEqual([...c.asked.filters[0].extensions], ['iso', 'bin']);
+});
+
+test('a folder\'s list shows a game that is a folder by the folder', () => {
+  const c = page();
+  assert.equal(c.env.foundLine({ file: 'D:/g/Marble/eboot.bin', place: 'Marble', console: 'ps4' }), 'ps4 · Marble');
+});
+
 const sent = (c, cmd) => c.calls.filter(([x]) => x === cmd).map(([, args]) => JSON.parse(JSON.stringify(args)));
 
 test('one picked file is added without a list to go through', async () => {
@@ -176,7 +189,7 @@ function run(src, name, known) {
 }
 const tvFn = (name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0];
 const tvSet = (name) => tv.match(new RegExp(`^  window\\.${name} = [^]*?^  }\\)?;`, 'm'))[0];
-const lists = { pins: () => [], favs: () => [], newPrepOpts: () => [], mainActs: () => [] };
+const lists = { pins: () => [], favs: () => [], newPrepOpts: () => [], mainActs: () => [], ownGroup: (rows) => rows };
 const rules = `${ADDED}${fn('canUninstall')}`;
 const menuOf = (id, S = three()) => run(`${rules}\n${fn('gameMenu')}`, 'gameMenu', { S, byId: (x) => ({ id: x }), ...lists })(id).map((x) => x.act);
 const sheetOf = (id, S = three()) => run(`${rules}\n${tvFn('gameSheetParts')}`, 'gameSheetParts', { S, libAppOf: (x) => ({ id: x, name: x }), GAMEVIEWS: ['game'], ...lists })(id).items;
@@ -258,9 +271,4 @@ test('Storage lists what has a folder: the program, not the games added to it', 
   const S = three();
   const page = run(tvFn('pageStorage'), 'pageStorage', { S, TV: { sizes: { sizes: {}, drives: [] } }, region: (s) => s, installed: () => Object.values(S.library).map((g) => ({ g, a: { name: g.name } })) })();
   assert.deepEqual([...page.matchAll(/data-id="([^"]*)"/g)].map((m) => m[1]), ['emu', 'plain']);
-});
-
-test('a backslash in a file\'s name is part of it but on Windows', () => {
-  const line = (os) => run(code.match(/^function foundLine\([^]*?^}/m)[0], 'foundLine', { S: { os } })({ file: 'D:/g/odd\\name.iso' });
-  assert.deepEqual([line('linux'), line('windows')], ['odd\\name.iso', 'name.iso']);
 });

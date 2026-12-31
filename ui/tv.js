@@ -23,6 +23,11 @@
   const SX = 96; // the side margin, in stage pixels
   // Android: no desktop view to go back to, and no PC-only settings (see pageSettings).
   const android = () => S.os === 'android';
+  // A text that names the device: the one for a PC, or the one for a phone, a handheld or a TV.
+  const onThis = (pc, device) => (android() ? device : pc);
+  // What each sharing switch sends, in Settings and where it's asked.
+  const usageText = () => onThis(t('Your PC\'s parts, which games you play and for how long, and what went wrong when one crashes or won\'t install. No names, no files.'), t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'));
+  const statsText = () => t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.');
   const MARK = '<svg viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="tvm" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#tvm)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>';
   const ICON = {
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -667,8 +672,8 @@
     const turn = (k, label, sub) => ({ label, sub, pill: `<span class="switch" data-share="${k}" aria-checked="false"></span>`, run: () => { pick[k] = !pick[k]; $(`[data-share="${k}"]`, stage()).setAttribute('aria-checked', String(pick[k])); } });
     const head = `<h3>${esc(t('Help Improve RecompLauncher?'))}</h3><p class="tv-sh-p">${esc(t('RecompLauncher can send a little information to help fix problems and see what players use. Both are off unless you turn them on, and you can change this any time in Settings.'))}</p>`;
     sheet('', [
-      turn('share_usage', t('Share usage and diagnostics'), S.os === 'android' ? t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.') : t('Your PC\'s parts, which games you play and for how long, and what went wrong when one crashes or won\'t install. No names, no files.')),
-      turn('share_stats', t('Share anonymous usage stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.')),
+      turn('share_usage', t('Share usage and diagnostics'), usageText()),
+      turn('share_stats', t('Share anonymous usage stats'), statsText()),
       { gap: true, label: t('Save'), icon: 'check', run: async () => { closeSheet(); await saveSettings({ data_asked: true, ...pick }, true); } },
     ], 'tv-ask', head);
     // The switches turn in place, so the sheet stays open until Save.
@@ -1806,9 +1811,9 @@
       const cards = feats.map(([h, d, ic]) => `<div class="tv-ach-card"><span class="ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></span><b>${esc(h)}</b><p>${esc(d)}</p></div>`).join('');
       // Open beta (the website's `open`, on unless it says false): anyone signed in gets in, so there's nothing to sign up for.
       const closed = st.open === false;
-      const line = !signed ? (closed ? t('Sign in, then sign up as a tester on the Achievements page in the desktop view.') : t('Sign in to start unlocking achievements.'))
+      const line = !signed ? (closed && !android() ? t('Sign in, then sign up as a tester on the Achievements page in the desktop view.') : t('Sign in to start unlocking achievements.'))
         : pending ? t('You\'re on the list. We approve testers in waves, and this page unlocks on its own once you\'re in.')
-        : closed ? t('Sign up as a tester on the Achievements page in the desktop view.') : t('Loading…');
+        : closed ? onThis(t('Sign up as a tester on the Achievements page in the desktop view.'), t('Sign up as a tester on the Achievements page on your PC.')) : t('Loading…');
       const acts = signed ? '' : btn('ach-in', 'signin', esc(t('Sign in')), { cls: 'main', g: 'a' });
       return `${backdrop(null)}${bar()}
         ${region(`<div class="tv-ach">${pageHead(t('Achievements'), t('Earn achievements in your recomps, track them on your profile and climb the leaderboards.'))}<span class="tv-ach-pill">${esc(pending ? t('On the List') : t('Beta'))}</span>
@@ -1848,7 +1853,7 @@
     const n = pg.status && pg.status.note;
     const note = n && typeof n === 'object' && (n.title || n.text) ? `<section class="tv-ach-pin" data-f data-key="ach-note"><b>${esc(n.title || '')}</b>${String(n.text || '').split(/\n+/).filter(Boolean).map((l) => `<p>${esc(l)}</p>`).join('')}</section>` : '';
     return `${backdrop(null)}${bar()}
-      ${region(`<div class="tv-ach">${pageHead(t('Achievements'), t('Your Recomp Achievements across every game. Report problems from the desktop view.'))}${note}${prof}${evHtml}${doneHtml}${recHtml}${lbHtml}</div>`)}
+      ${region(`<div class="tv-ach">${pageHead(t('Achievements'), onThis(t('Your Recomp Achievements across every game. Report problems from the desktop view.'), ''))}${note}${prof}${evHtml}${doneHtml}${recHtml}${lbHtml}</div>`)}
       ${hints([['A', t('Select')], ['B', t('Back')], ['LB+RB', t('Sections')]])}`;
   }
   // Another player's profile, opened from the leaderboard: their card as on the desktop, drawn
@@ -1925,7 +1930,7 @@
       ${hide}${need.length || !main.length ? `<div class="tv-ach-rows">${need.map(item).join('')}</div>` : `<p class="tv-note">${esc(t('You have every achievement here. Turn off Hide Unlocked to see them.'))}</p>`}
       ${bonus.length ? `<h4 class="tv-lh">${esc(t('Bonus'))}</h4><p class="tv-note">${esc(t('Bonus achievements don\'t count for Beaten or Mastered.'))}</p><div class="tv-ach-rows">${bonus.map(item).join('')}</div>` : ''}
       ${lb.length ? `<h4 class="tv-lh">${esc(t('Leaderboards'))}</h4><div class="tv-ach-boards">${lb.join('')}</div>` : ''}
-      <p class="tv-note">${esc(t('Report problems from the desktop view'))}</p></section>`;
+      ${android() ? '' : `<p class="tv-note">${esc(t('Report problems from the desktop view'))}</p>`}</section>`;
   }
   // What Catalog shows for a search: its games in order (`list`), how many recomps they are (`count`) and
   // the ended projects "Hide Ended" takes out (`gone`). A console, a tag and the rest of Sort & Filter count.
@@ -2188,6 +2193,9 @@
           <button type="button" class="tv-item" data-f data-key="s:leave" data-tvact="leave"><span class="k">${esc(t('Leave Big Picture mode'))}<small>${esc(droid ? t('The phone layout, for playing with your fingers') : t('Back to the desktop view, for mouse and keyboard'))}</small></span><span class="tv-pill on">${esc(t('Leave'))}</span></button>`}
           ${sponsAccountOff() ? '' : `${head(t('Sponsored'))}
           <button type="button" class="tv-item" data-f data-key="s:sponsored" data-tvact="sponsored"><span class="k">${esc(t('Show sponsored content'))}<small>${esc(t('The sponsored spot on Home, and a card on some game pages with the price of the original game at a partner store. Using them supports the launcher.'))}</small></span><span class="switch" aria-checked="${!(S.settings.ui || {}).hide_buy}"></span></button>`}
+          ${head(t('Help and Privacy'))}
+          ${sw('share_usage', t('Share usage and diagnostics'), usageText(), shares('share_usage'))}
+          ${sw('share_stats', t('Share anonymous usage stats'), statsText(), shares('share_stats'))}
           ${head(t('About'))}
           <button type="button" class="tv-item tv-star" data-f data-key="s:star" data-tvact="star"><span class="tv-star-ic">${svg('github', 24)}</span><span class="k">${esc(t('Star on GitHub'))}<small>${esc(t('A star on GitHub helps more players find RecompLauncher.'))}</small></span>${svg('chevR', 30)}</button>
           <button type="button" class="tv-item" data-f data-key="s:support" data-tvact="support">${HEART}<span class="k">${esc(t('Support RecompLauncher'))}<small>${esc(t('Help keep it running and growing'))}</small></span>${svg('chevR', 30)}</button>
@@ -2293,7 +2301,7 @@
     const step = next ? INCOMING_STEP : saveNextStep(st, phase, running, picked);
     const act = step && !sv.busy && TV_STEP[step.act];
     // Reporting stays in the desktop view, and the account page needs a browser: said instead.
-    const desk = !step ? '' : step.act === 'report' ? ` ${t('Report problems from the desktop view')}.` : step.act === 'url' ? ` ${t('Free up space on your account page at recomplauncher.com.')}` : '';
+    const desk = !step ? '' : step.act === 'report' ? onThis(` ${t('Report problems from the desktop view')}.`, '') : step.act === 'url' ? ` ${t('Free up space on your account page at recomplauncher.com.')}` : '';
     const tvact = act ? ` data-tvact="${act}" data-id="${esc(id)}"` : '';
     const pill = act ? `<span class="tv-pill on">${esc(t(step.label))}</span>` : '';
     const note = b.note ? ` <i>· ${esc(b.note)}</i>` : '';
@@ -2353,7 +2361,7 @@
         ${unknown ? savesUnknownItem(id) : savesStatusItem(id, sv)}
         ${unknown || (sv.signedIn && on) ? '' : `<button type="button" class="tv-item" data-f data-key="gs:now" data-tvact="gs-backup" data-id="${esc(id)}"${S.running.has(id) ? ' disabled' : ''}>${svg('upload')}<span class="k">${esc(t('Back up now'))}<small>${esc(t('A copy of its saves as they are right now'))}</small></span></button>`}
         <h3 class="tv-lh">${esc(t('Save History'))}</h3>
-        ${on && sv.offline ? `<p class="tv-note">${esc(t('The cloud can\'t be reached right now, so only the copies on this PC are listed.'))}</p>` : ''}
+        ${on && sv.offline ? `<p class="tv-note">${esc(onThis(t('The cloud can\'t be reached right now, so only the copies on this PC are listed.'), t('The cloud can\'t be reached right now, so only the copies on this device are listed.')))}</p>` : ''}
         ${rows.length ? shown.map((r) => savesHistoryItem(id, r, sv)).join('') : `<p class="tv-note">${esc(empty)}</p>`}
         ${toggle ? `<button type="button" class="tv-item" data-f data-key="gs:more" data-tvact="${toggle.more ? 'gs-more' : 'gs-less'}" data-id="${esc(id)}">${svg('history')}<span class="k">${esc(toggle.label)}</span></button>` : ''}
         ${shareTitle ? `<h3 class="tv-lh">${esc(t('Settings'))}</h3>` : ''}
@@ -2978,6 +2986,13 @@
     const run = async () => { await toggleRebuildAfterUpdate(id); draw(true); };
     return [{ label, sub, icon: 'refresh', run }];
   }
+  // Rows with a line above the first, whichever of them that is here.
+  const ownGroup = (rows) => rows.map((row, i) => (i ? row : { ...row, gap: true }));
+  // An Android game is an app of its own, without a folder the launcher could open.
+  function folderItem(id) {
+    if (android()) return [];
+    return [{ label: t('Open its folder'), sub: S.library[id].path, icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) }];
+  }
   function gameSheetParts(id) {
     const a = libAppOf(id), g = S.library[id];
     const onPage = GAMEVIEWS.includes(TV.view) && TV.arg === id;
@@ -3009,10 +3024,10 @@
         { label: t('Screenshots'), icon: 'shot', run: async () => { await loadAllShots(); go('shots', id); } },
         ...(S.mods[id] && S.mods[id] !== 'loading' ? [{ label: t('Mods'), icon: 'puzzle', run: () => go('mods', id) }] : []),
         ...(S.running.has(id) ? [{ label: t('Close the game'), sub: t('Anything you haven\'t saved is lost'), icon: 'stop', run: () => invoke('stop', { id }) }] : []),
-        // No Add to desktop on a Mac: the shortcut the launcher makes is Linux's .desktop file, which a Mac ignores.
-        ...(S.steam || S.os !== 'macos' ? [{ gap: true, ...(S.steam ? { label: t('Add to Steam'), sub: t('With its art'), icon: 'steam', run: () => addToSteam(id, false) } : { label: t('Add to desktop'), sub: t('A shortcut that starts it'), icon: 'desk', run: async () => { try { await invoke('desktop_shortcut', { id }); toast(tf('{name} is on your desktop.', { name: g.name })); } catch (e) { fail(e); } } }) }] : []),
-        ...(S.steam && S.os !== 'macos' ? [{ label: t('Add to desktop'), sub: t('A shortcut that starts it'), icon: 'desk', run: async () => { try { await invoke('desktop_shortcut', { id }); toast(tf('{name} is on your desktop.', { name: g.name })); } catch (e) { fail(e); } } }] : []),
-        ...(S.account && S.account.signedIn ? [{ label: cloudOn(g) ? t('Turn off cloud saves') : t('Turn on cloud saves'), sub: cloudOn(g) ? t('Its saves stay on this PC from now on') : t('Its saves go to your account after you play'), icon: 'cloud', run: async () => { try { S.library[id] = await invoke('saves_cloud', { id, on: !cloudOn(g) }); toast(cloudOn(g) ? t('Cloud saves are off for it. What\'s in the cloud stays there.') : t('Cloud saves are on for it.')); } catch (e) { fail(e); } } }] : []),
+        ...ownGroup([
+        ...(S.steam ? [{ label: t('Add to Steam'), sub: t('With its art'), icon: 'steam', run: () => addToSteam(id, false) }] : []),
+        ...(desktopShortcuts() ? [{ label: t('Add to desktop'), sub: t('A shortcut that starts it'), icon: 'desk', run: async () => { try { await invoke('desktop_shortcut', { id }); toast(tf('{name} is on your desktop.', { name: g.name })); } catch (e) { fail(e); } } }] : []),
+        ...(S.account && S.account.signedIn ? [{ label: cloudOn(g) ? t('Turn off cloud saves') : t('Turn on cloud saves'), sub: cloudOn(g) ? onThis(t('Its saves stay on this PC from now on'), t('Its saves stay on this device from now on')) : t('Its saves go to your account after you play'), icon: 'cloud', run: async () => { try { S.library[id] = await invoke('saves_cloud', { id, on: !cloudOn(g) }); toast(cloudOn(g) ? t('Cloud saves are off for it. What\'s in the cloud stays there.') : t('Cloud saves are on for it.')); } catch (e) { fail(e); } } }] : []),
         ...(window.tvBetaItem && window.tvBetaItem(id) ? [window.tvBetaItem(id)] : []),
         // The same switch as the game's Manage tab on the desktop, and the same skip list under Settings.
         // Its releases are the program's, so a game the player added has nothing about them.
@@ -3021,12 +3036,13 @@
         ...(!g.local && !g.added && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? (heldOf(id) ? tf('{v} is out', { v: heldOf(id) }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
         ...(g.added ? [] : [{ label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) }]),
         ...(!g.added && twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
-        { label: t('Open its folder'), sub: g.path, icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) },
-        ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: t('Its play time on this PC starts again from zero'), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
+        ...folderItem(id),
+        ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: onThis(t('Its play time on this PC starts again from zero'), t('Its play time on this device starts again from zero')), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
         // As the desktop's Troubleshoot menu: about its listing, so it goes to us (no_reports too).
         ...(window.sendWrongInfo ? [{ label: t('Report Wrong Game Info'), sub: t('Its console, art, About or name is wrong'), icon: 'wrench', run: () => { closeSheet(); setTimeout(() => wrongInfoTV(id), 250); } }] : []),
+        ]),
         ...(g.added && !S.running.has(id) ? [{ gap: true, label: t('Remove from Library'), icon: 'bin', cls: 'danger', run: () => window.removePlayerGame(id) }] : []),
-        ...(!g.added && canUninstall(id) ? [{ gap: true, label: t('Uninstall'), sub: t('Take it off this PC'), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
+        ...(!g.added && canUninstall(id) ? [{ gap: true, label: t('Uninstall'), sub: onThis(t('Take it off this PC'), t('Take it off this device')), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
       ] : []),
     ];
     const st = S.running.has(id) ? t('Playing now') : g ? timeLine(g) : a.game ? tf('Based on {game}', { game: a.game }) : '';
@@ -3127,7 +3143,7 @@
     const mosaic = some.slice(0, 4).map((x) => `<img src="${esc(media(x.thumb))}" alt="">`).join('');
     tiles.push(tile('as:sgdb', mosaic || svg('grid', 64), 'SteamGridDB', sgKey() ? t('Hundreds more made by players') : t('Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders'),
       () => (sgKey() ? artSgOpen() : toast(t('Add your SteamGridDB key in Settings → Games and folders first.'), true)), mosaic ? 'more' : 'icon'));
-    tiles.push(tile('as:file', svg('shot', 64), t('Your Own Picture'), t('A file on this PC'), () => artFile(), 'icon'));
+    tiles.push(tile('as:file', svg('shot', 64), t('Your Own Picture'), onThis(t('A file on this PC'), t('A file on this device')), () => artFile(), 'icon'));
     return `<div class="tv-artgrid ${k}">${tiles.join('')}</div>`;
   }
   // SteamGridDB: the game found by its name (another of the names it found can be picked), and its
@@ -4020,7 +4036,7 @@
     if (left()) return;
     const r = relsFor(a.repo);
     const list = r.list.filter((x) => relOffer(id, g, r.list, x).why !== 'nobuild');
-    if (!list.length) return toast(r.error ? t(r.error) : t('No other versions for this PC.'), !!r.error);
+    if (!list.length) return toast(r.error ? t(r.error) : onThis(t('No other versions for this PC.'), t('No other versions for this device.')), !!r.error);
     const on = relPickOn(id, list), latest = latestRel(a, list, g);
     const item = (x, i) => {
       const o = relOffer(id, g, r.list, x), have = o.why === 'have', name = x.name || x.tag_name;
@@ -4887,6 +4903,7 @@
       return;
     }
     if (el.dataset.toggle === 'start_at_login') { sfx('select'); await startAtLogin(!S.settings.start_at_login); draw(true); return; }
+    if (el.dataset.toggle === 'share_usage' || el.dataset.toggle === 'share_stats') { sfx('select'); await turnSharing(el.dataset.toggle); draw(true); return; }
     if (el.dataset.toggle) { sfx('select'); const k = el.dataset.toggle, on = k === 'sounds' || k === 'discord' || k === 'auto_install' ? S.settings[k] !== false : !!S.settings[k]; await saveSettings({ [k]: !on }); draw(true); if (k === 'steam_sync' && !on && window.steamSync) window.steamSync(false); if (k === 'auto_update_all' && !on) checkUpdates(); if (k === 'mods_auto_all' && !on) autoUpdateAllMods(); return; }
     if (el.dataset.modsAuto) { sfx('select'); await toggleModsAuto(el.dataset.modsAuto); draw(true); return; }
     if (el.dataset.plugOn) { sfx('select'); await togglePlugin(el.dataset.plugOn); return; }
@@ -4938,7 +4955,7 @@
         if (!(S.account && S.account.signedIn)) return window.signIn && window.signIn(false);
         return sheet(S.account.user.username, [
           { label: t('Stay signed in'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
-          { label: t('Sign out'), sub: t('Your saves stay on this PC'), icon: 'user', run: () => window.signOut && window.signOut() },
+          { label: t('Sign out'), sub: onThis(t('Your saves stay on this PC'), t('Your saves stay on this device')), icon: 'user', run: () => window.signOut && window.signOut() },
         ]);
       case 'versions': return pickVersion(id);
       case 'xfollow': { const f = window.followLink(byId(id)); if (f) { sfx('select'); invoke('open_url', { url: f }).catch(fail); } return; }
@@ -5014,8 +5031,8 @@
         if (!g) return;
         sfx('open');
         return sheet(g.name, [
-          ...(canUninstall(id) ? [{ label: t('Uninstall'), sub: t('Take it off this PC'), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
-          { label: t('Open its folder'), sub: g.path, icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) },
+          ...(canUninstall(id) ? [{ label: t('Uninstall'), sub: onThis(t('Take it off this PC'), t('Take it off this device')), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
+          ...folderItem(id),
           { label: t('Game page'), icon: 'page', run: () => go('game', id) },
         ]);
       }
@@ -5066,7 +5083,7 @@
       case 'gs-restore': {
         sfx('open');
         const name = el.dataset.name || null, v = el.dataset.v || null, cv = el.dataset.cv || null;
-        const del = { label: t('Delete from the cloud'), sub: t('Gone from your account for good. Copies on this PC stay.'), icon: 'bin', cls: 'danger', run: async () => { if (await deleteCloudSave(id, cv)) loadGameSaves(id); } };
+        const del = { label: t('Delete from the cloud'), sub: onThis(t('Gone from your account for good. Copies on this PC stay.'), t('Gone from your account for good. Copies on this device stay.')), icon: 'bin', cls: 'danger', run: async () => { if (await deleteCloudSave(id, cv)) loadGameSaves(id); } };
         const head = `<h3>${esc(t('Restore this save?'))}</h3><p class="tv-sreq-p">${esc(t(RESTORE_HELP))}</p>`;
         return sheet('', [
           { label: t('Keep what\'s there'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },

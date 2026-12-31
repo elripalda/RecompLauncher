@@ -29,6 +29,9 @@ window.sMatch = sMatch;
 window.fold = fold;
 // Looks run on ReShade on Windows and on vkBasalt on Linux.
 window.looksHere = () => S.os === 'windows' || S.os === 'linux';
+// No Add to desktop on a Mac, which ignores the .desktop file the launcher makes, nor on Android,
+// which has no desktop.
+window.desktopShortcuts = () => S.os !== 'macos' && S.os !== 'android';
 const AI_USE = { code: N_('code'), art: N_('art'), text: N_('writing'), audio: N_('voice or music') };
 
 const S = {
@@ -284,6 +287,9 @@ function based(a) { const game = basedGame(a); return game ? `<div class="based"
 // Settings → Auto-Install: a finished download goes straight on to its setup. On
 // unless the player turned it off (settings saved before the switch existed have no value).
 const autoInstall = () => S.settings.auto_install !== false;
+// Sharing: what shows is what's sent (nothing before the player was asked).
+const shares = (k) => !!(S.settings.data_asked && S.settings[k]);
+const turnSharing = (k) => saveSettings({ [k]: !shares(k), data_asked: true });
 // One game of several (a pack): updates, and every switch about them, are the recomp's. (updateIdOf
 // in games.js: not for a game the player added.)
 const updateOf = (id) => (S.updates || {})[updateIdOf(id)] || '';
@@ -7679,8 +7685,8 @@ function pageSettings() {
         + group(t('Notifications and sharing'), row(t('Notifications'), t('RecompLauncher updates, new versions from developers you follow, and games you saved from Coming Soon.'), sw('notify', st.notify, t('Notifications')))
           + row(t('New Recomps for Your Games'), S.os === 'windows' ? t('A Windows notification when a new recomp comes out for a game you own.') : t('A notification when a new recomp comes out for a game you own.'), sw('notify_owned', st.notify_owned, t('New Recomps for Your Games'), 'toggle', !st.notify))
           + row(t('Discord status'), t('Shows the game you\'re playing on your Discord profile, with its cover and play time.'), sw('discord', st.discord !== false, t('Discord status')))
-          + row(t('Share usage and diagnostics'), t('Your PC\'s parts, which games you play and for how long, and what went wrong when one crashes or won\'t install. It helps fix problems faster. No names, no files.'), `<span class="set-ctl2"><a href="#" data-act="url" data-url="https://recompstore.com/privacy#launcher">${esc(t('What\'s sent'))}</a>${sw('share_usage', st.data_asked && st.share_usage, t('Share usage and diagnostics'))}</span>`)
-          + row(t('Share anonymous usage stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('share_stats', st.data_asked && st.share_stats, t('Share anonymous usage stats')))
+          + row(t('Share usage and diagnostics'), t('Your PC\'s parts, which games you play and for how long, and what went wrong when one crashes or won\'t install. It helps fix problems faster. No names, no files.'), `<span class="set-ctl2"><a href="#" data-act="url" data-url="https://recompstore.com/privacy#launcher">${esc(t('What\'s sent'))}</a>${sw('share_usage', shares('share_usage'), t('Share usage and diagnostics'))}</span>`)
+          + row(t('Share anonymous usage stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('share_stats', shares('share_stats'), t('Share anonymous usage stats')))
           + row(t('Your IDs'), S.ids ? tf('Diagnostics {a} · Stats {b}. Quote them to have what was sent removed. A reset starts new ones.', { a: S.ids.usage.slice(0, 8), b: S.ids.stats.slice(0, 8) }) : t('Quote them to have what was sent removed. A reset starts new ones.'), `<span class="set-ctl2"><button type="button" class="btn" data-act="copy-ids">${esc(t('Copy'))}</button><button type="button" class="btn" data-act="reset-ids">${esc(t('Reset'))}</button></span>`))
         + (S.canStartAtLogin ? group(t('Starting up'), row(t('Start with your PC'), startAtLoginNote(), sw('start_at_login', st.start_at_login, t('Start with your PC')))) : '')
         + group(t('When you close the window'), row(t('Close to tray'), t('Keep RecompLauncher running when you close the window. Turn off to exit on close. Quit still closes it, and asks first while a download or setup is running.'), sw('close_to_tray', st.close_to_tray, t('Close to tray'))))
@@ -9797,7 +9803,7 @@ function gameMenu(id) {
       ...(changeEditionOk(id) ? [{ act: 'edition', id, label: t('Change Edition…'), icon: 'swap' }] : []),
       { label: t('Add To'), icon: 'plus', sub: [
         // Not on a Mac: the shortcut the launcher makes is Linux's .desktop file, which a Mac ignores.
-        ...(S.os !== 'macos' ? [{ act: 'desktop', id, label: t('Add to desktop'), icon: 'desk' }] : []),
+        ...(desktopShortcuts() ? [{ act: 'desktop', id, label: t('Add to desktop'), icon: 'desk' }] : []),
         ...(S.os === 'windows' || S.os === 'linux' ? [{ act: 'app-menu', id, label: S.os === 'windows' ? t('Add to Start Menu') : t('Add to App Menu'), icon: 'apps' }] : []),
         ...(S.steam ? [{ act: 'steam', id, label: t('Add to Steam'), icon: 'steam' }] : []),
         { act: 'fav', id, label: favs().includes(id) ? t('Remove from Favorites') : t('Add to Favorites'), icon: 'star' },
@@ -13231,8 +13237,7 @@ async function act(el, e) {
       // Not set yet: on for handhelds, off otherwise; a press sets the opposite of what shows.
       if (k === 'minimize_playing' || k === 'lighter') { const now = S.settings[k] == null ? !!S.handheld : !!S.settings[k]; await saveSettings({ [k]: !now }); applyLighter(); return; }
       if (k === 'hide_ai' && S.view === 'discover') { saveSettings({ hide_ai: !S.settings.hide_ai }, true); return updateDiscover(); }
-      // Sharing: what shows is what's sent (nothing before the player was asked).
-      if (k === 'share_usage' || k === 'share_stats') return saveSettings({ [k]: !(S.settings.data_asked && S.settings[k]), data_asked: true });
+      if (k === 'share_usage' || k === 'share_stats') return turnSharing(k);
       if (k === 'auto_install') return saveSettings({ auto_install: !autoInstall() });
       // Turned on: the updates already waiting start now, not at the next check.
       if (k === 'auto_update_all') { await saveSettings({ auto_update_all: !autoUpdateAll() }); if (autoUpdateAll()) checkUpdates(); return; }

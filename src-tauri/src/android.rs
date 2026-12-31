@@ -435,7 +435,7 @@ pub async fn copies(st: &App, look: bool) -> Res<Value> {
     };
     let files = tokio::task::spawn_blocking(move || {
         let found = crate::phone_copies::look(&root);
-        crate::phone_copies::copies(&cat, &found, &root, &crate::CopyTypes::new(&installed, proton))
+        crate::phone_copies::copies(&cat, &found, &root, &installed, proton)
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?;

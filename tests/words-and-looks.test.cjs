@@ -92,7 +92,7 @@ test('Big Picture takes the best from there too', () => {
   const board = { id: 7, title: 'Fastest Lap' };
   const parts = { shown: [1], main: [1], bonus: [], has: () => true, got: 1, canHide: false, hideGot: false, need: [], of: 1 };
   const d = { list: { leaderboards: [board] } }, web = { leaderboards: [{ id: 7, ...BOARD }] };
-  const c = vm.createContext({ ...words, S: { account: { user: { username: 'Ada' } } }, achBar: () => '' });
+  const c = vm.createContext({ ...words, S: { account: { user: { username: 'Ada' } } }, achBar: () => '', android: () => false });
   vm.runInContext([line(ach, 'topOf', '  '), line(ach, 'nameIn', '  '), fn(ach, 'myBest', '  '), fn(tv, 'achGameTV', '  ')].join('\n'), c);
   c.window = { achTV: { game: () => d, partsOf: () => parts, topOf: vm.runInContext('topOf', c), nameIn: vm.runInContext('nameIn', c), myBest: c.myBest, fmtValue: String, A: { web: { hopper: web } } } };
   assert.match(c.achGameTV('hopper'), /Your Best<\/span><em>70<\/em>/);
@@ -103,7 +103,7 @@ function askSharing() {
   const saved = [], turned = {};
   const c = vm.createContext({
     ...words, S: { settings: {}, os: 'windows' }, TV: { on: true }, window: {}, saveSettings: async (x) => { saved.push({ ...x }); }, closeSheet() {},
-    stage: () => ({}), $: (sel) => ({ setAttribute: (_, v) => { turned[sel] = v; } }), setTimeout() {},
+    usageText: () => '', statsText: () => '', stage: () => ({}), $: (sel) => ({ setAttribute: (_, v) => { turned[sel] = v; } }), setTimeout() {},
   });
   c.sheet = (title, items) => { c.TV.sheet = { items }; };
   vm.runInContext(tv.match(/^  window\.tvAskData = [^]*?^  };/m)[0], c);

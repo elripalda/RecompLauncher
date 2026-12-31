@@ -2974,8 +2974,15 @@ async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
 }
 
 /// The profile a game's found copy is judged by: an installed game's own release, as its setup
-/// reads it, else the build it would install first.
+/// reads it, else the build it would install first. On a phone, where nothing is set up, the list's.
 fn copy_profile(a: &Value, games: &HashMap<String, Installed>, proton: bool) -> Option<profile::Profile> {
+    copy_profile_on(assets::os_now(), a, games, proton)
+}
+
+fn copy_profile_on(os: &str, a: &Value, games: &HashMap<String, Installed>, proton: bool) -> Option<profile::Profile> {
+    if os == "android" {
+        return profile::listed(a);
+    }
     let id = a.get("id").and_then(Value::as_str).unwrap_or("");
     match games.get(id) {
         Some(g) => profile::find_for(g, a),
@@ -3000,14 +3007,14 @@ fn listed_ids(a: &Value, need: Option<&profile::GameCopy>) -> Vec<String> {
 /// (copies_for), the owned-games notice and the phone's copies all go through it, so none of them
 /// offers a file the game would refuse, or only an update or DLC. A game without a box of its own
 /// (a `game` block, or no copy at all) takes any type.
-pub(crate) struct CopyTypes<'a> {
+struct CopyTypes<'a> {
     games: &'a HashMap<String, Installed>,
     proton: bool,
     boxes: std::cell::RefCell<HashMap<String, Option<std::rc::Rc<(Option<inputs::Input>, profile::GameCopy)>>>>,
 }
 
 impl<'a> CopyTypes<'a> {
-    pub(crate) fn new(games: &'a HashMap<String, Installed>, proton: bool) -> Self {
+    fn new(games: &'a HashMap<String, Installed>, proton: bool) -> Self {
         CopyTypes { games, proton, boxes: Default::default() }
     }
 
@@ -3026,7 +3033,7 @@ impl<'a> CopyTypes<'a> {
         found
     }
 
-    pub(crate) fn takes(&self, a: &Value, r: &roms::RomFile) -> bool {
+    fn takes(&self, a: &Value, r: &roms::RomFile) -> bool {
         let b = self.copy_box(a);
         let need = b.as_ref().map(|b| &b.1);
         let takes_extras = need.is_some_and(|n| n.takes_extras);
@@ -7927,20 +7934,28 @@ fn player_games_add(st: State<'_, App>, id: String, games: Vec<PickedGame>) -> R
 fn add_player_games(st: &App, id: &str, picked: &[PickedGame]) -> Res<usize> {
     let _one = PLAYER_GAMES.lock().unwrap();
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let takes = takes_of(st, &g);
     for p in picked {
         usable_file(st, &g, &p.file)?;
     }
     let own: Vec<games::Game> = games_of(st, id, &g).into_iter().filter(|x| x.file.is_none()).collect();
     let mut list = g.player_games.clone();
-    let new = picked.iter().filter(|p| player_games::add(&mut list, &own, &p.file, &p.name)).count();
+    let new = picked.iter().filter(|p| player_games::add(&mut list, &own, &takes, &p.file, &p.name)).count();
     keep_player_games(st, id, list)?;
     Ok(new)
+}
+
+/// What a program takes of the player's files. Nothing when its file doesn't say.
+fn takes_of(st: &App, g: &Installed) -> player_games::Takes {
+    games_and_takes(g, &cached_entry(&st.dir, &g.id)).1.unwrap_or_default()
 }
 
 /// A file the player may add, as the window lists it.
 #[derive(serde::Serialize)]
 struct FoundGame {
     file: PathBuf,
+    /// Its file's name, or its folder's when the file is called the same in every game.
+    place: String,
     name: String,
     console: String,
     /// It's in the Library already.
@@ -7955,8 +7970,8 @@ fn player_games_look(st: State<'_, App>, id: String, path: PathBuf) -> Res<Vec<F
 }
 fn look_for_games(st: &App, id: &str, path: PathBuf) -> Res<Vec<FoundGame>> {
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let takes = takes_of(st, &g);
     let files = if path.is_dir() {
-        let takes = games_and_takes(&g, &cached_entry(&st.dir, id)).1.unwrap_or_default();
         player_games::files_in(&path, &takes)?
     } else {
         usable_file(st, &g, &path)?;
@@ -7966,8 +7981,9 @@ fn look_for_games(st: &App, id: &str, path: PathBuf) -> Res<Vec<FoundGame>> {
     let found = |file: PathBuf| {
         let real = player_games::real_file(&file);
         let have = in_library.iter().position(|x| library::same_path(x, &real)).map(|i| &g.player_games[i]);
-        let (name, console) = have.map_or_else(|| player_games::known_as(&file), |x| (x.name.clone(), x.console.clone()));
-        FoundGame { name, console, have: have.is_some(), file }
+        let place = takes.place(&file);
+        let (name, console) = have.map_or_else(|| player_games::known_as(&place, &file), |x| (x.name.clone(), x.console.clone()));
+        FoundGame { name, console, have: have.is_some(), place: player_games::name_of(&place), file }
     };
     let mut out: Vec<FoundGame> = files.into_iter().map(found).collect();
     out.sort_by_cached_key(|x| (x.name.to_lowercase(), x.file.clone()));
@@ -7979,8 +7995,7 @@ fn usable_file(st: &App, g: &Installed, file: &Path) -> Res<()> {
     if !file.is_file() {
         return Err(file_gone(file));
     }
-    let takes = games_and_takes(g, &cached_entry(&st.dir, &g.id)).1;
-    if !takes.is_some_and(|t| t.opens(file)) {
+    if !takes_of(st, g).opens(file) {
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         return Err(Error::Msg(format!("{} can't open this kind of file: {name}", g.name)));
     }
@@ -9490,8 +9505,9 @@ fn stop_game(st: &App, id: &str) {
 /// written as %USERPROFILE%, and a file they added as a game isn't named.
 fn note_run(st: &App, id: &str, g: &Installed, exe: &Path, args: &[String], cwd: &Path, prof: Option<&profile::Profile>, look: bool) {
     let home = dirs::home_dir().map(|h| h.to_string_lossy().to_string()).unwrap_or_default();
+    let places = player_places(st, g);
     let hide = |s: String| {
-        let s = player_games::hide_files(&s, &g.player_games);
+        let s = player_games::hide_files(&s, &places);
         if home.len() > 3 { s.replace(&home, "%USERPROFILE%") } else { s }
     };
     let quote = |a: &String| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() };
@@ -9566,8 +9582,17 @@ fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
 
 /// A text on its way out of this PC (a log, its name), without the files the player added as games.
 pub(crate) fn without_player_files(st: &App, id: &str, text: &str) -> String {
-    let games = st.lib.lock().unwrap().installed.get(id).map(|g| g.player_games.clone()).unwrap_or_default();
-    player_games::hide_files(text, &games)
+    let g = st.lib.lock().unwrap().installed.get(id).cloned().unwrap_or_default();
+    player_games::hide_files(text, &player_places(st, &g))
+}
+
+/// Where the games the player added are, as a text on its way out has to hide them.
+fn player_places(st: &App, g: &Installed) -> Vec<PathBuf> {
+    if g.player_games.is_empty() {
+        return vec![];
+    }
+    let takes = takes_of(st, g);
+    g.player_games.iter().map(|x| takes.private_path(&x.file)).collect()
 }
 
 /// A log's last lines, without the colour codes a game prints for a terminal, which come out as junk
@@ -18356,6 +18381,14 @@ mod tests {
             ] } }] })
     }
 
+    #[test]
+    fn a_phone_knows_a_games_copy_by_the_same_rules_as_a_pc() {
+        let cat = switch_game_taking(&["nsp"]);
+        let ids = |os: &str| copy_profile_on(os, &cat["apps"][0], &HashMap::new(), false).and_then(|p| p.main_copy()).map(|c| c.check.ids);
+        assert_eq!(ids("android"), Some(vec!["0100F2C0115B6000".to_string()]));
+        assert_eq!(ids("android"), ids("windows"));
+    }
+
     /// A Switch dump in a folder of its own, as the scan finds it.
     fn found_switch_dump(tag: &str, name: &str) -> (PathBuf, Vec<roms::RomFile>) {
         let d = std::env::temp_dir().join(format!("rl-nsz-offer-{tag}-{}", std::process::id()));
@@ -18507,8 +18540,7 @@ mod tests {
         let mut cat = switch_game_taking(&["nsp"]);
         cat["apps"][0]["game"] = json!("Hopper");
         cat["apps"][0]["launcher"]["inputs"][0]["check"]["ids"] = json!(["0100ABCD1234A800"]);
-        let none = HashMap::new();
-        let list = phone_copies::copies(&cat, &found, &d, &CopyTypes::new(&none, false));
+        let list = phone_copies::copies(&cat, &found, &d, &HashMap::new(), false);
         let _ = std::fs::remove_dir_all(&d);
         list.into_iter().map(|c| c.name).collect()
     }
