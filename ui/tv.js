@@ -555,10 +555,11 @@
   // Coming Soon games have a tab of their own, so only a search finds them here.
   const findable = () => visible().filter(forOS);
   const pool = () => findable().filter((a) => !a.soon);
+  // When: this version, as the lists' order goes. How long: the game in all its versions.
   const timeLine = (g) => {
     if (!g) return '';
-    const play = gamePlaytime(byId(g.id)) || g;
-    return !play.last_played ? t('Not played yet') : `${ago(play.last_played).replace(/^./, (c) => c.toUpperCase())} · ${playedFor(play)}`;
+    const last = lastPlayed(g.id);
+    return !last ? t('Not played yet') : `${ago(last).replace(/^./, (c) => c.toUpperCase())} · ${playedFor(gamePlaytime(byId(g.id)) || recompPlaytime(g.id))}`;
   };
 
   const htmlIn = (text, v) => esc(text).replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
@@ -1366,9 +1367,9 @@
   // Solid shapes with their details cut out (a clock, a gamepad, a trophy, a hard drive).
   const factIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${FACT_ICON[k]}"/></svg>`;
   function flowFacts(g) {
-    const play = gamePlaytime(byId(g.id)) || g;
-    const out = [['last', play.last_played ? agoCap(play.last_played) : t('Not played yet')]];
-    if (play.last_played) out.push(['time', playedFor(play)]);
+    const last = lastPlayed(g.id);
+    const out = [['last', last ? agoCap(last) : t('Not played yet')]];
+    if (last) out.push(['time', playedFor(gamePlaytime(byId(g.id)) || recompPlaytime(g.id))]);
     const ach = window.achTV && window.achTV.count(g.id);
     if (ach) out.push(['ach', tf('{n} of {total}', { n: fmtN(ach.got), total: fmtN(ach.total) })]);
     const size = flowSize(g);
