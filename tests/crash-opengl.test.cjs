@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const app = ['app.js', 'setup-said.js'].map((f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8')).join('\n');
 
 // The crash window's "your graphics driver couldn't start OpenGL" check, as app.js has it.
 function openGlFailed() {
@@ -46,7 +46,7 @@ async function crashWindow(code, secs, log, setup = null) {
     window: {}, refreshGame() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
-  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'logSays', 'crashModal'].map(fn).join('\n');
+  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'carriesOn', 'stopLines', 'notSetUpYet', 'namedNotReady', 'asksForCopy', 'startedWithoutFiles', 'stoppedEarly', 'logSays', 'crashModal'].map(fn).join('\n');
   const lines = ['verKey', 'gameLines', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
   vm.runInContext(`${lines}\n${code_}\n${setupReads()}`, c);
   await c.crashModal({ id: 'g', code, secs, started: 0 });

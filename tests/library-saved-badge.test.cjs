@@ -23,7 +23,7 @@ function page({ game = {}, wide = false } = {}) {
     verGroup: () => null, easyTag: () => false, needsSetup: () => false, setupDone: () => true, coverLabel: () => '', coverLabelPush: () => '',
     newConId: () => 'c', consoleLine: () => '', tileBasedOn: () => '', devOf: () => null, osMarks: () => '', shownName: () => a.name, shortName: String, DOWN: '', PLUS: '',
   });
-  vm.runInContext(['esc', 'libTile', 'libWide', 'tileThumb', 'showVer'].map(line).join('\n'), c);
+  vm.runInContext(['esc', 'libTile', 'libWide', 'tileThumb', 'showVer', 'isMissing'].map(line).join('\n'), c);
   vm.runInContext(['status', 'poster', 'tile', 'libraryGrid'].map(fn).join('\n'), c);
   return c;
 }

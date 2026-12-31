@@ -46,19 +46,20 @@ test('a build running in the background is a bar that reopens its setup, with a 
   assert.match(html, /data-act="setup-cancel"/);
 });
 
-test("in its build step, the game page's bar says Building the game and the build step's %", () => {
-  const html = actionsWhile({ step: 'extras', pct: 0.65, extras: true });
-  assert.match(html, /<div class="track"><i style="width:65%"><\/i><\/div><div class="lbl"><span>Building the game<\/span><span>65%<\/span>/);
+test("in its build step, the game page's bar says Building the game and how far the whole setup is", () => {
+  const html = actionsWhile({ step: 'extras', pct: 0.65, whole: 78, extras: true });
+  assert.match(html, /<div class="track"><i style="width:78%"><\/i><\/div><div class="lbl"><span>Building the game<\/span><span>78%<\/span>/);
 });
 
-test("before its build step, the game page's bar only moves: no %", () => {
-  const html = actionsWhile({ step: 'verify', pct: 0.65, extras: true });
+test("in its first step, the game page's bar only moves: no %", () => {
+  const html = actionsWhile({ step: 'read', whole: 0, extras: true });
   assert.match(html, /<div class="track busy"><i style="width:0%"><\/i><\/div><div class="lbl"><span>Building the game<\/span><span><\/span>/);
 });
 
 test('a setup with no build step of its own says Setting up', () => {
-  const html = actionsWhile({ step: 'verify', pct: 0.4, extras: false });
-  assert.match(html, /<span>Setting up<\/span><span><\/span>/);
+  const html = actionsWhile({ step: 'verify', pct: 0.4, whole: 42, extras: false });
+  assert.match(html, /<span>Setting up<\/span><span>42%<\/span>/);
+  assert.equal(tvWhile({ step: 'verify', whole: 42, extras: false }).mainWords({ id: 'test-game' }), 'Setting up · 42%');
 });
 
 test('the setup window shows a setup running in the background before it shows the steps', () => {
@@ -119,14 +120,14 @@ function tvWhile(ev) {
   return c;
 }
 
-test("Big Picture's button says Building the game and the build step's %", () => {
-  const c = tvWhile({ step: 'extras', pct: 0.42, extras: true });
-  assert.equal(c.mainButton({ id: 'test-game' }, 'k1'), '[btn setup-reopen Building the game · 42%]');
-  assert.equal(c.mainWords({ id: 'test-game' }), 'Building the game · 42%');
+test("Big Picture's button says Building the game and how far the whole setup is", () => {
+  const c = tvWhile({ step: 'extras', pct: 0.42, whole: 66, extras: true });
+  assert.equal(c.mainButton({ id: 'test-game' }, 'k1'), '[btn setup-reopen Building the game · 66%]');
+  assert.equal(c.mainWords({ id: 'test-game' }), 'Building the game · 66%');
 });
 
-test("before its build step, Big Picture's button has no %", () => {
-  const c = tvWhile({ step: 'verify', pct: 0.42, extras: true });
+test("in its first step, Big Picture's button has no %", () => {
+  const c = tvWhile({ step: 'read', whole: 0, extras: true });
   assert.equal(c.mainWords({ id: 'test-game' }), 'Building the game');
 });
 

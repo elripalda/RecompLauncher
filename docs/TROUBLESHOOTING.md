@@ -102,7 +102,7 @@ Make sure you're signed in and cloud saves are on for that game in its **Saves**
 
 - **Settings > Start Over > Reset Settings** puts every setting back to how it started. Your games, saves, library folders and pinned games stay.
 - From the same place you can run first-time setup again.
-- For a completely fresh start, close the launcher and delete its data folder (see the table above). This removes your settings and the launcher's save backups, so copy anything you want to keep first. Games in your Recomp Library aren't touched.
+- For a completely fresh start, close the launcher and delete its data folder (see the table above). This removes your settings, your list of games and the save backups of games outside your Recomp Library and of games you added yourself, so copy anything you want to keep first. The other games in your Recomp Library and their save backups (the `.backups` folder there) aren't touched.
 
 ## Reinstalling
 

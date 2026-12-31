@@ -639,17 +639,89 @@ fn inside(name: &str) -> Option<PathBuf> {
     (!p.as_os_str().is_empty()).then_some(p)
 }
 
-fn unzip(file: &Path, to: &Path) -> Result<(), Error> {
-    let mut z = zip::ZipArchive::new(fs::File::open(file)?).map_err(|e| Error::Msg(format!("Couldn't open the zip: {e}")))?;
+/// Finder's own files in an archive packed on a Mac: a __MACOSX folder, a .DS_Store, the "._" files.
+/// Not part of the game, and beside its folder they'd keep that folder from being unwrapped.
+fn left_by_a_mac(rel: &Path) -> bool {
+    mac_metadata(rel) || rel.components().any(|c| c.as_os_str() == "__MACOSX" || c.as_os_str() == ".DS_Store")
+}
+
+/// How much an archive may still unpack to: a mod has a limit, a game or the player's own file none.
+pub(crate) struct Room {
+    bytes: u64,
+    files: usize,
+}
+
+impl Room {
+    pub(crate) fn endless() -> Room {
+        Room { bytes: u64::MAX, files: usize::MAX }
+    }
+
+    pub(crate) fn for_a_mod() -> Room {
+        Room { bytes: 16 << 30, files: 100_000 }
+    }
+
+    fn too_big() -> Error {
+        Error::Msg("This mod unpacks to more than the launcher will put on your disk.".into())
+    }
+
+    fn take_file(&mut self) -> Result<(), Error> {
+        self.files = self.files.checked_sub(1).ok_or_else(Room::too_big)?;
+        Ok(())
+    }
+
+    fn take_bytes(&mut self, bytes: u64) -> Result<(), Error> {
+        self.bytes = self.bytes.checked_sub(bytes).ok_or_else(Room::too_big)?;
+        Ok(())
+    }
+
+    /// Write a file of the archive. The size it says it has isn't trusted: it's stopped one byte
+    /// past the limit.
+    fn write(&mut self, from: &mut dyn io::Read, dest: &Path) -> Result<(), Error> {
+        let mut out = fs::File::create(dest)?;
+        let most = self.bytes.saturating_add(1);
+        let written = io::copy(&mut io::Read::take(from, most), &mut out)?;
+        self.take_bytes(written)
+    }
+}
+
+fn cant_unpack(why: impl std::fmt::Display) -> Error {
+    Error::Msg(format!("Couldn't unpack it: {why}"))
+}
+
+/// What unpacking says when the disk or a damaged archive stopped it: "No space left on device" and
+/// "Invalid checksum" alone don't say what failed. An error with words of its own keeps them.
+pub(crate) fn couldnt_unpack(e: Error) -> Error {
+    match e {
+        Error::Io(why) => cant_unpack(why),
+        e => e,
+    }
+}
+
+/// Unpack a zip, 7z or rar, told apart by their first bytes, into `to`.
+pub(crate) fn extract(archive: &Path, to: &Path, room: &mut Room) -> Result<(), Error> {
+    let mut head = [0u8; 8];
+    io::Read::read_exact(&mut fs::File::open(archive)?, &mut head).map_err(|_| Error::Msg("The download was empty.".into()))?;
+    fs::create_dir_all(to)?;
+    if head.starts_with(b"PK") {
+        return unzip(archive, to, room);
+    }
+    if head.starts_with(b"7z\xBC\xAF\x27\x1C") {
+        return un7z(archive, to, room);
+    }
+    if head.starts_with(b"Rar!\x1A\x07") {
+        return unrar(archive, to, room);
+    }
+    Err(Error::Msg("That download isn't a zip, 7z or rar.".into()))
+}
+
+fn unzip(file: &Path, to: &Path, room: &mut Room) -> Result<(), Error> {
+    let mut z = zip::ZipArchive::new(fs::File::open(file)?).map_err(cant_unpack)?;
     #[cfg(unix)]
     let mut links = Vec::new();
     for i in 0..z.len() {
-        let mut e = z.by_index(i).map_err(|e| Error::Msg(format!("Couldn't read the zip: {e}")))?;
-        let Some(rel) = inside(e.name()) else { continue };
-        // Finder's companion metadata is not part of the application or a packaging wrapper.
-        if rel.components().any(|c| c.as_os_str() == "__MACOSX" || c.as_os_str() == ".DS_Store") {
-            continue;
-        }
+        room.take_file()?;
+        let mut e = z.by_index(i).map_err(cant_unpack)?;
+        let Some(rel) = inside(e.name()).filter(|rel| !left_by_a_mac(rel)) else { continue };
         let dest = to.join(rel);
         #[cfg(unix)]
         if e.unix_mode().map(|m| m & 0o170000 == 0o120000).unwrap_or(false) {
@@ -668,8 +740,7 @@ fn unzip(file: &Path, to: &Path) -> Result<(), Error> {
         if let Some(d) = dest.parent() {
             fs::create_dir_all(d)?;
         }
-        let mut out = fs::File::create(&dest)?;
-        io::copy(&mut e, &mut out)?;
+        room.write(&mut e, &dest)?;
         #[cfg(unix)]
         if let Some(mode) = e.unix_mode() {
             use std::os::unix::fs::PermissionsExt;
@@ -738,22 +809,59 @@ fn validate_links(dir: &Path, base: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-fn un7z(file: &Path, to: &Path) -> Result<(), Error> {
-    sevenz_rust::decompress_file_with_extract_fn(file, to, |entry, reader, _default| {
-        let Some(rel) = inside(entry.name()) else { return Ok(true) };
-        let dest = to.join(rel);
-        if entry.is_directory() {
-            fs::create_dir_all(&dest)?;
-        } else {
-            if let Some(d) = dest.parent() {
-                fs::create_dir_all(d)?;
-            }
-            let mut out = fs::File::create(&dest)?;
-            io::copy(reader, &mut out)?;
-        }
+fn un7z(file: &Path, to: &Path, room: &mut Room) -> Result<(), Error> {
+    // The crate only takes its own errors: ours is kept here and told instead.
+    let mut stopped = None;
+    let read = sevenz_rust::decompress_file_with_extract_fn(file, to, |entry, reader, _default| {
+        un7z_entry(entry, reader, to, room).map_err(|e| {
+            let why = sevenz_rust::Error::other(e.to_string());
+            stopped = Some(e);
+            why
+        })?;
         Ok(true)
-    })
-    .map_err(|e| Error::Msg(format!("Couldn't open the 7z: {e}")))
+    });
+    if let Some(e) = stopped {
+        return Err(e);
+    }
+    read.map_err(cant_unpack)
+}
+
+fn un7z_entry(entry: &sevenz_rust::SevenZArchiveEntry, reader: &mut dyn io::Read, to: &Path, room: &mut Room) -> Result<(), Error> {
+    room.take_file()?;
+    let Some(rel) = inside(entry.name()).filter(|rel| !left_by_a_mac(rel)) else {
+        // Read through all the same: in a solid archive the next file's bytes follow on from this one's.
+        io::copy(reader, &mut io::sink()).map_err(cant_unpack)?;
+        return Ok(());
+    };
+    let dest = to.join(rel);
+    if entry.is_directory() {
+        fs::create_dir_all(&dest)?;
+        return Ok(());
+    }
+    if let Some(d) = dest.parent() {
+        fs::create_dir_all(d)?;
+    }
+    room.write(reader, &dest)
+}
+
+fn unrar(file: &Path, to: &Path, room: &mut Room) -> Result<(), Error> {
+    let mut a = unrar::Archive::new(file).open_for_processing().map_err(cant_unpack)?;
+    while let Some(h) = a.read_header().map_err(cant_unpack)? {
+        room.take_file()?;
+        let entry = h.entry();
+        room.take_bytes(entry.unpacked_size)?;
+        let rel = inside(&entry.filename.to_string_lossy()).filter(|rel| !left_by_a_mac(rel));
+        let Some(rel) = rel.filter(|_| !entry.is_directory()) else {
+            a = h.skip().map_err(cant_unpack)?;
+            continue;
+        };
+        let dest = to.join(rel);
+        if let Some(d) = dest.parent() {
+            fs::create_dir_all(d)?;
+        }
+        a = h.extract_to(&dest).map_err(cant_unpack)?;
+    }
+    Ok(())
 }
 
 /// A tarball, compressed with gzip, xz or zstd. tar skips entries that would land outside the folder.
@@ -767,7 +875,25 @@ fn untar(file: &Path, to: &Path, k: &str) -> Result<(), Error> {
     };
     let mut t = tar::Archive::new(read);
     t.set_preserve_permissions(true);
-    t.unpack(to)?;
+    // Windows takes paths over 260 letters only below a folder named in full.
+    let to = fs::canonicalize(to)?;
+    let mut folders = vec![];
+    for entry in t.entries()? {
+        let mut entry = entry?;
+        if left_by_a_mac(&entry.path()?) {
+            continue;
+        }
+        if entry.header().entry_type().is_dir() {
+            folders.push(entry);
+            continue;
+        }
+        entry.unpack_in(&to)?;
+    }
+    // Folders last, the deepest first: one the archive says is read-only would refuse its own files.
+    folders.sort_by(|a, b| b.path_bytes().cmp(&a.path_bytes()));
+    for mut folder in folders {
+        folder.unpack_in(&to)?;
+    }
     Ok(())
 }
 
@@ -827,10 +953,29 @@ fn merge_into(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// A release file's name as names are compared: case doesn't tell files apart on Windows and Mac, so
-/// a file only renamed in case is still the same one.
+/// A release file's name without its case, which doesn't tell files apart on Windows and Mac.
 fn fold(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
+/// A new release's files, for asking whether one of them takes an old file's place in the game's
+/// folder: the same name, or one that differs only in case where the drive sees them as one file. On
+/// a drive that tells case apart (Linux) that's another file, and the old one would stay beside it.
+struct Shipped<'a> {
+    game: &'a Path,
+    files: std::collections::HashSet<&'a PathBuf>,
+    by_fold: std::collections::HashMap<String, &'a PathBuf>,
+}
+
+impl<'a> Shipped<'a> {
+    fn new(game: &'a Path, files: &'a [PathBuf]) -> Shipped<'a> {
+        Shipped { game, files: files.iter().collect(), by_fold: files.iter().map(|f| (fold(f), f)).collect() }
+    }
+
+    fn replaces(&self, old: &PathBuf) -> bool {
+        let renamed = || self.by_fold.get(&fold(old)).is_some_and(|new| same_entry(&self.game.join(old), &self.game.join(new)));
+        self.files.contains(old) || renamed()
+    }
 }
 
 /// For an update: the files the previous release put in the game's folder that this release no
@@ -840,12 +985,11 @@ fn fold(p: &Path) -> String {
 /// file changed since that install (settings the game rewrote, a file the player edited) and
 /// `keep` (the program the player picked) stay.
 pub fn dropped(target: &Path, old: &[PathBuf], new: &[PathBuf], installed_at: u64, keep: Option<&Path>) -> Vec<PathBuf> {
-    let still_shipped: std::collections::HashSet<String> = new.iter().map(|p| fold(p)).collect();
+    let shipped = Shipped::new(target, new);
     let kept = keep.map(fold);
     let mut gone = vec![];
     for rel in old {
-        let name = fold(rel);
-        if still_shipped.contains(&name) || kept.as_deref() == Some(name.as_str()) {
+        if shipped.replaces(rel) || kept.as_ref() == Some(&fold(rel)) {
             continue;
         }
         if !rel.components().all(|c| matches!(c, Component::Normal(_))) {
@@ -1000,10 +1144,10 @@ const NOT_A_RELEASE: &str = "not-a-release";
 /// has a folder (or a folder where it has a file) stops it, rather than setting the player's files
 /// aside. A file over a file of the same name is replaced, as it always was.
 fn unpack_with(file: &Path, target: &Path, staging: &Path, strip_top: bool) -> Result<Vec<PathBuf>, Error> {
-    let staged = stage_with(file, staging, strip_top)?;
+    let staged = stage_with(file, staging, strip_top).map_err(couldnt_unpack)?;
     let placed = crate::swap::put_in_place(target, &staged.root, &staged.files, NOT_A_RELEASE, &[], &[]);
     let _ = fs::remove_dir_all(staging);
-    placed?.finish();
+    placed.map_err(couldnt_unpack)?.finish();
     Ok(staged.files)
 }
 
@@ -1037,17 +1181,11 @@ impl Staged {
         };
         let top = app.strip_prefix(&self.root).unwrap_or(app).to_path_buf();
         let files: Vec<PathBuf> = self.files.iter().filter_map(|f| f.strip_prefix(&top).ok()).map(Path::to_path_buf).collect();
-        let shipped: std::collections::HashSet<&PathBuf> = files.iter().collect();
-        let fold = |p: &Path| p.to_string_lossy().to_lowercase();
-        let by_fold: std::collections::HashMap<String, &PathBuf> = files.iter().map(|f| (fold(f), f)).collect();
-        // A file only renamed in case is, on a Mac's usual drive, the one the update replaces: taken
-        // away as well, the update would fail moving it twice. On a drive that tells case apart, it's
-        // another file and goes.
-        let renamed = |f: &PathBuf| by_fold.get(&fold(f)).is_some_and(|s| same_entry(&game.join(f), &game.join(s)));
         let mut old = vec![];
         // Links too, never followed: a Mac app's frameworks link inside it.
         list(game, &game.join("Contents"), &mut old);
-        let leftovers = old.into_iter().filter(|f| !shipped.contains(f) && !renamed(f)).collect();
+        let shipped = Shipped::new(game, &files);
+        let leftovers = old.into_iter().filter(|f| !shipped.replaces(f)).collect();
         Ok((Staged { root: app.clone(), files }, leftovers))
     }
 }
@@ -1062,10 +1200,10 @@ fn same_entry(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Only Macs replace an imported app (see for_game).
+/// Windows doesn't tell names apart by case, and that's all the two differ in (see Shipped).
 #[cfg(not(unix))]
-fn same_entry(_: &Path, _: &Path) -> bool {
-    false
+fn same_entry(a: &Path, b: &Path) -> bool {
+    a.exists() && b.exists()
 }
 
 /// Unpack (or place) the downloaded file into `staging`, the way a game's release is: a single
@@ -1076,8 +1214,7 @@ pub fn stage(file: &Path, staging: &Path) -> Result<Staged, Error> {
 
 fn stage_with(file: &Path, staging: &Path, strip_top: bool) -> Result<Staged, Error> {
     let name = file.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
-    // A .rar (a plugin's download, a mod): unpacked the way mods are, then put in place below.
-    let k = if name.to_lowercase().ends_with(".rar") { "rar" } else { kind(&name).ok_or_else(|| Error::Msg(format!("{name} isn't a kind of file the launcher can install")))? };
+    let k = kind(&name).ok_or_else(|| Error::Msg(format!("{name} isn't a kind of file the launcher can install")))?;
     // Windows Security and Search look at a fresh download first and can hold it for a moment.
     for _ in 0..20 {
         match fs::File::open(file) {
@@ -1088,9 +1225,9 @@ fn stage_with(file: &Path, staging: &Path, strip_top: bool) -> Result<Staged, Er
     let _ = fs::remove_dir_all(staging);
     fs::create_dir_all(staging)?;
     match k {
-        "zip" => unzip(file, staging)?,
-        "7z" => un7z(file, staging)?,
-        "rar" => crate::gamebanana::extract(file, staging)?,
+        "zip" => unzip(file, staging, &mut Room::endless())?,
+        "7z" => un7z(file, staging, &mut Room::endless())?,
+        "rar" => extract(file, staging, &mut Room::endless())?,
         "tar.gz" | "tar.xz" | "tar.zst" => untar(file, staging, k)?,
         #[cfg(target_os = "macos")]
         "dmg" => undmg(file, staging)?,
@@ -1343,11 +1480,7 @@ fn starts_on_linux(p: &Path) -> bool {
 /// Whether a file inside a download can be the game packed a second time on this system. Windows
 /// releases aren't looked into: a ZIP there is taken as it is.
 fn wraps_a_game(name: &str, os: &str) -> bool {
-    match os {
-        "macos" => kind(name) == Some("zip"),
-        "linux" => matches!(kind(name), Some("zip" | "7z" | "tar.gz" | "tar.xz" | "tar.zst")),
-        _ => false,
-    }
+    os != "windows" && matches!(kind(name), Some("zip" | "7z" | "tar.gz" | "tar.xz" | "tar.zst"))
 }
 
 /// The one archive in `dir` that wraps the game: the only one at its top, with no application or
@@ -1357,28 +1490,41 @@ fn inner_archive(dir: &Path, os: &str) -> Result<Option<PathBuf>, Error> {
     let wraps = |e: &fs::DirEntry| e.file_type().is_ok_and(|t| t.is_file()) && wraps_a_game(&e.file_name().to_string_lossy(), os) && !mac_metadata(&e.path());
     let archives: Vec<PathBuf> = entries.iter().filter(|e| wraps(e)).map(|e| e.path()).collect();
     let [only] = archives.as_slice() else { return Ok(None) };
-    let has_program = match os {
-        "macos" => entries.iter().any(|e| crate::macos::is_bundle(&e.path()) || crate::macos::is_executable(&e.path(), crate::assets::arch_now())),
-        _ => has_linux_game(dir),
-    };
-    Ok((!has_program).then(|| only.clone()))
+    Ok((!has_game(dir, os)).then(|| only.clone()))
 }
 
-/// Whether anything under `dir` can start on Linux, by itself or with Proton.
-fn has_linux_game(dir: &Path) -> bool {
+/// Whether anything under `dir` can start on this system: on a Mac an app or a program for its
+/// processor, on Linux a program of its own or one for Proton.
+fn has_game(dir: &Path, os: &str) -> bool {
     let mut files = vec![];
     list(dir, dir, &mut files);
+    if os == "macos" {
+        let in_an_app = |f: &PathBuf| f.ancestors().any(|a| crate::macos::is_bundle(&dir.join(a)));
+        return files.iter().any(|f| in_an_app(f) || crate::macos::is_executable(&dir.join(f), crate::assets::arch_now()));
+    }
     files.iter().map(|f| dir.join(f)).any(|p| !p.is_symlink() && (is_program(&p, "linux") || is_program(&p, "windows")))
+}
+
+/// Whether an archive inside a download holds the game. A script counts here, also on a Mac, where
+/// has_game leaves it out: beside the inner archive it's as often an install.sh.
+fn holds_a_game(dir: &Path, os: &str) -> bool {
+    let mut files = vec![];
+    list(dir, dir, &mut files);
+    has_game(dir, os) || files.iter().any(|f| is_program(&dir.join(f), os))
 }
 
 /// One archive of a release, unpacked into `to`.
 fn unpack_inner(archive: &Path, to: &Path) -> Result<(), Error> {
     let name = archive.file_name().unwrap_or_default().to_string_lossy();
     match kind(&name) {
-        Some("zip") => unzip(archive, to)?,
-        Some("7z") => un7z(archive, to)?,
+        Some("zip") => unzip(archive, to, &mut Room::endless())?,
+        Some("7z") => un7z(archive, to, &mut Room::endless())?,
         Some(k @ ("tar.gz" | "tar.xz" | "tar.zst")) => untar(archive, to, k)?,
         _ => return Err(Error::Msg(format!("{name} can't be unpacked"))),
+    }
+    #[cfg(target_os = "macos")]
+    if kind(&name) == Some("7z") {
+        mark_mac_programs(to);
     }
     #[cfg(target_os = "linux")]
     if matches!(kind(&name), Some("zip" | "7z")) {
@@ -1387,8 +1533,8 @@ fn unpack_inner(archive: &Path, to: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// A download that is really an archive of the game's own archive: a Mac app zipped twice, or a
-/// Linux build whose .tar.gz (which keeps the run permission) was zipped again by GitHub Actions.
+/// A download that is really an archive of the game's own archive: a Mac app zipped twice, or a build
+/// whose .tar.gz (which keeps the run permission) was zipped again by GitHub Actions.
 /// Unpacked in place, up to three layers deep.
 fn unwrap_inner_archive(mut from: PathBuf, staging: &Path, os: &str) -> Result<PathBuf, Error> {
     for depth in 0..=3 {
@@ -1401,7 +1547,7 @@ fn unwrap_inner_archive(mut from: PathBuf, staging: &Path, os: &str) -> Result<P
         unpack_inner(&archive, &layer)?;
         let top = root(&layer);
         // An archive with no program in it is the game's data, or the player's own copy: it stays packed.
-        if os == "linux" && !has_linux_game(&top) && inner_archive(&top, os)?.is_none() {
+        if !holds_a_game(&top, os) && inner_archive(&top, os)?.is_none() {
             fs::remove_dir_all(&layer)?;
             return Ok(from);
         }
@@ -1908,17 +2054,36 @@ fn program_files(dir: &Path, os: &str) -> Vec<Found> {
 
 /// The programs the player can pick from, relative to the game's folder, and a Windows game's own
 /// start scripts (PLAY.bat), which Play starts like a program. The ones that are never the game
-/// come last, so the first is the likeliest. Uninstallers are left out.
+/// come last, so the first is the likeliest, and both groups go by path: a folder gives its files in
+/// any order. Uninstallers are left out.
 pub fn programs_to_pick(dir: &Path, os: &str, names: &[&str]) -> Vec<PathBuf> {
     let found = program_files(dir, os).into_iter().filter_map(|f| f.path.strip_prefix(dir).ok().map(Path::to_path_buf));
     let mut list: Vec<PathBuf> = found.filter(|p| !is_uninstaller(p) && (!is_script(p) || is_start_script(p, names))).collect();
-    list.sort_by_key(|p| never_the_game(p, names));
+    // An AppRun can be a link to the program, and links aren't in the list.
+    let run = app_run(dir, os).filter(|r| !list.contains(r));
+    list.extend(run);
+    list.sort_by_cached_key(|p| (never_the_game(p, names), p.to_string_lossy().to_lowercase()));
     list
 }
 
 /// An uninstaller, by its name (unins000.exe).
 fn is_uninstaller(p: &Path) -> bool {
     tokens(program_name(p)).iter().any(|x| x.starts_with("unins"))
+}
+
+/// What starts an AppImage unpacked at install: its AppRun, as the AppImage did. One of a release's
+/// several AppImages unpacked into a folder named after it, when it's the only one.
+fn app_run(dir: &Path, os: &str) -> Option<PathBuf> {
+    if os != "linux" {
+        return None;
+    }
+    let top = PathBuf::from("AppRun");
+    if dir.join(&top).is_file() {
+        return Some(top);
+    }
+    let folders = fs::read_dir(dir).into_iter().flatten().flatten();
+    let one_down: Vec<PathBuf> = folders.map(|e| Path::new(&e.file_name()).join("AppRun")).filter(|r| dir.join(r).is_file()).collect();
+    if let [only] = one_down.as_slice() { Some(only.clone()) } else { None }
 }
 
 fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
@@ -1928,16 +2093,8 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
         let exe = crate::macos::bundle_executable(dir, crate::assets::arch_now());
         return Programs::Given(exe.and_then(|e| e.strip_prefix(dir).ok().map(Path::to_path_buf)));
     }
-    // An AppImage unpacked at install: its AppRun starts it, as the AppImage did. One of a release's
-    // several AppImages unpacked into a folder named after it, when it's the only one.
-    if os == "linux" && dir.join("AppRun").is_file() {
-        return Programs::Given(Some(PathBuf::from("AppRun")));
-    }
-    if os == "linux" {
-        let one_down: Vec<PathBuf> = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| Path::new(&e.file_name()).join("AppRun")).filter(|r| dir.join(r).is_file()).collect();
-        if let [only] = one_down.as_slice() {
-            return Programs::Given(Some(only.clone()));
-        }
+    if let Some(run) = app_run(dir, os) {
+        return Programs::Given(Some(run));
     }
     let mut want: Vec<String> = names.iter().flat_map(|n| tokens(n)).filter(|t| t.len() > 2 && t != "recomp" && t != "the").collect();
     // Initials too: VCSLauncher.exe is Vice City Stories' launcher, mcla.exe Midnight Club Los
@@ -2435,12 +2592,13 @@ mod tests {
     }
 
     #[test]
-    fn an_update_keeps_a_file_only_renamed_in_case() {
+    fn a_file_only_renamed_in_case_stays_where_both_names_are_one_file() {
         let d = tmp("dropped-case");
         fs::write(d.join("Engine.dll"), b"dll").unwrap();
         let gone = dropped(&d, &paths(&["Engine.dll"]), &paths(&["engine.DLL"]), later(), None);
-        assert!(gone.is_empty());
-        assert!(d.join("Engine.dll").exists());
+        // On a drive that tells case apart it's another file, and the old one goes.
+        let one_file = d.join("engine.DLL").exists();
+        assert_eq!(gone.is_empty(), one_file);
     }
 
     #[test]
@@ -2511,17 +2669,146 @@ mod tests {
         assert!(unwrap_inner_archive(two.clone(), &d.join("stage"), "macos").unwrap().join("a.zip").is_file());
     }
 
-    /// A .tar.gz of one runnable file.
-    #[cfg(target_os = "linux")]
-    fn tar_gz_of(name: &str, bytes: &[u8]) -> Vec<u8> {
+    /// A .tar.gz of runnable files.
+    fn tar_gz_of(files: &[(&str, &[u8])]) -> Vec<u8> {
         let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         let mut t = tar::Builder::new(gz);
-        let mut h = tar::Header::new_gnu();
-        h.set_size(bytes.len() as u64);
-        h.set_mode(0o755);
-        h.set_cksum();
-        t.append_data(&mut h, name, bytes).unwrap();
+        for (name, bytes) in files {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(bytes.len() as u64);
+            h.set_mode(0o755);
+            h.set_cksum();
+            t.append_data(&mut h, name, *bytes).unwrap();
+        }
         t.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn a_mac_tarball_inside_the_zip_is_unpacked() {
+        let from = tmp("mac-wrapped-tar");
+        let inner = tar_gz_of(&[("Game.app/Contents/Info.plist", b"info"), ("Game.app/Contents/MacOS/Game", b"program")]);
+        fs::write(from.join("Game.tar.gz"), inner).unwrap();
+        let out = unwrap_inner_archive(from.clone(), &from, "macos").unwrap();
+        assert!(out.join("Game.app/Contents/MacOS/Game").is_file());
+    }
+
+    /// play.sh in a .tar.gz, which says it can run.
+    #[cfg(unix)]
+    fn script_game() -> Vec<u8> {
+        tar_gz_of(&[("play.sh", b"#!/bin/sh\n"), ("data.bin", b"data")])
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_game_that_starts_with_a_script_is_unpacked() {
+        let from = tmp("mac-wrapped-script");
+        fs::write(from.join("Game.tar.gz"), script_game()).unwrap();
+        let out = unwrap_inner_archive(from.clone(), &from, "macos").unwrap();
+        assert!(out.join("play.sh").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_script_beside_the_inner_archive_does_not_keep_it_packed_on_a_mac() {
+        use std::os::unix::fs::PermissionsExt;
+        let from = tmp("mac-beside-script");
+        fs::write(from.join("Game.tar.gz"), script_game()).unwrap();
+        fs::write(from.join("install.sh"), b"#!/bin/sh\n").unwrap();
+        fs::set_permissions(from.join("install.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+        let out = unwrap_inner_archive(from.clone(), &from, "macos").unwrap();
+        assert!(out.join("play.sh").is_file());
+    }
+
+    #[test]
+    fn a_damaged_archive_says_it_could_not_be_unpacked() {
+        let d = tmp("damaged");
+        let mut packed = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        packed.start_file("game.z64", stored).unwrap();
+        packed.write_all(b"the game").unwrap();
+        let mut bytes = packed.finish().unwrap().into_inner();
+        let at = bytes.windows(8).position(|w| w == b"the game").unwrap();
+        bytes[at] = b'T';
+        fs::write(d.join("copy.zip"), bytes).unwrap();
+        let got = unpack(&d.join("copy.zip"), &d.join("copy"), &d.join("stage")).unwrap_err().to_string();
+        assert!(got.starts_with("Couldn't unpack it: ") && got.contains("checksum"), "{got}");
+    }
+
+    #[test]
+    fn a_disk_error_keeps_the_code_the_window_looks_for() {
+        let got = couldnt_unpack(Error::Io(io::Error::from_raw_os_error(32))).to_string();
+        assert!(got.starts_with("Couldn't unpack it: ") && got.ends_with("(os error 32)"), "{got}");
+    }
+
+    #[test]
+    fn an_error_with_its_own_words_is_not_said_twice() {
+        assert_eq!(couldnt_unpack(cant_unpack("no zip")).to_string(), "Couldn't unpack it: no zip");
+    }
+
+    #[test]
+    fn a_mac_archive_with_no_program_in_it_stays_packed() {
+        let from = tmp("mac-wrapped-rom");
+        fs::write(from.join("copy.zip"), zip_of(&[("game.z64", b"rom")])).unwrap();
+        let out = unwrap_inner_archive(from.clone(), &from, "macos").unwrap();
+        assert!(out.join("copy.zip").is_file());
+    }
+
+    #[test]
+    fn a_tarball_packed_on_a_mac_is_unwrapped_like_any_other() {
+        let d = tmp("finder-tar");
+        let packed = tar_gz_of(&[(".DS_Store", b"finder"), ("._Game", b"finder"), ("Game/play.sh", b"#!/bin/sh\n")]);
+        fs::write(d.join("Game.tar.gz"), packed).unwrap();
+        let staged = stage(&d.join("Game.tar.gz"), &d.join("stage")).unwrap();
+        assert_eq!(staged.files, paths(&["play.sh"]));
+    }
+
+    #[test]
+    fn a_7z_packed_on_a_mac_is_unwrapped_like_any_other() {
+        let d = tmp("finder-7z");
+        put(&d.join("src/Game/play.sh"), 20);
+        put(&d.join("src/.DS_Store"), 20);
+        sevenz_rust::compress_to_path(d.join("src"), d.join("Game.7z")).unwrap();
+        let staged = stage(&d.join("Game.7z"), &d.join("stage")).unwrap();
+        assert_eq!(staged.files, paths(&["play.sh"]));
+        assert_eq!(fs::read(staged.root.join("play.sh")).unwrap(), vec![7u8; 20]);
+    }
+
+    /// An archive of more files than a mod may have. All but one have a name that's never written,
+    /// so the test doesn't fill the disk either.
+    fn more_files_than_a_mod() -> Vec<u8> {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let o = zip::write::SimpleFileOptions::default();
+        for n in 0..100_000 {
+            z.start_file(format!("../{n}"), o).unwrap();
+        }
+        z.start_file("play.sh", o).unwrap();
+        z.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn a_game_has_no_limit_on_what_it_unpacks_to() {
+        let d = tmp("big-game");
+        // A .rar goes by its first bytes, so the zip in this one is read as one.
+        fs::write(d.join("Game.rar"), more_files_than_a_mod()).unwrap();
+        let staged = stage(&d.join("Game.rar"), &d.join("stage")).unwrap();
+        assert_eq!(staged.files, paths(&["play.sh"]));
+    }
+
+    #[test]
+    fn a_mod_with_too_many_files_is_refused() {
+        let d = tmp("big-mod");
+        fs::write(d.join("mod.zip"), more_files_than_a_mod()).unwrap();
+        let got = crate::gamebanana::extract(&d.join("mod.zip"), &d.join("out"));
+        assert_eq!(got.unwrap_err().to_string(), Room::too_big().to_string());
+    }
+
+    #[test]
+    fn an_archive_with_too_many_bytes_is_stopped() {
+        let d = tmp("big-bytes");
+        fs::write(d.join("mod.zip"), zip_of(&[("a", b"1234"), ("b", b"5678")])).unwrap();
+        let unpack = |bytes| unzip(&d.join("mod.zip"), &d.join("out"), &mut Room { bytes, files: 9 });
+        assert!(unpack(8).is_ok());
+        assert_eq!(unpack(7).unwrap_err().to_string(), Room::too_big().to_string());
     }
 
     /// A Linux release's zip with `files` in it, staged the way an install does.
@@ -2536,7 +2823,7 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn a_linux_tarball_inside_the_zip_is_unpacked() {
-        let inner = tar_gz_of("Game", b"#!/bin/sh\n");
+        let inner = tar_gz_of(&[("Game", b"#!/bin/sh\n")]);
         let staged = staged_linux_zip("wrapped-tar", &[("Game.tar.gz", &inner)]);
         assert_eq!(staged.files, vec![PathBuf::from("Game")]);
         assert_eq!(find_exe(&staged.root, "linux", &["Game"]), Some(PathBuf::from("Game")));
@@ -2553,7 +2840,7 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn files_beside_the_inner_tarball_stay_with_the_game() {
-        let inner = tar_gz_of("Game", b"#!/bin/sh\n");
+        let inner = tar_gz_of(&[("Game", b"#!/bin/sh\n")]);
         let mut staged = staged_linux_zip("wrapped-beside", &[("README.md", b"read me"), ("Game.tar.gz", &inner)]);
         staged.files.sort();
         assert_eq!(staged.files, vec![PathBuf::from("Game"), PathBuf::from("README.md")]);
@@ -2810,7 +3097,7 @@ mod tests {
     fn linux_programs_from_a_zip_made_on_windows_can_run() {
         let d = tmp("linux-zip-modes");
         fs::write(d.join("Harbor.zip"), linux_zip_from_windows()).unwrap();
-        unzip(&d.join("Harbor.zip"), &d.join("out")).unwrap();
+        unzip(&d.join("Harbor.zip"), &d.join("out"), &mut Room::endless()).unwrap();
         mark_linux_programs(&d.join("out"));
         assert_eq!(that_can_run(&d.join("out")), ["Harbor", "bin/server", "play"]);
         assert_eq!(find_exe(&d.join("out"), "linux", &["Harbor"]), Some(PathBuf::from("Harbor")));
@@ -2833,7 +3120,7 @@ mod tests {
     fn a_linux_game_installs_with_its_program_from_a_zip_or_a_7z() {
         let d = tmp("linux-install-modes");
         fs::write(d.join("Harbor.zip"), linux_zip_from_windows()).unwrap();
-        unzip(&d.join("Harbor.zip"), &d.join("src")).unwrap();
+        unzip(&d.join("Harbor.zip"), &d.join("src"), &mut Room::endless()).unwrap();
         sevenz_rust::compress_to_path(d.join("src"), d.join("Harbor.7z")).unwrap();
         for file in ["Harbor.zip", "Harbor.7z"] {
             let game = d.join(file).with_extension("game");
@@ -2987,6 +3274,26 @@ mod tests {
         let entrypoint = fs::read_link(staged.root.join("entrypoint")).unwrap();
         assert_eq!(entrypoint, Path::new(crate::appimage::tests::NIX_ENTRYPOINT));
         assert_eq!(fs::read_link(staged.root.join("lib/libgi.so")).unwrap(), Path::new("libgi.so.1"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_apprun_that_is_a_link_is_offered_to_the_player() {
+        let d = tmp("pick-linked-apprun");
+        fs::create_dir_all(d.join("usr/bin")).unwrap();
+        fs::write(d.join("usr/bin/game"), b"\x7fELF").unwrap();
+        std::os::unix::fs::symlink("usr/bin/game", d.join("AppRun")).unwrap();
+        assert!(programs_to_pick(&d, "linux", &["Game"]).contains(&PathBuf::from("AppRun")));
+    }
+
+    #[test]
+    fn programs_to_pick_from_are_in_the_order_of_their_names() {
+        let d = tmp("pick-order");
+        for name in ["Delta.exe", "alpha.exe", "Echo.exe", "Bravo.exe", "Charlie.exe"] {
+            fs::write(d.join(name), b"MZ").unwrap();
+        }
+        let list = programs_to_pick(&d, "windows", &["Game"]);
+        assert_eq!(list, ["alpha.exe", "Bravo.exe", "Charlie.exe", "Delta.exe", "Echo.exe"].map(PathBuf::from));
     }
 
     #[cfg(target_os = "linux")]
@@ -3636,7 +3943,7 @@ mod mac_archive_tests {
         let bytes = archive(&[], &[("a", "."), ("b", "a/.."), ("b/escaped/probe", ".")]);
         fs::write(d.join("game.zip"), bytes).unwrap();
         fs::create_dir(d.join("stage")).unwrap();
-        assert!(unzip(&d.join("game.zip"), &d.join("stage")).is_err());
+        assert!(unzip(&d.join("game.zip"), &d.join("stage"), &mut Room::endless()).is_err());
         assert!(!d.join("escaped").exists(), "reject the chain before creating any outside path");
     }
 

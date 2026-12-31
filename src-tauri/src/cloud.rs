@@ -12,7 +12,7 @@
 
 use crate::library::Installed;
 use crate::saves::{self, Spot};
-use crate::{catalog, App, Error};
+use crate::{catalog, notice, App, Error};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -78,7 +78,7 @@ fn load(dir: &Path) -> Option<Account> {
     } else if cfg!(windows) && !a.token.is_empty() {
         // Only Windows has a credential store. A plain token is already the saved format on
         // Linux and macOS, so reading it must not rewrite the account every time.
-        store_locked(dir, Some(&a));
+        store_locked(dir, &a);
     }
     Some(a).filter(|a| !a.token.is_empty())
 }
@@ -88,37 +88,44 @@ pub fn token(dir: &Path) -> Option<String> {
     load(dir).map(|a| a.token)
 }
 
-fn store(dir: &Path, a: Option<&Account>) {
+fn store(dir: &Path, a: &Account) {
     let _guard = ACCOUNT_FILE.lock().unwrap();
     store_locked(dir, a);
 }
 
+/// Takes the sign-in off this PC, then tells the window. While its file can't be removed the player
+/// is still signed in, so nothing is told and the reason comes back.
+fn sign_out_here(dir: &Path, tell: impl FnOnce()) -> Res<()> {
+    {
+        let _guard = ACCOUNT_FILE.lock().unwrap();
+        match std::fs::remove_file(file(dir)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+        let _ = std::fs::remove_file(dir.join("account.json.tmp"));
+        crate::secret::forget();
+    }
+    tell();
+    Ok(())
+}
+
 /// The caller holds ACCOUNT_FILE, including during migration from load().
-fn store_locked(dir: &Path, a: Option<&Account>) {
-    match a {
-        Some(a) => {
-            let mut keep = a.clone();
-            if let Some(s) = crate::secret::seal(&a.token) {
-                keep.sealed = s;
-                keep.token = String::new();
-            } else {
-                keep.sealed = String::new();
-            }
-            // Replace only after a complete private copy exists. A stopped or failed write must
-            // leave the previous sign-in intact; ACCOUNT_FILE also protects this staging path.
-            let temp = dir.join("account.json.tmp");
-            let saved = crate::secret::write_private(&temp, &serde_json::to_vec_pretty(&keep).unwrap_or_default())
-                .and_then(|_| std::fs::rename(&temp, file(dir)));
-            if let Err(e) = saved {
-                let _ = std::fs::remove_file(&temp);
-                crate::trail::note(format!("Account: couldn't save sign-in ({e})"));
-            }
-        }
-        None => {
-            let _ = std::fs::remove_file(file(dir));
-            let _ = std::fs::remove_file(dir.join("account.json.tmp"));
-            crate::secret::forget();
-        }
+fn store_locked(dir: &Path, a: &Account) {
+    let mut keep = a.clone();
+    if let Some(s) = crate::secret::seal(&a.token) {
+        keep.sealed = s;
+        keep.token = String::new();
+    } else {
+        keep.sealed = String::new();
+    }
+    // Replace only after a complete private copy exists. A stopped or failed write must
+    // leave the previous sign-in intact; ACCOUNT_FILE also protects this staging path.
+    let temp = dir.join("account.json.tmp");
+    let saved = crate::secret::write_private(&temp, &serde_json::to_vec_pretty(&keep).unwrap_or_default())
+        .and_then(|_| std::fs::rename(&temp, file(dir)));
+    if let Err(e) = saved {
+        let _ = std::fs::remove_file(&temp);
+        crate::trail::note(format!("Account: couldn't save sign-in ({e})"));
     }
 }
 
@@ -172,11 +179,11 @@ fn still_signed_in_as(dir: &Path, a: &Account, id: &str) -> bool {
 }
 
 /// The website said this PC's token is no good any more (signed out from the website).
-fn forget(app: &AppHandle) {
-    let st = app.state::<App>();
-    store(&st.dir, None);
-    forget_peeks();
-    let _ = app.emit("account", json!({"signedIn": false}));
+fn forget(app: &AppHandle) -> Res<()> {
+    sign_out_here(&app.state::<App>().dir, || {
+        forget_peeks();
+        let _ = app.emit("account", json!({"signedIn": false}));
+    })
 }
 
 /// Cloud saves paused on the site (it answered 423), or not reachable for them (403, a block in
@@ -295,7 +302,9 @@ async fn answer(app: &AppHandle, r: reqwest::Response, asked: &str) -> Res<Value
     let signed_out = r.status().as_u16() == 401;
     let said = read_answer(r, asked).await;
     if signed_out {
-        forget(app);
+        if let Err(e) = forget(app) {
+            crate::trail::note(format!("Account: couldn't remove the sign-in ({e})"));
+        }
     }
     said
 }
@@ -458,8 +467,8 @@ pub async fn playtime_pull(app: AppHandle) -> Res<Value> {
 #[tauri::command]
 pub async fn playtime_reset(app: AppHandle, id: String) -> Res<Value> {
     let st = app.state::<App>();
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if crate::is_running(&st, &id) {
+        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
     let ids = st.lib.lock().unwrap().reset_play(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     st.save();
@@ -679,7 +688,7 @@ pub async fn account_poll(app: AppHandle) -> Res<Value> {
             crate::trail::note("Account: signed in, but the website gave no account id");
         }
         let st = app.state::<App>();
-        store(&st.dir, Some(&Account { token, user: user.clone(), ..Default::default() }));
+        store(&st.dir, &Account { token, user: user.clone(), ..Default::default() });
         forget_peeks();
         *LINK.lock().unwrap() = None;
         let _ = app.emit("account", json!({"signedIn": true, "user": user}));
@@ -721,7 +730,7 @@ pub async fn account_state(app: AppHandle, fresh: bool) -> Res<Value> {
             if user.uid.is_empty() {
                 user.uid = a.user.uid.clone();
             }
-            store(&st.dir, Some(&Account { token: a.token, user: user.clone(), ..Default::default() }));
+            store(&st.dir, &Account { token: a.token, user: user.clone(), ..Default::default() });
             Ok(json!({"signedIn": true, "user": user, "used": v.pointer("/saves/used"), "quota": v.pointer("/saves/quota")}))
         }
         Err(Error::Net(_)) => Ok(json!({"signedIn": true, "user": a.user, "offline": true, "why": why})),
@@ -733,8 +742,7 @@ pub async fn account_state(app: AppHandle, fresh: bool) -> Res<Value> {
 #[tauri::command]
 pub async fn account_signout(app: AppHandle) -> Res<()> {
     let _ = post(&app, "signout", json!({}), true).await;
-    forget(&app);
-    Ok(())
+    forget(&app)
 }
 
 // ---------- a game's saves ----------
@@ -1564,6 +1572,21 @@ fn retry_pending_later(app: &AppHandle) {
     });
 }
 
+/// A copy of the saves as they are now, if anything changed, and those saves. A copy that isn't whole
+/// stays on this PC (saves::Copy::whole). For a place too big to look through the game's page says so.
+async fn copy_now(st: &App, id: &str, g: &Installed, spots: &[saves::Spot]) -> Res<(Option<saves::Copy>, saves::Current)> {
+    let (dir, id, g, spots) = (st.dir.clone(), id.to_string(), g.clone(), spots.to_vec());
+    let syncs = g.cloud == Some(true) && signed_in(&st.dir);
+    blocking(move || {
+        let now = saves::current(&spots, &g);
+        if syncs {
+            note_folders(&dir, &id, &spots, &now.3);
+        }
+        let copy = saves::backup_current(&dir, &id, &spots, &g, &now, &[])?;
+        Ok((copy, now))
+    }).await?
+}
+
 /// After a session (and from "Back up now"): a new copy if anything changed, sent up when cloud
 /// saves are on. Returns the new copy, if there is one.
 pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>> {
@@ -1574,12 +1597,14 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
     let spots = spots_of(&st, id, &g);
     // Without access the session stays open, and is finished once access is given.
     reach(&spots, &g).await?;
-    let (dir, id2, g2) = (st.dir.clone(), id.to_string(), g.clone());
     // The copy ends the session's wait (saves::backup); one that fails to go up is kept as pending.
-    let copy = blocking(move || saves::backup(&dir, &id2, &spots, &g2)).await?;
-    note_copy(&st.dir, id, &g, copy.as_ref().err());
-    let copy = copy?;
+    let copied = copy_now(&st, id, &g, &spots).await;
+    note_copy(&st.dir, id, &g, copied.as_ref().err());
+    let (copy, (_, _, _, too_big)) = copied?;
     if g.cloud == Some(true) && signed_in(&st.dir) {
+        if !too_big.is_empty() && first_time_paused(id) {
+            let _ = app.emit("toast", sync_paused(&spots));
+        }
         if let Some(l) = newest_unsent(&st.dir, id, &g) {
             if let Err(e) = upload(app, id, &l.name).await {
                 let too_big = e.to_string().starts_with("This save is too big");
@@ -1886,9 +1911,8 @@ pub(crate) fn reserve_sync(st: &App, id: &str) -> Res<crate::Starting> {
     folder_free(st, id)?;
     let install = crate::recomp_of(st, id);
     let mut starting = crate::STARTING.lock().unwrap();
-    if starting.contains(&install) || st.running.lock().unwrap().contains_key(&install)
-        || st.pids.lock().unwrap().contains_key(&install) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if let Some(why) = crate::in_use(st, id, &install, &starting) {
+        return Err(Error::Msg(why.into()));
     }
     starting.push(install.clone());
     Ok(crate::Starting(install))
@@ -1900,7 +1924,7 @@ async fn upload_current(app: &AppHandle, id: &str, g: Installed, spots: Vec<Spot
     let id2 = id.to_string();
     let copy = blocking(move || {
         saves::backup(&dir, &id2, &spots, &g)?;
-        saves::list(&dir, &id2, &g).into_iter().next().filter(|c| c.hash == hash)
+        saves::list(&dir, &id2, &g).into_iter().next().filter(|c| c.hash == hash && c.whole)
             .ok_or_else(|| Error::Msg("The saves changed. Try syncing again.".into()))
     }).await??;
     // A player can choose a save that was backed up before the current cloud copy.
@@ -1915,6 +1939,10 @@ async fn upload_current(app: &AppHandle, id: &str, g: Installed, spots: Vec<Spot
 /// A save place too big to look through stops this game's sync: kept so its page says so on
 /// every launch, not only in the once-per-launch toast. Cleared by the first check that finds
 /// every place readable again.
+fn note_folders(dir: &Path, id: &str, spots: &[saves::Spot], too_big: &[usize]) {
+    note_folder_too_big(dir, id, (!too_big.is_empty()).then(|| sync_paused(spots).into()));
+}
+
 fn note_folder_too_big(dir: &Path, id: &str, why: Option<String>) {
     let mut s = saves::state(dir, id);
     let was = s.problem.as_ref().is_some_and(|p| p.kind == "too-big-folder");
@@ -2026,9 +2054,8 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     // A save place was too big to look through, so what this PC has there is unknown, not missing.
     // A cloud copy put in place now could be older than the saves there and replace them. That
     // holds even when other places had saves: the copy writes into every place it holds.
+    note_folders(&st.dir, &id, &spots, &too_big);
     if !too_big.is_empty() {
-        let paused = sync_paused(&spots);
-        note_folder_too_big(&st.dir, &id, Some(paused.into()));
         if manual {
             return Err(saves::too_big_error(&g, &spots, &too_big));
         }
@@ -2036,11 +2063,10 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         if clean_by.is_some() {
             crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place is too big to look through"));
         } else if first_time_paused(&id) {
-            let _ = app.emit("toast", paused);
+            let _ = app.emit("toast", sync_paused(&spots));
         }
         return Ok(json!({"action": "play"}));
     }
-    note_folder_too_big(&st.dir, &id, None);
     let s = saves::state(&st.dir, &id);
     let Some(top) = top else {
         if local.is_empty() {
@@ -2203,7 +2229,11 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
         let spots = spots_of(&st, &id, &g);
         reach(&spots, &g).await?;
         let (g2, spots2) = (g.clone(), spots.clone());
-        let (entries, infos, hash, _) = blocking(move || saves::current(&spots2, &g2)).await?;
+        let (entries, infos, hash, too_big) = blocking(move || saves::current(&spots2, &g2)).await?;
+        note_folders(&st.dir, &id, &spots, &too_big);
+        if !too_big.is_empty() {
+            return Err(saves::too_big_error(&g, &spots, &too_big));
+        }
         if hash != local_hash || entries.len() != infos.len() {
             return Err(changed());
         }
@@ -2452,11 +2482,12 @@ fn upload_candidate(dir: &Path, id: &str, g: &Installed, running: bool) -> Res<O
 /// The newest copy, if it's the current save and the cloud doesn't have it. After a restore the
 /// newest archive can be the save the player replaced: sending it would make it the cloud's newest.
 /// It can also be what a restore found in a folder the game doesn't use anymore. While the note names
-/// no current save, no copy is known to be it.
+/// no current save, no copy is known to be it. One that isn't whole never goes up: another PC would
+/// take the saves it's without away.
 fn newest_unsent(dir: &Path, id: &str, g: &Installed) -> Option<saves::Copy> {
     let s = saves::state(dir, id);
     let latest = saves::list(dir, id, g).into_iter().next()?;
-    if latest.hash == s.synced_hash {
+    if latest.hash == s.synced_hash || !latest.whole {
         return None;
     }
     if latest.hash != s.last_hash {
@@ -2476,7 +2507,7 @@ pub async fn saves_upload_now(app: AppHandle, id: String) -> Res<Value> {
     if g.cloud != Some(true) || !signed_in(&st.dir) {
         return Err(Error::Msg("Turn on cloud saves for this game first.".into()));
     }
-    let running = st.running.lock().unwrap().contains_key(&id);
+    let running = crate::is_running(&st, &id);
     let r: Res<()> = crate::net::now(async {
         {
             let _busy = busy().await?;
@@ -2484,8 +2515,11 @@ pub async fn saves_upload_now(app: AppHandle, id: String) -> Res<Value> {
             if !running {
                 let spots = spots_of(&st, &id, &g);
                 reach(&spots, &g).await?;
-                let (dir, id2, g2) = (st.dir.clone(), id.clone(), g.clone());
-                blocking(move || saves::backup(&dir, &id2, &spots, &g2)).await??;
+                let (_, now) = copy_now(&st, &id, &g, &spots).await?;
+                if !now.3.is_empty() {
+                    return Err(saves::too_big_error(&g, &spots, &now.3));
+                }
+                saves::all_read(&now)?;
             }
             if let Some(l) = upload_candidate(&st.dir, &id, &g, running)? {
                 if let Err(e) = upload(&app, &id, &l.name).await {
@@ -2588,8 +2622,8 @@ fn overview(st: &App) -> Value {
 #[tauri::command]
 pub async fn saves_backup(app: AppHandle, id: String) -> Res<Option<saves::Copy>> {
     let st = app.state::<App>();
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if crate::is_running(&st, &id) {
+        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
     // Asked for by hand: "nothing changed" would hide that nothing is looked at.
     let g = game(&st, &id)?;
@@ -2925,8 +2959,8 @@ pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -
 #[tauri::command]
 pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: Option<String>) -> Res<usize> {
     let st = app.state::<App>();
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if crate::is_running(&st, &id) {
+        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
     folder_free(&st, &id)?;
     let _busy = BUSY.lock().await;
@@ -3191,7 +3225,7 @@ pub fn watch_inbox(app: AppHandle) {
                         if hidden {
                             for i in &fresh {
                                 let name = i.get("name").and_then(Value::as_str).unwrap_or("A game");
-                                crate::ingame::notify(&app, &format!("{name} is installing"), "Sent from recomplauncher.com.");
+                                crate::ingame::notify(&app, &notice::fill("{name} is installing", &[("name", name)]), &notice::word("Sent from recomplauncher.com."));
                             }
                         }
                         let _ = app.emit("inbox", json!({"items": fresh}));
@@ -3445,14 +3479,32 @@ mod account_tests {
     }
 
     #[test]
+    fn a_sign_in_that_cant_be_removed_isnt_told_as_signed_out() {
+        let dir = AccountDir::new();
+        // A folder in its place can't be removed as a file, on any system and for any user.
+        std::fs::create_dir(file(&dir.0)).unwrap();
+        let told = std::cell::Cell::new(false);
+        assert!(sign_out_here(&dir.0, || told.set(true)).is_err());
+        assert!(!told.get());
+    }
+
+    #[test]
+    fn a_sign_in_that_is_gone_already_counts_as_signed_out() {
+        let dir = AccountDir::new();
+        let told = std::cell::Cell::new(false);
+        sign_out_here(&dir.0, || told.set(true)).unwrap();
+        assert!(told.get());
+    }
+
+    #[test]
     fn a_failed_account_replacement_keeps_the_previous_sign_in() {
         let dir = AccountDir::new();
         let mut account = Account { token: "previous-token".into(), ..Default::default() };
-        store(&dir.0, Some(&account));
+        store(&dir.0, &account);
         // A blocked staging path simulates a failed write without relying on user permissions.
         std::fs::create_dir(dir.0.join("account.json.tmp")).unwrap();
         account.token = "new-token".into();
-        store(&dir.0, Some(&account));
+        store(&dir.0, &account);
         assert_eq!(token(&dir.0).as_deref(), Some("previous-token"));
     }
 
@@ -3460,7 +3512,7 @@ mod account_tests {
     fn concurrent_account_refreshes_do_not_lose_the_sign_in() {
         let dir = AccountDir::new();
         let account = Account { token: "test-token".into(), user: User { uid: "42".into(), username: "Player".into(), ..Default::default() }, ..Default::default() };
-        store(&dir.0, Some(&account));
+        store(&dir.0, &account);
         let start = std::sync::Barrier::new(8);
         let missing = AtomicUsize::new(0);
         std::thread::scope(|scope| {
@@ -3472,7 +3524,7 @@ mod account_tests {
                         if worker % 2 == 0 {
                             let mut refreshed = account.clone();
                             refreshed.user.avatar = "a".repeat(4096 + worker * 31 + turn);
-                            store(path, Some(&refreshed));
+                            store(path, &refreshed);
                         }
                         if token(path).as_deref() != Some("test-token") {
                             missing.fetch_add(1, Ordering::Relaxed);
@@ -3545,6 +3597,45 @@ mod child_retry_tests {
     #[test]
     fn one_game_of_several_gets_no_short_wait() {
         assert_eq!(short_wait(games(), "series--first"), None);
+    }
+
+    #[test]
+    fn every_game_of_a_pack_runs_while_one_of_them_does() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        assert!(!crate::is_running(st, "series--first"));
+        // Kept under the pack's id, whichever of its games was started.
+        st.running.lock().unwrap().insert("series".into(), tokio::sync::oneshot::channel().0);
+        assert!(crate::is_running(st, "series--first"));
+        assert!(crate::is_running(st, "series--second"));
+    }
+
+    #[test]
+    fn a_sync_says_close_the_game_only_while_it_runs() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        st.running.lock().unwrap().insert("series".into(), tokio::sync::oneshot::channel().0);
+        let Err(Error::Msg(why)) = reserve_sync(st, "series") else { panic!("the sync went ahead") };
+        assert_eq!(why, crate::CLOSE_FIRST);
+    }
+
+    #[test]
+    fn a_sync_waits_until_a_game_told_to_close_has_ended() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        st.pids.lock().unwrap().insert("series".into(), 42);
+        let Err(Error::Msg(why)) = reserve_sync(st, "series") else { panic!("the sync went ahead") };
+        assert_eq!(why, crate::CLOSE_FIRST);
+    }
+
+    #[test]
+    fn a_second_sync_says_the_saves_are_being_checked() {
+        // Its own id: STARTING is shared by every test.
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        let _first = reserve_sync(st, "synced-twice").unwrap();
+        let Err(Error::Msg(why)) = reserve_sync(st, "synced-twice") else { panic!("the second sync went ahead") };
+        assert_eq!(why, crate::STARTING_OR_SAVES);
     }
 
     #[test]
@@ -4074,7 +4165,7 @@ mod status_tests {
     }
 
     fn copy_made(when: u64, hash: &str) -> saves::Copy {
-        saves::Copy { name: format!("{when}.zip"), when, size: 1, files: 1, hash: hash.into(), device: String::new(), played: 0 }
+        saves::Copy { name: format!("{when}.zip"), when, size: 1, files: 1, hash: hash.into(), device: String::new(), played: 0, whole: true }
     }
 
     #[test]
@@ -4257,7 +4348,7 @@ mod status_tests {
 
     #[test]
     fn nothing_waits_without_a_queued_copy() {
-        let local = vec![saves::Copy { name: "200.zip".into(), when: 200, size: 1, files: 1, hash: "b".into(), device: String::new(), played: 0 }];
+        let local = vec![saves::Copy { name: "200.zip".into(), when: 200, size: 1, files: 1, hash: "b".into(), device: String::new(), played: 0, whole: true }];
         let s = saves::State { synced_hash: "a".into(), ..Default::default() };
         assert_eq!(waiting_copies(&local, &s), 0);
     }
@@ -4622,6 +4713,14 @@ mod put_back_tests {
             Sent { copy, archive: self.archive(&made) }
         }
 
+        /// A session, and the copy the launcher sends up after it, if any.
+        fn sends_what_goes_up(&self, text: &str) -> Option<Sent> {
+            self.plays(text);
+            let up = newest_unsent(&self.app, "g", &self.game)?;
+            let copy = CloudCopy { v: "1".into(), hash: up.hash.clone(), made: up.when, ..Default::default() };
+            Some(Sent { copy, archive: self.archive(&up) })
+        }
+
         fn synced_with(&self, c: &CloudCopy) {
             let mut s = saves::state(&self.app, "g");
             s.mark_synced(&c.hash, c.made, &c.device);
@@ -4776,6 +4875,67 @@ mod put_back_tests {
 
         assert_eq!(saves::list(&pc.app, "g", &pc.game).len(), 1);
         assert!(newest_unsent(&pc.app, "g", &pc.game).is_none());
+    }
+
+    /// One of this PC's two save folders gets too big to look through, and a second PC takes what
+    /// goes up from here.
+    #[test]
+    fn a_second_pc_keeps_its_saves_when_a_folder_is_too_big_on_this_one() {
+        let dir = Folder::new("left-out");
+        let (mut desk, mut deck) = (Pc::new(&dir, "desk"), Pc::new(&dir, "deck"));
+        desk.saves_in(&["{install}/save", "{install}/more"]);
+        deck.saves_in(&["{install}/save", "{install}/more"]);
+        let other = deck.game.path.join("more/other.sav");
+        std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+        std::fs::write(&other, "other").unwrap();
+        deck.plays("on the deck");
+
+        crate::saves::tests::fill_past_the_limit(&desk.game.path.join("more"));
+        let sent = desk.sends_what_goes_up("on the desk");
+        if let Some(sent) = &sent {
+            deck.takes(sent, sent);
+        }
+
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "other");
+        assert_eq!(saves::list(&desk.app, "g", &desk.game).len(), 1, "its copy stays on the PC that made it");
+    }
+
+    /// Something still holds one of this PC's two saves right after the session, and a second PC takes
+    /// what goes up from here.
+    #[cfg(unix)]
+    #[test]
+    fn a_second_pc_keeps_its_saves_when_one_cant_be_read_on_this_one() {
+        let dir = Folder::new("unread");
+        let (desk, deck) = (Pc::new(&dir, "desk"), Pc::new(&dir, "deck"));
+        let second = |pc: &Pc| pc.slot().with_file_name("slot2.sav");
+        for pc in [&desk, &deck] {
+            std::fs::create_dir_all(pc.slot().parent().unwrap()).unwrap();
+            std::fs::write(second(pc), "slot 2").unwrap();
+        }
+        deck.plays("on the deck");
+
+        crate::saves::tests::while_unreadable(&second(&desk), || {
+            if let Some(sent) = desk.sends_what_goes_up("on the desk") {
+                deck.takes(&sent, &sent);
+            }
+            assert_eq!(std::fs::read_to_string(second(&deck)).unwrap(), "slot 2");
+            assert_eq!(saves::list(&desk.app, "g", &desk.game).len(), 1, "its copy stays on the PC that made it");
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_next_look_makes_a_whole_copy_that_goes_up() {
+        let dir = Folder::new("unread-then-read");
+        let desk = Pc::new(&dir, "desk");
+        let second = desk.slot().with_file_name("slot2.sav");
+        std::fs::create_dir_all(second.parent().unwrap()).unwrap();
+        std::fs::write(&second, "slot 2").unwrap();
+        crate::saves::tests::while_unreadable(&second, || assert!(desk.sends_what_goes_up("played").is_none()));
+
+        assert!(desk.sends_what_goes_up("played").is_some());
+
+        assert_eq!(saves::list(&desk.app, "g", &desk.game)[0].files, 2);
     }
 
     #[test]

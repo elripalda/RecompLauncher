@@ -51,7 +51,8 @@ const allTicked = (rows) => rows.every((f) => f.on || f.have);
 const tickAll = (rows, on) => rows.forEach((f) => { if (!f.have) f.on = on; });
 // Under a game's name: its console and its file, so two copies of one game can be told apart.
 function foundLine(f) {
-  const file = String(f.file).split(/[\\/]/).pop();
+  // Only on Windows does a backslash stand between folders: elsewhere it's a letter of a name.
+  const file = String(f.file).split(S.os === 'windows' ? /[\\/]/ : '/').pop();
   return [f.have ? t('Already in your Library') : '', f.console ? originName(f.console) : '', file].filter(Boolean).join(' · ');
 }
 

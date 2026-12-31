@@ -16,9 +16,9 @@ const fileRows = (inst, signedIn, ui = {}) => {
 // The rows of the Updates card, with the game's updates paused or not (and Settings → Update All
 // Games Automatically and Build All Games Again After Updates off).
 const updateRows = (inst, held) => {
-  const run = new Function('S', 't', 'esc', 'hostName', 'fmtB', 'heldIds', 'autoUpdateAll', 'autoUpdates', 'twoBuilds', 'rebuildAll', `${fn(app, 'manageUpdateRows')}; return manageUpdateRows;`);
+  const run = new Function('S', 't', 'esc', 'hostName', 'fmtB', 'isHeld', 'autoUpdateAll', 'autoUpdates', 'twoBuilds', 'rebuildAll', `${fn(app, 'manageUpdateRows')}; return manageUpdateRows;`);
   const no = () => false;
-  return run({ easy: new Set(), setup: {} }, same, same, () => 'GitHub', String, () => new Set(held ? ['g'] : []), no, () => !!inst.auto_update, no, no)('g', inst).join('');
+  return run({ easy: new Set(), setup: {} }, same, same, () => 'GitHub', String, () => held, no, () => !!inst.auto_update, no, no)('g', inst).join('');
 };
 const GAME = { path: 'F:\\Library\\hydro', repo: 'dev/hydro', tag: 'v1.3.0' };
 
@@ -37,7 +37,7 @@ test('the menu keeps what no tab has', () => {
 });
 
 test('Uninstall stays in the menu of an installed game, last and in red', () => {
-  assert.match(fn(app, 'gameMenu'), /\.\.\.\(g && !g\.added && st !== 'uninstalling' \? \['-', \{ act: 'uninstall', id, label: t\('Uninstall…'\), cls: 'danger', icon: 'bin' \}\] : \[\]\),\n  \];/);
+  assert.match(fn(app, 'gameMenu'), /\.\.\.\(g && !g\.added && canUninstall\(id\) \? \['-', \{ act: 'uninstall', id, label: t\('Uninstall…'\), cls: 'danger', icon: 'bin' \}\] : \[\]\),\n  \];/);
 });
 
 // One submenu of the game's menu, from its label to its closing bracket.
@@ -91,7 +91,7 @@ test('a menu row with nothing new has no dot', () => {
 test('the setup window marks the Extras step when it has new options', () => {
   const steps = fs.readFileSync(path.join(__dirname, '../ui/setup-steps.js'), 'utf8');
   assert.match(steps, /\$\{s\.id === 'extras' && m\.fresh\.length \? ' new' : ''\}/);
-  assert.match(steps, /const fresh = opts\.filter\(\(o\) => o\.new && \(su\.copy \|\| su\.inputs_ready\)\);/);
+  assert.match(steps, /const fresh = addedPrepOpts\(su\);/);
 });
 
 test('Customize is called Edit Name and Artwork', () => {

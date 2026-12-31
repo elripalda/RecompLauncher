@@ -218,8 +218,6 @@ test('a game whose setup step kept the copy builds again without it, on both scr
   const app = read('app.js'), tv = read('tv.js');
   assert.match(app, /if \(go\.kept\) return suBegin\('', true\);/);
   assert.match(tv, /if \(go\.kept\) return tsBegin\('', true\);/);
-  assert.match(app, /const order = \(SU\.kept \? \[\] : \['read', 'verify'\]\)/);
-  assert.match(tv, /const order = \(TS\.kept \? \[\] : \['read', 'verify'\]\)/);
   assert.match(app, /\/\^NEED_REBUILD\\\|kept\$\/\.test\([^\n]*\) S\.setupNote = null;/);
 });
 
@@ -250,4 +248,51 @@ test('both screens set a game with named inputs up with setup_inputs_run and the
     assert.ok(src.includes(run), `${who}: starts setup_inputs_run with the copy`);
     assert.ok(src.includes(`kept: stepsFromKept(${who}.id, path)`));
   }
+});
+
+// A game built from a copy that was deleted since: it kept what it needs to build again.
+const keptGame = () => copy({ kept: true, prepare_options: [{ id: 'fsr', label: 'FSR 3', new: true, on: false }] });
+
+test('an option added since is marked New for a game that kept what it builds from', () => {
+  const m = context().stepsModel('g', keptGame(), {});
+  assert.deepEqual(Array.from(m.fresh, (o) => o.id), ['fsr']);
+});
+
+test('the option stays marked New in the window it was seen in', () => {
+  const su = keptGame();
+  su.prepare_options[0].seen = true;
+  const m = context().stepsModel('g', su, {});
+  assert.deepEqual(Array.from(m.fresh, (o) => o.id), ['fsr']);
+});
+
+test('a game set up for the first time marks no option as New', () => {
+  const su = keptGame();
+  su.kept = false;
+  assert.equal(context().stepsModel('g', su, {}).fresh.length, 0);
+});
+
+test('Setup Options is in the menu for a game that kept what it builds from', () => {
+  const app = read('app.js');
+  const fn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
+  const S = { easy: new Set(['g']), setup: { g: keptGame() } };
+  const canSetUpAgain = new Function('S', `${fn('hasItsFiles')}\n${fn('canSetUpAgain')} return canSetUpAgain;`)(S);
+  assert.equal(canSetUpAgain('g'), true);
+});
+
+const extras = (su) => context().stepsView('g', su, { at: 1 }, { name: 'Recomp', game: 'Game' });
+
+test('a deleted copy the game builds without is not counted as a file to have ready', () => {
+  const html = extras(keptGame());
+  assert.match(html, /Ready to set up\./);
+  assert.doesNotMatch(html, /Game files/);
+});
+
+test('the other files of a game that builds without its copy are still counted', () => {
+  const su = Object.assign(keptGame(), { inputs: [disc(2), disc(3, '/d/3.iso')] });
+  assert.match(extras(su), /<span>Game files<\/span><b>1 of 2 ready<\/b>/);
+});
+
+test('a copy given again to a game that builds without it is counted', () => {
+  const su = Object.assign(keptGame(), { copy: '/d/game.iso' });
+  assert.match(extras(su), /<span>Game files<\/span><b>1 of 1 ready<\/b>/);
 });

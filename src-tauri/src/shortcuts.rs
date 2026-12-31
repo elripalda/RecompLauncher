@@ -562,10 +562,10 @@ pub fn cant_restart_steam() -> Option<&'static str> {
     #[cfg(target_os = "linux")]
     {
         if crate::sysenv::gaming_mode() {
-            return Some("Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.");
+            return Some("Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then try again.");
         }
-        if started_by_steam(&|k| std::env::var(k).ok()) {
-            return Some("RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.");
+        if started_by_steam(&|k| std::env::var(k).ok(), steam_above) {
+            return Some("RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then try again.");
         }
         None
     }
@@ -575,18 +575,46 @@ pub fn cant_restart_steam() -> Option<&'static str> {
     }
 }
 
+/// What to do about Steam before its list of games is written.
+#[derive(Debug, PartialEq)]
+pub enum SteamNow {
+    Closed,
+    /// It's open: the player is asked first.
+    Ask,
+    /// It's open, and the player said it may be closed and opened again.
+    Restart,
+}
+
+/// An error when Steam is open and can't be restarted from here: said before the player is asked
+/// about a restart that then couldn't happen. `restart`: the player said yes.
+pub fn steam_now(restart: bool) -> Result<SteamNow, Error> {
+    steam_step(steam_running(), cant_restart_steam(), restart)
+}
+
+fn steam_step(open: bool, cant: Option<&str>, restart: bool) -> Result<SteamNow, Error> {
+    if !open {
+        return Ok(SteamNow::Closed);
+    }
+    if let Some(why) = cant {
+        return Err(Error::Msg(why.into()));
+    }
+    Ok(if restart { SteamNow::Restart } else { SteamNow::Ask })
+}
+
 /// Is this launcher a program Steam started (its process, or one above it, is Steam's)?
 #[cfg(target_os = "linux")]
-fn started_by_steam(get: &dyn Fn(&str) -> Option<String>) -> bool {
-    if crate::sysenv::from_steam(get) {
-        return true;
-    }
-    let mut pid = std::process::id();
+fn started_by_steam(get: &dyn Fn(&str) -> Option<String>, above: fn() -> bool) -> bool {
+    crate::sysenv::from_steam(get) || above()
+}
+
+/// Is one of the processes above this one Steam's?
+#[cfg(target_os = "linux")]
+fn steam_above() -> bool {
+    use crate::game_tree::linux;
+    let mut pid = std::process::id() as i32;
     for _ in 0..30 {
-        let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { break };
-        // pid (comm) state ppid ...: the name can hold spaces, so after the last ')'.
-        let Some(after) = stat.rfind(')').map(|i| &stat[i + 1..]) else { break };
-        let Some(ppid) = after.split_whitespace().nth(1).and_then(|p| p.parse::<u32>().ok()) else { break };
+        let linux::Read::Program(program) = linux::read(pid) else { break };
+        let ppid = program.parent;
         if ppid <= 1 {
             break;
         }
@@ -1162,6 +1190,23 @@ fn write_game_for_test(stem: &Path, target: &Path, game: Option<&str>) -> Made {
 mod tests {
     use super::*;
 
+    #[test]
+    fn why_steam_cant_restart_is_said_before_the_question() {
+        let said = |restart| steam_step(true, Some("Not here."), restart).unwrap_err().to_string();
+        assert_eq!([said(false), said(true)], ["Not here.", "Not here."]);
+    }
+
+    #[test]
+    fn an_open_steam_is_asked_about_first() {
+        assert_eq!(steam_step(true, None, false).unwrap(), SteamNow::Ask);
+        assert_eq!(steam_step(true, None, true).unwrap(), SteamNow::Restart);
+    }
+
+    #[test]
+    fn a_closed_steam_needs_no_question() {
+        assert_eq!(steam_step(false, Some("Not here."), false).unwrap(), SteamNow::Closed);
+    }
+
     /// A Steam folder where these accounts have signed in, with nothing in their lists.
     fn steam_with(name: &str, accounts: &[&str]) -> PathBuf {
         let d = shortcut_dir(name);
@@ -1659,10 +1704,16 @@ app-path=/var/lib/flatpak/app/com.recomplauncher.RecompLauncher/x86_64/stable/9/
     #[test]
     fn started_by_steam_goes_by_what_steam_sets() {
         let only = |name: &'static str| move |k: &str| (k == name).then(|| "1".to_string());
-        assert!(started_by_steam(&only("SteamOverlayGameId")));
-        assert!(started_by_steam(&only("SteamEnv")));
+        assert!(started_by_steam(&only("SteamOverlayGameId"), || false));
+        assert!(started_by_steam(&only("SteamEnv"), || false));
         // A player can set this one themselves, to run Proton outside Steam.
-        assert!(!started_by_steam(&only("STEAM_COMPAT_CLIENT_INSTALL_PATH")));
+        assert!(!started_by_steam(&only("STEAM_COMPAT_CLIENT_INSTALL_PATH"), || false));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_launcher_under_a_steam_process_is_started_by_steam() {
+        assert!(started_by_steam(&|_| None, || true));
     }
 
     #[test]

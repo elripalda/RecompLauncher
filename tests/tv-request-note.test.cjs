@@ -13,7 +13,7 @@ const tvRequest = tv.slice(start, tv.indexOf('\n  }', start) + 4);
 // What was sent, and the game's page it opened instead, if any.
 async function request(typed, listed = null) {
   const sent = [], pages = [];
-  const window = { tvType: async () => typed.shift(), reqUrl: (s) => s, listedFor: () => listed };
+  const window = { tvType: async () => typed.shift(), listedFor: async () => listed };
   const env = {
     window,
     sfx: () => {},
