@@ -19,18 +19,26 @@ pub enum Kind {
     Cso,
 }
 
-/// The reader a file needs, by its name; None for a plain file.
+/// The reader a file needs, by its name (a .ciso by its start too); None for a plain file.
 pub fn kind_of(p: &Path) -> Option<Kind> {
     let name = p.file_name()?.to_string_lossy().to_ascii_lowercase();
     if name.ends_with(".nkit.iso") || name.ends_with(".nkit.gcz") {
         return Some(Kind::Nintendo);
     }
-    match name.rsplit('.').next()? {
-        "rvz" | "wia" | "wbfs" | "gcz" | "ciso" | "tgc" => Some(Kind::Nintendo),
-        "chd" => Some(Kind::Chd),
-        "cso" | "zso" => Some(Kind::Cso),
-        _ => None,
+    let ext = name.rsplit('.').next()?;
+    if ext == "ciso" && psp_ciso(p) {
+        return Some(Kind::Cso);
     }
+    crate::file_types::converter(ext)
+}
+
+/// A .ciso is a GameCube or Wii image, or a PSP one: both start with "CISO". A PSP one has its
+/// header's size next (24, or 0 from some tools), the other the size of its blocks, 32 KB or more.
+fn psp_ciso(p: &Path) -> bool {
+    let mut head = [0u8; 8];
+    let read = File::open(p).and_then(|mut f| f.read_exact(&mut head));
+    let next = u32::from_le_bytes([head[4], head[5], head[6], head[7]]);
+    read.is_ok() && &head[..4] == b"CISO" && next <= 24
 }
 
 /// Where the plain copy goes (beside the original, named after it) and about how big it gets.
@@ -381,6 +389,50 @@ mod tests {
         assert_eq!(kind_of(Path::new("/g/Hopper (USA).CHD")), Some(Kind::Chd));
         assert_eq!(kind_of(Path::new("/g/hopper.zso")), Some(Kind::Cso));
         assert_eq!(kind_of(Path::new("/g/hopper.iso")), None);
+    }
+
+    fn ciso(name: &str, bytes: &[u8]) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-ciso-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("Hopper.ciso");
+        std::fs::write(&p, bytes).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_psp_ciso_is_read_as_a_psp_disc() {
+        let mut f = b"CISO".to_vec();
+        f.extend(24u32.to_le_bytes());
+        f.extend(4096u64.to_le_bytes());
+        f.extend(2048u32.to_le_bytes());
+        f.extend([1u8, 0, 0, 0]);
+        let p = ciso("psp", &f);
+        assert_eq!(kind_of(&p), Some(Kind::Cso));
+        assert_eq!(plan(&p), Ok((p.with_extension("iso"), 4096)));
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    }
+
+    #[test]
+    fn a_gamecube_ciso_is_read_as_a_gamecube_disc() {
+        let block = 0x20_0000usize;
+        let mut f = vec![0u8; 0x8000 + block];
+        f[..4].copy_from_slice(b"CISO");
+        f[4..8].copy_from_slice(&(block as u32).to_le_bytes());
+        f[8] = 1;
+        // The disc's own start: its ID, and what every GameCube disc has at 0x1C.
+        f[0x8000..0x8006].copy_from_slice(b"GHOE01");
+        f[0x801C..0x8020].copy_from_slice(&0xC233_9F3Du32.to_be_bytes());
+        let p = ciso("gc", &f);
+        assert_eq!(kind_of(&p), Some(Kind::Nintendo));
+        assert_eq!(plan(&p).unwrap().0, p.with_extension("iso"));
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    }
+
+    #[test]
+    fn a_ciso_that_is_neither_isnt_converted() {
+        let p = ciso("other", b"not an image at all, only the name");
+        assert!(plan(&p).is_err());
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
     }
 
     #[test]

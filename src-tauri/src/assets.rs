@@ -179,7 +179,7 @@ fn dependency(n: &str, w: &[String]) -> bool {
 
 /// Words that tag a file as a build for a console or a phone: never a build for a PC.
 const PLATFORM_TAGS: [&str; 20] = ["switch", "switch2", "nx", "nsp", "xci", "nro", "android", "apk", "aab", "ios", "ipa", "ps4", "ps5", "vita", "psp", "3ds", "wiiu", "wii", "xbox", "vpk"];
-/// Files for a console or a phone by their ending. Switch dumps are roms::SWITCH_DUMPS.
+/// Files for a console or a phone by their ending. Switch dumps are in file_types.
 const PLATFORM_ENDS: [&str; 5] = [".apk", ".ipa", ".nro", ".vpk", ".pkg"];
 
 /// A file built for a console or a phone (Game-0.5.3.1-switch.zip, Game-1.0-android-arm64.apk),

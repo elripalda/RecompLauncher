@@ -5,6 +5,7 @@
 //! and game folders are matched on their file or folder name. Nothing leaves the PC.
 
 use crate::consoles::{console, CONSOLES};
+use crate::file_types::{file_type, scanned_as, Kind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -26,32 +27,32 @@ pub struct RomFile {
     pub size: u64,
 }
 
-const N64: [&str; 3] = ["z64", "n64", "v64"];
-const DISC: [&str; 7] = ["iso", "gcm", "rvz", "wia", "wbfs", "ciso", "chd"];
-/// Cartridge ROMs and game files of the other consoles recomps come from (Atari 2600, NES, Game Boy,
-/// DS, 3DS, Switch, Virtual Boy, Genesis, 32X, Game Gear, Master System, SNES, Amiga). Matched to a
-/// recomp by name; which console is left open, as their ids in the catalog vary. Switch dumps are in
-/// SWITCH_DUMPS.
-const CART: [&str; 27] = ["a26", "nes", "fds", "unf", "gb", "gbc", "gba", "nds", "3ds", "cci", "cia", "cxi", "vb", "vboy", "md", "gen", "smd", "32x", "gg", "sms", "sfc", "smc", "adf", "hdf", "ipf", "lha", "nup"];
-/// Switch game dumps: an NSP or XCI, and the NSZ or XCZ the nsz tool compresses one into. What's
-/// inside any of them needs keys; only their outer layout and their names are ever read. The one
-/// list every place that knows these files uses.
-pub(crate) const SWITCH_DUMPS: [&str; 4] = ["nsp", "xci", "nsz", "xcz"];
-
 /// A Switch NSP, XCI, NSZ or XCZ, by its name.
 pub(crate) fn is_switch_dump(p: &Path) -> bool {
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    SWITCH_DUMPS.contains(&ext.as_str())
+    system_for(&ext) == "switch"
 }
 
-/// A cartridge ROM's or console game file's type (lower case), CART's or a Switch dump's.
+/// A cartridge ROM's or console game file's type (lower case).
 fn cart_ext(ext: &str) -> bool {
-    CART.contains(&ext) || SWITCH_DUMPS.contains(&ext)
+    scanned_as(ext, Kind::Cartridge)
+}
+
+fn n64_ext(ext: &str) -> bool {
+    system_for(ext) == "n64"
+}
+
+fn disc_ext(ext: &str) -> bool {
+    scanned_as(ext, Kind::Disc)
+}
+
+fn sheet_ext(ext: &str) -> bool {
+    scanned_as(ext, Kind::Sheet)
 }
 
 /// The type (lower case) of any ROM or disc file the scan knows: the player's copy of a game.
 pub(crate) fn is_rom_type(ext: &str) -> bool {
-    N64.contains(&ext) || DISC.contains(&ext) || SHEET.contains(&ext) || WIIU.contains(&ext) || cart_ext(ext)
+    file_type(ext).is_some_and(|t| t.scanned)
 }
 
 fn n64_header(p: &Path) -> Option<(String, String)> {
@@ -84,31 +85,11 @@ fn n64_header(p: &Path) -> Option<(String, String)> {
 }
 
 fn system_for(ext: &str) -> &'static str {
-    match ext {
-        "z64" | "n64" | "v64" => "n64",
-        "gcm" | "rvz" => "gc",
-        "wbfs" => "wii",
-        "xex" => "x360",
-        // Cartridges say by their file type which console they're for.
-        "a26" => "atari2600",
-        "nes" | "fds" | "unf" => "nes",
-        "gb" => "gb",
-        "gbc" => "gbc",
-        "gba" => "gba",
-        "nds" => "ds",
-        "3ds" | "cci" | "cia" | "cxi" => "3ds",
-        "vb" | "vboy" => "vb",
-        "md" | "gen" | "smd" => "genesis",
-        "32x" => "s32x",
-        "gg" => "gg",
-        "sms" => "sms",
-        "sfc" | "smc" => "snes",
-        "adf" | "hdf" | "ipf" | "lha" => "amiga",
-        e if SWITCH_DUMPS.contains(&e) => "switch",
-        // A .nup package is a Switch or Switch 2 dump; `fits` lets it serve either console.
-        "nup" => "switch2",
-        _ => "",
+    // An extracted Xbox 360 game is found by its default.xex; the file itself is a program.
+    if ext == "xex" {
+        return "x360";
     }
+    file_type(ext).map_or("", |t| t.system)
 }
 
 fn read_at(f: &mut fs::File, at: u64, buf: &mut [u8]) -> std::io::Result<()> {
@@ -137,7 +118,7 @@ fn file_head(p: &Path) -> Option<Vec<u8>> {
     Some(head)
 }
 
-fn mega_drive_file(p: &Path) -> bool {
+pub(crate) fn mega_drive_file(p: &Path) -> bool {
     file_head(p).is_some_and(|head| mega_drive_header(&head))
 }
 
@@ -318,7 +299,7 @@ pub fn copy_id(p: &Path) -> Option<String> {
     if ext == "xci" || ext == "xcz" || ext == "nup" {
         return name_title_id(p);
     }
-    if N64.contains(&ext.as_str()) || matches!([head[0], head[1], head[2], head[3]], [0x80, 0x37, 0x12, 0x40] | [0x37, 0x80, 0x40, 0x12] | [0x40, 0x12, 0x37, 0x80]) {
+    if n64_ext(&ext) || matches!([head[0], head[1], head[2], head[3]], [0x80, 0x37, 0x12, 0x40] | [0x37, 0x80, 0x40, 0x12] | [0x40, 0x12, 0x37, 0x80]) {
         let mut h = [0u8; 0x40];
         h.copy_from_slice(&head[..0x40]);
         match [h[0], h[1], h[2], h[3]] {
@@ -850,8 +831,7 @@ fn disc_system(p: &Path, inside: &'static str) -> &'static str {
 /// A disc kept as several files has a small text sheet that lists them: a .cue and its .bin
 /// tracks (PlayStation, Saturn), a .gdi and its tracks (Dreamcast), or an .m3u playlist naming
 /// each disc of a set. The sheet stands for the whole disc or set, so it's found once.
-const SHEET: [&str; 3] = ["cue", "gdi", "m3u"];
-
+///
 /// Real sheets are a few KB; a big file with one of these names isn't a sheet and isn't read.
 const MAX_SHEET: u64 = 64 * 1024;
 
@@ -886,11 +866,12 @@ fn ext_of(p: &Path) -> String {
 }
 
 fn is_sheet(p: &Path) -> bool {
-    SHEET.contains(&ext_of(p).as_str())
+    sheet_ext(&ext_of(p))
 }
 
 pub(crate) fn is_disc_file(p: &Path) -> bool {
-    p.extension().is_some_and(|ext| DISC.iter().chain(&SHEET).any(|kind| ext.eq_ignore_ascii_case(kind)))
+    let ext = ext_of(p);
+    disc_ext(&ext) || sheet_ext(&ext)
 }
 
 fn read_sheet(p: &Path) -> Option<String> {
@@ -1019,7 +1000,7 @@ fn m3u_folded(sheet: &Path, text: &str) -> Folded {
 /// What a .cue, .gdi or .m3u folds in. None for any other file, or a sheet too big to be one.
 fn folded(p: &Path) -> Option<Folded> {
     let ext = ext_of(p);
-    if !SHEET.contains(&ext.as_str()) {
+    if !sheet_ext(&ext) {
         return None;
     }
     let text = read_sheet(p)?;
@@ -1120,7 +1101,7 @@ pub(crate) fn fits(rom: &RomFile, origin: &str) -> bool {
         rom.system.as_str()
     } else {
         match system_for(&ext) {
-            "" if DISC.contains(&ext.as_str()) || SHEET.contains(&ext.as_str()) => folder_kind(&rom.path),
+            "" if disc_ext(&ext) || sheet_ext(&ext) => folder_kind(&rom.path),
             s => s,
         }
     };
@@ -1151,7 +1132,7 @@ fn identify_by_type(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomF
     if is_archive(p) {
         return identify_archive(p, &ext, size);
     }
-    if WIIU.contains(&ext.as_str()) {
+    if scanned_as(&ext, Kind::WiiU) {
         return identify_wiiu(p, &ext, size);
     }
     // Title updates are also kept under names like TU_16L61VP_0000004000000.00000000000G1, where
@@ -1162,11 +1143,11 @@ fn identify_by_type(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomF
     if ext == "pkg" {
         return identify_ps3_pkg(p, size);
     }
-    if SHEET.contains(&ext.as_str()) {
+    if sheet_ext(&ext) {
         return identify_sheet(p, size);
     }
-    let is_n64 = N64.contains(&ext.as_str());
-    let is_disc = DISC.contains(&ext.as_str());
+    let is_n64 = n64_ext(&ext);
+    let is_disc = disc_ext(&ext);
     let folder_cart = cartridge_folder_kind(p, &ext, || file_head(p));
     // .md is also Markdown, and READMEs and licenses sit in every recomp's folder: one only counts
     // when it has a Mega Drive header. Generic .bin and .rom files need a folder named for their console.
@@ -1244,9 +1225,6 @@ fn identify_with_size(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<Ro
     }
     Some(rom)
 }
-
-/// Wii U copies: Cemu's .wua archive, and .wux (compressed) and .wud (raw) disc images.
-const WIIU: [&str; 3] = ["wua", "wux", "wud"];
 
 /// The last bytes of a .wua (Cemu's ZArchive): six section offsets and sizes, a hash, the total
 /// size, the version and this magic, all big-endian.
@@ -1349,9 +1327,9 @@ fn archive_entries(p: &Path, ext: &str) -> Option<Vec<(String, u64)>> {
 /// nothing says.
 fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
     let ext = |n: &str| Path::new(n).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let image = entries.iter().map(|(n, size)| (ext(n), *size)).find(|(e, size)| DISC.contains(&e.as_str()) && *size > 50 * 1024 * 1024);
+    let image = entries.iter().map(|(n, size)| (ext(n), *size)).find(|(e, size)| disc_ext(e) && *size > 50 * 1024 * 1024);
     let has_bin = entries.iter().any(|(n, _)| ext(n) == "bin");
-    let sheet = entries.iter().map(|(n, _)| ext(n)).find(|e| SHEET.contains(&e.as_str()) && (e != "cue" || has_bin));
+    let sheet = entries.iter().map(|(n, _)| ext(n)).find(|e| sheet_ext(e) && (e != "cue" || has_bin));
     let kind = image.map(|(e, _)| e).or(sheet)?;
     Some(match (system_for(&kind), folder_kind(p)) {
         ("", "") if kind == "gdi" => "dc",
@@ -1370,7 +1348,7 @@ const MOST_BINS_READ: usize = 4;
 /// The console of a file inside the archive `p`, when it's a cartridge ROM. `head` is the file's start.
 fn archived_rom(p: &Path, name: &str, head: impl FnOnce() -> Option<Vec<u8>>) -> Option<&'static str> {
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
-    if N64.contains(&ext.as_str()) || cart_ext(&ext) {
+    if cart_ext(&ext) {
         return Some(system_for(&ext));
     }
     let folder_cart = cartridge_folder_kind(p, &ext, head);

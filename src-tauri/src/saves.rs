@@ -3328,6 +3328,14 @@ pub(crate) mod tests {
         assert!(copied.is_empty(), "{copied:?}");
     }
 
+    /// Types the file picker or the file browser knows, but a game can keep its saves in.
+    #[test]
+    fn a_type_that_isnt_only_a_games_copy_is_copied() {
+        let others = ["bin", "img", "app", "nca", "cdi", "pbp", "nfs", "tgc", "gcz", "zso", "nkit", "xiso", "unif", "dms", "rom"];
+        let left: Vec<&str> = others.into_iter().filter(|ext| !is_save_file(&format!("Game.{ext}"), 10)).collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+
     #[test]
     fn a_disk_with_saves_on_it_is_copied() {
         assert!(is_save_file("Saves.adf", 901_120));

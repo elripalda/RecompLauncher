@@ -3235,9 +3235,9 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     if PROGRAMS.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) {
         return Err("That's a program, not your copy of the game. Pick the game file itself.".into());
     }
-    if SQUEEZED.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!("{ext} ")) {
+    if always_made_plain(&ext) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!("{ext} ")) {
         // The launcher can make the plain copy itself (convert.rs): the setup offers to.
-        return Err(format!("CONVERT|That's a compressed .{ext} image, and this recomp reads plain .iso files."));
+        return Err(convert_offer(&ext));
     }
     // A .cue, .gdi or .m3u: what's on the disc is in its data tracks, so those are what's checked.
     // A sheet whose tracks aren't beside it is said now, rather than read as the wrong game.
@@ -3313,8 +3313,22 @@ fn check_nup_build(want: &str, have: Result<String, String>) -> Result<(), Strin
 const PROGRAMS: [&str; 9] = ["exe", "dll", "so", "appimage", "msi", "bat", "cmd", "sh", "pyd"];
 const NOT_A_GAME: [&str; 24] = ["jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "avif", "tif", "tiff", "ico", "txt", "pdf", "doc", "docx", "rtf", "html", "htm", "url", "lnk", "mp4", "mkv", "avi", "mov"];
 
+/// Said for a compressed image the launcher can make a plain copy of: the setup offers to.
+pub(crate) fn convert_offer(ext: &str) -> String {
+    format!("CONVERT|That's a compressed .{ext} image, and this recomp reads plain .iso files.")
+}
+
+/// A compressed image a recomp only reads when its label names the type. A .ciso or .tgc isn't one:
+/// many recomps list those in `formats` alone, which isn't known here (take_pick offers the plain
+/// copy to the others).
+fn always_made_plain(kind: &str) -> bool {
+    !matches!(kind, "ciso" | "tgc") && compressed(kind)
+}
+
 /// The compressed kinds of disc image: their bytes aren't the disc's.
-const SQUEEZED: [&str; 8] = ["rvz", "wia", "gcz", "wbfs", "chd", "cso", "zso", "nkit"];
+fn compressed(kind: &str) -> bool {
+    kind == "nkit" || crate::file_types::converter(kind).is_some()
+}
 
 /// A file's kind by the end of its name, "nkit" for an NKit image under any name.
 fn image_kind(p: &Path) -> String {
@@ -3327,10 +3341,8 @@ fn image_kind(p: &Path) -> String {
 }
 
 /// Whether a file is a compressed disc image, so its bytes can't be held against a plain one's.
-/// `check_copy` lets a .ciso through; its bytes aren't the disc's either.
 pub(crate) fn squeezed(p: &Path) -> bool {
-    let kind = image_kind(p);
-    kind == "ciso" || SQUEEZED.contains(&kind.as_str())
+    compressed(&image_kind(p))
 }
 
 /// An NKit image under a plain .iso name: NKit writes "NKIT" at 0x200 of the GameCube and Wii

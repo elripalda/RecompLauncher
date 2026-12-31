@@ -7,27 +7,34 @@ const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const games = fs.readFileSync(path.join(__dirname, '../ui/games.js'), 'utf8');
 const setupFileOf = games.match(/^const setupFileOf = .*$/m)[0];
+const inputsBeforeInstall = games.match(/^function inputsBeforeInstall\([^]*?^}/m)[0];
+const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
+// What the core sends of its table (file_types.rs).
+const FILE_TYPES = {
+  consoles: { nes: ['nes', 'zip', '7z', 'rar'], n64: ['z64', 'n64', 'v64', 'zip', '7z', 'rar'] },
+  disc: ['iso', 'cue', 'bin', 'gdi', 'rvz', 'wia', 'gcz', 'ciso', 'chd', 'cso', 'wua'],
+  archives: ['zip', '7z', 'rar'],
+  madePlain: ['chd', 'cso', 'rvz', 'wia', 'gcz', 'ciso'],
+};
 const fn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
 
 // The copy picker for one game: `setup` is its installed setup, `entry` its catalog entry.
 function pickerFor({ setup = null, entry = {} } = {}) {
   const c = vm.createContext({
-    S: { setup: setup ? { g: setup } : {} },
+    S: { setup: setup ? { g: setup } : {}, fileTypes: FILE_TYPES },
     byId: () => ({ id: 'g', ...entry }),
     t: (s) => s,
-    // A console with files of its own: used only when the project's file names no types.
-    extsFor: (origin) => (origin === 'NES' ? ['nes'] : null),
-    originName: (o) => o, tf: (s) => s, ROM_EXTS: { n64: [], disc: [] },
+    originName: (o) => o, tf: (s) => s,
   });
-  vm.runInContext(setupFileOf + fn('inputCopyExts') + fn('copyPickOpts'), c);
+  vm.runInContext([setupFileOf, inputsBeforeInstall, line('extsFor'), line('n64Exts'), fn('inputCopyExts'), fn('copyPickOpts')].join('\n'), c);
   return c.copyPickOpts('g');
 }
 
 const shown = (opts) => Array.from(opts.filters[0].extensions);
 // Setup unpacks these for any copy that isn't an archive itself.
-const ARCHIVES = ['zip', '7z', 'rar'];
+const ARCHIVES = FILE_TYPES.archives;
 // Setup offers to make a plain .iso of these.
-const COMPRESSED = ['rvz', 'wia', 'gcz', 'wbfs', 'chd', 'cso', 'zso'];
+const COMPRESSED = FILE_TYPES.madePlain;
 const typed = (...copy_extensions) => ({ setup: { kind: 'iso', copy_extensions, inputs: [] } });
 
 const JAR_INPUT = { id: 'jar', label: 'Your copy', role: 'game', formats: [{ type: 'file', extensions: ['jar'] }] };
@@ -69,7 +76,7 @@ test('a game that takes only archives gets no other kind of archive', () => {
 });
 
 test('a type the project names itself is listed once', () => {
-  assert.deepEqual(shown(pickerFor(typed('iso', 'rvz', 'zip'))), ['iso', 'rvz', 'zip', '7z', 'rar', 'wia', 'gcz', 'wbfs', 'chd', 'cso', 'zso']);
+  assert.deepEqual(shown(pickerFor(typed('iso', 'rvz', 'zip'))), ['iso', 'rvz', 'zip', '7z', 'rar', 'chd', 'cso', 'wia', 'gcz', 'ciso']);
 });
 
 test('a game block\'s copy is not typed by a named input of role game (installed)', () => {
@@ -109,29 +116,32 @@ test('an optional disc input does not type the copy picker', () => {
 });
 
 test('without declared types the console\'s own files are used as before', () => {
-  const opts = pickerFor({ entry: { origin: 'NES' } });
-  assert.deepEqual(Array.from(opts.filters[0].extensions), ['nes']);
+  const opts = pickerFor({ entry: { origin: 'nes' } });
+  assert.deepEqual(shown(opts), ['nes', ...ARCHIVES]);
 });
 
-test('a console whose ROMs can come in a zip takes them in a 7z too', () => {
-  const table = app.match(/^const SYSTEM_EXTS = \[[^]*?^\];/m)[0];
-  const c = vm.createContext({});
-  vm.runInContext(`${table}; this.lists = SYSTEM_EXTS.map(([, exts]) => exts);`, c);
-  const zipped = c.lists.filter((exts) => exts.includes('zip'));
-  assert.ok(zipped.length > 1);
-  for (const exts of zipped) assert.ok(exts.includes('7z'), exts.join(','));
+test('Disc images shows every disc type and archive the launcher knows', () => {
+  const opts = pickerFor({ setup: { needs: 'Your disc image (.gdi) of the game', inputs: [] } });
+  assert.deepEqual(shown(opts), [...FILE_TYPES.disc, ...ARCHIVES]);
 });
 
-test('a console whose ROMs can come in a zip takes them in a rar too, and its tags show it', () => {
-  const table = app.match(/^const SYSTEM_EXTS = \[[^]*?^\];/m)[0];
-  const tags = app.match(/^const fmtTags = .*$/m)[0];
-  const c = vm.createContext({ esc: (s) => s });
-  vm.runInContext(`${table}; ${tags}; this.rows = SYSTEM_EXTS.map(([re, exts]) => [re.source, exts, fmtTags(exts)]);`, c);
-  // Arcade sets are read packed, as .zip or .7z, by the emulator itself: a .rar set isn't one.
-  const zipped = c.rows.filter(([re, exts]) => exts.includes('zip') && !re.includes('arcade'));
-  assert.ok(zipped.length > 1);
-  for (const [, exts, html] of zipped) {
-    assert.ok(exts.includes('rar'), exts.join(','));
-    assert.ok(html.includes('<span class="fmt">.rar</span>'), html);
-  }
+test('N64 ROMs shows a ROM in any archive', () => {
+  const opts = pickerFor({ setup: { needs: 'Your N64 ROM', inputs: [] }, entry: { origin: 'n64' } });
+  assert.equal(opts.filters[0].name, 'N64 ROMs');
+  assert.deepEqual(shown(opts), ['z64', 'n64', 'v64', ...ARCHIVES]);
+});
+
+// Two games in one recomp, each with a copy of its own, and a file both ask for.
+const PACK = {
+  games: [{ id: 'red', inputs: ['gb'] }, { id: 'firered', inputs: ['gba'] }],
+  inputs: [
+    { id: 'gb', formats: [{ type: 'file', extensions: ['gb'] }] },
+    { id: 'gba', formats: [{ type: 'file', extensions: ['gba'] }] },
+    { id: 'both', formats: [{ type: 'file', extensions: ['dat'] }] },
+  ],
+};
+
+test('before install one game of several shows its own types, not the others\'', () => {
+  const opts = pickerFor({ entry: { launcher: PACK, sub: 'firered' } });
+  assert.deepEqual(shown(opts), ['gba', 'dat', ...ARCHIVES]);
 });

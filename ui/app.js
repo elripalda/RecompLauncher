@@ -40,6 +40,9 @@ const S = {
   // answer (they load one by one, and the answer can land between two of them) sees the real
   // system, never a stand-in: Linux, Mac or Android are never taken for Windows at start.
   os: window.__RL_OS__ || 'windows', arch: 'x64', version: '', site: 'https://recomplauncher.com',
+  // The types of file a copy comes in, from the core's table (file_types.rs): each console's own,
+  // disc images, archives, and the compressed images setup makes a plain copy of.
+  fileTypes: { consoles: {}, disc: [], archives: [], madePlain: [] },
   // settingsMissing: the settings haven't come in from the core yet, so they're changed here but never
   // written back (a half-empty copy would be refused, or lose the real ones).
   library: {}, arts: {}, settings: {}, settingsMissing: true, running: new Set(), uninstalling: new Set(), setupJobs: {}, jobs: {}, recent: [], roms: [], owned: {}, steam: false, pc: null, libs: [], shots: {},
@@ -4776,33 +4779,15 @@ function refreshGame() {
   shineSupport();
 }
 // Ask for the player's copy: a disc image, or a folder.
-// What the file picker shows for a game's copy: every format its console's games come in, so
-// nothing the player has is hidden behind a filter (N64 ROMs in any byte order, every disc format).
-const ROM_EXTS = { n64: ['z64', 'n64', 'v64', 'zip', '7z'], disc: ['iso', 'xiso', 'img', 'bin', 'cue', 'chd', 'cso', 'ciso', 'rvz', 'wbfs', 'gcm', 'nkit', 'pbp', '7z', 'zip'] };
-// Each console's files, for the picker (the catalog's console ids, a few spellings each).
-const SYSTEM_EXTS = [
-  [/^(nes|famicom)$/, ['nes', 'fds', 'unf', 'unif', 'zip', '7z', 'rar']],
-  [/^(snes|sfc|superfamicom)$/, ['sfc', 'smc', 'zip', '7z', 'rar']],
-  [/^(gb|gbc|gameboy|gameboycolor)$/, ['gbc', 'gb', 'zip', '7z', 'rar']],
-  [/^(gba|gameboyadvance)$/, ['gba', 'zip', '7z', 'rar']],
-  [/^(ds|nds)$/, ['nds', 'zip', '7z', 'rar']],
-  [/^(3ds|n3ds)$/, ['3ds', 'cci', 'cia', 'cxi', 'app', 'zip', '7z', 'rar']],
-  [/^(vb|virtualboy)$/, ['vb', 'vboy', 'zip', '7z', 'rar']],
-  [/^(switch|switch2|nx|nx2)$/, ['xci', 'nsp', 'xcz', 'nsz', 'nup', 'nca']],
-  [/^(genesis|md|megadrive|gen)$/, ['md', 'gen', 'smd', 'bin', 'zip', '7z', 'rar']],
-  [/^(32x|sega32x)$/, ['32x', 'bin', 'zip', '7z', 'rar']],
-  [/^(gg|gamegear)$/, ['gg', 'zip', '7z', 'rar']],
-  [/^(sms|mastersystem)$/, ['sms', 'zip', '7z', 'rar']],
-  [/^(arcade|mame|fbneo)$/, ['zip', '7z', 'chd']],
-  [/^(cdi|cd-i|philipscdi)$/, ['chd', 'cue', 'bin', 'iso']],
-  [/^(amiga|amigacd32|cd32)$/, ['adf', 'hdf', 'ipf', 'lha', 'dms', 'zip', '7z', 'rar']],
-];
-const extsFor = (origin) => { const o = String(origin || '').toLowerCase().replace(/[\s_.]/g, ''); const m = SYSTEM_EXTS.find(([re]) => re.test(o)); return m ? m[1] : null; };
+// The files a console's games come in, or null where that's disc images and folders. An N64 game
+// asks for a ROM by its own words (copyFormats, copyPickOpts).
+const extsFor = (origin) => (origin === 'n64' ? null : S.fileTypes.consoles[origin] || null);
+const n64Exts = () => S.fileTypes.consoles.n64 || [];
 // What the player's copy of a game can be, to show before they pick it: the file types the
 // project's own file names for it (an Android game's .apk), else a cartridge console's own files
 // (.nes, .sfc…), an N64 ROM in any byte order, or a disc image (.iso, plus the kinds its setup
 // names, like .rvz), and a copied folder where it takes one.
-const DISC_SHOWN = ['iso', 'xiso', 'gcm', 'rvz', 'wbfs', 'wia', 'gcz', 'nkit', 'chd', 'cso', 'ciso', 'img', 'bin', 'cue', 'pbp'];
+const discShown = (ext) => S.fileTypes.disc.includes(ext);
 function copyFormats(id) {
   const a = byId(id) || { id };
   const su = S.setup[id] && S.setup[id] !== 'loading' ? S.setup[id] : {};
@@ -4810,14 +4795,14 @@ function copyFormats(id) {
   // Named by the project: those and only those. Its picker offers them too, with the archives and
   // compressed images setup makes one of them out of (copyPickOpts).
   const declared = inputCopyExts(id);
-  if (declared.length) return { type: declared.every((e) => DISC_SHOWN.includes(e)) ? 'disc' : 'file', exts: declared, folder };
+  if (declared.length) return { type: declared.every(discShown) ? 'disc' : 'file', exts: declared, folder };
   const own = extsFor(a.origin);
   if (own) return { type: 'file', exts: own, folder: false, console: originName(a.origin) };
   const what = String(su.needs || '');
-  if (/\bN64\b|\.z64|\.n64|\.v64|\bROM\b/i.test(what) && !/\bdisc\b|\.iso/i.test(what)) return { type: 'rom', exts: ['z64', 'n64', 'v64', 'zip', '7z'], folder: false };
+  if (/\bN64\b|\.z64|\.n64|\.v64|\bROM\b/i.test(what) && !/\bdisc\b|\.iso/i.test(what)) return { type: 'rom', exts: n64Exts(), folder: false };
   if (su.kind === 'folder') return { type: 'folder', exts: [], folder: true };
   if (/\bdisc\b|\.iso\b|\biso\b|\bxex\b/i.test(what) || su.kind === 'iso' || folder) {
-    const named = [...what.matchAll(/\.([a-z0-9]{2,5})\b/gi)].map((m) => m[1].toLowerCase()).filter((e) => DISC_SHOWN.includes(e));
+    const named = [...what.matchAll(/\.([a-z0-9]{2,5})\b/gi)].map((m) => m[1].toLowerCase()).filter(discShown);
     return { type: 'disc', exts: [...new Set(['iso', ...named])], folder };
   }
   return { type: 'any', exts: [], folder };
@@ -4848,7 +4833,7 @@ function inputCopyExts(id) {
     if (rows.some((r) => r.file && !(r.extensions || []).length)) return [];
     return clean(rows.flatMap((r) => r.extensions || []));
   }
-  const formats = (file.inputs || []).filter(isCopy).flatMap((r) => r.formats || []);
+  const formats = inputsBeforeInstall(a).filter(isCopy).flatMap((r) => r.formats || []);
   if (formats.some((f) => f.type === 'file' && !(f.extensions || []).length)) return [];
   return clean(formats.flatMap((f) => f.extensions || []));
 }
@@ -4857,14 +4842,14 @@ function copyPickOpts(id) {
   // The file types the project's own file names for the copy, and what setup makes one of them out
   // of (take_pick in lib.rs): it unpacks an archive, and offers a plain copy of a compressed disc
   // image. It takes no other file, so All files would only lead to a refusal later.
+  const { disc, archives } = S.fileTypes;
   const declared = inputCopyExts(id);
   if (declared.length) {
-    const archives = ['zip', '7z', 'rar'];
     // A game that only takes archives reads them itself: another kind has nothing for it inside.
     const unpacked = declared.every((e) => archives.includes(e)) ? [] : archives;
     // A CD's plain copy is a .cue, any other disc's an .iso (convert.rs).
     const cd = declared.includes('cue') ? ['chd'] : [];
-    const madePlain = declared.includes('iso') ? ['rvz', 'wia', 'gcz', 'wbfs', 'chd', 'cso', 'zso'] : cd;
+    const madePlain = declared.includes('iso') ? S.fileTypes.madePlain : cd;
     const extensions = [...new Set([...declared, ...unpacked, ...madePlain])];
     return { title: t('Your copy of the game'), directory: false, multiple: false, filters: [{ name: t('Your copy of the game'), extensions }] };
   }
@@ -4874,7 +4859,7 @@ function copyPickOpts(id) {
   const su = S.setup[id] && S.setup[id] !== 'loading' ? S.setup[id] : {};
   const what = String(su.needs || '');
   const n64 = /\bN64\b|\.z64|\.n64|\.v64|\bROM\b/i.test(what) && !/\bdisc\b|\.iso/i.test(what);
-  const exts = n64 ? ROM_EXTS.n64 : ROM_EXTS.disc;
+  const exts = n64 ? n64Exts() : [...disc, ...archives];
   // A file that's neither a ROM nor a disc (a download package with no extension): any file.
   if (!n64 && !/\bdisc\b|\.iso\b|\biso\b/i.test(what)) return { title: t('Your copy of the game'), directory: false, multiple: false, filters: [{ name: t('All files'), extensions: ['*'] }] };
   return { title: n64 ? t('Your ROM of the game') : t('Your disc image of the game'), directory: false, multiple: false,
@@ -8581,7 +8566,7 @@ async function refreshState() {
   if (!edited) S.settingsRead = settings;
   S.removedPlayHistory = st.removedPlayHistory || {};
   if (st.settings) S.settingsMissing = false;
-  Object.assign(S, { os: st.os, arch: st.arch, flatpak: !!st.flatpak, updatesItself: !!st.updatesItself, version: st.version, site: st.site, thumbs: st.thumbs || '', pictures: st.pictures || '', library: st.library || {}, arts: st.arts || {}, settings, roms: st.roms || [], steam: !!st.steam, deck: !!st.deck, bigArg: !!st.bigArg, desktopArg: !!st.desktopArg, noWindow: !!st.noWindow, canStartAtLogin: !!st.canStartAtLogin, noSound: !!st.noSound });
+  Object.assign(S, { os: st.os, arch: st.arch, fileTypes: st.fileTypes || S.fileTypes, flatpak: !!st.flatpak, updatesItself: !!st.updatesItself, version: st.version, site: st.site, thumbs: st.thumbs || '', pictures: st.pictures || '', library: st.library || {}, arts: st.arts || {}, settings, roms: st.roms || [], steam: !!st.steam, deck: !!st.deck, bigArg: !!st.bigArg, desktopArg: !!st.desktopArg, noWindow: !!st.noWindow, canStartAtLogin: !!st.canStartAtLogin, noSound: !!st.noSound });
   setClock((S.settings.ui || {}).clock);
   // Each game's mode came with it (a setup that worked hands it back to Easy Setup).
   applyEasySkip();

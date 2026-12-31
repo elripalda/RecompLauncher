@@ -35,6 +35,7 @@ pub mod dlss;
 mod ech;
 pub mod extract;
 pub mod files;
+mod file_types;
 pub mod gamefiles;
 pub mod games;
 pub mod flatpak;
@@ -9009,6 +9010,10 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
             copy = up.to_path_buf();
         }
     }
+    // Only the main file's screen has the button that makes it: another box says what it takes.
+    if let Some(offer) = plain_copy_offer(i, &copy).filter(|_| main) {
+        return Err(offer);
+    }
     copy_ok(&need, &copy, &g.path, true)?;
     i.takes_disc(&copy)?;
     // Kept, a pick of another kind would show as not picked, and setup would ask for it again.
@@ -9016,6 +9021,18 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
         return Err(i.not_its_kind());
     }
     Ok(copy)
+}
+
+/// A compressed image of a type the input doesn't take, whose plain copy it does: the launcher can
+/// make that one (convert.rs), so it's offered. Only for one the converter reads.
+fn plain_copy_offer(i: &inputs::Input, copy: &Path) -> Option<String> {
+    let ext = copy.extension()?.to_string_lossy().to_ascii_lowercase();
+    file_types::converter(&ext)?;
+    if i.fits(copy) {
+        return None;
+    }
+    let (plain, _) = convert::plan(copy).ok()?;
+    i.takes_file_named(&plain).then(|| profile::convert_offer(&ext))
 }
 
 /// The discs found in the player's folders for a game's empty disc boxes after the first (the
@@ -10920,13 +10937,13 @@ fn not_a_program_on(p: &Path, os: &str) -> Option<&'static str> {
     }
     let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
-        e if roms::SWITCH_DUMPS.contains(&e) => Some(disc_image),
-        "iso" | "img" | "mdf" | "nrg" | "gdi" | "pbp" | "cue" | "chd" | "cso" | "gcm" | "rvz" | "wbfs" | "wia" | "gcz" | "nup" | "nca" | "wad" | "wux" | "wud" | "rpx" | "xex" | "xbe" | "elf" | "z64" | "n64" | "v64" | "sfc" | "smc" | "gba" | "nds" | "3ds" | "cia" | "pkg" =>
+        "iso" | "img" | "mdf" | "nrg" | "gdi" | "pbp" | "cue" | "chd" | "cso" | "gcm" | "rvz" | "wbfs" | "wia" | "gcz" | "nca" | "wad" | "wux" | "wud" | "rpx" | "xex" | "xbe" | "elf" | "pkg" =>
             Some(disc_image),
         "zip" | "7z" | "rar" | "gz" | "xz" | "tar" =>
             Some("That's a compressed file, not a program. Unpack it first, then pick the program inside."),
         "dmg" => Some("That's a disk image. Install the application from it, then choose the application."),
         "txt" | "md" | "pdf" | "json" | "toml" | "ini" | "cfg" | "log" | "png" | "jpg" | "jpeg" | "dll" | "so" | "sav" | "dat" => Some(not_a_program),
+        e if file_types::is_cartridge(e) => Some(disc_image),
         // Any other name (a console's eboot.bin, say): what's in it tells on a Mac, which starts
         // data through the shell. Windows and Linux refuse it themselves, and Play says so then.
         _ => (cfg!(target_os = "macos") && macos::is_data(p)).then_some(not_a_program),
@@ -13114,6 +13131,7 @@ fn state_of(st: &App) -> Value {
     json!({
         "os": assets::os_now(),
         "arch": assets::arch_now(),
+        "fileTypes": file_types::for_window(),
         // Run as a Flatpak: files are picked with the system's picker (the sandbox sees few folders).
         "flatpak": flatpak::sandboxed(),
         "updatesItself": updates_itself(),
@@ -15452,6 +15470,22 @@ mod tests {
     }
 
     #[test]
+    fn a_consoles_rom_isnt_a_program() {
+        let said = |name: &str| super::not_a_program_on(std::path::Path::new(name), "linux");
+        for name in ["hopper.nes", "hopper.gbc", "hopper.sms", "hopper.z64", "hopper.nsp", "hopper.nup"] {
+            assert!(said(name).is_some_and(|why| why.contains("ROM")), "{name}");
+        }
+        assert!(said("README.md").is_some_and(|why| !why.contains("ROM")));
+    }
+
+    #[test]
+    fn a_type_a_program_can_have_is_let_through() {
+        for name in ["hopper.bin", "hopper.app", "hopper.rom", "hopper.x86_64", "hopper"] {
+            assert_eq!(super::not_a_program_on(std::path::Path::new(name), "linux"), None, "{name}");
+        }
+    }
+
+    #[test]
     fn a_macs_metadata_file_isnt_a_program() {
         let said = |name: &str| super::not_a_program_on(std::path::Path::new(name), "windows");
         assert!(said("Game/._Play Hopper.bat").is_some());
@@ -17775,6 +17809,66 @@ mod tests {
         let g = Installed { path: game, ..Default::default() };
         assert!(super::take_pick(&st, &p, p.main_input().unwrap(), &g, folder).is_err());
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// What picking a PSP .ciso says, for a game that lists `extensions`.
+    fn pick_ciso(name: &str, extensions: &[&str], head: &[u8]) -> Result<std::path::PathBuf, String> {
+        let (d, game) = take_pick_dir(name);
+        let st = app_in(&d, Library::default());
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "inputs": [{ "id": "game", "label": "Your disc", "formats": [{ "type": "file", "extensions": extensions }] }],
+            "start": { "program": ["g"] }
+        }))
+        .unwrap();
+        let g = Installed { path: game, ..Default::default() };
+        let copy = d.join("Hopper.ciso");
+        std::fs::write(&copy, head).unwrap();
+        let said = super::take_pick(&st, &p, p.main_input().unwrap(), &g, copy);
+        let _ = std::fs::remove_dir_all(&d);
+        said
+    }
+
+    #[test]
+    fn a_ciso_for_the_second_disc_is_told_what_its_box_takes() {
+        let (d, game) = take_pick_dir("ciso-second");
+        let st = app_in(&d, Library::default());
+        let formats = serde_json::json!([{ "type": "file", "extensions": ["iso"] }]);
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "inputs": [
+                { "id": "disc1", "label": "Disc 1", "role": "disc", "formats": formats },
+                { "id": "disc2", "label": "Disc 2", "role": "disc", "formats": formats, "check": { "ids": ["ULUS-10002"] } }
+            ],
+            "start": { "program": ["g"] }
+        }))
+        .unwrap();
+        let g = Installed { path: game, ..Default::default() };
+        let copy = d.join("Hopper.ciso");
+        std::fs::write(&copy, PSP_CISO).unwrap();
+        let said = super::take_pick(&st, &p, &p.inputs[1], &g, copy).unwrap_err();
+        assert_eq!(said, p.inputs[1].not_its_kind());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The start of a PSP .ciso: its name, its header's size, the disc's size and a block's.
+    const PSP_CISO: &[u8] = b"CISO\x18\0\0\0\0\x10\0\0\0\0\0\0\0\x08\0\0\x01\0\0\0";
+
+    #[test]
+    fn a_ciso_is_offered_as_a_plain_iso_to_a_game_that_only_takes_that() {
+        let said = pick_ciso("ciso-iso", &["iso"], PSP_CISO).unwrap_err();
+        assert!(said.starts_with("CONVERT|"), "{said}");
+    }
+
+    #[test]
+    fn a_ciso_goes_as_it_is_to_a_game_that_lists_it() {
+        assert!(pick_ciso("ciso-listed", &["iso", "ciso"], PSP_CISO).is_ok());
+    }
+
+    #[test]
+    fn a_ciso_the_launcher_cant_read_isnt_offered_as_a_plain_iso() {
+        let said = pick_ciso("ciso-broken", &["iso"], b"something else in here").unwrap_err();
+        assert!(!said.starts_with("CONVERT|"), "{said}");
     }
 
     #[test]
