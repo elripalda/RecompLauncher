@@ -121,7 +121,7 @@ const SHOW: usize = 2000;
 
 fn kind_of(p: &Path, dir: bool) -> &'static str {
     if dir {
-        return if p.join("default.xex").is_file() { "game" } else { "folder" };
+        return if crate::roms::has_browser_xex(p) { "game" } else { "folder" };
     }
     let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
@@ -347,6 +347,16 @@ mod tests {
         assert_eq!(names, vec![("B folder", "folder"), ("Halo 3", "game"), ("a.iso", "disc"), ("mario.z64", "rom")]);
         assert!(!l.denied);
         assert!(list(&d.join("nope")).denied);
+    }
+
+    #[test]
+    fn a_folder_with_a_capitalized_xex_is_marked_as_a_game() {
+        let d = std::env::temp_dir().join(format!("rl-files-xex-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Default.xex"), b"x").unwrap();
+        assert_eq!(kind_of(&d, true), "game");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
