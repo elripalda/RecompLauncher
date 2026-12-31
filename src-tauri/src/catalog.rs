@@ -981,7 +981,7 @@ pub async fn scan(http: &reqwest::Client, dir: &Path, id: &str, tag: &str, force
     match got {
         Ok(f) => Ok(Some(f.data)),
         Err((Error::NotThere(_), _)) => {
-            let _ = std::fs::remove_file(&file);
+            let _ = tokio::fs::remove_file(&file).await;
             Ok(None)
         }
         Err((why, have)) => have.map(|h| Some(h.data)).ok_or(why),

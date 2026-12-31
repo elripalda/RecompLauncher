@@ -1490,10 +1490,8 @@ async fn next_file(st: &App, entry: &Value, id: &str, tag: &str, file: Option<&s
             let f = catalog::releases(&st.http, &st.dir, repo, false).await?;
             let offline = f.offline;
             let mut rels = serde_json::from_value(f.data)?;
-            // The store's release can be older than the list, as for an install.
-            if let Some(t) = catalog_tag_for(entry, os_for(st, entry, id)).filter(|t| same_tag(t, tag)) {
-                catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, offline, false).await?;
-            }
+            // It can be older than the list, as for an install (Go Back, or the store's own release).
+            catalog::find_release(&st.http, &st.dir, repo, &mut rels, tag, offline, false).await?;
             rels
         }
     };
