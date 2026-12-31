@@ -421,8 +421,8 @@ mod tests {
         std::fs::write(d.join("one.iso"), b"nothing").unwrap();
         std::os::unix::fs::symlink(d.join("one.iso"), d.join("alias.iso")).unwrap();
         let mut list = vec![];
-        add(&mut list, &[], &d.join("one.iso"), "");
-        let added = add(&mut list, &[], &d.join("alias.iso"), "");
+        add(&mut list, &[], &takes(), &d.join("one.iso"), "");
+        let added = add(&mut list, &[], &takes(), &d.join("alias.iso"), "");
         let _ = std::fs::remove_dir_all(&d);
         assert!(!added);
     }
