@@ -852,7 +852,13 @@ Without it (and without a catalog entry that says), the launcher doesn't guess: 
 says it doesn't know where the game saves, and nothing is backed up or synced until the player picks
 the folder. No copy can be made on uninstall either: the player is only warned that saves in its folder
 go with it. So say where. Only list saves and small settings: game files, programs and archives are
-never copied, and nothing over 64 MB.
+never copied, and nothing over 64 MB (16 MB for a `.bin`).
+
+When a save that was copied before grows past that, the player is told: its Saves tab says that
+`world.sav` is too big to back up and is only on this PC. Cloud saves for the game are paused until
+the file is smaller or gone, so no other PC gets a copy without it, and uninstalling leaves the game's
+folder where it is. A place that names one file (`"{install}/world.sav"`) is watched like that from
+the first day; in a folder or a pattern, a big file that never was a save isn't mentioned.
 
 You can move them in a later release. Keep the same number of entries in the same order, and change
 the path in place: a copy made from the old place goes into the new one when the player restores it,
