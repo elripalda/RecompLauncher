@@ -7975,7 +7975,7 @@ fn look_for_games(st: &App, id: &str, path: PathBuf) -> Res<Vec<FoundGame>> {
         let real = player_games::real_file(&file);
         let have = in_library.iter().position(|x| library::same_path(x, &real)).map(|i| &g.player_games[i]);
         let place = takes.place(&file);
-        let (name, console) = have.map_or_else(|| player_games::known_as(&place), |x| (x.name.clone(), x.console.clone()));
+        let (name, console) = have.map_or_else(|| player_games::known_as(&place, &file), |x| (x.name.clone(), x.console.clone()));
         FoundGame { name, console, have: have.is_some(), place: player_games::name_of(&place), file }
     };
     let mut out: Vec<FoundGame> = files.into_iter().map(found).collect();
@@ -9579,13 +9579,13 @@ pub(crate) fn without_player_files(st: &App, id: &str, text: &str) -> String {
     player_games::hide_files(text, &player_places(st, &g))
 }
 
-/// Where the games the player added are: their files, or their folders (Takes::place).
+/// Where the games the player added are, as a text on its way out has to hide them.
 fn player_places(st: &App, g: &Installed) -> Vec<PathBuf> {
     if g.player_games.is_empty() {
         return vec![];
     }
     let takes = takes_of(st, g);
-    g.player_games.iter().map(|x| takes.place(&x.file)).collect()
+    g.player_games.iter().map(|x| takes.private_path(&x.file)).collect()
 }
 
 /// A log's last lines, without the colour codes a game prints for a terminal, which come out as junk

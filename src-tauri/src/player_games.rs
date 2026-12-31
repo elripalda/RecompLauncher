@@ -47,6 +47,13 @@ impl Takes {
         let folder = Some(file).filter(|f| self.names(f)).and_then(crate::roms::game_folder);
         folder.unwrap_or_else(|| file.to_path_buf())
     }
+
+    /// The path a text that leaves this PC has to be without: the game's place. Its file when the
+    /// place is a whole drive or share, which has no name to look for.
+    pub fn private_path(&self, file: &Path) -> PathBuf {
+        let place = self.place(file);
+        if place.file_name().is_some() { place } else { file.to_path_buf() }
+    }
 }
 
 /// One game the player added.
@@ -119,7 +126,7 @@ pub fn add(list: &mut Vec<PlayerGame>, own: &[Game], takes: &Takes, file: &Path,
     // files of one name by where they are.
     let by_place = hash_id(&file.to_string_lossy());
     let Some(id) = known.into_iter().chain([by_place]).find(|id| !taken(id)) else { return false };
-    let (title, console) = known_as(&place);
+    let (title, console) = known_as(&place, file);
     let typed = Some(name.trim().to_string()).filter(|n| !n.is_empty());
     let name = typed.unwrap_or(title);
     list.push(PlayerGame { id, name, file: file.to_path_buf(), console });
@@ -133,11 +140,13 @@ pub fn name_of(place: &Path) -> String {
 
 /// The game and console at a game's place (Takes::place), as far as its files say. The game is
 /// called like its file or folder otherwise.
-pub fn known_as(place: &Path) -> (String, String) {
+pub fn known_as(place: &Path, file: &Path) -> (String, String) {
     let folder = place.is_dir();
     // The scan passes over small disc images, which are rarely games. The player picked this one.
     let size = std::fs::metadata(place).map(|m| m.len()).unwrap_or(0).max(PAST_SCAN_MINIMUM);
-    let found = if folder { crate::roms::identify_extracted(place) } else { crate::roms::identify(place, size) };
+    // Some program files say the console of the folder they're in, others (a .bin) look like a disc.
+    let by_program = || crate::roms::identify(file, size).filter(|f| f.path == place);
+    let found = if folder { crate::roms::identify_extracted(place).or_else(by_program) } else { crate::roms::identify(place, size) };
     let title = found.as_ref().map(|f| f.title.clone()).filter(|t| !t.trim().is_empty());
     // A folder's name has no type to leave out: "Game 1.5".
     let stem = if folder { name_of(place) } else { place.file_stem().unwrap_or_default().to_string_lossy().to_string() };
@@ -191,7 +200,7 @@ const HIDDEN: &str = "(the player's file)";
 
 /// A log or a note without where the player's files are and what they're called, as a program may
 /// write them: with either slash, doubled ones, a drive in front (Proton) and %20 for a space.
-/// `places`: Takes::place of each.
+/// `places`: Takes::private_path of each.
 pub fn hide_files(text: &str, places: &[PathBuf]) -> String {
     let mut out = text.to_string();
     let plain = plain_form(text);
@@ -230,15 +239,20 @@ fn path_look(file: &Path) -> Option<String> {
     Some(format!(r"(?:\b[a-z]:)?{path}"))
 }
 
-fn name_look(file: &Path) -> Option<String> {
-    Some(part_look(&file.file_name()?.to_string_lossy()))
+/// A very short name is left alone: it would be cut out of ordinary words.
+fn long_enough(name: &str) -> bool {
+    name.chars().count() > 3
 }
 
-/// Its name without the type is what a save or a window title is called. A very short one is left
-/// alone: it would be cut out of ordinary words.
+fn name_look(file: &Path) -> Option<String> {
+    let name = file.file_name()?.to_string_lossy();
+    Some(part_look(&name)).filter(|_| long_enough(&name))
+}
+
+/// Its name without the type is what a save or a window title is called.
 fn stem_look(file: &Path) -> Option<String> {
     let stem = stem_of(file);
-    Some(part_look(&stem)).filter(|_| stem.chars().count() > 3)
+    Some(part_look(&stem)).filter(|_| long_enough(&stem))
 }
 
 fn hide(text: String, look: &String) -> String {
@@ -495,6 +509,18 @@ mod tests {
     }
 
     #[test]
+    fn an_extracted_xbox_360_game_has_its_console_by_a_whole_name_too() {
+        let d = folder("xex");
+        let file = d.join("Marble/default.xex");
+        std::fs::create_dir_all(d.join("Marble")).unwrap();
+        std::fs::write(&file, b"nothing").unwrap();
+        let takes = read(&json!({ "types": ["default.xex"], "args": ["{game}"] })).unwrap();
+        let known = known_as(&takes.place(&file), &file);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(known, ("Marble".to_string(), "x360".to_string()));
+    }
+
+    #[test]
     fn a_ps3_disc_goes_by_the_folder_above_ps3_game() {
         let d = folder("ps3");
         let mut list = vec![];
@@ -574,6 +600,17 @@ mod tests {
     #[test]
     fn a_game_folder_is_hidden_with_its_name() {
         assert_eq!(hidden("reading /g/Marble Harbor/sce_sys/param.sfo of Marble Harbor", "/g/Marble Harbor"), format!("reading {HIDDEN}/sce_sys/param.sfo of {HIDDEN}"));
+    }
+
+    #[test]
+    fn a_very_short_folder_name_stays_in_other_words() {
+        assert_eq!(hidden("logo of /games/Go/eboot.bin", "/games/Go"), "logo of (the player's file)/eboot.bin");
+    }
+
+    #[test]
+    fn a_game_right_on_a_drive_is_hidden_by_its_file() {
+        assert_eq!(by_name().private_path(Path::new("/eboot.bin")), Path::new("/eboot.bin"));
+        assert_eq!(by_name().private_path(Path::new("/games/Marble/eboot.bin")), Path::new("/games/Marble"));
     }
 
     #[test]
