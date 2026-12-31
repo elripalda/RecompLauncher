@@ -7,6 +7,8 @@ const path = require('node:path');
 
 const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8');
 const source = phone.match(/^ {2}async function copiesSheet\(id, pick\) \{[\s\S]*?^ {2}\}$/m)[0];
+const account = fs.readFileSync(path.join(__dirname, '..', 'ui/account.js'), 'utf8');
+const bigSaveLine = account.match(/^const bigSave = .*$/m)[0];
 
 const NOT_REACHED = 'Cloud saves can\'t be reached right now.';
 const NONE = 'No copies yet. One is made after you play.';
@@ -20,7 +22,7 @@ async function sheetFor(info) {
     fail: (e) => { throw e; }, invoke: async () => info, paint: (_, html) => { drawn = html; },
     esc: String, t: (s) => s, ic: () => '', agoCap: String, fmtB: String,
   };
-  const copiesSheet = new Function(...Object.keys(with_), `${source} return copiesSheet;`)(...Object.values(with_));
+  const copiesSheet = new Function(...Object.keys(with_), `${bigSaveLine} ${source} return copiesSheet;`)(...Object.values(with_));
   await copiesSheet('example');
   return drawn;
 }
@@ -41,4 +43,11 @@ test('a game with no copies anywhere still says so', async () => {
   const html = await sheetFor({ local: [], cloud: [], offline: false });
   assert.ok(html.includes(NONE));
   assert.ok(!html.includes(NOT_REACHED));
+});
+
+test('a save file too big to back up is said above the copies', async () => {
+  const text = 'world.sav is too big to back up (over 64 MB). It\'s only on this PC.';
+  const html = await sheetFor({ local: [{ name: '1.zip', when: 1, size: 1 }], cloud: [], offline: false, problem: { kind: 'too-big-file-here', text } });
+  assert.ok(html.includes(text));
+  assert.ok(html.includes('data-name="1.zip"'));
 });

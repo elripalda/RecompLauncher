@@ -51,6 +51,7 @@ function tab(S) {
     ${block(account, 'function historyShown(')}
     ${block(account, 'function historyToggle(')}
     ${block(account, 'function cloudOlder(')}
+    ${line(account, 'const bigSave = ')}
     ${block(account, 'function historyCard(')}
     ${block(account, 'function spotActs(')}
     ${block(account, 'function whereCard(')}
@@ -306,6 +307,8 @@ const SITUATIONS = [
   ['a save too big to upload', problem('too-big-copy'), {}, 'report'],
   ['a full cloud', problem('full'), {}, 'url'],
   ['a set save folder too big to read', problem('too-big-folder'), {}, 'report'],
+  ['a save too big to copy', problem('too-big-file'), {}, 'saves-sync'],
+  ['a save too big to copy, with cloud saves off', problem('too-big-file-here'), {}, 'by itself'],
   ['a picked save folder too big to read', problem('too-big-folder'), { picked: true }, 'saves-place'],
 ];
 
@@ -458,4 +461,10 @@ test('Delete Older Cloud Saves shows with two or more older cloud copies, and ke
 
 test('a game with its own saves inside a multi-game recomp deletes its own older copies', () => {
   assert.match(line(read('ui/games.js'), 'const SAVE_CMDS = '), /'saves_cloud_delete_older'/);
+});
+
+test('a save too big to copy, with no copies yet, never reads as saves that weren\'t found', () => {
+  const s = { local: [], cloud: [], busy: false, problem: { kind: 'too-big-file-here', text: '' } };
+  const html = tab(fresh()).historyCard('g', s, { last_played: 1 }, false);
+  assert.match(html, /No backups yet\./);
 });

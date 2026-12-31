@@ -11,7 +11,7 @@ const appCss = fs.readFileSync(path.join(__dirname, '..', 'ui/app.css'), 'utf8')
 
 const line = (name) => accountJs.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const fn = (name) => accountJs.match(new RegExp(`^function ${name}\\([^)]*\\) \\{[\\s\\S]*?^\\}$`, 'm'))[0];
-const PAGE = [line('savesHead'), ...['blocks', 'rootCard', 'noSavesLine', 'savesWait', 'saveBadgeInfo', 'savePlace', 'pageSaves'].map(fn)].join('\n');
+const PAGE = [line('savesHead'), line('bigSave'), ...['blocks', 'rootCard', 'noSavesLine', 'savesWait', 'saveBadgeInfo', 'savePlace', 'pageSaves'].map(fn)].join('\n');
 
 const GAMES = [{ id: 'sm64', copies: 2, size: 2048, state: 'up-to-date', newest: { when: 1, device: 'PC' } }];
 
