@@ -221,6 +221,19 @@ function deviceNameRow() {
 const MYREP_FIRST = 30;
 // What the search looks in: the project's name, the game's, and the id.
 const myRepText = (r) => { const a = byId(r.app); return fold([r.name, a && a._name, a && a.name, a && a.game, r.app].filter(Boolean).join(' ')); };
+// A review names the project, also one that has left the catalog since.
+const reviewedName = (r) => { const said = r.name || r.app; return byId(r.app) ? reviewName(r.app, { name: said }) : said; };
+// Changing a review asks how the game ran, so it takes an install, and a release: a local build is the player's own.
+const canEditReview = (id) => !!(S.library[id] && !S.library[id].local);
+// Asks, then deletes the player's review of a project. True when it's gone.
+async function askDeleteReview(id) {
+  const name = reviewedName(myReviewOf(id) || { app: id });
+  const text = tf('Your review of {name} comes off its page and out of Your Reviews, with any answers on it. This can\'t be undone.', { name });
+  const yes = await ask(t('Delete your review?'), `<p>${esc(text)}</p>`, [{ label: t('Cancel'), v: false, focus: true }, { label: t('Delete Review'), v: true, main: true, bad: true, last: true }]);
+  if (!yes) return false;
+  try { await deleteReview(id); } catch (e) { fail(e); return false; }
+  return true;
+}
 function myReportsGroup(group, row) {
   const m = S.myReports;
   if (!m || (!m.list && m.loading)) return group(t('Your Reviews'), `<p class="muted" style="margin:0">${esc(t('Loading…'))}</p>`);
@@ -237,7 +250,7 @@ function myReportsGroup(group, row) {
   // Every review is in the page: searching and the answer chips show and hide them in place.
   const item = (r, i) => {
     const a = byId(r.app);
-    const name = a ? reviewName(r.app, { name: r.name || r.app }) : (r.name || r.app);
+    const name = reviewedName(r);
     const own = (k) => (a ? pickArt(a, k, false) : '');
     const cover = media(thumbOf(own('cover'), 160));
     const fresh = isFresh(r);
@@ -245,9 +258,7 @@ function myReportsGroup(group, row) {
     const answer = (r.replies || []).some((x) => x.dev) ? `<div class="myrep-ans"><textarea class="field" rows="2" maxlength="2000" data-myrep="${r.id}" placeholder="${esc(t('Answer the developer'))}" aria-label="${esc(t('Answer the developer'))}"></textarea><button type="button" class="btn sm" data-act="myrep-send" data-id="${r.id}">${esc(t('Send'))}</button></div>` : '';
     const long = !!r.note && [...r.note].length > REP_LONG;
     const note = r.note ? `<p class="rep-note${long ? ' long' : ''}" dir="auto">${esc(r.note)}</p>${long ? `<button type="button" class="linkbtn rep-open" data-act="rep-open">${esc(t('Show more'))}</button>` : ''}` : '';
-    const g = S.library[r.app];
-    const canEdit = !!(g && !g.local);
-    const edit = canEdit ? `<button type="button" class="btn sm" data-act="myrep-edit" data-id="${esc(r.app)}">${esc(t('Edit'))}</button>` : '';
+    const edit = canEditReview(r.app) ? `<button type="button" class="btn sm" data-act="myrep-edit" data-id="${esc(r.app)}">${esc(t('Edit'))}</button>` : '';
     const del = `<button type="button" class="btn sm danger" data-act="myrep-del" data-id="${esc(r.app)}">${esc(t('Delete'))}</button>`;
     const verdict = `<span class="rverdict v-${esc(r.verdict)}"><i aria-hidden="true"></i>${esc(t(RUN_WORD[r.verdict] || ''))}</span>`;
     const meta = `${repSys(r)}${r.version ? `<span class="rep-ver">${esc(r.version)}</span>` : ''}<small>${esc(when(r.when))}</small>`;
@@ -457,6 +468,8 @@ function problemStep(kind, picked) {
   if (kind === 'too-big-copy') return { act: 'report', label: N_('Report a Problem') };
   // The site paused cloud saves; they start again by themselves.
   if (kind === 'paused') return null;
+  // It doesn't sync, so there's nothing to try: the file has to get smaller.
+  if (kind === 'too-big-file-here') return null;
   // The newest save of every game is kept, so room comes from another game's cloud saves: the
   // account page lists them all.
   if (kind === 'full') return { act: 'url', label: N_('Free Up Space'), url: `${SITE}/account` };
@@ -589,7 +602,7 @@ function historyCard(id, s, g, unknown) {
   const older = cloudOlder(s);
   const tidy = s.signedIn && older.length > 1 ? `<button type="button" class="btn sm" data-act="saves-cloud-delete-older" data-id="${esc(id)}" data-size="${older.reduce((n, r) => n + (Number(r.size) || 0), 0)}">${esc(t('Delete Older Cloud Saves'))}</button>` : '';
   const acts = tidy + (unknown ? (s.local.length ? backups : '') : syncs ? backups : backups + now);
-  const emptyText = unknown ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
+  const emptyText = unknown || bigSave(s) ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
   const list = rows.length ? shown.map((r) => historyRow(id, r, s)).join('') : `<p class="set-empty">${esc(emptyText)}</p>`;
   const offline = s.cloudOn === true && s.offline ? `<p class="set-note">${esc(t('The cloud can\'t be reached right now, so only the copies on this PC are listed.'))}</p>` : '';
   const toggle = historyToggle(id, rows, more);
@@ -710,12 +723,19 @@ function sinceText(ts) {
   return ago(ts);
 }
 
+// A save of the game is too big to copy, so it does have saves, whatever the copies say. x: what
+// saves_status, saves_info or saves_overview says about it.
+const bigSave = (x) => !!(x && x.problem && x.problem.kind.startsWith('too-big-file'));
+
 // What a problem kept by the last sync looks like, by its kind. The backend's own words say why
 // (in the tooltip); these say it short.
 const PROBLEM_BADGE = {
   full: { label: N_('Can\'t upload'), note: N_('cloud full'), head: N_('Your cloud saves are full') },
   'too-big-copy': { label: N_('Too big for the cloud'), head: N_('This save is too big for the cloud') },
   'too-big-folder': { label: N_('Sync paused'), head: N_('Cloud saves are paused for this game') },
+  // One save too big to copy, for a game that syncs and for one that doesn't.
+  'too-big-file': { label: N_('Sync paused'), head: N_('Cloud saves are paused for this game') },
+  'too-big-file-here': { label: N_('Saves not backed up'), head: N_('Saves not backed up') },
   paused: { label: N_('Cloud saves paused'), head: N_('Cloud saves are paused for now') },
   // The copy on this PC wasn't made: there was nothing to send.
   copy: { label: N_('Saves not backed up'), head: N_('Saves not backed up') },
@@ -739,7 +759,8 @@ const PHASE_BADGE = {
 function saveBadgeInfo(st, phase, running) {
   // The copy after a session runs for every game; it's only shown for one that syncs. Signed out
   // or with cloud saves off, the line keeps saying so instead of a sync that isn't happening.
-  const syncs = st.state !== 'signed-out' && st.state !== 'off' && st.known !== false;
+  const stays = st.problem && st.problem.kind === 'too-big-file-here';
+  const syncs = st.state !== 'signed-out' && st.state !== 'off' && st.known !== false && !stays;
   const p = syncs && PHASE_BADGE[phase];
   if (p) return { tone: 'cy', mark: p.mark, label: t(p.label), note: '', head: t(p.head), text: t(p.text), rows: [] };
   // Nobody has said where it saves: nothing is backed up or uploaded, whatever else is set. Many
@@ -896,6 +917,7 @@ function rootCard(o) {
 // A game in Saves with no copies yet. "Not played yet" only when it really hasn't been played: a game that
 // has been, but whose saves weren't found, says so, so it never reads as lost play time (as on the phone).
 function noSavesLine(x) {
+  if (bigSave(x)) return saveBadgeInfo(x).label;
   if (x.found) return t('Saves found, copied after you play');
   return (S.library[x.id] || {}).played_secs > 0 ? t('Played, but no saves found yet') : t('Not played yet');
 }
@@ -1402,15 +1424,7 @@ window.accountAct = async (act, el) => {
     }
     case 'myrep-game': S.tab = 'overview'; return go('game', id);
     case 'myrep-edit': return window.askRun ? window.askRun(id, (S.library[id] || {}).played_secs || 0, true) : null;
-    case 'myrep-del': {
-      const a = byId(id), r = myReviewOf(id);
-      const name = a ? reviewName(id, { name: (r && r.name) || id }) : ((r && r.name) || id);
-      const yes = await ask(t('Delete your review?'), `<p>${esc(tf('Your review of {name} comes off its page and out of Your Reviews, with any answers on it. This can\'t be undone.', { name }))}</p>`,
-        [{ label: t('Cancel'), v: false, focus: true }, { label: t('Delete Review'), v: true, main: true, bad: true, last: true }]);
-      if (!yes) return;
-      try { await deleteReview(id); } catch (e) { return fail(e); }
-      return;
-    }
+    case 'myrep-del': return askDeleteReview(id);
     case 'myrep-send': {
       const ta = $(`textarea[data-myrep="${CSS.escape(String(id))}"]`);
       const text = ta ? ta.value.trim() : '';

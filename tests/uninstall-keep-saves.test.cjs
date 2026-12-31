@@ -108,7 +108,7 @@ function uninstalling(answer) {
   const calls = [], toasts = [];
   const S = { library: { hookshot: { id: 'hookshot', name: 'Hookshot' } }, uninstalling: new Set(), updates: {} };
   const c = vm.createContext({
-    S, calls, toasts, window: {},
+    S, calls, toasts, window: {}, ownApp: () => false,
     t: (x) => x,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
     render: () => {}, refreshState: async () => {}, keepOut: async () => {},

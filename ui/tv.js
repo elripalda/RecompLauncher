@@ -220,7 +220,11 @@
     st.classList.toggle('shorter', H < 880);
     // Cover Flow and its caption take about 800 of the stage's height under the bar; on a shorter
     // stage (a phone held sideways, or Larger) the whole row is drawn down to fit, never cut.
-    st.style.setProperty('--fk', Math.min(1, Math.max(0.5, (H - 256) / 800)).toFixed(3));
+    // With the Library's tabs over it, it has that much less, and some more: the words under the case
+    // don't get smaller with it.
+    const tabs = $('.flowreg .tv-chips', st) ? 92 : 0;
+    st.style.setProperty('--tabs', tabs + 'px');
+    st.style.setProperty('--fk', Math.min(1, Math.max(0.5, (H - 256 - tabs * 1.3) / 800)).toFixed(3));
     TV.h = H;
     if (zoomed()) {
       // Laid out and painted at the screen's own pixels (sharp words, and no big picture of the
@@ -557,10 +561,11 @@
   // Coming Soon games have a tab of their own, so only a search finds them here.
   const findable = () => visible().filter(forOS);
   const pool = () => findable().filter((a) => !a.soon);
+  // When: this version, as the lists' order goes. How long: the game in all its versions.
   const timeLine = (g) => {
     if (!g) return '';
-    const play = gamePlaytime(byId(g.id)) || g;
-    return !play.last_played ? t('Not played yet') : `${ago(play.last_played).replace(/^./, (c) => c.toUpperCase())} · ${playedFor(play)}`;
+    const last = lastPlayed(g.id);
+    return !last ? t('Not played yet') : `${ago(last).replace(/^./, (c) => c.toUpperCase())} · ${playedFor(gamePlaytime(byId(g.id)) || recompPlaytime(g.id))}`;
   };
 
   const htmlIn = (text, v) => esc(text).replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
@@ -581,6 +586,8 @@
     const word = stateWord(a);
     return word ? `<span class="tv-badge${isMissing(a.id) ? ' miss' : ''}">${esc(word)}</span>` : '';
   };
+  // The plugin a Library game came with, on its cover: its icon alone, the name is on the game's page.
+  const plugIcon = (a) => (S.library[a.id] && S.library[a.id].added_by ? plugMark(S.library[a.id], 'tv-plug') : '');
 
   // The label on the cover of a game that isn't out yet: with a heart when the player saved it.
   const soonBadge = (a) => `<span class="tv-badge soon">${savedSoon(a) ? svg('heartOn', 15) : ''}${esc(t('Soon'))}</span>`;
@@ -607,8 +614,9 @@
     const name = shownName(a);
     const conId = newConId();
     const con = consoleLine(a, 'tv-con', conId, { tv: true });
+    const plug = TV.view === 'library' ? plugIcon(a) : '';
     return `<div class="tv-cell">${pic && !android() ? `<span class="aura${wide ? ' wide' : ''}" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>
-      <span class="ph">${esc(name)}</span>${art}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
+      <span class="ph">${esc(name)}</span>${art}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${plug}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
       <span class="tv-name">${esc(name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${con}${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
   }
 
@@ -1211,7 +1219,7 @@
         const badge = stateBadge(a);
         const sl = '<span class="wl l"></span><span class="wl r"></span><span class="wl t"></span><span class="wl b"></span>';
         // A div, not a button: a button's own inner box flattens everything in it, and the block needs real depth.
-        return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${art}<span class="shade"></span>${badge}</span></span>${art && !lighter() ? `<span class="refl">${art}</span>` : ''}</span></div>`;
+        return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${art}<span class="shade"></span>${badge}${plugIcon(a)}</span></span>${art && !lighter() ? `<span class="refl">${art}</span>` : ''}</span></div>`;
       };
       return `<div class="tv-flow${(S.settings.ui || {}).tv_case === 'blue' ? ' blue' : ''}${flowLayKey() ? ' lay-' + flowLayKey() : ''}"><div class="tv-flow-floor" aria-hidden="true"></div><div class="tv-flow-row tv-row" data-row="flow">${list.map(box).join('')}</div>
         <div class="tv-flow-cap" id="tv-flowcap"></div></div>`;
@@ -1239,7 +1247,7 @@
     const title = logoOf(a) ? `<img class="logo" src="${esc(media(logoOf(a)))}" alt="${esc(a.name)}">` : `<h3>${esc(a.name)}</h3>`;
     const based = a.game ? `<p class="tv-based"><span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${shownConsoles(a).length ? ` · ${consoleHTML(a)}` : ''}</span></p>` : '';
     const play = gamePlaytime(a);
-    const facts = [[t('Version'), g ? g.tag : storeVersion(a) ? window.verText(storeVersion(a)) : ''], [t('Played'), play && play.played_secs ? playedFor(play) : ''], [t('Size'), a.size]].filter(([, v]) => v);
+    const facts = [[t('Version'), g ? shownTag(g) : storeVersion(a) ? window.verText(storeVersion(a)) : ''], [t('Played'), play && play.played_secs ? playedFor(play) : ''], [t('Size'), a.size]].filter(([, v]) => v);
     return `<div class="art">${packFour(a, 960, 'hero') || (art ? `<img src="${esc(art)}" alt="" decoding="async">` : '')}${title}</div>
       <div class="body"><p class="kick">${esc(heroKick(a, g))}</p>${based}${a.blurb ? `<p class="sum" dir="auto">${esc(a.blurb)}</p>` : ''}
       ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<span><b>${esc(v)}</b>${esc(k)}</span>`).join('')}</div>` : ''}</div>`;
@@ -1358,6 +1366,17 @@
     if (g && !flowSize(g)) FLOW.szT = setTimeout(() => flowSizeAsk(g), 350);
   }
 
+  // The words and colours of the case in front on a new page, when focus isn't on a case (it's on the
+  // tabs over them, say): a case brings its own as it gets focus.
+  function flowFront(page) {
+    const cases = $$('.tv-fcase', page);
+    if (!cases.length || cases.some((x) => x.classList.contains('f'))) return;
+    const front = cases.find((x) => x.dataset.hero === TV.flowId) || cases[0];
+    flowLayout(front, true);
+    swapBg(libAppOf(front.dataset.hero));
+    setTone(front.dataset.hero);
+  }
+
   // Cover Flow's line under the cover (Settings, Cover Flow Details): when you last played the game,
   // for how long, your achievements in it and the room it takes, each after its own icon. Icons is
   // the default; Pill holds them in one soft strip. Anything it doesn't know yet is left out.
@@ -1371,9 +1390,9 @@
   // Solid shapes with their details cut out (a clock, a gamepad, a trophy, a hard drive).
   const factIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${FACT_ICON[k]}"/></svg>`;
   function flowFacts(g) {
-    const play = gamePlaytime(byId(g.id)) || g;
-    const out = [['last', play.last_played ? agoCap(play.last_played) : t('Not played yet')]];
-    if (play.last_played) out.push(['time', playedFor(play)]);
+    const last = lastPlayed(g.id);
+    const out = [['last', last ? agoCap(last) : t('Not played yet')]];
+    if (last) out.push(['time', playedFor(gamePlaytime(byId(g.id)) || recompPlaytime(g.id))]);
     const ach = window.achTV && window.achTV.count(g.id);
     if (ach) out.push(['ach', tf('{n} of {total}', { n: fmtN(ach.got), total: fmtN(ach.total) })]);
     const size = flowSize(g);
@@ -1392,7 +1411,7 @@
   // game the row passes on the way) and kept until it's updated or installed again.
   const FLOWSZ = new Map();
   const sizeKey = (g) => `${g.id}|${g.tag || g.version || ''}|${g.installed_at || ''}`;
-  const flowSize = (g) => FLOWSZ.get(sizeKey(g)) || (TV.sizes && TV.sizes.sizes && TV.sizes.sizes[g.id]) || 0;
+  const flowSize = (g) => roomOf(g.id, FLOWSZ.get(sizeKey(g)) || (TV.sizes && TV.sizes.sizes && TV.sizes.sizes[g.id]));
   function flowSizeAsk(g) {
     const key = sizeKey(g);
     if (FLOWSZ.has(key)) return;
@@ -1681,14 +1700,22 @@
     for (const x of fixers(st)) x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D * 0.6, delay: D * 0.2, fill: 'backwards' });
     setTimeout(done, Math.round(D * 1.2) + 40);
   }
+  // The desktop Library's tabs (app.js libTabs), over the covers. The filters stay on the desktop.
+  function libTabRow(tabs) {
+    if (!tabs.length) return '';
+    const tab = ([k, name]) => `<button type="button" class="tv-chip${k === TV.libTab ? ' on' : ''}" data-f data-key="lt:${k}" data-libtab="${k}">${esc(t(name))}</button>`;
+    return `<div class="tv-rowview chips"><div class="tv-row tv-chips" data-row="libtabs"><span class="tv-chip-pill" aria-hidden="true"></span>${tabs.map(tab).join('')}</div></div>`;
+  }
   function pageLibrary() {
+    const tabs = libTabs();
+    if (!tabs.some(([k]) => k === TV.libTab)) TV.libTab = 'all';
     // The order the player saved: S.lib.sort can be another one for a single visit (Home's See all).
     const by = (S.settings.ui || {}).lib_sort || 'played';
     // Installed games first, then the ones added to the Library but not installed yet.
-    const list = [...sortLib(installed(), by), ...sortLib(savedItems(), by)].map((x) => x.a);
+    const list = [...sortLib(installed(), by), ...sortLib(savedItems(), by)].map((x) => x.a).filter((a) => inLibTab(a.id, TV.libTab));
     const flow = (S.settings.ui || {}).tv_view === 'flow';
     return `${backdrop(null, flow ? 'flowbg' : '')}${bar()}
-      ${region(list.length ? libView(list) : `<p class="tv-empty">${esc(t('Install a recomp from the Catalog and it shows up here'))}</p>`, flow ? 'flowreg' : 'libreg')}
+      ${region(list.length ? libTabRow(tabs) + libView(list) : `<p class="tv-empty">${esc(t('Install a recomp from the Catalog and it shows up here'))}</p>`, flow ? 'flowreg' : 'libreg')}
       ${hints([['A', t('Open')], ['X', t('Options')], ['B', t('Back')], ['LB+RB', t('Sections')]])}`;
   }
 
@@ -2227,7 +2254,7 @@
     if (!TV.sizes) { TV.sizes = 'loading'; invoke('game_sizes').then((r) => { TV.sizes = r || { sizes: {}, drives: [] }; if (TV.on && TV.view === 'storage') draw(true); }).catch(() => { TV.sizes = { sizes: {}, drives: [] }; if (TV.on && TV.view === 'storage') draw(true); }); }
     const z = TV.sizes === 'loading' ? null : TV.sizes;
     // A game the player added has no folder of its own: it's a file of theirs.
-    const list = installed().filter((x) => !x.g.added).map((x) => ({ a: x.a, g: x.g, size: z ? z.sizes[x.g.id] : null })).sort((p, q) => (q.size || 0) - (p.size || 0) || p.a.name.localeCompare(q.a.name));
+    const list = installed().filter((x) => !x.g.added).map((x) => ({ a: x.a, g: x.g, size: z ? roomOf(x.g.id, z.sizes[x.g.id]) || null : null })).sort((p, q) => (q.size || 0) - (p.size || 0) || p.a.name.localeCompare(q.a.name));
     const max = Math.max(1, ...list.map((x) => x.size || 0)), total = list.reduce((n, x) => n + (x.size || 0), 0);
     const drives = z ? z.drives.map((d) => tf('{drive} has {free} free', { drive: d.drive, free: fmtB(d.free) })).join(' · ') : '';
     const items = list.map((x) => `<button type="button" class="tv-item tv-stor" data-f data-key="st:${esc(x.g.id)}" data-tvact="stor" data-id="${esc(x.g.id)}">${x.a.cover ? `<img src="${esc(media(thumbOf(x.a.cover, 400)))}" alt="" ${origAttr(x.a.cover)}>` : '<span class="ph"></span>'}<span class="k">${esc(x.a.name)}<small>${esc(x.g.path)}</small></span><span class="tv-stor-r"><b>${x.size == null ? esc(z ? '—' : t('Loading…')) : esc(fmtB(x.size))}</b><i><em style="width:${x.size ? Math.max(2, Math.round((x.size / max) * 100)) : 0}%"></em></i></span></button>`).join('');
@@ -2246,9 +2273,9 @@
     if (!TV.savesAll) { TV.savesAll = 'loading'; readSavesAll(); }
     const o = TV.savesAll === 'loading' ? null : TV.savesAll;
     const games = o ? (o.games || []).map((x) => ({ ...x, g: S.library[x.id] || {}, a: byId(x.id) })).filter((x) => x.g.name || x.a) : [];
-    const withSaves = games.filter((x) => x.copies).sort((p, q) => ((q.newest || {}).when || 0) - ((p.newest || {}).when || 0));
+    const withSaves = games.filter((x) => x.copies || bigSave(x)).sort((p, q) => ((q.newest || {}).when || 0) - ((p.newest || {}).when || 0));
     const none = games.length - withSaves.length;
-    const items = withSaves.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="tv-item tv-stor" data-f data-key="sv:${esc(x.id)}" data-tvact="gsaves" data-id="${esc(x.id)}">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${esc(tf('Last saved {when}', { when: ago(x.newest.when) }))}${x.cloudOn === true ? ' · ' + esc(savePlace(x).label) : ''}</small></span><span class="tv-stor-r"><b>${esc(tn(x.copies, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(x.size))}</small></span></button>`; }).join('');
+    const items = withSaves.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="tv-item tv-stor" data-f data-key="sv:${esc(x.id)}" data-tvact="gsaves" data-id="${esc(x.id)}">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${esc(x.newest ? tf('Last saved {when}', { when: ago(x.newest.when) }) : t('No backups yet.'))}${x.cloudOn === true || bigSave(x) ? ' · ' + esc(savePlace(x).label) : ''}</small></span><span class="tv-stor-r"><b>${esc(tn(x.copies, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(x.size))}</small></span></button>`; }).join('');
     return `${backdrop(null)}${gameBar()}
       ${region(`${pageHead(t('Saves'), t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}
         ${o && o.error ? `<p class="tv-empty">${esc(t(o.error))}</p>` : ''}
@@ -2341,7 +2368,7 @@
       const shown = historyShown(id, rows);
       const more = rows.length - shown.length;
       const toggle = historyToggle(id, rows, more);
-      const empty = unknown ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
+      const empty = unknown || bigSave(sv) ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
       body = `<div class="tv-list">
         ${unknown ? savesUnknownItem(id) : savesStatusItem(id, sv)}
         ${unknown || (sv.signedIn && on) ? '' : `<button type="button" class="tv-item" data-f data-key="gs:now" data-tvact="gs-backup" data-id="${esc(id)}"${S.running.has(id) ? ' disabled' : ''}>${svg('upload')}<span class="k">${esc(t('Back up now'))}<small>${esc(t('A copy of its saves as they are right now'))}</small></span></button>`}
@@ -2540,7 +2567,7 @@
     const play = gamePlaytime(a);
     const rows = [
       ...checks.map((r) => [r.k, okMark(r.v)]),
-      [esc(t('Version')), esc(g ? `${g.tag || t('Not known')} · ${g.pinned ? t('picked by you') : updateOf(id) ? tf('{v} is out', { v: updateOf(id) }) : heldOf(id) ? t('updates paused') : t('up to date')}` : storeVersion(a) ? window.verText(storeVersion(a)) : '—')],
+      ...(g && g.tag === 'own' ? [] : [[esc(t('Version')), esc(g ? `${g.tag || t('Not known')} · ${g.pinned ? t('picked by you') : updateOf(id) ? tf('{v} is out', { v: updateOf(id) }) : heldOf(id) ? t('updates paused') : t('up to date')}` : storeVersion(a) ? window.verText(storeVersion(a)) : '—')]]),
       ...(fileScan ? [[esc(t('Safety')), fileScan]] : []),
       // An installed game shows the recomp's own numbers too, like one that isn't installed yet.
       ...(g && !g.local ? [[t('Latest release'), date(a.released)], [t('Size'), a.size]].filter(([, v]) => v).map(([k, v]) => [esc(k), esc(v)]) : []),
@@ -4254,10 +4281,10 @@
     // Where focus goes: back where it was, else the page's main button, its first item, or the
     // section's tab. If the page was still loading when it got the tab, its first item once it's there.
     // (The team's notes on top of Home are never where it starts, nor Update All on Downloads, where a
-    // press too many would start every update.)
+    // press too many would start every update. In the Library it's the first game, not the tabs over it.)
     // Looked for on the new page only: the one going away is still under it for a moment (a phone or
     // tablet fades the new one in over it), and focus put there was gone with it, nothing lit.
-    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"]):not([data-key="u:@all"])', fresh);
+    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"]):not([data-key="u:@all"]):not([data-libtab])', fresh);
     // The game you were last on in the Library's Cover Flow or List.
     const lastOn = (S.settings.ui || {}).tv_view === 'list' ? TV.listId : TV.flowId;
     const dlTo = dlNext.find(pick);
@@ -4270,6 +4297,7 @@
     const unmoved = keep ? TV.unmoved : want === first && !TV.focusKey && !lastOn;
     TV.focusKey = null;
     if (want) focus(want, true);
+    flowFront(fresh);
     for (const g of $$('.tv-parts', fresh)) fitAll(g);
     TV.unmoved = unmoved;
     // A banner from the website's list counts its view once it's on screen.
@@ -4872,6 +4900,12 @@
     if (TV.sheet && !el.closest('.tv-sheet')) return;
     if (el.dataset.sheet !== undefined) { const it = TV.sheet && TV.sheet.items[Number(el.dataset.sheet)]; if (!(TV.sheet && TV.sheet.keep)) closeSheet(); TV.calm = performance.now() + 300; if (it && it.run) { sfx('select'); await it.run(); } return; }
     if (el.dataset.tab) return switchTo(el.dataset.tab, 'in');
+    if (el.dataset.libtab) {
+      if (TV.libTab === el.dataset.libtab) return;
+      sfx('select');
+      TV.libTab = el.dataset.libtab; TV.focusKey = el.dataset.key;
+      return draw(true);
+    }
     if (el.dataset.genre !== undefined) {
       if (TV.genre === el.dataset.genre) return;
       sfx('select');
