@@ -77,13 +77,17 @@ pub fn documents_in(user: &Path, own: Option<PathBuf>) -> PathBuf {
     own.filter(|d| will_link && d.is_dir()).unwrap_or(there)
 }
 
-/// A folder of the prefix as a Windows program there names it (C:\users\...).
-pub fn windows_path(p: &Path) -> String {
-    let parts: Vec<String> = p.iter().map(|x| x.to_string_lossy().into_owned()).collect();
-    match parts.iter().position(|x| x == "drive_c") {
-        Some(at) => format!("C:\\{}", parts[at + 1..].join("\\")),
-        None => crate::profile::wine_path(&p.to_string_lossy()),
-    }
+/// The C: drive of the prefix that Windows user folder is in.
+fn c_drive(user: &Path) -> Option<&Path> {
+    user.ancestors().find(|a| a.ends_with("drive_c"))
+}
+
+/// A path as a Windows program of that user folder's prefix names it: C:\users\... in the prefix, and
+/// Z:\... anywhere else on this PC, also in another Wine prefix.
+pub fn windows_path(p: &Path, user: &Path) -> String {
+    let Some(on_c) = c_drive(user).and_then(|c| p.strip_prefix(c).ok()) else { return crate::profile::wine_path(&p.to_string_lossy()) };
+    let parts: Vec<_> = on_c.iter().map(|x| x.to_string_lossy()).collect();
+    format!("C:\\{}", parts.join("\\"))
 }
 
 /// The other way: a file a Windows program of that user folder's prefix named, on this PC. A name
@@ -92,7 +96,7 @@ pub fn on_this_pc(name: &str, user: &Path) -> PathBuf {
     if let Some(p) = linux_path(name) {
         return PathBuf::from(p);
     }
-    let on_c = name.strip_prefix("C:").or_else(|| name.strip_prefix("c:")).zip(user.ancestors().find(|a| a.ends_with("drive_c")));
+    let on_c = name.strip_prefix("C:").or_else(|| name.strip_prefix("c:")).zip(c_drive(user));
     let Some((rest, drive)) = on_c else { return PathBuf::from(name) };
     drive.join(rest.replace('\\', "/").trim_start_matches('/'))
 }
@@ -873,9 +877,21 @@ printf '%s\n' 'umu-launcher version 1.3.0'
 
     #[test]
     fn a_folder_of_the_prefix_has_its_windows_name() {
-        let p = Path::new("/data/proton/pfx/drive_c/users/steamuser/Documents");
-        assert_eq!(windows_path(p), r"C:\users\steamuser\Documents");
-        assert_eq!(windows_path(Path::new("/games/x")), r"Z:\games\x");
+        let user = Path::new("/data/proton/pfx/drive_c/users/steamuser");
+        assert_eq!(windows_path(&user.join("Documents"), user), r"C:\users\steamuser\Documents");
+        assert_eq!(windows_path(Path::new("/games/x"), user), r"Z:\games\x");
+    }
+
+    #[test]
+    fn a_game_in_another_wine_prefix_isnt_on_this_ones_c_drive() {
+        let user = Path::new("/data/proton/pfx/drive_c/users/steamuser");
+        assert_eq!(windows_path(Path::new("/home/deck/.wine/drive_c/Games/x"), user), r"Z:\home\deck\.wine\drive_c\Games\x");
+    }
+
+    #[test]
+    fn a_folder_named_drive_c_around_the_launcher_isnt_the_prefixs() {
+        let user = Path::new("/mnt/drive_c/Launcher/data/proton/pfx/drive_c/users/steamuser");
+        assert_eq!(windows_path(&user.join("Documents"), user), r"C:\users\steamuser\Documents");
     }
 
     /// A folder of the player's own with a translated name, and Wine's user folder beside it.

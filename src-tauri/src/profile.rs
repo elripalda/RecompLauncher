@@ -1831,7 +1831,7 @@ pub fn fill(t: &str, install: &Path, game: Option<&Path>, user: Option<&Path>) -
 /// prefix's. Those the way a Windows program names them while filling in is for one (WineFill).
 fn user_folders(user: Option<&Path>) -> Vec<(&'static str, String)> {
     if let Some(user) = user {
-        let named = |p: PathBuf| if WINE.get() { crate::proton::windows_path(&p) } else { p.to_string_lossy().to_string() };
+        let named = |p: PathBuf| if WINE.get() { crate::proton::windows_path(&p, user) } else { p.to_string_lossy().to_string() };
         return crate::saves::prefix_folders(user).into_iter().map(|(name, dir)| (name, named(dir))).collect();
     }
     let s = |p: Option<PathBuf>| p.map(|p| p.to_string_lossy().to_string()).unwrap_or_default();

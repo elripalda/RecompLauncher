@@ -249,6 +249,9 @@ pub fn templatize(p: &Path, install: &Path, user: Option<&Path>) -> String {
     ];
     for (name, base) in bases {
         let Some(b) = base else { continue };
+        if user.is_some_and(|u| names_user_folder(name) && crate::same_file(&resolve(name, install, Some(u))) != crate::same_file(&b)) {
+            continue; // for this game the name means the prefix's folder, not this one
+        }
         if let Ok(rest) = p.strip_prefix(&b) {
             let r = rest.to_string_lossy().replace('\\', "/");
             return if r.is_empty() { name.to_string() } else { format!("{name}/{r}") };
@@ -4402,6 +4405,24 @@ pub(crate) mod tests {
     fn a_folder_in_the_prefix_is_named_as_on_windows() {
         let u = PathBuf::from("/data/proton/pfx/drive_c/users/steamuser");
         assert_eq!(templatize(&u.join("AppData/Local/Game/mods"), Path::new("/games/x"), Some(&u)), "{local}/Game/mods");
+    }
+
+    #[test]
+    fn a_folder_of_this_pc_isnt_named_as_one_in_the_prefix() {
+        let Some(own) = dirs::data_local_dir().map(|d| d.join("Game/mods")) else { return };
+        let (inst, user) = (Path::new("/games/x"), Path::new("/data/proton/pfx/drive_c/users/steamuser"));
+        let named = templatize(&own, inst, Some(user));
+        assert_eq!(resolve(&named, inst, Some(user)), own, "{named}");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_folder_in_the_documents_wine_links_to_keeps_its_name() {
+        let Some(own) = crate::profile::documents().filter(|d| d.is_dir()) else { return };
+        let user = tmp("wine-linked").join("wine/drive_c/users/player");
+        fs::create_dir_all(&user).unwrap();
+        std::os::unix::fs::symlink(&own, user.join("Documents")).unwrap();
+        assert_eq!(templatize(&own.join("Game"), Path::new("/games/x"), Some(&user)), "{documents}/Game");
     }
 
     #[test]

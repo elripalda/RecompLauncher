@@ -83,7 +83,7 @@ pub struct Program {
 impl Program {
     /// A file as the program names it.
     fn named(&self, p: &Path) -> String {
-        if self.user.is_some() { crate::proton::windows_path(p) } else { p.display().to_string() }
+        self.user.as_deref().map_or_else(|| p.display().to_string(), |u| crate::proton::windows_path(p, u))
     }
 
     /// The other way: a file the program (or its mod manager) named, on this PC.
