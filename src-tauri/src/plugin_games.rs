@@ -46,6 +46,10 @@ pub(crate) fn add_download(st: &App, m: &Manifest, folder: &Path, name: &str, ig
     add_with(st, m, folder, name, true, igdb, |g| {
         g.files = files.into_iter().filter(|f| !in_data(f)).collect();
         g.sha256 = sha256;
+        // An emulator isn't based on a game, whatever its name or its README looked like.
+        if kind.is_some() {
+            g.game.clear();
+        }
         if let Some(by) = g.added_by.as_mut() {
             by.kind = kind;
         }

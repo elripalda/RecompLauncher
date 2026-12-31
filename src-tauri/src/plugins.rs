@@ -3050,10 +3050,22 @@ mod tests {
 
     /// The program a plugin brings, as plugin_program_install puts it in the Library.
     async fn bring_program(app: &App) -> Installed {
+        bring_named(app, "Toolkit").await
+    }
+
+    async fn bring_named(app: &App, name: &str) -> Installed {
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let want = Wanted { kind: Some("emulator".into()), ..Wanted::default() };
         let url = site_with("toolkit", zip_of(VERSION_1));
-        install_zip(app, &m(), url, "Toolkit", want, None, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await.unwrap()
+        install_zip(app, &m(), url, name, want, None, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await.unwrap()
+    }
+
+    // From a name like this one the launcher guesses a game, "Tool Kit".
+    #[tokio::test]
+    async fn the_program_a_plugin_brings_is_not_based_on_a_game() {
+        let (d, app) = launcher("program-no-game");
+        assert_eq!(bring_named(&app, "toolKit").await.game, "");
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[tokio::test]
