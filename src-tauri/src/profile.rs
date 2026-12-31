@@ -5356,6 +5356,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[test]
+    fn an_uppercase_xex_does_not_hide_the_wrong_title_id() {
+        let d = tmp("x360-uppercase-wrong-id");
+        std::fs::write(d.join("DEFAULT.XEX"), crate::roms::tests::xex_disc_of(0x4D53_07FA, 1, 1)).unwrap();
+        let check = Check { file: "default.xex".into(), ids: vec!["4D5307E6".into()], ..Default::default() };
+        let need = GameCopy { kind: "folder".into(), check, ..Default::default() };
+        assert!(check_copy(&need, &d).unwrap_err().contains("4D5307FA"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// An input for an Xbox 360 game checked by its title ID, of the given role.
     fn x360_input(role: &str) -> crate::inputs::Input {
         serde_json::from_value(serde_json::json!({ "id": "i", "label": "Game", "role": role, "formats": [{ "type": "file" }], "check": { "ids": ["4D5307E6"] } })).unwrap()

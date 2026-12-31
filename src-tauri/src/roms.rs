@@ -257,7 +257,7 @@ pub fn copy_id(p: &Path) -> Option<String> {
     // An extracted game: an Xbox 360 disc's default.xex says the title, a Switch game's main.npdm,
     // a PlayStation game's param.sfo (param.json on PS5).
     if p.is_dir() {
-        let xex = fs::File::open(p.join("default.xex")).ok().and_then(|mut f| xex_title(&mut f, 0));
+        let xex = open_folder_xex(p).and_then(|mut f| xex_title(&mut f, 0));
         return xex.or_else(|| switch_folder_id(p)).or_else(|| playstation_folder_id(p));
     }
     if !p.is_file() {
@@ -403,6 +403,15 @@ fn xex_at(f: &mut fs::File) -> Option<u64> {
     x360_default_xex(f)
 }
 
+/// Match the scanner on case-sensitive drives, where Default.xex and default.xex can differ.
+fn open_folder_xex(folder: &Path) -> Option<fs::File> {
+    let path = game_path(folder, "default.xex")?;
+    if !path.is_file() {
+        return None;
+    }
+    fs::File::open(path).ok()
+}
+
 /// The consoles whose disc images say which disc of a set they are (set_disc reads them).
 pub const DISC_NUMBERED: [&str; 2] = ["x360", "gc"];
 
@@ -419,7 +428,7 @@ pub fn disc_number(p: &Path) -> Option<u32> {
 /// for one game's discs reads no more of the others than their ID.
 pub fn set_disc(p: &Path, wanted: impl Fn(&str) -> bool) -> Option<(String, u32)> {
     let folder = p.is_dir();
-    let mut f = fs::File::open(if folder { p.join("default.xex") } else { p.to_path_buf() }).ok()?;
+    let mut f = if folder { open_folder_xex(p)? } else { fs::File::open(p).ok()? };
     if !folder {
         if let Some((disc, "gc")) = nintendo_disc(&mut f) {
             let id = game_code(&disc[..6]).unwrap_or_default();
@@ -2082,6 +2091,16 @@ pub(crate) mod tests {
         fs::write(d.join("default.xex"), xex_disc_of(0x4D53_07FA, 3, 4)).unwrap();
         assert_eq!(disc_number(&d), Some(3));
         assert_eq!(disc_number(&d.join("default.xex")), Some(3));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_mixed_case_xex_keeps_its_disc_number_after_a_scan() {
+        let d = tmp("x360-mixed-case-disc");
+        fs::write(d.join("Default.XeX"), xex_disc_of(0x4D53_07FA, 3, 4)).unwrap();
+        let found = scan(std::slice::from_ref(&d));
+        assert_eq!(found.len(), 1);
+        assert_eq!(set_disc(&found[0].path, |id| id == "4D5307FA"), Some(("4D5307FA".into(), 3)));
         let _ = fs::remove_dir_all(&d);
     }
 
