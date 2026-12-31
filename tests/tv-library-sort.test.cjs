@@ -90,7 +90,7 @@ function sizedPage({ sizes = {}, known = null, view = 'library', many = 0 } = {}
     },
     focused: () => page.on && el(page.on), setView: () => false, setScroll: (y) => scrolled.push(y),
     android: () => false, calm: () => true, entranceOf: () => '', libTone: () => null, sponsWatch: () => {},
-    ...Object.fromEntries(['expandLib', 'ambient', 'fit', 'fitAll', 'movePill', 'moveTabPill', 'setTone', 'growGrid', 'edBar', 'keepInView', 'conTipSide'].map((n) => [n, () => {}])),
+    ...Object.fromEntries(['expandLib', 'ambient', 'fit', 'fitAll', 'movePill', 'moveTabPill', 'setTone', 'growGrid', 'edBar', 'keepInView', 'conTipSide', 'flowFront'].map((n) => [n, () => {}])),
   });
   c.window = c;
   const appCode = [line(app, 'saved'), line(app, 'MEASURE'), app.match(/^async function measureGames\([^]*?^}/m)[0], ...['savedItems', 'sortBySize', 'sortLib'].map((n) => fn(app, n))];

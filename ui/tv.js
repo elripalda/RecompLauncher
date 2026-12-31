@@ -1365,6 +1365,17 @@
     if (g && !flowSize(g)) FLOW.szT = setTimeout(() => flowSizeAsk(g), 350);
   }
 
+  // The words and colours of the case in front on a new page, when focus isn't on a case (it's on the
+  // tabs over them, say): a case brings its own as it gets focus.
+  function flowFront(page) {
+    const cases = $$('.tv-fcase', page);
+    if (!cases.length || cases.some((x) => x.classList.contains('f'))) return;
+    const front = cases.find((x) => x.dataset.hero === TV.flowId) || cases[0];
+    flowLayout(front, true);
+    swapBg(libAppOf(front.dataset.hero));
+    setTone(front.dataset.hero);
+  }
+
   // Cover Flow's line under the cover (Settings, Cover Flow Details): when you last played the game,
   // for how long, your achievements in it and the room it takes, each after its own icon. Icons is
   // the default; Pill holds them in one soft strip. Anything it doesn't know yet is left out.
@@ -4285,6 +4296,7 @@
     const unmoved = keep ? TV.unmoved : want === first && !TV.focusKey && !lastOn;
     TV.focusKey = null;
     if (want) focus(want, true);
+    flowFront(fresh);
     for (const g of $$('.tv-parts', fresh)) fitAll(g);
     TV.unmoved = unmoved;
     // A banner from the website's list counts its view once it's on screen.

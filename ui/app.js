@@ -3359,7 +3359,8 @@ function libFilterOk() {
     : f === 'setup' ? tabRecs().some(needsCopySetup)
       : f === 'ready' ? readyGames().length > 0
       : f === 'plug' ? plugRecs().length > 0
-      : f === 'fav' ? favs().some((id) => inLibTab(id, S.lib.tab)) : f === 'saved' || f === 'inst' ? tabSaved().length > 0 : true;
+      : f === 'fav' ? favs().some((id) => inLibTab(id, S.lib.tab)) : f === 'saved' ? tabSaved().length > 0
+      : f === 'inst' ? tabSaved().length > 0 && tabRecs().length > 0 : true;
   if (!any) S.lib.filter = 'all';
   if (S.lib.origin && !libConsoles().includes(S.lib.origin)) S.lib.origin = '';
 }
