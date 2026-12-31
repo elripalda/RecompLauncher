@@ -6656,9 +6656,22 @@ mod win_job {
     /// Whether a program is still running in the job: one the step started and left running, after
     /// the step itself ended.
     pub fn has_processes(job: &Job) -> bool {
-        match process_ids(job) {
-            Some(pids) => pids.into_iter().any(still_runs),
-            None => accounting(job).is_some_and(|info| info.ActiveProcesses > 0),
+        one_runs(|| process_ids(job), still_runs).unwrap_or_else(|| accounting(job).is_some_and(|info| info.ActiveProcesses > 0))
+    }
+
+    /// Whether one of the processes listed runs. Listed again until no new one is in it: one that ended
+    /// while it was looked at can have started the next, as a build goes from program to program. None
+    /// when there's no list.
+    fn one_runs(list: impl Fn() -> Option<Vec<u32>>, runs: impl Fn(u32) -> bool) -> Option<bool> {
+        let mut seen = std::collections::HashSet::new();
+        loop {
+            let new: Vec<u32> = list()?.into_iter().filter(|pid| seen.insert(*pid)).collect();
+            if new.is_empty() {
+                return Some(false);
+            }
+            if new.into_iter().any(&runs) {
+                return Some(true);
+            }
         }
     }
 
@@ -6752,13 +6765,27 @@ mod win_job {
         }
 
         /// A step in its job that has just ended, started without a window as run_prepare does:
-        /// Windows starts a console host beside it.
+        /// Windows starts a console host beside it. It waits for its input to close first, so it does
+        /// nothing before it's in the job.
         fn ended_step(line: &str) -> super::Job {
             use std::os::windows::process::CommandExt;
-            let mut step = std::process::Command::new("cmd").args(["/c", line]).creation_flags(0x0800_0000).spawn().unwrap();
+            let line = format!("set /p go= & {line}");
+            let mut step = std::process::Command::new("cmd").args(["/c", &line]).stdin(std::process::Stdio::piped()).creation_flags(0x0800_0000).spawn().unwrap();
             let job = super::kill_on_close(&step).expect("a job");
+            drop(step.stdin.take());
             step.wait().unwrap();
             job
+        }
+
+        /// The first ends while it's looked at, and has just started the second.
+        #[test]
+        fn a_program_started_while_the_job_is_looked_at_is_counted() {
+            let looks = std::cell::Cell::new(0);
+            let list = || {
+                looks.set(looks.get() + 1);
+                Some(if looks.get() == 1 { vec![1] } else { vec![2] })
+            };
+            assert_eq!(super::one_runs(list, |pid| pid == 2), Some(true));
         }
 
         /// Many times: whether the console host is still there when it's asked is chance.
