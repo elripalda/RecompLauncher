@@ -1263,6 +1263,8 @@
  "Take it off this device": "이 기기에서 제거",
  "Taken before every update: the saves in its folder.": "업데이트할 때마다 만들어집니다: 게임 폴더 안의 세이브.",
  "Taken out of your Library. Your folder is still there.": "라이브러리에서 뺐습니다. 폴더는 그대로 있습니다.",
+
+ "{name} is out of your Library. The app itself stays.": "{name}을(를) 라이브러리에서 뺐습니다. 앱 자체는 그대로 있습니다.",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "브라우저에서 1분이면 됩니다. recompstore.com과 같은 계정입니다.",
  "Takes it out of your Library. You choose whether its folder goes too.": "라이브러리에서 뺍니다. 폴더도 삭제할지 고를 수 있습니다.",
  "Talk about the beta with the other testers and see what's coming next.": "다른 테스터들과 베타에 대해 이야기하고 다음에 나올 내용을 확인하세요.",

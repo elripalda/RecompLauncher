@@ -28,6 +28,7 @@ function library(games, sort = 'size') {
     tile: (a, o) => { drawn.at(-1).push(`${a.name}: ${o.sub}`); return ''; },
     invoke: async (cmd) => { asked.push(cmd); return { sizes }; }, window: {},
   });
+  vm.runInContext(line('roomOf'), c);
   c.updateLibrary = () => { drawn.push([]); c.libraryGrid(); };
   vm.runInContext([require('./play-order.cjs'), line('SIZE_UNITS'), line('fmtB'), line('MEASURE'), fn('measureGames'), fn('sortBySize'), fn('sizeLine'), fn('libFilterOk'), fn('sortLib'), fn('libList'), fn('libraryGrid')].join('\n'), c);
   c.updateLibrary();

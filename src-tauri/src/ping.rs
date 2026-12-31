@@ -85,11 +85,11 @@ fn mode() -> String {
     }
 }
 
-/// The recomp as the catalog names it, with the version installed. Local builds aren't sent.
+/// The recomp as the catalog names it, with the version installed. The player's own aren't sent.
 fn game(st: &App, id: &str) -> Option<Value> {
     let lib = st.lib.lock().unwrap();
     let g = lib.installed.get(id)?;
-    if g.local {
+    if g.local || crate::library::players_own(id) {
         return None;
     }
     Some(json!({"id": id, "name": g.name, "version": g.tag}))

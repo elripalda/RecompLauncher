@@ -1263,6 +1263,8 @@
  "Take it off this device": "Von diesem Gerät entfernen",
  "Taken before every update: the saves in its folder.": "Vor jedem Update erstellt: die Spielstände in seinem Ordner.",
  "Taken out of your Library. Your folder is still there.": "Aus deiner Bibliothek entfernt. Dein Ordner ist noch da.",
+
+ "{name} is out of your Library. The app itself stays.": "{name} ist nicht mehr in deiner Bibliothek. Die App selbst bleibt.",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "Dauert eine Minute in deinem Browser. Es ist dasselbe Konto wie auf recompstore.com.",
  "Takes it out of your Library. You choose whether its folder goes too.": "Entfernt es aus deiner Bibliothek. Du entscheidest, ob sein Ordner mitgelöscht wird.",
  "Talk about the beta with the other testers and see what's coming next.": "Sprich mit den anderen Testern über die Beta und sieh, was als Nächstes kommt.",

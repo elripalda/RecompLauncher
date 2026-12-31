@@ -2741,6 +2741,8 @@
  "Take this game's achievements off your profile and earn them again.": "Премахни постиженията на тази игра от профила си и ги спечели отново.",
  "Taken before every update: the saves in its folder.": "Преди всяко обновяване се архивират записите в папката на играта.",
  "Taken out of your Library. Your folder is still there.": "Премахнато от библиотеката ти. Папката остава на мястото си.",
+
+ "{name} is out of your Library. The app itself stays.": "{name} е премахнато от библиотеката ти. Самото приложение остава.",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "Отнема минута в браузъра ти. Профилът е същият като в recompstore.com.",
  "Takes it out of your Library. You choose whether its folder goes too.": "Премахва играта от библиотеката ти. Ти избираш дали да се премахне и папката ѝ.",
  "Takes out the 1 game RecompLauncher put in Steam, and its collection. Games you added to Steam yourself stay.": "Премахва от Steam играта, добавена от RecompLauncher, и колекцията му. Лично добавените от теб игри остават.",

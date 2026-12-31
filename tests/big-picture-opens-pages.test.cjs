@@ -137,7 +137,7 @@ async function uninstallBehind(bigPictureOn) {
   const opened = [];
   const c = vm.createContext({
     S: { view: 'game', arg: 'mine', library: { mine: { id: 'mine', added_by: 'me' } }, uninstalling: new Set(), updates: {} },
-    window: {}, inTV: () => bigPictureOn, go: (view) => opened.push(view), render: () => {}, invoke: async () => ({}),
+    window: {}, ownApp: () => false, inTV: () => bigPictureOn, go: (view) => opened.push(view), render: () => {}, invoke: async () => ({}),
     keepOut: async () => {}, refreshState: async () => {}, sayUninstalled: () => {},
   });
   vm.runInContext(appFn('leavePage') + appFn('uninstallNow'), c);

@@ -1263,6 +1263,8 @@
  "Take it off this device": "ลบออกจากอุปกรณ์นี้",
  "Taken before every update: the saves in its folder.": "สร้างก่อนอัปเดตทุกครั้ง: เซฟที่อยู่ในโฟลเดอร์ของเกม",
  "Taken out of your Library. Your folder is still there.": "นำออกจากคลังของคุณแล้ว โฟลเดอร์ของคุณยังอยู่",
+
+ "{name} is out of your Library. The app itself stays.": "นำ {name} ออกจากคลังของคุณแล้ว ตัวแอปยังอยู่",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "ใช้เวลาแค่นาทีเดียวในเบราว์เซอร์ เป็นบัญชีเดียวกับ recompstore.com",
  "Takes it out of your Library. You choose whether its folder goes too.": "นำเกมออกจากคลังของคุณ คุณเลือกได้ว่าจะลบโฟลเดอร์ของเกมด้วยหรือไม่",
  "Talk about the beta with the other testers and see what's coming next.": "คุยเรื่องเบต้ากับผู้ทดสอบคนอื่น และดูว่าจะมีอะไรต่อไป",

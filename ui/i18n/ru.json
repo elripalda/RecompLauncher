@@ -1263,6 +1263,8 @@
  "Take it off this device": "Удалить с этого устройства",
  "Taken before every update: the saves in its folder.": "Создаются перед каждым обновлением: сохранения в папке игры.",
  "Taken out of your Library. Your folder is still there.": "Убрано из библиотеки. Ваша папка на месте.",
+
+ "{name} is out of your Library. The app itself stays.": "{name} больше нет в библиотеке. Само приложение остаётся.",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "Это займёт минуту в браузере. Это тот же аккаунт, что и на recompstore.com.",
  "Takes it out of your Library. You choose whether its folder goes too.": "Убирает её из библиотеки. Удалять ли её папку, решаете вы.",
  "Talk about the beta with the other testers and see what's coming next.": "Обсуждайте бету с другими тестерами и узнавайте, что будет дальше.",

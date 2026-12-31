@@ -1263,6 +1263,8 @@
  "Take it off this device": "从此设备上移除",
  "Taken before every update: the saves in its folder.": "每次更新前创建：它文件夹中的存档。",
  "Taken out of your Library. Your folder is still there.": "已从游戏库移除。你的文件夹还在。",
+
+ "{name} is out of your Library. The app itself stays.": "{name} 已从你的游戏库移除。应用本身会保留。",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "在浏览器中只需一分钟。与 recompstore.com 是同一个账户。",
  "Takes it out of your Library. You choose whether its folder goes too.": "将它从游戏库中移除。你可以选择是否同时删除其文件夹。",
  "Talk about the beta with the other testers and see what's coming next.": "和其他测试者聊聊测试版，看看接下来会有什么。",
