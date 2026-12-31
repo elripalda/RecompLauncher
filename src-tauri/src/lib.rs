@@ -503,6 +503,12 @@ fn all_save_spots(st: &App, g: &Installed) -> Vec<saves::Spot> {
     cloud::save_ids(st, g).iter().flat_map(|id| cloud::spots_of(st, id, g)).collect()
 }
 
+/// The saves of a game and its games (`ids`: cloud::save_ids) that the launcher had before
+/// (saves::had). Reads the copies, so not on the async runtime.
+fn all_had_saves(app_dir: &Path, ids: &[String], g: &Installed) -> Vec<saves::SaveName> {
+    ids.iter().flat_map(|id| saves::had(app_dir, id, g)).collect()
+}
+
 // ---------- installing ----------
 
 /// "Getting ready": asking the website for the list and the recomp's releases. Cancel works while it
@@ -1037,8 +1043,9 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // An update: keep a copy of its saves in its folder first (only the known save folders).
     if let (Some(p), true) = (&prev, backup_first) {
         report(Progress::new(id, "backup", 0, 0));
-        let (g, spots, bdir) = (p.clone(), all_save_spots(st, p), backups_dir(&st.dir, p));
-        let made = tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &bdir)).await;
+        let (g, spots, ids) = (p.clone(), all_save_spots(st, p), cloud::save_ids(st, p));
+        let (dir, bdir) = (st.dir.clone(), backups_dir(&st.dir, p));
+        let made = tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &all_had_saves(&dir, &ids, &g), &bdir)).await;
         if let Ok(Err(e)) = made {
             trail::note(format!("Install {id}: no backup of its saves before the update ({e})"));
         }
@@ -2171,7 +2178,7 @@ fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(
     let mut kept = 0;
     let mut covered: HashSet<PathBuf> = HashSet::new();
     for (id, spots) in own {
-        let (now, files) = saves_inside_now(spots, g)?;
+        let (now, files) = saves_inside_now(app_dir, id, spots, g)?;
         if files.is_empty() {
             continue;
         }
@@ -2179,7 +2186,7 @@ fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(
         covered.extend(files.iter().map(|f| same_file(&g.path.join(f))));
         kept += 1;
     }
-    let (now, files) = saves_inside_now(recomp, g)?;
+    let (now, files) = saves_inside_now(app_dir, &g.id, recomp, g)?;
     let left_over = files.iter().any(|f| !covered.contains(&same_file(&g.path.join(f))));
     if !left_over {
         return Ok(kept);
@@ -2189,9 +2196,9 @@ fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(
 }
 
 /// The saves as they are now, and which of them are in the game's folder. An error when a place in
-/// the folder was too big to look through: its saves would be deleted without a copy.
-fn saves_inside_now(spots: &[saves::Spot], g: &Installed) -> Result<(saves::Current, Vec<PathBuf>), Error> {
-    let now = saves::current(spots, g);
+/// the folder was too big to look through, or a save too big to copy: deleted without a copy.
+fn saves_inside_now(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed) -> Result<(saves::Current, Vec<PathBuf>), Error> {
+    let now = saves::current(app_dir, id, spots, g);
     let (files, not_seen) = saves::inside(&now.0, &now.3, spots, g);
     not_seen.map_or(Ok((now, files)), Err)
 }
@@ -2513,14 +2520,15 @@ async fn backup_now(st: State<'_, App>, id: String) -> Res<Option<manage::Backup
     if spots.is_empty() {
         return Err(Error::Msg(cloud::SAVES_UNKNOWN.into()));
     }
-    let bdir = backups_dir(&st.dir, &g);
-    tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &bdir)).await.map_err(|e| Error::Msg(e.to_string()))?
+    let (ids, dir, bdir) = (cloud::save_ids(&st, &g), st.dir.clone(), backups_dir(&st.dir, &g));
+    tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &all_had_saves(&dir, &ids, &g), &bdir)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
 /// The backup before an update, of the saves in the game's folder. An error also when a place there
-/// was too big to look through: the saves that were found are backed up all the same.
-fn backup_in_folder(g: &Installed, spots: &[saves::Spot], backups: &Path) -> Res<Option<manage::Backup>> {
-    let (files, not_seen) = saves::files_inside(spots, g);
+/// was too big to look through, or a save too big to copy: the saves that were found are backed up
+/// all the same.
+fn backup_in_folder(g: &Installed, spots: &[saves::Spot], had: &[saves::SaveName], backups: &Path) -> Res<Option<manage::Backup>> {
+    let (files, not_seen) = saves::files_inside(spots, g, had);
     let made = manage::backup(&g.path, &files, backups, 5)?;
     not_seen.map_or(Ok(made), Err)
 }
@@ -2553,7 +2561,7 @@ fn restore_over_kept_saves(app_dir: &Path, g: &Installed, places: &SavePlaces, b
     let not_kept = |why: String| Error::Msg(format!("{}\n{why}", saves::CURRENT_NOT_KEPT));
     keep_saves_of(app_dir, g, &places.recomp, &places.own, false).map_err(|why| not_kept(why.to_string()))?;
     let every_place = places.own.iter().map(|(_, spots)| spots).chain([&places.recomp]);
-    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g).0).map(|f| same_file(&g.path.join(f))).collect();
+    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g, &[]).0).map(|f| same_file(&g.path.join(f))).collect();
     if let Some(file) = manage::lost_by_restore(backup, &g.path, |f| kept.contains(&same_file(f)))? {
         return Err(not_kept(file.display().to_string()));
     }
@@ -19407,13 +19415,19 @@ mod tests {
     /// A game in the library with a save place in its folder that holds more than any save place
     /// does, in files each small enough to be a save (sparse: they take no room on the disk).
     fn game_with_a_save_folder_too_big(name: &str) -> (PathBuf, App, Installed) {
+        let (d, st, g) = game_that_saves_in(name, "{install}/saves");
+        for n in 0..20 {
+            saves::tests::resize(&g.path.join(format!("saves/slot-{n}.sav")), 60 * 1024 * 1024);
+        }
+        (d, st, g)
+    }
+
+    /// A game in the library, with an empty saves folder, whose file names this save place.
+    fn game_that_saves_in(name: &str, place: &str) -> (PathBuf, App, Installed) {
         let (d, st) = one_game(name);
         let folder = d.join(library::folder_name("g"));
         std::fs::create_dir_all(folder.join("saves")).unwrap();
-        std::fs::write(folder.join("recomplauncher.json"), r#"{ "format": 1, "saves": ["{install}/saves"] }"#).unwrap();
-        for n in 0..20 {
-            std::fs::File::create(folder.join(format!("saves/slot-{n}.sav"))).unwrap().set_len(60 * 1024 * 1024).unwrap();
-        }
+        std::fs::write(folder.join("recomplauncher.json"), json!({ "format": 1, "saves": [place] }).to_string()).unwrap();
         let mut l = st.lib.lock().unwrap();
         let g = l.installed.get_mut("g").unwrap();
         g.local = false;
@@ -19437,12 +19451,52 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Uninstalled with a copy of its saves asked for: its folder stays, and why.
+    fn uninstall_leaves(st: &App, save: &Path) {
+        let r = uninstall_game(st, "g".into(), true, Some(true)).unwrap();
+        assert_eq!((&r["saves_stuck"], &r["saves_kept"]), (&json!(true), &json!(false)));
+        assert!(save.is_file());
+    }
+
+    #[test]
+    fn uninstall_leaves_a_save_that_got_too_big_to_copy() {
+        let (d, st, g) = game_that_saves_in("save-grew", "{install}/saves");
+        let save = g.path.join("saves/world.sav");
+        std::fs::write(&save, b"progress").unwrap();
+        saves::backup(&st.dir, "g", &cloud::spots_of(&st, "g", &g), &g).unwrap().unwrap();
+        saves::tests::resize(&save, 70 * 1024 * 1024);
+        uninstall_leaves(&st, &save);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstall_leaves_the_one_save_file_a_place_names_when_it_was_always_too_big() {
+        let (d, st, g) = game_that_saves_in("save-always-big", "{install}/world.sav");
+        let save = g.path.join("world.sav");
+        saves::tests::resize(&save, 70 * 1024 * 1024);
+        uninstall_leaves(&st, &save);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_backup_says_which_save_was_too_big_and_keeps_the_rest() {
+        let (d, _, g) = game_that_saves_in("backup-big-save", "{install}/saves");
+        std::fs::write(g.path.join("saves/profile.sav"), b"progress").unwrap();
+        saves::tests::resize(&g.path.join("saves/world.sav"), 70 * 1024 * 1024);
+        let spots = saves::spots(&["{install}/saves".to_string()], &[], &g);
+        let had = [saves::SaveName { place: "{install}/saves".into(), rel: "world.sav".into() }];
+        let why = backup_in_folder(&g, &spots, &had, &d.join("backups")).unwrap_err().to_string();
+        assert!(why.starts_with("world.sav is too big to back up"), "{why}");
+        assert_eq!(manage::list_backups(&d.join("backups")).len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_backup_says_when_a_save_folder_was_too_big_and_keeps_the_rest() {
         let (d, _, g) = game_with_a_save_folder_too_big("backup-too-big");
         std::fs::write(g.path.join("profile.sav"), b"progress").unwrap();
         let spots = saves::spots(&["{install}/saves".to_string(), "{install}/profile.sav".to_string()], &[], &g);
-        let why = backup_in_folder(&g, &spots, &d.join("backups")).unwrap_err().to_string();
+        let why = backup_in_folder(&g, &spots, &[], &d.join("backups")).unwrap_err().to_string();
         assert!(why.contains("({install}/saves)"), "{why}");
         assert_eq!(manage::list_backups(&d.join("backups")).len(), 1);
         let _ = std::fs::remove_dir_all(&d);

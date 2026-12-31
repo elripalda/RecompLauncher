@@ -1142,6 +1142,23 @@ fn sync_paused(spots: &[saves::Spot]) -> &'static str {
     if spots.iter().any(|s| s.from == "player") { SYNC_PAUSED } else { SYNC_PAUSED_SET }
 }
 
+/// What's said when this stops a game's sync.
+fn why_paused(spots: &[saves::Spot], too_big: &[saves::LeftOut]) -> String {
+    let file = too_big.iter().find_map(|l| l.file.as_ref());
+    file.map_or_else(|| sync_paused(spots).to_string(), saves::BigFile::said_paused)
+}
+
+/// A game's note, for showing. A save that's too big to copy is its problem for as long as the file
+/// is there: looked at each time instead of kept, so deleting it is enough. Never written back.
+fn state_now(dir: &Path, id: &str, g: &Installed, spots: &[Spot]) -> saves::State {
+    let mut s = saves::state(dir, id);
+    let Some(file) = saves::first_big_file(dir, id, spots, g) else { return s };
+    let syncs = g.cloud == Some(true) && signed_in(dir);
+    let (kind, text) = if syncs { (saves::BIG_FILE_PAUSED, file.said_paused()) } else { (saves::BIG_FILE, file.said()) };
+    s.problem = Some(saves::Problem { kind: kind.into(), text, at: crate::library::now() });
+    s
+}
+
 /// Games already told that their cloud saves are paused, so it's said once each time the
 /// launcher runs, not before every Play.
 static PAUSED_TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -1156,6 +1173,17 @@ fn first_time_paused(id: &str) -> bool {
     }
     told.push(id.to_string());
     true
+}
+
+/// What to say after a copy when a save too big for it paused the game's sync: once each time the
+/// launcher runs. Not `at_start`: when that save is the game's only one no copy ends its session, so
+/// each start would say it again for a game nobody touched. Its page says it anyway.
+fn big_file_to_say(dir: &Path, id: &str, g: &Installed, spots: &[Spot], at_start: bool) -> Option<String> {
+    if at_start {
+        return None;
+    }
+    let why = state_now(dir, id, g, spots).problem.filter(|p| p.kind == saves::BIG_FILE_PAUSED)?;
+    first_time_paused(id).then_some(why.text)
 }
 
 /// What a game's saves are doing right now, for its page: "check", "up" or "down", then "idle".
@@ -1606,7 +1634,7 @@ async fn copy_now(st: &App, id: &str, g: &Installed, spots: &[saves::Spot]) -> R
     let (dir, id, g, spots) = (st.dir.clone(), id.to_string(), g.clone(), spots.to_vec());
     let syncs = g.cloud == Some(true) && signed_in(&st.dir);
     blocking(move || {
-        let now = saves::current(&spots, &g);
+        let now = saves::current(&dir, &id, &spots, &g);
         if syncs {
             note_folders(&dir, &id, &spots, &now.3);
         }
@@ -1618,6 +1646,11 @@ async fn copy_now(st: &App, id: &str, g: &Installed, spots: &[saves::Spot]) -> R
 /// After a session (and from "Back up now"): a new copy if anything changed, sent up when cloud
 /// saves are on. Returns the new copy, if there is one.
 pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>> {
+    copy_and_send(app, id, false).await
+}
+
+/// `at_start`: a session finished when the launcher starts (finish_open_sessions).
+async fn copy_and_send(app: &AppHandle, id: &str, at_start: bool) -> Res<Option<saves::Copy>> {
     let _busy = busy().await?;
     let st = app.state::<App>();
     folder_free(&st, id)?;
@@ -1628,9 +1661,15 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
     // The copy ends the session's wait (saves::backup); one that fails to go up is kept as pending.
     let copied = copy_now(&st, id, &g, &spots).await;
     note_copy(&st.dir, id, &g, copied.as_ref().err());
+    // Before the error below: there's no copy at all when that save is the game's only one.
+    let (dir, id2, g2, spots2) = (st.dir.clone(), id.to_string(), g.clone(), spots.clone());
+    if let Some(why) = blocking(move || big_file_to_say(&dir, &id2, &g2, &spots2, at_start)).await? {
+        let _ = app.emit("toast", why);
+    }
     let (copy, (_, _, _, too_big)) = copied?;
     if g.cloud == Some(true) && signed_in(&st.dir) {
-        if !too_big.is_empty() && first_time_paused(id) {
+        let folder = too_big.iter().any(|l| l.file.is_none());
+        if folder && first_time_paused(id) {
             let _ = app.emit("toast", sync_paused(&spots));
         }
         if let Some(l) = newest_unsent(&st.dir, id, &g) {
@@ -1728,7 +1767,7 @@ pub(crate) async fn finish_open_sessions(app: &AppHandle) {
             continue;
         }
         let _step = after_play_step(app, &id);
-        match after_session(app, &id).await {
+        match copy_and_send(app, &id, true).await {
             Ok(Some(_)) => {
                 let _ = app.emit("saves", json!({"id": id}));
             }
@@ -1805,9 +1844,9 @@ async fn waited_for<T: Send + 'static>(
 /// here is the launcher's copy from the last look, and the game's storage may be cleared since. The
 /// copy isn't brought up to date for this: when the site answers meanwhile, `reach` does that, and
 /// two at once would write the same files.
-fn has_saves(spots: &[Spot], g: &Installed) -> bool {
+fn has_saves(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed) -> bool {
     let behind_a_door = spots.iter().any(|s| crate::door::is_door(&s.template));
-    !behind_a_door && !saves::collect(spots, g).is_empty()
+    !behind_a_door && (!saves::collect(spots, g).is_empty() || saves::first_big_file(app_dir, id, spots, g).is_some())
 }
 
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
@@ -1967,8 +2006,9 @@ async fn upload_current(app: &AppHandle, id: &str, g: Installed, spots: Vec<Spot
 /// A save place too big to look through stops this game's sync: kept so its page says so on
 /// every launch, not only in the once-per-launch toast. Cleared by the first check that finds
 /// every place readable again.
-fn note_folders(dir: &Path, id: &str, spots: &[saves::Spot], too_big: &[usize]) {
-    note_folder_too_big(dir, id, (!too_big.is_empty()).then(|| sync_paused(spots).into()));
+fn note_folders(dir: &Path, id: &str, spots: &[saves::Spot], too_big: &[saves::LeftOut]) {
+    let folder = too_big.iter().any(|l| l.file.is_none());
+    note_folder_too_big(dir, id, folder.then(|| sync_paused(spots).into()));
 }
 
 fn note_folder_too_big(dir: &Path, id: &str, why: Option<String>) {
@@ -2039,8 +2079,8 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         async move { cloud_list(&app, &id).await }
     };
     let saves_here = async {
-        let (spots, g) = (spots_of(&st, &id, &g), g.clone());
-        blocking(move || has_saves(&spots, &g)).await.unwrap_or(false)
+        let (dir, id, spots, g) = (st.dir.clone(), id.clone(), spots_of(&st, &id, &g), g.clone());
+        blocking(move || has_saves(&dir, &id, &spots, &g)).await.unwrap_or(false)
     };
     let hurry = how == Check::Play && crate::net::silent();
     let silent = if hurry { silent_wait(&st, &id, &g) } else { None };
@@ -2074,8 +2114,8 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         }
         return Ok(json!({"action": "play"}));
     }
-    let (g2, spots2) = (g.clone(), spots.clone());
-    let (entries, infos, local, too_big) = blocking(move || saves::current(&spots2, &g2)).await?;
+    let (dir, id2, g2, spots2) = (st.dir.clone(), id.clone(), g.clone(), spots.clone());
+    let (entries, infos, local, too_big) = blocking(move || saves::current(&dir, &id2, &spots2, &g2)).await?;
     if entries.len() != infos.len() {
         return Err(Error::Msg("Some save files couldn't be read. Try syncing again.".into()));
     }
@@ -2089,9 +2129,9 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         }
         // Said only for the game pressed: a pack's other game wasn't asked for.
         if clean_by.is_some() {
-            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place is too big to look through"));
+            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place or a save is too big"));
         } else if first_time_paused(&id) {
-            let _ = app.emit("toast", sync_paused(&spots));
+            let _ = app.emit("toast", why_paused(&spots, &too_big));
         }
         return Ok(json!({"action": "play"}));
     }
@@ -2256,8 +2296,8 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
         let top = list.first().filter(|c| c.v == cloud_version).ok_or_else(changed)?;
         let spots = spots_of(&st, &id, &g);
         reach(&spots, &g).await?;
-        let (g2, spots2) = (g.clone(), spots.clone());
-        let (entries, infos, hash, too_big) = blocking(move || saves::current(&spots2, &g2)).await?;
+        let (dir, id2, g2, spots2) = (st.dir.clone(), id.clone(), g.clone(), spots.clone());
+        let (entries, infos, hash, too_big) = blocking(move || saves::current(&dir, &id2, &spots2, &g2)).await?;
         note_folders(&st.dir, &id, &spots, &too_big);
         if !too_big.is_empty() {
             return Err(saves::too_big_error(&g, &spots, &too_big));
@@ -2331,7 +2371,10 @@ pub struct SpotInfo {
 pub async fn saves_info(app: AppHandle, id: String) -> Res<Value> {
     let st = app.state::<App>();
     let g = game(&st, &id)?;
-    let spots: Vec<SpotInfo> = spots_of(&st, &id, &g)
+    let places = spots_of(&st, &id, &g);
+    let (dir, id2, g2, places2) = (st.dir.clone(), id.clone(), g.clone(), places.clone());
+    let state = blocking(move || state_now(&dir, &id2, &g2, &places2)).await?;
+    let spots: Vec<SpotInfo> = places
         .into_iter()
         .map(|s| {
             let p = saves::resolve_for(&s.template, &g);
@@ -2341,7 +2384,6 @@ pub async fn saves_info(app: AppHandle, id: String) -> Res<Value> {
         .collect();
     let swap = override_info(&st, &id, &g);
     let local = saves::list(&st.dir, &id, &g);
-    let state = saves::state(&st.dir, &id);
     let mut cloud = Value::Null;
     let mut space = Value::Null;
     let mut offline = false;
@@ -2366,7 +2408,7 @@ pub async fn saves_info(app: AppHandle, id: String) -> Res<Value> {
     Ok(json!({
         "spots": spots, "local": local, "cloud": cloud, "space": space, "offline": offline,
         "cloudOn": g.cloud, "signedIn": signed_in(&st.dir), "synced": state.synced_hash, "pending": state.pending.is_some(),
-        "waiting": waiting, "status": STATUS_PAGE,
+        "waiting": waiting, "status": STATUS_PAGE, "problem": state.problem,
         // The save in the game's folder now (the last copy made or put back), and this PC's name:
         // the tab marks the copy that's current and the ones another PC made.
         "current": state.last_hash, "here": saves::device_name(),
@@ -2413,7 +2455,8 @@ pub async fn saves_status(app: AppHandle, id: String) -> Res<Value> {
 fn sync_status(app: &AppHandle, id: &str) -> Res<Value> {
     let st = app.state::<App>();
     let g = game(&st, id)?;
-    let s = saves::state(&st.dir, id);
+    let spots = spots_of(&st, id, &g);
+    let s = state_now(&st.dir, id, &g, &spots);
     let signed = signed_in(&st.dir);
     let local = saves::list(&st.dir, id, &g);
     let retry = s.pending.as_deref().and_then(|p| copy_wait_left(id, p));
@@ -2424,7 +2467,7 @@ fn sync_status(app: &AppHandle, id: &str) -> Res<Value> {
         "waiting": waiting_copies(&local, &s), "retryIn": retry, "full": full_now(), "paused": paused(),
         "problem": s.problem, "conflict": s.conflict.is_some(), "newest": local.first(),
         // False: nobody has said where it saves, so nothing of it is backed up or synced.
-        "known": !spots_of(&st, id, &g).is_empty(),
+        "known": !spots.is_empty(),
         // Where the saves go. Only RecompStore today; named so another cloud can say so later.
         "provider": "recompstore",
     }))
@@ -2478,7 +2521,8 @@ pub async fn saves_peek(app: AppHandle, id: String) -> Res<Value> {
     if g.cloud != Some(true) || !signed_in(&st.dir) || spots.is_empty() || can_reach(&spots).is_err() {
         return Ok(Value::Null);
     }
-    let state = saves::state(&st.dir, &id);
+    let (dir, id2) = (st.dir.clone(), id.clone());
+    let state = blocking(move || state_now(&dir, &id2, &g, &spots)).await?;
     let who = account_uid(&st.dir);
     let list = match peeked(&id, &state.synced_hash, &who) {
         Some(list) => list,
@@ -2622,8 +2666,8 @@ fn overview(st: &App) -> Value {
     let ids = installed.iter().flat_map(|g| save_ids(st, g).into_iter().map(move |id| (id, g)));
     for (id, g) in ids {
         let local = saves::list(&st.dir, &id, g);
-        let state = saves::state(&st.dir, &id);
         let spots = spots_of(st, &id, g);
+        let state = state_now(&st.dir, &id, g, &spots);
         // Only its games keep saves: they have their own lines.
         if spots.is_empty() && local.is_empty() && id == g.id && save_ids(st, g).len() > 1 {
             continue;
@@ -4662,7 +4706,7 @@ mod silent_site_tests {
     #[test]
     fn saves_in_a_folder_count_as_here() {
         let (g, spots) = game_with_a_save("folder", "{install}/save");
-        let here = has_saves(&spots, &g);
+        let here = has_saves(&g.path.join("app"), "g", &spots, &g);
         std::fs::remove_dir_all(&g.path).unwrap();
         assert!(here);
     }
@@ -4671,7 +4715,7 @@ mod silent_site_tests {
     fn an_old_copy_of_saves_behind_a_door_doesnt_count_as_here() {
         let (g, spots) = game_with_a_save("door", "{door}/0");
         let copied = saves::collect(&spots, &g).len();
-        let here = has_saves(&spots, &g);
+        let here = has_saves(&g.path.join("app"), "g", &spots, &g);
         std::fs::remove_dir_all(&g.path).unwrap();
         assert_eq!(copied, 1);
         assert!(!here);
@@ -4782,7 +4826,7 @@ mod put_back_tests {
 
         /// What check_saves decides before Play, in its order.
         fn at_play(&self, newest: &Sent) -> Play {
-            let (entries, _, local, _) = saves::current(&self.spots, &self.game);
+            let (entries, _, local, _) = saves::current(&self.app, "g", &self.spots, &self.game);
             let synced = saves::state(&self.app, "g").synced_hash;
             let cloud = &newest.copy.hash;
             if *cloud == local {
@@ -4826,7 +4870,7 @@ mod put_back_tests {
         let pc = saves_in_its_backup_folder(&dir);
         let sent = Pc::new(&dir, "deck").sends("1", "from the deck");
         let bytes = std::fs::read(&sent.archive).unwrap();
-        let checked = saves::current(&pc.spots, &pc.game).2;
+        let checked = saves::current(&pc.app, "g", &pc.spots, &pc.game).2;
         let put = put_in_place(&pc.app, "g", "1", &bytes, &pc.spots, &pc.game, Some(&checked), false);
         assert_eq!(put.map_err(|e| e.to_string()), Ok(1));
     }
@@ -4943,6 +4987,108 @@ mod put_back_tests {
 
         assert_eq!(std::fs::read_to_string(&other).unwrap(), "other");
         assert_eq!(saves::list(&desk.app, "g", &desk.game).len(), 1, "its copy stays on the PC that made it");
+    }
+
+    /// One of this PC's two saves gets too big to copy, and a second PC takes what goes up from here.
+    #[test]
+    fn a_second_pc_keeps_its_save_when_it_got_too_big_on_this_one() {
+        let dir = Folder::new("grew");
+        let (desk, deck) = (Pc::new(&dir, "desk"), Pc::new(&dir, "deck"));
+        let world = |pc: &Pc| pc.slot().with_file_name("world.sav");
+        for pc in [&desk, &deck] {
+            std::fs::create_dir_all(pc.slot().parent().unwrap()).unwrap();
+            std::fs::write(world(pc), "world").unwrap();
+            pc.plays("first");
+        }
+
+        grow(&world(&desk));
+        if let Some(sent) = desk.sends_what_goes_up("on the desk") {
+            deck.takes(&sent, &sent);
+        }
+
+        assert_eq!(std::fs::read_to_string(world(&deck)).unwrap(), "world");
+        assert_eq!(saves::list(&desk.app, "g", &desk.game).len(), 2, "its copy stays on the PC that made it");
+    }
+
+    fn grow(save: &Path) {
+        crate::saves::tests::resize(save, 70 * 1024 * 1024);
+    }
+
+    /// The state and the problem's kind the game's page gets.
+    fn shown(pc: &Pc) -> (String, String) {
+        let s = state_now(&pc.app, "g", &pc.game, &pc.spots);
+        let state = s.sync_state(pc.game.cloud == Some(true), signed_in(&pc.app));
+        (state.to_string(), s.problem.map(|p| p.kind).unwrap_or_default())
+    }
+
+    #[test]
+    fn a_save_that_got_too_big_pauses_the_sync_until_its_smaller() {
+        let dir = Folder::new("grew-paused");
+        let pc = Pc::new(&dir, "desk");
+        pc.sends("1", "small");
+        grow(&pc.slot());
+        assert_eq!(shown(&pc), ("problem".into(), saves::BIG_FILE_PAUSED.into()));
+        let left = saves::current(&pc.app, "g", &pc.spots, &pc.game).3;
+        assert_eq!(why_paused(&pc.spots, &left), "slot.sav is too big to back up (over 64 MB). It's only on this PC, and cloud saves for this game are paused until it's smaller.");
+        std::fs::write(pc.slot(), "small").unwrap();
+        assert_eq!(shown(&pc), ("up-to-date".into(), String::new()));
+    }
+
+    /// A synced game whose only save got too big, with its last session still open after the copy.
+    fn only_save_too_big(dir: &Folder, id: &str) -> Pc {
+        let pc = Pc::new(dir, "desk");
+        std::fs::create_dir_all(pc.slot().parent().unwrap()).unwrap();
+        std::fs::write(pc.slot(), "small").unwrap();
+        saves::backup(&pc.app, id, &pc.spots, &pc.game).unwrap().unwrap();
+        grow(&pc.slot());
+        set_after_play(&pc.app, id, true);
+        assert!(saves::backup(&pc.app, id, &pc.spots, &pc.game).is_err());
+        pc
+    }
+
+    #[test]
+    fn the_only_save_that_got_too_big_isnt_said_at_every_start() {
+        let dir = Folder::new("grew-start");
+        let pc = only_save_too_big(&dir, "grew-start");
+        assert_eq!(open_sessions(&pc.app.join("saves")), ["grew-start"], "looked at again at the next start");
+        assert_eq!(big_file_to_say(&pc.app, "grew-start", &pc.game, &pc.spots, true), None);
+    }
+
+    #[test]
+    fn the_only_save_that_got_too_big_is_said_once_after_playing() {
+        let dir = Folder::new("grew-played");
+        let pc = only_save_too_big(&dir, "grew-played");
+        let say = |at_start| big_file_to_say(&pc.app, "grew-played", &pc.game, &pc.spots, at_start).is_some();
+        assert_eq!([say(true), say(false), say(false)], [false, true, false]);
+    }
+
+    #[test]
+    fn a_save_that_got_too_big_is_said_with_cloud_saves_off() {
+        let dir = Folder::new("grew-off");
+        let mut pc = Pc::new(&dir, "desk");
+        pc.plays("small");
+        pc.game.cloud = Some(false);
+        grow(&pc.slot());
+        assert_eq!(shown(&pc), ("problem".into(), saves::BIG_FILE.into()));
+    }
+
+    #[test]
+    fn a_save_that_got_too_big_is_said_signed_out() {
+        let dir = Folder::new("grew-signed-out");
+        let pc = Pc::new(&dir, "desk");
+        pc.plays("small");
+        sign_out_for_tests(&pc.app);
+        grow(&pc.slot());
+        assert_eq!(shown(&pc), ("problem".into(), saves::BIG_FILE.into()));
+    }
+
+    #[test]
+    fn a_save_thats_too_big_counts_as_here() {
+        let dir = Folder::new("grew-here");
+        let pc = Pc::new(&dir, "desk");
+        pc.plays("small");
+        grow(&pc.slot());
+        assert!(has_saves(&pc.app, "g", &pc.spots, &pc.game));
     }
 
     /// Something still holds one of this PC's two saves right after the session, and a second PC takes
@@ -5113,13 +5259,13 @@ mod launchers_own_tests {
         /// The launcher puts the cloud save in place by itself, or because the player `picked` it.
         fn takes(&self, bytes: &[u8], picked: bool) -> Result<usize, String> {
             let (g, spots) = (self.g(), self.spots());
-            let checked = saves::current(&spots, &g).2;
+            let checked = saves::current(&self.0.dir, "g", &spots, &g).2;
             put_in_place(&self.0.dir, "g", "1", bytes, &spots, &g, Some(&checked), picked).map_err(|e| e.to_string())
         }
 
         /// What Sync Now decides about a cloud save with this checksum.
         fn would_restore(&self, cloud: &str) -> bool {
-            let (entries, _, local, _) = saves::current(&self.spots(), &self.g());
+            let (entries, _, local, _) = saves::current(&self.0.dir, "g", &self.spots(), &self.g());
             should_restore(&local, &saves::state(&self.0.dir, "g").synced_hash, cloud, entries.is_empty())
         }
     }

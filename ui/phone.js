@@ -782,7 +782,10 @@
     // Allowed just now, for Easy Setup: the look it was waiting for.
     if (now && CP.access === false) { CP.access = null; CP.asked = true; cpLoad(true); }
   }
+  // Its save folder or a save in it is too big, so nothing of it goes to the cloud.
+  const tooBig = (x) => x.state === 'problem' && (bigSave(x) || x.problem.kind === 'too-big-folder');
   function svBadge(x) {
+    if (tooBig(x)) return `<span class="ph-svb warn">${esc(savePlace(x).label)}</span>`;
     if (x.state === 'conflict') return `<span class="ph-svb warn">${esc(t('Sync Now'))}</span>`;
     if (x.cloudOn === true && x.pending && (S.account || {}).signedIn) return `<span class="ph-svb">${esc(t('Going up'))}</span>`;
     if (x.cloudOn === true && (S.account || {}).signedIn) return `<span class="ph-svb ok">${ic('cloud', 'xs')}${esc(t('In the Cloud'))}</span>`;
@@ -791,6 +794,7 @@
   // A game in Saves with no copies yet. "Not played yet" only when it really hasn't been played: a game that
   // has been, but whose saves weren't found, says so, so it never reads as lost play time.
   function noSavesLine(x) {
+    if (bigSave(x)) return savePlace(x).label;
     if (x.found) return t('Saves found, copied after you play');
     return (S.library[x.id] || {}).played_secs > 0 ? t('Played, but no saves found yet') : t('Not played yet');
   }
@@ -915,9 +919,10 @@
     };
     // Without a word, a cloud that couldn't be asked looks like one without copies.
     const away = info.offline ? `<p class="ph-mut" style="margin-top:14px">${esc(t('Cloud saves can\'t be reached right now.'))}</p>` : '';
-    const body = (local.length ? `<p class="ph-eyebrow">${esc(t('On This Phone'))}</p>${local.map(line).join('')}` : '')
+    const said = (info.problem || {}).kind === 'too-big-folder' || bigSave(info) ? `<p class="ph-svwhy" role="status">${esc(t(info.problem.text))}</p>` : '';
+    const body = said + (local.length ? `<p class="ph-eyebrow">${esc(t('On This Phone'))}</p>${local.map(line).join('')}` : '')
       + (cloud.length ? `<p class="ph-eyebrow" style="margin-top:14px">${esc(t('Cloud Saves'))}</p>${cloud.map(line).join('')}` : '')
-      + away + (!local.length && !cloud.length && !away ? `<p class="ph-mut">${esc(t('No copies yet. One is made after you play.'))}</p>` : '');
+      + away + (!local.length && !cloud.length && !away ? `<p class="ph-mut">${esc(bigSave(info) ? t('No backups yet.') : t('No copies yet. One is made after you play.'))}</p>` : '');
     paint(el.sheet, '<div class="ph-grab"></div>' + sheetHead(a) + body);
   }
   function restoreAsk(b) {
