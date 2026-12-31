@@ -1014,6 +1014,14 @@ pub fn find(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Option
     Some(p)
 }
 
+/// The project's file as the list carries it, for what it says of the player's copy. That holds on a
+/// phone too, where `find` has no profile because the launcher sets nothing up there.
+pub fn listed(entry: &Value) -> Option<Profile> {
+    let mut p: Profile = serde_json::from_value(entry.get("launcher")?.clone()).ok()?;
+    p.lift_game();
+    Some(p)
+}
+
 /// `find` for an installed game. Once the catalog has moved on to a newer release, the copies this
 /// install kept of its own release's file (and of our profile pinned to it) stand in for the
 /// catalog's, so a newer release coming out takes nothing away from it: it's still that release's

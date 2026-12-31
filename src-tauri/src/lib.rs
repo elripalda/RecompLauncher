@@ -2974,8 +2974,15 @@ async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
 }
 
 /// The profile a game's found copy is judged by: an installed game's own release, as its setup
-/// reads it, else the build it would install first.
+/// reads it, else the build it would install first. On a phone, where nothing is set up, the list's.
 fn copy_profile(a: &Value, games: &HashMap<String, Installed>, proton: bool) -> Option<profile::Profile> {
+    copy_profile_on(assets::os_now(), a, games, proton)
+}
+
+fn copy_profile_on(os: &str, a: &Value, games: &HashMap<String, Installed>, proton: bool) -> Option<profile::Profile> {
+    if os == "android" {
+        return profile::listed(a);
+    }
     let id = a.get("id").and_then(Value::as_str).unwrap_or("");
     match games.get(id) {
         Some(g) => profile::find_for(g, a),
@@ -18354,6 +18361,14 @@ mod tests {
                 { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": extensions }],
                   "check": { "ids": ["0100F2C0115B6000"] } }
             ] } }] })
+    }
+
+    #[test]
+    fn a_phone_knows_a_games_copy_by_the_same_rules_as_a_pc() {
+        let cat = switch_game_taking(&["nsp"]);
+        let ids = |os: &str| copy_profile_on(os, &cat["apps"][0], &HashMap::new(), false).and_then(|p| p.main_copy()).map(|c| c.check.ids);
+        assert_eq!(ids("android"), Some(vec!["0100F2C0115B6000".to_string()]));
+        assert_eq!(ids("android"), ids("windows"));
     }
 
     /// A Switch dump in a folder of its own, as the scan finds it.
