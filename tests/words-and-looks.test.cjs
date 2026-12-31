@@ -134,7 +134,7 @@ test('only the kind that was turned on is shared', async () => {
 function heroLine(secs) {
   const c = vm.createContext({
     ...words, gamePlaytime: () => ({ last_played: 1, played_secs: secs }), fmtTime: (s) => `${Math.max(1, Math.round(s / 60))} min`, heroKick: () => 'Played today', mainItem: () => null, mainWords: () => '',
-    consoleHTML: () => '', glyph: () => '', titleOf: () => '', DISC_S: '',
+    consoleHTML: () => '', glyph: () => '', titleOf: () => '', basedLine: () => '', DISC_S: '',
   });
   vm.runInContext([line(app, 'playedFor'), fn(tv, 'heroText', '  ')].join('\n'), c);
   return c.heroText({ id: 'hopper' }, {}, true).match(/<span class="tv-kick">(.*?)<\/span>/)[1];

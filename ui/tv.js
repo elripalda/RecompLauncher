@@ -920,7 +920,7 @@
       follow: () => {
         if (!follows().length) return '';
         const mine = oneEach(games.filter((a) => a.dev && follows().includes(a.dev)).sort(byNew), true);
-        return mine.length ? row('follow', t('From developers you follow'), mine.slice(0, 14).map((a) => poster(a, 'fl:' + a.id, (devOf(a) || {}).name || a.author || '')).join('')) : '';
+        return mine.length ? row('follow', t('From developers you follow'), mine.slice(0, 14).map((a) => poster(a, 'fl:' + a.id, devName(a))).join('')) : '';
       },
       new: () => row('new', t('Just added'), turnkeyFirst(oneEach([...games].sort(byNew), true).slice(0, 14)).map((a) => poster(a, 'n:' + a.id)).join('')),
       // This week's chart when it's in (each version on its own, with the chart's ranks), else the most played.
@@ -1088,6 +1088,13 @@
     const k = window.bannerKick ? bannerKick(a.id) : { label: '' };
     return k.label ? [k.label, k.fact].filter(Boolean).join(' · ') : '';
   }
+  // Under a title: the game it's based on, and its console. One game of a pack is the game itself, so
+  // only its console.
+  function basedLine(a, icon) {
+    const game = basedGame(a);
+    const words = [game && htmlIn(t('Based on {game}'), { game }), shownConsoles(a).length ? consoleHTML(a) : ''].filter(Boolean);
+    return a.game && words.length ? `<p class="tv-based">${icon}<span>${words.join(' · ')}</span></p>` : '';
+  }
   // The line over a game's title: what's going on with it for you.
   const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : updateOf(a.id) ? t('Update ready') : g ? (lastPlayed(a.id) ? tf('Played {when}', { when: ago(lastPlayed(a.id)) }) : t('In your library')) : bannerWords(a) || t('Popular Right Now'));
   function heroText(a, g, home) {
@@ -1103,7 +1110,7 @@
       ? `${main}<span class="tv-btn tv-fake" data-hact="page" data-id="${esc(a.id)}">${glyph('y', 'tv-keyg')}<span>${esc(t('Game page'))}</span></span>`
       : `${mainButton(a, 'hero-main')}${btn('hero-page', 'page', esc(t('Game page')), { id: a.id, g: 'y' })}`;
     // On Home the time played joins the line over the title, to leave the logo room.
-    return `<span class="tv-kick">${esc(kick)}${home && meta ? ` · ${time ? esc(time) : meta}` : ''}</span>${titleOf(a)}${a.game ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${shownConsoles(a).length ? ` · ${consoleHTML(a)}` : ''}</span></p>` : ''}${meta && !home ? `<p class="tv-meta">${meta}</p>` : ''}
+    return `<span class="tv-kick">${esc(kick)}${home && meta ? ` · ${time ? esc(time) : meta}` : ''}</span>${titleOf(a)}${basedLine(a, DISC_S.replace(/14/g, '24'))}${meta && !home ? `<p class="tv-meta">${meta}</p>` : ''}
       <div class="tv-acts">${acts}</div>`;
   }
 
@@ -1251,7 +1258,7 @@
   function listPane(a) {
     const g = S.library[a.id], art = wideArt(a);
     const title = logoOf(a) ? `<img class="logo" src="${esc(media(logoOf(a)))}" alt="${esc(a.name)}">` : `<h3>${esc(a.name)}</h3>`;
-    const based = a.game ? `<p class="tv-based"><span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${shownConsoles(a).length ? ` · ${consoleHTML(a)}` : ''}</span></p>` : '';
+    const based = basedLine(a, '');
     const play = gamePlaytime(a);
     const facts = [[t('Version'), g ? shownTag(g) : storeVersion(a) ? window.verText(storeVersion(a)) : ''], [t('Played'), play && play.played_secs ? playedFor(play) : ''], [t('Size'), a.size]].filter(([, v]) => v);
     return `<div class="art">${packFour(a, 960, 'hero') || (art ? `<img src="${esc(art)}" alt="" decoding="async">` : '')}${title}</div>
@@ -2561,11 +2568,15 @@
     // Console (with its colour dot) and genre: one quiet line, as on the desktop page and the website.
     const chips = [conChip(a), GENRES[a.genre] ? `<span class="k">${esc(t(GENRES[a.genre]))}</span>` : ''].join('');
     // Who made it, under "Based on" as on the desktop page: their picture, their name, Verified.
-    const who = (dv && dv.name) || a.author;
+    const who = devName(a);
     const face = devPic(a);
     const pic = face ? `<img class="tv-dev-pic" src="${esc(face)}" alt="">` : '';
     const vchip = dv && dv.verified ? `<em class="tv-vchip">${TICK(20)}${esc(t('Verified developer'))}</em>` : '';
-    const byLine = who ? `<p class="tv-based tv-by">${pic}<span>${htmlIn(t('By {who}'), { who: `<b>${esc(who)}</b>` })}</span>${vchip}</p>` : '';
+    const setUpTag = S.library[id] && setUpByYou(id) ? t('Set Up by You') : easyTag(a) ? t('Easy Setup') : '';
+    const easy = setUpTag ? `<span class="tv-easy">${esc(setUpTag)}</span>` : '';
+    const based = basedGame(a) ? `${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: basedGame(a) })}</span>` : '';
+    // The tag sits behind what it's based on, else behind who made it: never on a line of its own.
+    const byLine = who || (easy && !based) ? `<p class="tv-based tv-by">${pic}${who ? `<span>${htmlIn(t('By {who}'), { who: `<b>${esc(who)}</b>` })}</span>` : ''}${vchip}${based ? '' : easy}</p>` : '';
     const ps = projectState(a);
     const deckChip = greatOnDeck(a) ? `<span class="tv-st deck">${DECK_ICON(18)}${esc(t('Great on Deck'))}</span>` : '';
     const stChip = !ps ? '' : ps.kind === 'quiet' ? `<span class="tv-st quiet">${esc(ps.label)}</span>` : `<span class="tv-st ${ps.kind}">${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</span>`;
@@ -2625,7 +2636,7 @@
           <div class="tv-g-chips">${chips}${g && g.added_by ? plugMark(g, 'tv-st') : ''}${deckChip}${stChip}</div>
           ${titleOf(a)}
           ${tvPartOf(a)}
-          ${basedGame(a) ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: basedGame(a) })}</span>${S.library[id] && setUpByYou(id) ? `<span class="tv-easy">${esc(t('Set Up by You'))}</span>` : easyTag(a) ? `<span class="tv-easy">${esc(t('Easy Setup'))}</span>` : ''}</p>` : ''}
+          ${based ? `<p class="tv-based">${based}${easy}</p>` : ''}
           ${byLine}
           ${play?.last_played ? `<p class="tv-meta">${esc(tf('{time} played · last played {when}', { time: playedFor(play), when: ago(play.last_played) }))}</p>` : ''}
           ${sbLine}
@@ -3039,7 +3050,7 @@
       ...(g && g.added ? [{ label: t('Pick Its File Again'), sub: g.added, icon: 'page', run: () => { closeSheet(); setTimeout(() => window.movePlayerGame(id), 250); } }] : []),
       ...(canSkipUpdate(id) ? [{ label: t('Skip This Version'), sub: offered, icon: 'chevR', run: () => skipUpdate(id, offered) }] : []),
       ...(g && changeEditionOk(id) ? [{ label: t('Change Edition…'), sub: t('Play another edition of it'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => { const ed = editionsFor(id); if (ed) tvEdition(id, ed, true); }, 250); } }] : []),
-      ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: a.game ? tf('Based on {game}', { game: a.game }) : '', icon: 'page', run: () => go('game', id) }] : []),
+      ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: basedGame(a) ? tf('Based on {game}', { game: basedGame(a, true) }) : '', icon: 'page', run: () => go('game', id) }] : []),
       { label: pinned ? t('Unpin from Home') : t('Pin to Home'), sub: pinned ? t('It comes off your Home row') : t('Keep it on Home, in the order you like'), icon: 'pin', run: () => togglePin(id) },
       ...(pinned && TV.view === 'home' && homePinned() && $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()) ? [{ label: t('Move'), sub: t('Change where it sits on Home'), icon: 'move', run: () => startSort(id) }] : []),
       ...(TV.view === 'game' && onPage && verGroup(a) ? [{ label: tn(verGroup(a).list.length, '1 version', '{n} versions'), sub: t('Pick which one this page is for'), icon: 'layers', run: () => pickVersion(id) }] : []),
@@ -3073,7 +3084,7 @@
         ...(!g.added && canUninstall(id) ? [{ gap: true, label: t('Uninstall'), sub: onThis(t('Take it off this PC'), t('Take it off this device')), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
       ] : []),
     ];
-    const st = S.running.has(id) ? t('Playing now') : g ? timeLine(g) : a.game ? tf('Based on {game}', { game: a.game }) : '';
+    const st = S.running.has(id) ? t('Playing now') : g ? timeLine(g) : basedGame(a) ? tf('Based on {game}', { game: basedGame(a, true) }) : '';
     const head = `<div class="tv-sh-head">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : ''}<div><b>${esc(a.name)}</b>${st ? `<span>${esc(st)}</span>` : ''}</div></div>`;
     return { title: a.name, items, head };
   }
@@ -3357,7 +3368,7 @@
       // The project's name, not the game's: the list is there to tell the versions apart.
       label: recompName(v),
       // The line is cut after two rows: the short facts come first and the long texts last.
-      sub: [v.id === g.pick ? t('Recommended') : '', S.library[v.id] ? t('Installed') : '', v.author, updatedSay(v), v.downloads ? tf('{n} downloads', { n: fmtN(v.downloads) }) : '', packLine(v), v.id === g.pick ? why : '', v.blurb].filter(Boolean).join(' · '),
+      sub: [v.id === g.pick ? t('Recommended') : '', S.library[v.id] ? t('Installed') : '', devName(v), updatedSay(v), v.downloads ? tf('{n} downloads', { n: fmtN(v.downloads) }) : '', packLine(v), v.id === g.pick ? why : '', v.blurb].filter(Boolean).join(' · '),
       icon: v.id === id ? 'check' : 'layers',
       run: () => {
         if (v.id === TV.arg) return;

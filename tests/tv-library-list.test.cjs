@@ -37,7 +37,7 @@ function bigPicture() {
     basedGame: (a, words) => (!a.game || words ? a.game || '' : `<b>${a.game}</b>`),
     libAppOf: (id) => games[id], $: (sel) => (sel === '#tv-lpane' ? pane : null),
   });
-  vm.runInContext([SHOWN_TAG, line('const wideArt = '), line('const gridArt = '), line('const heroKick = '), fnTv('listView'), fnTv('listPane'), fnTv('listFollow')].join('\n'), c);
+  vm.runInContext([SHOWN_TAG, line('const wideArt = '), line('const gridArt = '), line('const heroKick = '), fnTv('basedLine'), fnTv('listView'), fnTv('listPane'), fnTv('listFollow')].join('\n'), c);
   return c;
 }
 

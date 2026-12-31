@@ -307,7 +307,6 @@
   // What stands before a game's console: its dot, or a pack's several (games.js conDots).
   const conMark = (a) => (manyConsoles(a) ? conDots(shownConsoles(a).slice(0, CON_DOTS)) : oneConsole(a) ? conDot(oneConsole(a)) : '');
   const sizeOf = (a) => a.android_size || '';
-  const devName = (a) => (devOf(a) || {}).name || a.author || '';
   const stateOf = (a) => status(a);
   const isBusy = (a) => stateOf(a) === 'busy';
   const jobOf = (id) => S.jobs[id] || (S.paused || {})[id];
@@ -1083,7 +1082,8 @@
     const tags = tagsOf(a);
     const facts = [[t('Developer'), devName(a)], [t('Console'), consoleWords(a), consoleHTML(a)], [t('Genre'), GENRES[a.genre] ? t(GENRES[a.genre]) : ''], [t('Latest Release'), a.released ? date(a.released) : '']].filter(([, v]) => v);
     const more = moreLike(a, 8);
-    const based = a.game ? htmlFill(t('Based on {game}'), { game: esc(a.game) }) : '';
+    const game = basedGame(a, true);
+    const based = game ? htmlFill(t('Based on {game}'), { game: esc(game) }) : '';
     const by = devName(a) ? htmlFill(t('by {who}'), { who: `<b>${esc(devName(a))}</b>` }) : '';
     return `<div class="ph-ptop"><button type="button" class="ph-ibtn glass ph-press" data-act="back" aria-label="${esc(t('Back'))}">${ic('back')}</button><button type="button" class="ph-ibtn glass ph-press" data-menu="${id}" aria-label="${esc(t('More Options'))}">${ic('more', 's')}</button></div>
       <div class="ph-gph">${pageWall(a) || img(pageArt(a), wide ? '' : 'blur', 'id="ph-gphimg"')}<div class="tint"></div></div>

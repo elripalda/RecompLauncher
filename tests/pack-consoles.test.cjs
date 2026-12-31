@@ -160,7 +160,7 @@ test('the Home banner, tiles and Big Picture say a pack\'s count', () => {
   assert.match(c.slideKick(c.a), /2 Consoles/);
   assert.match(c.tileBasedOn(c.a, false), /2 Consoles/);
   c.a.game = 'Game 0';
-  assert.match(vm.runInContext(`(() => { ${fn(tv, 'listPane')} return listPane(a); })()`, c), /2 Consoles/);
+  assert.match(vm.runInContext(`(() => { ${fn(tv, 'basedLine')} ${fn(tv, 'listPane')} return listPane(a); })()`, c), /2 Consoles/);
 });
 
 test('on the desktop, a pack\'s page opens its console names when its line has keyboard focus', () => {

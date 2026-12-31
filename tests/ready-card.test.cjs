@@ -142,6 +142,7 @@ function bigPicture(game, more = {}) {
     ...Object.fromEntries(['playtimeRows', 'storeFacts', 'tagsOf', 'gamesOf', 'moreLike'].map((k) => [k, empty])),
     ...more,
   });
+  Object.assign(c, { devName: none, setUpByYou: none, easyTag: none });
   const okMark = app.match(/^const okMark = [^]*?\);$/m)[0];
   // Its buttons are the page's own too (mainActs).
   const page = ['mainActs', 'mainButton', 'sideButtons', 'pageGame'].map((name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0]);

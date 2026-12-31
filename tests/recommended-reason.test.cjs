@@ -28,7 +28,7 @@ function ctx(os) {
     wearEdition: () => {}, addGameApps: () => {}, sfold: (s) => String(s).toLowerCase(),
     byDl: (x, y) => (y.downloads || 0) - (x.downloads || 0),
     forOS: (a) => a.os.includes(os),
-    recompName: (v) => v.name, packLine: () => '', packTag: () => '', devOf: () => null,
+    recompName: (v) => v.name, packLine: () => '', packTag: () => '', devOf: () => null, devName: () => '',
     recompPlaytime: () => null, updatedSay: () => '', OS_SHORT: () => [], OS_NAME: {}, osIcon: () => '', verIcon: () => '',
     pic: () => '', runScore: () => '', TICK: () => '', playedFor: () => '', fmtN: String,
     sheet: (title, items) => sheets.push(items),
