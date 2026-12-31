@@ -419,6 +419,32 @@ fn the_news_shows_the_releases_of_the_project_a_game_moved_to() {
     assert_eq!(tags, ["v2.3.2"]);
 }
 
+#[test]
+fn a_picked_version_the_list_lacks_is_looked_up_by_its_tag() {
+    if isolated("update_check_tests::a_picked_version_the_list_lacks_is_looked_up_by_its_tag") { return; }
+    // Asked for, and the project hasn't got it.
+    assert_eq!(found_to_install(2, Some("v0")).unwrap_err().to_string(), NOT_AVAILABLE);
+}
+
+/// Whether the page says there's a build for Linux: v2 has none, v1 does when `older`.
+fn linux_build(older: bool) -> Option<bool> {
+    let entry = json!({ "id": "game", "assets": { "linux": "*linux*" } });
+    let release = |tag: &str, file: &str| json!({ "tag_name": tag, "assets": [{ "name": file, "browser_download_url": "https://example.invalid/x", "size": 1 }] });
+    let first = if older { "game-linux.tar.gz" } else { "game-windows-x64.zip" };
+    let rels: Vec<Release> = serde_json::from_value(json!([release("v2", "game-windows-x64.zip"), release("v1", first)])).unwrap();
+    installs_here(&entry, &rels, "linux")
+}
+
+#[test]
+fn the_release_before_counts_as_a_build_when_an_install_would_take_it() {
+    assert_eq!(linux_build(true), Some(true));
+}
+
+#[test]
+fn no_release_with_a_build_is_no_build() {
+    assert_eq!(linux_build(false), Some(false));
+}
+
 /// What the problem check says about the player's copy, by title and level, when the copy is gone.
 fn copy_checks(app: &App) -> Vec<(&'static str, &'static str)> {
     let about_copy = ["The game's files are in its folder", "Your copy of the game isn't there anymore", "It hasn't been built from your copy yet", "Builds when you press Play", "The game built from your copy isn't there anymore"];

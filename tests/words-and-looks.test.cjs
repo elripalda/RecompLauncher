@@ -170,16 +170,26 @@ test('picking a language tells the other windows, once it is saved', async () =>
   assert.deepEqual(did, ['save_settings', 'language']);
 });
 
+// The words the window sends to the core once its language is loaded, each with its translation.
+function wordsSent() {
+  let sent = null;
+  const c = vm.createContext({ N_: String, t: (s) => `${s} (nl)`, invoke: async (_, args) => { sent = args.words; } });
+  vm.runInContext(app.match(/^const TRAY_WORDS = \[[^]*?^const trayWords = .*$/m)[0] + '\ntrayWords();', c);
+  return sent;
+}
+
 test('the window sends the words of every notification the core shows', () => {
-  const sent = vm.runInNewContext(app.match(/^const NOTICE_WORDS = (\[[^]*?\]);/m)[1], words);
+  const sent = wordsSent();
+  // Read from the Rust files: a test can't show every notification, and a forgotten word shows in English without an error.
   const src = path.join(__dirname, '../src-tauri/src');
   const core = fs.readdirSync(src).filter((f) => f.endsWith('.rs') && f !== 'notice.rs').map((f) => fs.readFileSync(path.join(src, f), 'utf8')).join('\n');
   const said = [...core.matchAll(/notice::(?:word|fill)\("([^"]+)"/g)].map((m) => m[1]);
   assert.ok(said.length > 10);
-  assert.deepEqual(said.filter((s) => !sent.includes(s)), []);
+  assert.deepEqual(said.filter((s) => sent[s] !== `${s} (nl)`), []);
 });
 
 test('no notification of the core is written in English only', () => {
+  // Read from the Rust files: showing one needs the running app, and this is about all of them, also ones added later.
   const src = path.join(__dirname, '../src-tauri/src');
   const core = fs.readdirSync(src).filter((f) => f.endsWith('.rs')).map((f) => fs.readFileSync(path.join(src, f), 'utf8')).join('\n');
   const calls = [...core.matchAll(/ingame::notify\((.*)\);/g)].map((m) => m[1]).filter((args) => /^&?app2?, "|format!|, "[^"]*"$/.test(args));
@@ -188,6 +198,7 @@ test('no notification of the core is written in English only', () => {
 });
 
 test('the scores and the save state are dark enough to read in the light theme, in Big Picture too', () => {
+  // Read from the style sheets: these tests have no browser that works out the colour an element gets.
   const css = read('ui/app.css'), big = read('ui/tv.css');
   assert.match(css, /body\.light\{--vt-runs:#127a45;--vt-issues:#9a6200;--vt-broken:#c53030\}/);
   assert.match(css, /body\.light \.sbadge,body\.light \.svs,body\.light \.tv-sbadge,body\.light \.tv-svs\{--sb-ok:#127a45;/);

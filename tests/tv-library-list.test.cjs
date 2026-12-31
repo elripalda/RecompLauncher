@@ -31,7 +31,7 @@ function bigPicture() {
     TV: {}, root: {}, pane,
     stateWord: () => '', packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', logoOf: (a) => a.logo || '', isPackPage: () => false, esc: same, t: same, tf: same, media: same, thumbOf: same, sharpOf: same, android: () => false,
     htmlIn: (s, v) => s.replace('{game}', v.game), shownConsoles: (a) => [a.origin], consoleHTML: (a) => (a.origin === 'n64' ? 'Nintendo 64' : a.origin),
-    timeLine: () => 'Played today', gamePlaytime: () => ({ played_secs: 7200 }), playedFor: () => '2 hours',
+    timeLine: () => 'Played today', gamePlaytime: () => ({ played_secs: 7200 }), lastPlayed: () => 0, playedFor: () => '2 hours',
     storeVersion: () => '', window: { verText: same }, bannerWords: () => '', ago: () => 'today',
     basedGame: (a, words) => (!a.game || words ? a.game || '' : `<b>${a.game}</b>`),
     libAppOf: (id) => games[id], $: (sel) => (sel === '#tv-lpane' ? pane : null),

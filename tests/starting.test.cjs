@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 const vm = require('node:vm');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
@@ -48,13 +49,13 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     parentId: (id) => id, updateOf: () => '', subOf: () => '', byId: (id) => ({ id, name: id }), libAppOf: (id) => ({ id, name: id }),
     COPY_LACKS: '', BUILD_GONE: '', SETUP_CHANGED: '', BUILD_CUT: '', NO_PYTHON: '',
     canSetUpAgain: () => false, isPackPage: () => false, isServer: () => false, easyNotReady: () => false, otherInstalled: () => [],
-    MORE: '', PLAY: '', glyph: stub, titleOf: stub, consoleHTML: stub, shownConsoles: () => [], gamePlaytime: () => null, fmtN: String, bannerWords: stub, btn: (key, act) => `btn:${act}`,
+    MORE: '', PLAY: '', glyph: stub, titleOf: stub, consoleHTML: stub, shownConsoles: () => [], gamePlaytime: () => null, lastPlayed: () => 0, fmtN: String, bannerWords: stub, btn: (key, act) => `btn:${act}`,
     // Only what a cover on the desktop draws around its Play button.
     cssUrl: String, media: String, thumbOf: String, shownName: (a) => a.name, shortName: String, packWall: () => [], newConId: stub, consoleLine: stub, tileBasedOn: stub, gameTileLine: stub, devOf: () => null, basedGame: stub, basedLine: stub, DISC_S: '', isSaved: () => false, poster: stub, osMarks: stub,
     ...more,
   });
   const starting = app.match(/^const STARTING = [^]*?^async function whileStarting\([^]*?^}/m)[0];
-  vm.runInContext([starting, app.match(/^const isMissing = .*$/m)[0], ...['status', 'actions', 'tile', 'playGame', 'playGame2'].map(fn), ...['mainActs', 'mainButton', 'mainItem', 'mainWords', 'heroText'].map(tvFn), tvLine('heroKick'), tvLine('playButton'), tvLine('actItem')].join('\n'), c);
+  vm.runInContext([ADDED, starting, app.match(/^const isMissing = .*$/m)[0], ...['status', 'actions', 'tile', 'playGame', 'playGame2'].map(fn), ...['mainActs', 'mainButton', 'mainItem', 'mainWords', 'heroText'].map(tvFn), tvLine('heroKick'), tvLine('playButton'), tvLine('actItem')].join('\n'), c);
   const draw = {
     page: () => c.actions({ id: 'g' }, 'big'),
     home: () => c.actions({ id: 'g' }, 'big', { lone: true }),

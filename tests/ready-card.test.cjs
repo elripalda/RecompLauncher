@@ -108,6 +108,7 @@ test('a copy found on this PC, the game not set up yet, is a tick and not a thin
 
 test('before a pack is installed, one of its games says the same about its copy as the pack', () => {
   const pack = card({ owned: {} }), game = card({ owned: {}, a: { id: 'sky--one', name: 'One', parent: 'sky', needs: 'x' } });
+  assert.match(pack.html, /You insert it after it installs/);
   assert.equal(game.html, pack.html);
 });
 
@@ -137,7 +138,7 @@ function bigPicture(game) {
     t: (s) => s, esc: String, tf: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
     haveFile: () => ({}), relFile: () => ({}), region: (html) => html, status: () => (game.library ? 'installed' : 'get'), playInside: (icon, word) => word,
     ...Object.fromEntries(['wantCounts', 'conChip', 'glyph', 'svg', 'startingAttrs', 'wantTag', 'backdrop', 'gameBar', 'titleOf', 'tvPartOf', 'gameNoteTV', 'tvRuns', 'tvSysReq', 'ownAbout', 'achGameTV', 'hints', 'date', 'storeVersion', 'notesLine'].map((k) => [k, none])),
-    ...Object.fromEntries(['devOf', 'devPic', 'projectState', 'greatOnDeck', 'isPackPage', 'gamePlaytime', 'verGroup', 'hasSettings', 'looksHere', 'replacedBy', 'basedGame', 'canSetUpAgain', 'isServer', 'easyNotReady', 'turnkey', 'isSaved', 'wantCount'].map((k) => [k, nothing])),
+    ...Object.fromEntries(['devOf', 'devPic', 'projectState', 'greatOnDeck', 'takesGames', 'isPackPage', 'gamePlaytime', 'verGroup', 'hasSettings', 'looksHere', 'replacedBy', 'basedGame', 'canSetUpAgain', 'isServer', 'easyNotReady', 'turnkey', 'isSaved', 'wantCount'].map((k) => [k, nothing])),
     ...Object.fromEntries(['playtimeRows', 'storeFacts', 'tagsOf', 'gamesOf', 'moreLike'].map((k) => [k, empty])),
   });
   Object.assign(c, { devName: none, setUpByYou: none, easyTag: none });

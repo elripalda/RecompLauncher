@@ -46,6 +46,17 @@ test('Big Picture\'s line over the title says when, not only "In your library"',
   assert.equal(load()(`heroKick({ id: 'away' }, S.library.away)`), 'Played at 2000');
 });
 
+test('with two versions of one game, Big Picture\'s tiles and covers say when each was played itself', () => {
+  const run = load();
+  run(`index = () => ({ titles: new Map([['Game', { every: [{ id: 'here' }, { id: 'away' }] }]]) });
+    var byId = (id) => ({ id, title: 'Game' }), agoCap = ago, window = {}, flowSize = () => 0;`);
+  const timeLine = tv.match(/^  const timeLine = [^]*?^  };/m)[0];
+  run(`${timeLine}\n${fn(tv, 'flowFacts', '  ')}`);
+  assert.match(run('timeLine(S.library.here)'), /^At 1000 · 2\.1\d* hours$/, 'the hours are of both');
+  assert.equal(run('flowFacts(S.library.here)[0][1]'), 'at 1000');
+  assert.equal(run('flowFacts(S.library.away)[0][1]'), 'at 2000');
+});
+
 test('the phone\'s Library says how long, not "Not played yet"', () => {
   assert.equal(load()(`libLine({ id: 'away' })`), '2 hours');
 });
@@ -67,4 +78,15 @@ test('the phone\'s row stays at its start when another game comes to the front',
   };
   assert.equal(redraw({ scrollLeft: 0 }), 0);
   assert.equal(redraw({ scrollLeft: 472 }), 708, 'a row the player scrolled is left alone');
+});
+
+test('with two versions of one game, each says when it was played itself', () => {
+  // Same title: the total counts both, but the rows start with the version played last.
+  const run = load();
+  run(`index = () => ({ titles: new Map([['Game', { every: [{ id: 'here' }, { id: 'away' }] }]]) });
+    var agoCap = ago, isBusy = () => false, window = {}, sizeOf = () => '', logoOf = () => '', fourBox = () => '', basedGame = () => '', consoleHTML = () => '', versionOf = () => '';`);
+  run(fn(phone, 'flowFacts', '  ') + fn(phone, 'bpListPanel', '  '));
+  assert.equal(run(`heroKick({ id: 'here', title: 'Game' }, S.library.here)`), 'Played at 1000');
+  assert.equal(run(`flowFacts({ id: 'here', title: 'Game' })[0][1]`), 'at 1000');
+  assert.match(run(`bpListPanel({ id: 'here', title: 'Game', name: 'Game' })`), /Played at 1000[^]*2\.1\d* hours/, 'the time is of both');
 });

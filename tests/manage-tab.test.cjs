@@ -37,7 +37,7 @@ test('the menu keeps what no tab has', () => {
 });
 
 test('Uninstall stays in the menu of an installed game, last and in red', () => {
-  assert.match(fn(app, 'gameMenu'), /\.\.\.\(g && canUninstall\(id\) \? \['-', \{ act: 'uninstall', id, label: t\('Uninstall…'\), cls: 'danger', icon: 'bin' \}\] : \[\]\),\n  \];/);
+  assert.match(fn(app, 'gameMenu'), /\.\.\.\(g && !g\.added && canUninstall\(id\) \? \['-', \{ act: 'uninstall', id, label: t\('Uninstall…'\), cls: 'danger', icon: 'bin' \}\] : \[\]\),\n  \];/);
 });
 
 // One submenu of the game's menu, from its label to its closing bracket.
@@ -91,7 +91,7 @@ test('a menu row with nothing new has no dot', () => {
 test('the setup window marks the Extras step when it has new options', () => {
   const steps = fs.readFileSync(path.join(__dirname, '../ui/setup-steps.js'), 'utf8');
   assert.match(steps, /\$\{s\.id === 'extras' && m\.fresh\.length \? ' new' : ''\}/);
-  assert.match(steps, /const fresh = opts\.filter\(\(o\) => o\.new && \(su\.copy \|\| su\.inputs_ready\)\);/);
+  assert.match(steps, /const fresh = addedPrepOpts\(su\);/);
 });
 
 test('Customize is called Edit Name and Artwork', () => {
