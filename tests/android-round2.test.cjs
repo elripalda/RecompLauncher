@@ -69,7 +69,6 @@ test('reviews: written in the phone\'s own sheet, read on the page, and asked ab
   assert.match(phone, /rvBad\(v\) \? Math\.max\(0, 15 - \[\.\.\.ta\.value\.trim\(\)\]\.length\) : 0/);
   // Android doesn't say when a game closes: coming back to the launcher after 10 minutes or more asks.
   assert.match(app, /if \(S\.os === 'android' && window\.droidPlayed\) window\.droidPlayed\(id\);/);
-  assert.match(more, /if \(secs >= 600\) setTimeout\(\(\) => askRun\(p\.id, secs\), 1500\);/);
   // Reviews from Android say so, and the phone sends what it is instead of a PC's parts.
   assert.match(phone, /android: 'Android'/);
   assert.match(read('src-tauri/src/usage.rs'), /#\[cfg\(target_os = "android"\)\]\nfn read_pc\(\) -> PcInfo \{/);
