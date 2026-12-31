@@ -9010,7 +9010,8 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
             copy = up.to_path_buf();
         }
     }
-    if let Some(offer) = plain_copy_offer(i, &copy) {
+    // Only the main file's screen has the button that makes it: another box says what it takes.
+    if let Some(offer) = plain_copy_offer(i, &copy).filter(|_| main) {
         return Err(offer);
     }
     copy_ok(&need, &copy, &g.path, true)?;
@@ -17826,6 +17827,28 @@ mod tests {
         let said = super::take_pick(&st, &p, p.main_input().unwrap(), &g, copy);
         let _ = std::fs::remove_dir_all(&d);
         said
+    }
+
+    #[test]
+    fn a_ciso_for_the_second_disc_is_told_what_its_box_takes() {
+        let (d, game) = take_pick_dir("ciso-second");
+        let st = app_in(&d, Library::default());
+        let formats = serde_json::json!([{ "type": "file", "extensions": ["iso"] }]);
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "inputs": [
+                { "id": "disc1", "label": "Disc 1", "role": "disc", "formats": formats },
+                { "id": "disc2", "label": "Disc 2", "role": "disc", "formats": formats, "check": { "ids": ["ULUS-10002"] } }
+            ],
+            "start": { "program": ["g"] }
+        }))
+        .unwrap();
+        let g = Installed { path: game, ..Default::default() };
+        let copy = d.join("Hopper.ciso");
+        std::fs::write(&copy, PSP_CISO).unwrap();
+        let said = super::take_pick(&st, &p, &p.inputs[1], &g, copy).unwrap_err();
+        assert_eq!(said, p.inputs[1].not_its_kind());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// The start of a PSP .ciso: its name, its header's size, the disc's size and a block's.
