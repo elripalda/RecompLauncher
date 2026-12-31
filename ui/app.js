@@ -691,8 +691,11 @@ const reportUrl = (a) => (a && /^https:\/\//i.test(String(a.report_url || '')) ?
 // somewhere else (a report_url of its own) stays as it is.
 function goneLine(a, url) {
   if (!a || !a.project_gone || !a.repo) return '';
-  const home = repoHome(a.repo).replace(/\/$/, '');
-  if (!`${url}/`.startsWith(`${home}/`)) return '';
+  // The hosts don't tell capitals apart, and what comes after ? or # is on the same page.
+  // SourceForge has a project's tickets under /p/ and its home under /projects/.
+  const path = (link) => String(link).split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase();
+  const page = (link) => `${path(link).replace('//sourceforge.net/p/', '//sourceforge.net/projects/')}/`;
+  if (!page(url).startsWith(page(repoHome(a.repo)))) return '';
   return tf('This project is no longer on {host}.', { host: hostName(a.repo) });
 }
 // Such a button in a window: greyed out, with the line under its name.
@@ -1238,7 +1241,7 @@ const haveAny = (a) => !!(a && (S.library[a.id] || (verGroup(a) && verGroup(a).l
 // The version to show for a game: the one you play (installed, played last), else the
 // recommended one, else the first.
 function leadOf(g, among = g.list) {
-  const inst = among.filter((x) => S.library[x.id]).sort((x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0) || (S.library[y.id].installed_at || 0) - (S.library[x.id].installed_at || 0));
+  const inst = among.filter((x) => S.library[x.id]).sort((x, y) => byPlayed(S.library[x.id], S.library[y.id]));
   return inst[0] || among.find((x) => x.id === g.pick) || among[0];
 }
 // Each game once in a list, where its first version comes. keep: show that first one itself
@@ -2633,7 +2636,7 @@ function pageHome() {
   // The banner and the weekly chart stay per recomp (picked and ranked as one); the rows list its games.
   const games = withGames(pool);
   const ready = oneEach(games.filter(easyTag).sort(byNew), true);
-  const played = jumpRecs().sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map((g) => libApp(g));
+  const played = jumpRecs().sort(byPlayed).map((g) => libApp(g));
   const found = foundInFolders();
   const easy = oneEach(games.filter((a) => S.easy.has(a.parent || a.id) && easyTag(a) && !haveAny(a)));
   const fav = favs().map((id) => libApp(S.library[id]));
@@ -2642,7 +2645,7 @@ function pageHome() {
   return `<div class="page home">${offlineNote()}
     ${showBanner ? slider(feats) : ''}
     ${homeLayout({
-      played: () => (played.length ? shelf('played', t('Continue Playing'), played, { mine: true, quick: true, see: true, sub: (a) => esc(S.library[a.id] && S.library[a.id].last_played ? tf('Played {when}', { when: ago(S.library[a.id].last_played) }) : t('Not played yet')) }) : ''),
+      played: () => (played.length ? shelf('played', t('Continue Playing'), played, { mine: true, quick: true, see: true, sub: (a) => esc(lastPlayed(a.id) ? tf('Played {when}', { when: ago(lastPlayed(a.id)) }) : t('Not played yet')) }) : ''),
       favs: () => (fav.length ? shelf('favs', t('Favorites'), fav, { mine: true, quick: true, see: true }) : ''),
       ready: () => (ready.length >= 4 ? shelf('ready', t('Ready to Play'), ready, { see: true, note: t('The launcher sets these up for you. No extra steps.') }) : ''),
       updated: () => shelf('updated', t('Recently updated'), recentlyUpdated(games), { see: true, sub: (a) => esc(tf('Updated {when}', { when: ago(Date.parse(a.released) / 1000) })) }),
@@ -3385,7 +3388,7 @@ function sortLib(list, by = S.lib.sort, all = list) {
     const seconds = new Map(list.map(({ a }) => [a.id, gamePlaytime(a)?.played_secs || 0]));
     return list.sort((x, y) => seconds.get(y.a.id) - seconds.get(x.a.id));
   }
-  return list.sort((x, y) => (y.g.last_played || 0) - (x.g.last_played || 0) || (y.g.updated_at || y.g.installed_at || 0) - (x.g.updated_at || x.g.installed_at || 0));
+  return list.sort((x, y) => lastPlayed(y.a.id) - lastPlayed(x.a.id) || (y.g.updated_at || y.g.installed_at || 0) - (x.g.updated_at || x.g.installed_at || 0));
 }
 function libList() {
   libFilterOk();
@@ -3412,7 +3415,7 @@ function libList() {
     const k = x.a.title && T.has(x.a.title) ? x.a.title : null;
     if (!k) { out.push(x); continue; }
     if (seen.has(k)) { seen.get(k).n++; continue; }
-    const lead = list.filter((y) => y.a.title === k).sort((p, q) => (q.g.last_played || 0) - (p.g.last_played || 0))[0];
+    const lead = list.filter((y) => y.a.title === k).sort((p, q) => lastPlayed(q.a.id) - lastPlayed(p.a.id))[0];
     const item = Object.assign({}, lead, { n: 1 });
     seen.set(k, item); out.push(item);
   }
@@ -5937,7 +5940,7 @@ function gameSettingRows(id, su, seg) {
     const g = o.group || '', head = g && g !== last ? `<div class="set-sub">${esc(g)}</div>` : '';
     last = g;
     if (o.bindings) return head + bindRows(id, o);
-    const ctl = o.slider ? `<div class="gslider"><input type="range" min="${o.slider.min}" max="${o.slider.max}" step="${o.slider.step}" value="${esc(parseFloat(o.slider.value) || o.slider.min)}" data-gslide data-id="${esc(id)}" data-k="${esc(o.id)}" aria-label="${esc(o.label)}"${o.applies ? '' : ' disabled'}><output>${esc(o.slider.value)}</output></div>` : seg(o);
+    const ctl = o.slider ? `<div class="gslider"><input type="range" min="${o.slider.min}" max="${o.slider.max}" step="${o.slider.step}" value="${slideAt(o.slider)}" data-gslide data-id="${esc(id)}" data-k="${esc(o.id)}" aria-label="${esc(o.label)}"${o.applies ? '' : ' disabled'}><output>${esc(o.slider.value)}</output></div>` : seg(o);
     return `${head}<div class="set-row${o.applies ? '' : ' off'}"><div class="k"><b>${esc(o.label)}</b><span>${esc(optionHelp(o))}</span></div>${ctl}</div>`;
   }).join('');
   return rows + (hasAdv ? `<div class="set-adv"><button type="button" class="btn" data-act="gadv" data-id="${esc(id)}">${esc(open ? t('Hide Advanced Options') : t('Show Advanced Options'))}</button></div>` : '');
@@ -6049,38 +6052,62 @@ window.bindSet = bindSet;
 window.bindDupes = bindDupes;
 // A slider moved: written at once (by drag, on release; by keys, a moment after the last press).
 const stepPlaces = (st) => { const d = String(st).split('.')[1]; return d ? Math.min(10, d.length) : 0; };
+const slidePlaces = (sl) => Math.max(stepPlaces(sl.step), stepPlaces(sl.min));
+// Where a slider stands: at its lowest while the game has no number for it. 0 is a number.
+function slideAt(sl) {
+  const v = parseFloat(sl.value);
+  return Number.isFinite(v) ? v : sl.min;
+}
+const slideWithin = (sl, v) => Math.min(sl.max, Math.max(sl.min, v));
+// One step up or down from the value it really has (one set in the game, off the step, goes to the
+// next step up or down).
+function slideStep(sl, up) {
+  const k = (slideAt(sl) - sl.min) / sl.step, m = 10 ** slidePlaces(sl);
+  const n = up ? Math.floor(k + 1e-9) + 1 : Math.ceil(k - 1e-9) - 1;
+  return slideWithin(sl, Math.round((sl.min + n * sl.step) * m) / m);
+}
 function sliderOf(el) {
   const su = S.setup[el.dataset.id];
   return su && su !== 'loading' ? (su.settings || []).find((o) => o.id === el.dataset.k && o.slider) : null;
 }
-const slideWrites = {};
+const slideWrites = {}; // the moves the game doesn't have yet, by game and setting
+// Shows a slider's new value at once and writes it: now, or `wait` ms after the last press. A value
+// that can't be saved goes back to the one the game has.
+function slideSave(id, o, v, wait, show) {
+  const sl = o.slider, key = id + '|' + o.id, before = slideWrites[key];
+  const move = slideWrites[key] = { kept: before ? before.kept : sl.value };
+  if (before) clearTimeout(before.timer);
+  sl.value = v.toFixed(slidePlaces(sl));
+  show(sl.value);
+  const write = async () => {
+    try { move.kept = await invoke('set_game_slider', { id, setting: o.id, value: v }); } catch (e) { fail(e); }
+    // Moved again meanwhile: that move shows its own value.
+    const newer = slideWrites[key];
+    if (newer !== move) { if (newer) newer.kept = move.kept; return; }
+    delete slideWrites[key];
+    sl.value = move.kept;
+    show(sl.value);
+  };
+  if (wait) move.timer = setTimeout(write, wait); else write();
+}
 function slideTo(el, v, later) {
   const o = sliderOf(el);
   if (!o) return;
-  const sl = o.slider, out = el.parentNode.querySelector('output');
-  v = Math.min(sl.max, Math.max(sl.min, v));
-  const shown = v.toFixed(Math.max(stepPlaces(sl.step), stepPlaces(sl.min)));
-  el.value = v;
-  if (out) out.textContent = shown;
-  const key = el.dataset.id + '|' + el.dataset.k;
-  clearTimeout(slideWrites[key]);
-  const write = async () => {
-    try { const txt = await invoke('set_game_slider', { id: el.dataset.id, setting: el.dataset.k, value: v }); sl.value = txt; if (out) out.textContent = txt; } catch (e) { fail(e); }
-  };
-  if (later) slideWrites[key] = setTimeout(write, 300); else write();
+  const out = el.parentNode.querySelector('output');
+  const show = (text) => { el.value = slideAt(o.slider); if (out) out.textContent = text; };
+  slideSave(el.dataset.id, o, slideWithin(o.slider, v), later ? 300 : 0, show);
 }
 document.addEventListener('input', (e) => {
   const el = e.target.closest && e.target.closest('input[data-gslide]');
   if (!el) return;
   const o = sliderOf(el), out = el.parentNode.querySelector('output');
-  if (o && out) out.textContent = Number(el.value).toFixed(Math.max(stepPlaces(o.slider.step), stepPlaces(o.slider.min)));
+  if (o && out) out.textContent = Number(el.value).toFixed(slidePlaces(o.slider));
 });
 document.addEventListener('change', (e) => {
   const el = e.target.closest && e.target.closest('input[data-gslide]');
   if (el) slideTo(el, Number(el.value));
 });
-// Left and right: one step from the value it really has (one set in the game, off the step,
-// goes to the next step up or down).
+// Left and right: one step.
 document.addEventListener('keydown', (e) => {
   const el = e.target.closest && e.target.closest('input[data-gslide]');
   if (!el || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
@@ -6088,11 +6115,7 @@ document.addEventListener('keydown', (e) => {
   if (!o || el.disabled) return;
   e.preventDefault();
   e.stopPropagation();
-  const sl = o.slider, cur = parseFloat((el.parentNode.querySelector('output') || {}).textContent) || parseFloat(sl.value) || sl.min;
-  const up = e.key === 'ArrowRight' || e.key === 'ArrowUp', k = (cur - sl.min) / sl.step;
-  const n = up ? Math.floor(k + 1e-9) + 1 : Math.ceil(k - 1e-9) - 1;
-  const m = 10 ** Math.max(stepPlaces(sl.step), stepPlaces(sl.min));
-  slideTo(el, Math.round((sl.min + n * sl.step) * m) / m, true);
+  slideTo(el, slideStep(o.slider, e.key === 'ArrowRight' || e.key === 'ArrowUp'), true);
 }, true);
 async function setGameSetting(id, k, i) {
   try { await invoke('set_game_setting', { id, setting: k, choice: Number(i) }); } catch (e) { return fail(e); }

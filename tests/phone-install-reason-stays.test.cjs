@@ -43,7 +43,7 @@ test("a message is text, whatever is in it", () => {
 test('the game page of the phone\'s Big Picture has it, with the note about the version', () => {
   const none = () => '';
   const c = vm.createContext({
-    S: { library: {} }, GENRES: {}, t: (s) => s, tf: (s) => s, esc: String, conMark: none, stateOf: none, logoOf: none, devName: none, playedFor: none, sizeOf: none, scoreNow: none, playBox: none, ctaHTML: none,
+    S: { library: {} }, GENRES: {}, t: (s) => s, tf: (s) => s, esc: String, conMark: none, basedGame: none, stateOf: none, logoOf: none, devName: none, playedFor: none, sizeOf: none, scoreNow: none, playBox: none, ctaHTML: none,
     failBox: () => 'WHY IT FAILED', noticeBox: () => 'VERSION NOTE',
   });
   vm.runInContext(phone.match(/^  function bpInfo\([^]*?^  }/m)[0], c);

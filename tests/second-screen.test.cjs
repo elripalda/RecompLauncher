@@ -57,7 +57,7 @@ function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = 
     c.myCard = () => card;
     c.pfHero = () => '<div class="pf-hero"><img src="http://rlimg.localhost/https%3A%2F%2Frecomplauncher.com%2Fmedia%2Fface.jpg"></div>';
   }
-  vm.runInContext(src, c);
+  vm.runInContext(require('./play-order.cjs') + src, c);
   const tick = () => ticks[0]();
   return { c, sent, ticks, opened, tick, timers };
 }

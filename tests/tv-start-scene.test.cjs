@@ -19,6 +19,7 @@ const code = [
   'const wait = (ms) => new Promise((r) => setTimeout(r, ms));',
   fn('enter'),
   between('  window.enterTV = enter;', '  // ---------- pieces ----------'),
+  fn('dialogTook'),
   fn('press'),
   between('  const TEXT_FIELD = ', '\n'),
   between('  // Typing on a PC\'s keyboard in a field', '  root.addEventListener(\'mousemove\''),

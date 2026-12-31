@@ -30,7 +30,7 @@ function home(ui) {
     slider: () => '[banner]',
     shelf: (key) => `[${key}]`
   });
-  vm.runInContext(fn('pageHome'), c);
+  vm.runInContext(require('./play-order.cjs') + fn('pageHome'), c);
   vm.runInContext(app.slice(app.indexOf('const HOME_ROWS'), app.indexOf('\n', app.indexOf('const HOME_ROWS'))), c);
   vm.runInContext(fn('homePlan') + fn('homeLayout'), c);
   return vm.runInContext('pageHome()', c).replace(/\s+/g, '');
