@@ -1529,7 +1529,13 @@ fn unpack_inner(archive: &Path, to: &Path) -> Result<(), Error> {
         Some("7z") => un7z(archive, to, &mut Room::endless())?,
         Some(k @ ("tar.gz" | "tar.xz" | "tar.zst")) => untar(archive, to, k)?,
         #[cfg(target_os = "macos")]
-        Some("dmg") => undmg(archive, to)?,
+        Some("dmg") => {
+            undmg(archive, to)?;
+            // Still open, it's inside the staging folder, and its files would count as the game's.
+            if to.with_extension("mount").exists() {
+                return Err(Error::Msg(format!("Couldn't close the disk image {name}")));
+            }
+        }
         _ => return Err(Error::Msg(format!("{name} can't be unpacked"))),
     }
     #[cfg(target_os = "macos")]
