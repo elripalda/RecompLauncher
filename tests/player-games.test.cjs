@@ -189,7 +189,7 @@ function run(src, name, known) {
 }
 const tvFn = (name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0];
 const tvSet = (name) => tv.match(new RegExp(`^  window\\.${name} = [^]*?^  }\\)?;`, 'm'))[0];
-const lists = { pins: () => [], favs: () => [], newPrepOpts: () => [], mainActs: () => [] };
+const lists = { pins: () => [], favs: () => [], newPrepOpts: () => [], mainActs: () => [], ownGroup: (rows) => rows };
 const rules = `${ADDED}${fn('canUninstall')}`;
 const menuOf = (id, S = three()) => run(`${rules}\n${fn('gameMenu')}`, 'gameMenu', { S, byId: (x) => ({ id: x }), ...lists })(id).map((x) => x.act);
 const sheetOf = (id, S = three()) => run(`${rules}\n${tvFn('gameSheetParts')}`, 'gameSheetParts', { S, libAppOf: (x) => ({ id: x, name: x }), GAMEVIEWS: ['game'], ...lists })(id).items;
