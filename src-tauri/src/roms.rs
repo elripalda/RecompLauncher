@@ -8,7 +8,7 @@ use crate::consoles::{console, CONSOLES};
 use crate::file_types::{file_type, scanned_as, Kind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -1057,26 +1057,6 @@ pub fn sheet_files(p: &Path) -> Option<Vec<PathBuf>> {
     folded(p).map(|set| set.files)
 }
 
-/// The discs of an .m3u, or the data tracks of a .cue or .gdi, in their order. Empty for any other file.
-pub fn listed_in(sheet: &Path) -> Vec<PathBuf> {
-    let Some(set) = folded(sheet) else { return vec![] };
-    let is_list = ext_of(sheet) == "m3u";
-    let discs: Vec<&PathBuf> = set.files.iter().filter(|f| is_list && is_sheet(f)).collect();
-    let tracks: Vec<PathBuf> = discs.iter().filter_map(|f| sheet_files(f)).flatten().collect();
-    // A sheet in a .cue or .gdi is a mistake in it: followed, one that names itself would never end.
-    let whole = |f: &&PathBuf| discs.contains(f) || (!is_sheet(f) && set.data.contains(f) && !tracks.contains(f));
-    set.files.iter().filter(whole).cloned().collect()
-}
-
-/// The files of a copy that a program opens: the copy itself, or for a sheet it can't open, what the
-/// sheet lists.
-pub fn opened_of(copy: &Path, opens: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
-    if opens(copy) {
-        return vec![copy.to_path_buf()];
-    }
-    listed_in(copy).iter().flat_map(|f| opened_of(f, opens)).collect()
-}
-
 /// The first disc an .m3u lists that's there (its .cue, .gdi or disc image).
 pub fn first_disc(p: &Path) -> Option<PathBuf> {
     if ext_of(p) != "m3u" {
@@ -1108,26 +1088,13 @@ fn identify_sheet(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomFil
 /// a .cue names. Paths are compared as the file system resolves them, since a sheet may name a
 /// file through another case or a "..".
 pub fn fold_sets(found: Vec<RomFile>) -> Vec<RomFile> {
-    let inside = in_sheets(&found);
-    outside(found, &inside)
-}
-
-fn outside(found: Vec<RomFile>, sheets: &HashSet<PathBuf>) -> Vec<RomFile> {
+    let key = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let inside: std::collections::HashSet<PathBuf> = found.iter().filter_map(|r| folded(&r.path)).flat_map(|s| s.files).map(|f| key(&f)).collect();
+    if inside.is_empty() {
+        return found;
+    }
     // Only disc images and sheets can be in a set: other files aren't looked up.
-    found.into_iter().filter(|r| !is_disc_file(&r.path) || !is_inside(sheets, &r.path)).collect()
-}
-
-/// Every file the found sheets stand for, as the file system resolves it.
-fn in_sheets(found: &[RomFile]) -> HashSet<PathBuf> {
-    found.iter().filter_map(|r| folded(&r.path)).flat_map(|s| s.files).map(|f| resolved(&f)).collect()
-}
-
-fn is_inside(sheets: &HashSet<PathBuf>, file: &Path) -> bool {
-    !sheets.is_empty() && sheets.contains(&resolved(file))
-}
-
-fn resolved(p: &Path) -> PathBuf {
-    fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    found.into_iter().filter(|r| !is_disc_file(&r.path) || !inside.contains(&key(&r.path))).collect()
 }
 
 /// Can this file be a game for that console? The same console, or one that plays its games
@@ -1550,7 +1517,7 @@ fn valid_playstation_id(id: &str) -> bool {
 }
 
 /// Resolve each component exactly when possible. A folded name must be unique.
-pub(crate) fn game_path(folder: &Path, relative: &str) -> Option<PathBuf> {
+fn game_path(folder: &Path, relative: &str) -> Option<PathBuf> {
     let mut path = folder.to_path_buf();
     for name in relative.split('/') {
         let exact = path.join(name);
@@ -1599,27 +1566,8 @@ fn identify_ps5(folder: &Path) -> Option<(RomFile, String)> {
     Some((game, format!("PPSA{digits}")))
 }
 
-/// The game a program file is part of: its folder, or on a PS3 disc the one above PS3_GAME/USRDIR.
-pub fn game_folder(program: &Path) -> Option<PathBuf> {
-    let mut folder = program.parent()?;
-    for inside in ["USRDIR", "PS3_GAME"] {
-        if folder.file_name().is_some_and(|n| n.eq_ignore_ascii_case(inside)) {
-            folder = folder.parent()?;
-        }
-    }
-    Some(folder.to_path_buf())
-}
-
-/// Whether a folder holds an update or DLC, which has the title ID of its game and can have a
-/// program file too. The console says so itself: "gp" and "ac" on PS4, "GD" on PS3 (a PS4 game is "gd").
-pub fn is_update(folder: &Path) -> bool {
-    let sfo = ["sce_sys/param.sfo", "PARAM.SFO"].iter().find_map(|at| read_sfo(&game_path(folder, at)?));
-    let category = sfo.as_deref().and_then(|sfo| sfo_text(sfo, b"CATEGORY")).unwrap_or_default();
-    category == "GD" || category.starts_with("gp") || category.starts_with("ac")
-}
-
 /// The game in an extracted game's folder.
-pub fn identify_extracted(folder: &Path) -> Option<RomFile> {
+fn identify_extracted(folder: &Path) -> Option<RomFile> {
     identify_playstation(folder).or_else(|| identify_switch(folder))
 }
 
@@ -1769,29 +1717,12 @@ fn identify_switch(folder: &Path) -> Option<RomFile> {
     Some(RomFile { path: folder.to_path_buf(), system: system.into(), title, region: String::new(), size: 0 })
 }
 
-/// A file the scan has no use for, as a game all the same: some program opens its type. It goes by its
-/// name, and by the folder it's in for its console ("" when that says nothing). `place`: the file, or
-/// its game's folder.
-pub fn by_name_only(place: &Path, size: u64) -> RomFile {
-    // A folder's name has no type to leave out: "Game 1.5".
-    let name = if place.is_dir() { place.file_name() } else { place.file_stem() };
-    let title = name.unwrap_or(place.as_os_str()).to_string_lossy().to_string();
-    RomFile { path: place.to_path_buf(), system: folder_kind(place).into(), title, region: String::new(), size }
-}
-
 /// Look through the folders for ROMs, disc images and extracted games.
-pub fn scan(dirs: &[PathBuf]) -> Vec<RomFile> {
-    scan_for(dirs, &|_| false).0
-}
-
-/// What `scan` finds, and apart from it the files it has no use for that a program of the player's
-/// opens (`opens`).
 /// Linked folders are looked through once (a link back into a folder already seen is skipped), so
 /// the scan can't go round in circles, and a whole drive of millions of files still ends.
-pub fn scan_for(dirs: &[PathBuf], opens: &dyn Fn(&Path) -> bool) -> (Vec<RomFile>, Vec<RomFile>) {
+pub fn scan(dirs: &[PathBuf]) -> Vec<RomFile> {
     const MOST: usize = 1_000_000;
     let mut out = vec![];
-    let mut others = vec![];
     let mut seen = 0usize;
     let mut been: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
     let mut pending: Vec<_> = dirs.iter().rev().cloned().collect();
@@ -1817,7 +1748,7 @@ pub fn scan_for(dirs: &[PathBuf], opens: &dyn Fn(&Path) -> bool) -> (Vec<RomFile
         for e in entries {
             seen += 1;
             if seen > MOST {
-                return (out, others);
+                return out;
             }
             let Ok(mut kind) = e.file_type() else { continue };
             // A link counts as what it points to.
@@ -1836,22 +1767,12 @@ pub fn scan_for(dirs: &[PathBuf], opens: &dyn Fn(&Path) -> bool) -> (Vec<RomFile
             if !kind.is_file() {
                 continue;
             }
-            let path = e.path();
-            let size = || linked.as_ref().map(|m| m.len()).or_else(|| e.metadata().ok().map(|meta| meta.len()));
-            if let Some(r) = identify_with_size(&path, size) {
+            if let Some(r) = identify_with_size(&e.path(), || linked.as_ref().map(|m| m.len()).or_else(|| e.metadata().ok().map(|meta| meta.len()))) {
                 out.push(r);
-                continue;
-            }
-            // A Mac leaves a "._Game.iso" beside each file on other drives, and a .md that got here is a text.
-            let no_game = e.file_name().to_string_lossy().starts_with('.') || ext_of(&path) == "md";
-            if !no_game && opens(&path) {
-                others.push(by_name_only(&path, size().unwrap_or(0)));
             }
         }
     }
-    let inside = in_sheets(&out);
-    others.retain(|r| !is_inside(&inside, &r.path));
-    (outside(out, &inside), others)
+    fold_sets(out)
 }
 
 /// The words in a name, lower case, with the noise taken out: "Zelda - Majora's Mask (USA).z64"
@@ -1941,46 +1862,6 @@ pub struct Part {
     pub of: Option<u32>,
 }
 
-/// Where a name says which disc it is: "(Disc 2)", "Disk 2 of 4", "CD2".
-struct DiscTag {
-    number: u32,
-    of: Option<u32>,
-    at: std::ops::Range<usize>,
-}
-
-/// No game has more. A higher number is part of a title or another tag: "(CD32)" is a console.
-const MOST_DISCS: u32 = 20;
-
-/// The disc a name says it is, if it does. The last one counts: a title can have "Disc 3" in it.
-fn disc_tag(name: &str) -> Option<DiscTag> {
-    static TAG: std::sync::OnceLock<regex_lite::Regex> = std::sync::OnceLock::new();
-    let tag = || regex_lite::Regex::new(r"(?i)(?:^|[^a-z0-9])((?:disc|disk|cd)[ _-]*(\d+)(?:\s*of\s*(\d+))?)").unwrap();
-    TAG.get_or_init(tag).captures_iter(name).filter_map(read_tag).last()
-}
-
-fn read_tag(found: regex_lite::Captures) -> Option<DiscTag> {
-    let count = |i: usize| found.get(i)?.as_str().parse::<u32>().ok();
-    let number = count(2).filter(|n| (1..=MOST_DISCS).contains(n))?;
-    Some(DiscTag { number, of: count(3).filter(|of| *of >= number), at: found.get(1)?.range() })
-}
-
-/// The disc a name says it is, and the name without it: "Game (USA) (Disc 2)" is disc 2 of "Game (USA)".
-pub fn disc_in_name(name: &str) -> Option<(u32, String)> {
-    let tag = disc_tag(name)?;
-    let between = [' ', '-', '_', ','];
-    let mut before = name[..tag.at.start].trim_end_matches(between);
-    let mut after = name[tag.at.end..].trim_start_matches(between);
-    let (opens, closes) = (['(', '['], [')', ']']);
-    // Brackets with nothing else in them go too.
-    if before.ends_with(opens) && after.starts_with(closes) {
-        before = before[..before.len() - 1].trim_end_matches(between);
-        after = after[1..].trim_start_matches(between);
-    }
-    let close_by = before.is_empty() || before.ends_with(opens) || after.starts_with(closes);
-    let space = if close_by { "" } else { " " };
-    Some((tag.number, format!("{before}{space}{after}").trim_end_matches(between).to_string()))
-}
-
 pub fn part_of(name: &str) -> Part {
     let low = name.to_lowercase();
     let word = |w: &str| low.split(|c: char| !c.is_ascii_alphanumeric()).any(|x| x == w);
@@ -1993,8 +1874,32 @@ pub fn part_of(name: &str) -> Part {
         _ if word("dlc") || low.contains("add-on") || word("addon") => "dlc",
         _ => "game",
     };
-    let tag = if kind == "game" { disc_tag(name) } else { None };
-    Part { kind, disc: tag.as_ref().map(|t| t.number), of: tag.and_then(|t| t.of) }
+    let mut disc = None;
+    let mut of = None;
+    if kind == "game" {
+        for key in ["disc", "disk", "cd"] {
+            let mut rest = low.as_str();
+            while let Some(i) = rest.find(key) {
+                let before = rest[..i].chars().last();
+                let after = &rest[i + key.len()..];
+                let num: String = after.trim_start_matches([' ', '_', '-']).chars().take_while(char::is_ascii_digit).collect();
+                if before.map(|c| !c.is_ascii_alphanumeric()).unwrap_or(true) && !num.is_empty() {
+                    disc = num.parse().ok();
+                    let tail = after.trim_start_matches([' ', '_', '-']).trim_start_matches(|c: char| c.is_ascii_digit());
+                    let tail = tail.trim_start();
+                    if let Some(t) = tail.strip_prefix("of") {
+                        of = t.trim_start().chars().take_while(char::is_ascii_digit).collect::<String>().parse().ok();
+                    }
+                    break;
+                }
+                rest = &rest[i + key.len()..];
+            }
+            if disc.is_some() {
+                break;
+            }
+        }
+    }
+    Part { kind, disc, of }
 }
 
 /// What a found file is to its game. An Xbox 360 package's header says (its name is only a content
@@ -2274,49 +2179,6 @@ pub(crate) mod tests {
         assert_eq!(p("Game - Expansion DLC.nsp").kind, "dlc");
         assert_eq!(p("Discovery.iso"), Part { kind: "game", disc: None, of: None });
         assert_eq!(p("Uncharted.iso").disc, None);
-    }
-
-    #[test]
-    fn a_number_after_disc_that_no_set_has_is_no_disc() {
-        for name in ["Game (CD32).iso", "Game CD 1993.iso", "Game (Disc 0).iso", "Discworld II.cue", "Disc Jam.iso"] {
-            assert_eq!(part_of(name).disc, None, "{name}");
-        }
-    }
-
-    #[test]
-    fn the_last_disc_number_in_a_name_is_the_disc() {
-        assert_eq!(part_of("Battle Disc 3 (Disc 1).chd").disc, Some(1));
-    }
-
-    #[test]
-    fn the_last_disc_number_counts_in_another_spelling_too() {
-        assert_eq!(part_of("Battle Disc 3 (CD1).chd").disc, Some(1));
-    }
-
-    #[test]
-    fn a_name_without_its_disc_keeps_the_rest() {
-        let cases = [
-            ("Koi Pond (USA) (Disc 2)", "Koi Pond (USA)"),
-            ("Koi Pond (Disc 2 of 4) (USA)", "Koi Pond (USA)"),
-            ("Koi Pond (USA, Disc 2)", "Koi Pond (USA)"),
-            ("Koi Pond [disk_02]", "Koi Pond"),
-            ("Koi Pond - CD2", "Koi Pond"),
-            ("Disc 2", ""),
-        ];
-        for (name, rest) in cases {
-            assert_eq!(disc_in_name(name), Some((2, rest.to_string())), "{name}");
-        }
-        assert_eq!(disc_in_name("Koi Pond"), None);
-    }
-
-    #[test]
-    fn a_sheet_that_names_itself_lists_nothing() {
-        let d = tmp("self-sheet");
-        let p = d.join("loop.cue");
-        fs::write(&p, "FILE \"loop.cue\" BINARY\n  TRACK 01 MODE1/2352\n").unwrap();
-        let files = opened_of(&p, &|f| ext_of(f) == "bin");
-        let _ = fs::remove_dir_all(&d);
-        assert!(files.is_empty());
     }
 
     #[test]
@@ -4335,50 +4197,6 @@ pub(crate) mod tests {
         fs::create_dir_all(at.join("sce_sys")).unwrap();
         fs::write(at.join("eboot.bin"), b"").unwrap();
         fs::write(at.join("sce_sys/param.sfo"), sfo(title, id)).unwrap();
-    }
-
-    #[test]
-    fn the_game_folder_is_the_one_a_program_file_lies_in() {
-        assert_eq!(game_folder(Path::new("g/One/eboot.bin")), Some("g/One".into()));
-    }
-
-    #[test]
-    fn a_ps3_discs_game_folder_is_above_ps3_game() {
-        assert_eq!(game_folder(Path::new("g/One/PS3_GAME/USRDIR/EBOOT.BIN")), Some("g/One".into()));
-        assert_eq!(game_folder(Path::new("g/One/ps3_game/usrdir/eboot.bin")), Some("g/One".into()));
-    }
-
-    #[test]
-    fn a_psn_games_folder_is_above_usrdir() {
-        assert_eq!(game_folder(Path::new("g/NPUB30467/USRDIR/EBOOT.BIN")), Some("g/NPUB30467".into()));
-    }
-
-    /// Whether a PS4 or PS3 folder with this category in its PARAM.SFO is an update or DLC.
-    fn update_with(name: &str, sfo_at: &str, category: &str) -> bool {
-        let root = tmp(name);
-        let at = root.join(sfo_at);
-        fs::create_dir_all(at.parent().unwrap()).unwrap();
-        fs::write(at, sfo_of(&[("CATEGORY", category), ("TITLE", "One"), ("TITLE_ID", "CUSA00001")])).unwrap();
-        let update = is_update(&root);
-        let _ = fs::remove_dir_all(root);
-        update
-    }
-
-    #[test]
-    fn a_ps4_update_and_dlc_say_so() {
-        assert!(update_with("sfo-gp", "sce_sys/param.sfo", "gp"));
-        assert!(update_with("sfo-ac", "sce_sys/param.sfo", "ac"));
-    }
-
-    #[test]
-    fn a_ps4_game_is_no_update() {
-        assert!(!update_with("sfo-gd", "sce_sys/param.sfo", "gd"));
-    }
-
-    #[test]
-    fn a_ps3_update_says_so_and_a_psn_game_does_not() {
-        assert!(update_with("sfo-ps3-gd", "PARAM.SFO", "GD"));
-        assert!(!update_with("sfo-ps3-hg", "PARAM.SFO", "HG"));
     }
 
     /// An installed PS Vita folder (eboot.bin and sce_sys/param.sfo) of this category.

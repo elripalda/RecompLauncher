@@ -4,9 +4,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ADDED = require('./added-games.cjs');
 const vm = require('node:vm');
 
-const ADDED = require('./added-games.cjs');
 const read = (name) => fs.readFileSync(path.join(__dirname, '../ui', name), 'utf8').replace(/\r\n/g, '\n');
 const app = read('app.js'), tv = read('tv.js');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
@@ -21,7 +21,7 @@ function game(S = {}, a = {}, more = {}) {
     S: { running: new Set(), uninstalling: new Set(), library: {}, updates: {}, jobs: {}, paused: {}, setup: {}, os: 'windows', ...S },
     a: { id: 'g', name: 'Game', ...a }, TV: {}, window: { haveIt: (id) => did.push(`haveIt ${id}`) },
     t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), esc: String, fmtB: (n) => `${n} B`,
-    parentId: (id) => id.split('--')[0], subOf: () => null, updateOf: (id) => c.S.updates[id.split('--')[0]], byId: () => c.a, forOS: () => true, isSaved: () => false, turnkey: () => false,
+    parentId: (id) => id.split('--')[0], updateOf: (id) => c.S.updates[id.split('--')[0]], byId: () => c.a, forOS: () => true, isSaved: () => false, turnkey: () => false,
     isPackPage: () => false, isServer: () => false, easyNotReady: () => false, noBuildText: () => 'No Linux build yet',
     otherInstalled: () => [], canSetUpAgain: () => false, wantTag: () => '', wantCount: () => 0,
     startingAttrs: () => '', playInside: (icon, word) => word, glyph: () => '', svg: () => '', draw() {}, fail(e) { throw e; }, go: (view, id) => did.push(`${view} ${id}`),
@@ -132,33 +132,13 @@ test('a plugin\'s program says Run', () => {
   assert.deepEqual(words(game({ library: { g: brought } })), ['Run', 'Run']);
 });
 
-test('a game added to it says Play', () => {
-  const added = { ...brought, id: 'g--hopper' };
-  assert.deepEqual(words(game({ library: { g: brought, 'g--hopper': added } }, { id: 'g--hopper' })), ['Play', 'Play']);
-});
-
-test('a plugin\'s program has Settings, and a game added to it Game settings', () => {
-  const g = game({ library: { g: brought, 'g--hopper': { ...brought, id: 'g--hopper' } } });
-  assert.deepEqual([g.run("settingsWord('g')"), g.run("settingsWord('g--hopper')")], ['Settings', 'Game settings']);
+test('a plugin\'s program has Settings', () => {
+  const g = game({ library: { g: brought } });
+  assert.equal(g.run("settingsWord('g')"), 'Settings');
 });
 
 test('a game a plugin added says Play', () => {
   assert.deepEqual(words(game({ library: { g: { id: 'g', added_by: { plugin: 'mods', name: 'Mods' } } } })), ['Play', 'Play']);
-});
-
-test('a program that plays the player\'s files has Add Games beside Play, as on the desktop', async () => {
-  const g = game({ library: { g: {} }, gameSets: { g: { takes: ['iso'], games: [] } } });
-  g.c.window.addPlayerGames = (id) => g.did.push(`addPlayerGames ${id}`);
-  assert.deepEqual(g.buttons(), ['play', 'add-games']);
-  assert.ok(g.desktop().includes('add-games'));
-  await g.press(1);
-  assert.deepEqual(g.did, ['addPlayerGames g']);
-});
-
-test('an emulator without its files has Easy Setup and no Add Games', () => {
-  const g = game({ library: { g: brought }, gameSets: { g: { takes: ['iso'], games: [] } } }, {}, { easyNotReady: () => true });
-  assert.equal(g.run('mainActs(a).map((x) => x.label).join()'), 'Easy Setup');
-  assert.doesNotMatch(g.run("actions(a, 'big')"), /Add Games/);
 });
 
 test('Easy Setup is green, before the install and after it', () => {

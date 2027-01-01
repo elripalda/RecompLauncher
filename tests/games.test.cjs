@@ -49,45 +49,6 @@ test('a list with bad or repeated ids keeps the rest, and one game is none', () 
   assert.equal(vm.runInContext('gameList(undefined).length', c), 0);
 });
 
-test('a program the player adds games to keeps its own tile beside them, from the first game on', () => {
-  const c = ctx();
-  c.S.library.emu = { id: 'emu', name: 'Emu', tag: 'v1', path: '/g/emu', size: 900 };
-  c.S.gameSets = { emu: { games: [{ id: 'gabc01', name: 'My Disc', args: ['-e', '{game}'], file: '/d/my.iso' }], ready: { gabc01: true }, takes: ['iso'] } };
-  vm.runInContext('expandLib()', c);
-  assert.equal(vm.runInContext("libRecs().map((g) => g.id).join()", c), 'emu,emu--gabc01');
-  assert.equal(c.S.library['emu--gabc01'].menuPick, false);
-});
-
-test('only a game the player added has a playerFile, on its page and in the Library', () => {
-  const c = ctx();
-  install(c);
-  c.S.library.emu = { id: 'emu', name: 'Emu', tag: 'v1' };
-  c.S.gameSets.emu = { games: [{ id: 'gabc01', name: 'My Disc', file: '/d/my.iso' }], ready: {}, takes: ['iso'] };
-  c.ids = new Map([['cogbox', COG], ['emu', { id: 'emu', name: 'Emu', added: '2026-10-26' }]]);
-  vm.runInContext('addGameApps(ids); expandLib()', c);
-  const files = (id) => [c.ids.get(id).playerFile, c.S.library[id].playerFile];
-  assert.deepEqual(files('emu--gabc01'), ['/d/my.iso', '/d/my.iso']);
-  assert.deepEqual(files('cogbox--gow1'), [undefined, undefined]);
-  assert.equal(c.ids.get('emu--gabc01').added, '2026-10-26');
-});
-
-test('a program with no game added yet is one tile', () => {
-  const c = ctx();
-  c.S.library.emu = { id: 'emu', name: 'Emu', tag: 'v1' };
-  c.S.gameSets = { emu: { games: [], ready: {}, takes: ['iso'] } };
-  vm.runInContext('expandLib()', c);
-  assert.equal(vm.runInContext("libRecs().map((g) => g.id).join()", c), 'emu');
-});
-
-test('a program the player adds games to has its own page, not a pack\'s', () => {
-  const c = ctx();
-  vm.runInContext(app.match(/^function isPackPage\(a\) .*$/m)[0], c);
-  const games = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
-  c.S.gameSets = { emu: { games, takes: ['iso'] }, pack: { games, takes: [] } };
-  assert.equal(vm.runInContext("isPackPage({ id: 'emu' })", c), false);
-  assert.equal(vm.runInContext("isPackPage({ id: 'pack' })", c), true);
-});
-
 test('each game is its own app with its own art, never the recomp\'s', () => {
   const c = ctx();
   c.ids = new Map([['cogbox', COG], ['solo', { id: 'solo', name: 'Solo' }]]);

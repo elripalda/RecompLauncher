@@ -1,5 +1,5 @@
-// The row over the Library's games: tabs once an emulator is in it (a program the player adds games
-// to), then the filters. On the desktop and in Big Picture.
+// The row over the Library's games: tabs once an emulator is in it (a program a
+// plugin brings), then the filters. On the desktop and in Big Picture.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -12,12 +12,12 @@ const fn = (src, name) => src.match(new RegExp(`^( *)function ${name}\\([^]*?^\\
 
 const BY = { plugin: 'dolphin', name: 'Dolphin', icon: 'icon.svg' };
 const HOPPER = { id: 'hopper' }, TUNDRA = { id: 'tundra' };
-const EMU = { id: 'own-emu', added_by: BY }, EMBER = { id: 'own-emu--ember', added_by: BY };
+const EMU = { id: 'own-emu', added_by: { ...BY, kind: 'emulator' } }, EMBER = { id: 'own-ember', added_by: BY };
 const ALL = [HOPPER, TUNDRA, EMU, EMBER];
 
 function launcher(games = ALL, { tab = 'all', filter = 'all', updates = [], favs = [], saved = [], coming = [], paused = {} } = {}) {
   const S = { view: 'library', lq: '', lib: { tab, filter, sort: 'az', origin: '' }, library: Object.fromEntries(games.map((g) => [g.id, g])),
-    gameSets: { 'own-emu': { takes: ['iso'] } }, subs: { 'own-emu--ember': { rid: 'own-emu', game: { file: 'ember.iso' } } }, updates: Object.fromEntries(updates.map((id) => [id, 'v2'])), settings: { ui: {} }, jobs: {}, paused, running: new Set(), uninstalling: new Set() };
+    gameSets: {}, subs: {}, updates: Object.fromEntries(updates.map((id) => [id, 'v2'])), settings: { ui: {} }, jobs: {}, paused, running: new Set(), uninstalling: new Set() };
   const c = vm.createContext({ S, TV: { view: 'library' }, N_: (s) => s, t: (s) => s, esc: String, fmtNum: String, STAR: '', PLUS: '',
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
     parentId: (id) => id.split('--')[0], libRecs: () => Object.values(S.library), libApp: (g) => ({ id: g.id, name: g.id }),
@@ -50,8 +50,8 @@ test('a tab with nothing in it is not there', () => {
   assert.deepEqual(tabs(launcher([EMU])), ['All 1', 'Emulators 1']);
 });
 
-test('Games leaves the emulator out and keeps the games added to it', () => {
-  assert.deepEqual(shown(launcher(ALL, { tab: 'games' })), ['hopper', 'own-emu--ember', 'tundra']);
+test('Games leaves the emulator out and keeps a game a plugin added', () => {
+  assert.deepEqual(shown(launcher(ALL, { tab: 'games' })), ['hopper', 'own-ember', 'tundra']);
 });
 
 test('Emulators has only the emulator', () => {
@@ -102,10 +102,6 @@ test('From Plugins is left out where everything is from a plugin', () => {
   assert.equal(launcher(ALL, { tab: 'emus', filter: 'plug' }).S.lib.filter, 'all');
 });
 
-test('an update of the emulator is not one of each game added to it', () => {
-  assert.deepEqual(shown(launcher(ALL, { filter: 'update', updates: ['own-emu'] })), ['own-emu']);
-});
-
 test('a filter with nothing in the open tab goes back to off', () => {
   assert.equal(launcher(ALL, { tab: 'emus', filter: 'update', updates: ['hopper'] }).S.lib.filter, 'all');
 });
@@ -144,7 +140,7 @@ test('only a game a plugin added has the plugin on its Big Picture cover', () =>
   const c = launcher();
   const icon = (id) => vm.runInContext(`plugIcon({ id: '${id}' })`, c);
   assert.equal(icon('hopper'), '');
-  assert.match(icon('own-emu--ember'), /class="tv-plug plug-mark"[^>]*><img src="local:icon.svg"/);
+  assert.match(icon('own-ember'), /class="tv-plug plug-mark"[^>]*><img src="local:icon.svg"/);
 });
 
 // Cover Flow's size (--fk) and the room it leaves for the tabs (--tabs) on a page this high.
@@ -186,16 +182,10 @@ test('Cover Flow leaves the words to a case that has focus, and to a page withou
   assert.deepEqual(wordsFor([]), []);
 });
 
-// A program a plugin brings says its kind itself, before the launcher has read which games it takes.
 const BROUGHT = { id: 'own-new', added_by: { ...BY, kind: 'emulator' } };
 
 test('a program a plugin brings is under Emulators by its kind', () => {
   assert.deepEqual(shown(launcher([HOPPER, BROUGHT], { tab: 'emus' })), ['own-new']);
-});
-
-test('a game added to such a program is under Games', () => {
-  const added = { id: 'own-new--ember', added_by: BROUGHT.added_by };
-  assert.deepEqual(shown(launcher([HOPPER, BROUGHT, added], { tab: 'games' })), ['hopper', 'own-new--ember']);
 });
 
 test('a kind this launcher has no tab for is under Games', () => {

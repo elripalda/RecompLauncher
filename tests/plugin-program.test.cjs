@@ -18,9 +18,9 @@ const inLibrary = (sha256) => ({ 'own-emu': { id: 'own-emu', name: 'Emu', sha256
 const row = (extra = {}) => Object.assign({ plugin: { id: 'emu-plugin', name: 'Emu Plugin', by: 'Ada', version: '1.1.0', description: '', permissions: ['install'], sites: ['*.example.org'] }, program, kind: 'emulator', ours: false, installed: null, update: false, needs_newer: false, more: { permissions: [], sites: [] } }, extra);
 const LINE = 'Also downloads Emu 2 (20 B) from dl.example.org.';
 
-function launcher({ installed = [plugin()], library = {}, listed = row(), allOff = false, jobs = {}, games = [], refuse = null } = {}) {
+function launcher({ installed = [plugin()], library = {}, listed = row(), allOff = false, jobs = {}, refuse = null } = {}) {
   const calls = [], toasts = [], heard = {};
-  const S = { os: 'linux', view: 'settings', settings: { ui: {}, library_dir: '/games' }, library, jobs, gameSets: { 'own-emu': { takes: ['iso'] } } };
+  const S = { os: 'linux', view: 'settings', settings: { ui: {}, library_dir: '/games' }, library, jobs, gameSets: {} };
   const answers = {
     plugin_list: () => ({ all_off: allOff, plugins: installed }),
     plugin_catalog: () => ({ state: 'ok', plugins: [listed] }),
@@ -30,7 +30,7 @@ function launcher({ installed = [plugin()], library = {}, listed = row(), allOff
   const ctx = vm.createContext({
     S, invoke, tf, window: {}, t: String, esc: String, N_: String, document: doc, addEventListener() {}, PUZZLE: '', ENDED: {},
     MutationObserver: class { observe() {} }, T: { event: { listen: (name, f) => { heard[name] = f; } } },
-    parentId: (id) => id.split('--')[0], gamesOf: () => games, libApp: (g) => ({ id: g.id, name: g.name }), fmtB: (n) => `${n} B`,
+    parentId: (id) => id.split('--')[0], libApp: (g) => ({ id: g.id, name: g.name }), fmtB: (n) => `${n} B`,
     toast: (m) => toasts.push(m), fail: (e) => toasts.push(e.message), cleanMsg: String, render() {}, refreshState: async () => { calls.push(['refreshState']); }, saveUi: async (ui) => { calls.push(['saveUi', ui]); Object.assign(S.settings.ui, ui); },
     storeSweep() {}, $: () => null, $$: () => [],
   });
@@ -168,22 +168,14 @@ test('the program\'s page has no update when it is the newest', () => {
   assert.equal(launcher({ library: inLibrary(NEW) }).run('programUpdate("own-emu")'), '');
 });
 
-test('a game added to the program has none of its update or words', () => {
-  const library = inLibrary(OLD);
-  library['own-emu--ember'] = Object.assign({}, library['own-emu'], { id: 'own-emu--ember' });
-  const l = launcher({ library });
-  assert.equal(l.run('programUpdate("own-emu--ember")'), '');
-  assert.equal(l.ctx.window.programAbout('own-emu--ember').length, 0);
-});
-
 test('the program\'s page has the plugin\'s words, until the plugin goes', () => {
   assert.equal(launcher({ library: inLibrary(NEW) }).ctx.window.programAbout('own-emu')[0].title, 'Controllers');
   assert.equal(launcher({ library: inLibrary(NEW), installed: [] }).ctx.window.programAbout('own-emu').length, 0);
 });
 
-test('uninstalling the plugin says that its program and the games added to it stay', () => {
-  const said = launcher({ library: inLibrary(NEW), games: [{ id: 'ember', file: '/roms/ember.iso' }] }).run('programStays("emu-plugin")');
-  assert.match(said, /Emu and the games you added to it stay too, but Emu gets no more updates\.$/);
+test('uninstalling the plugin says that its program stays', () => {
+  const said = launcher({ library: inLibrary(NEW) }).run('programStays("emu-plugin")');
+  assert.match(said, /Emu stays too, but gets no more updates\.$/);
 });
 
 const JOB = { 'plugin-emu': { plug: true, kind: 'emulator', plugin: 'emu-plugin', name: 'Emu' } };

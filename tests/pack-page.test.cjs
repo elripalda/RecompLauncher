@@ -74,7 +74,18 @@ test('the open page draws its games again when they changed, and only then', () 
   redraw({ box: 'Set Up' });
   redraw({ box: 'ready' });
   assert.deepEqual(drawn, ['Set Up', 'columns', 'ready', 'columns']);
-  assert.match(fn('refreshGame'), /redrawGames\(a\);/);
+});
+
+test('a refresh of a pack\'s page draws the pack\'s games again', () => {
+  const pack = { id: 'p' }, drawn = [], el = { innerHTML: '', dataset: { gp: 'p' }, classList: { add: same } };
+  const page = {
+    S: { view: 'game', arg: 'p', tab: 'overview', library: {}, setup: {}, mods: { p: [] } }, window: {},
+    $: () => el, $$: () => [], byId: () => pack, redrawGames: (a) => drawn.push(a),
+    gameTabs: () => [], actions: same, gameTitle: same, pageNote: same, gameBody: same, morph: same,
+    reviveSoon: same, moveTabPill: same, paintLooks: same, fitTitles: same, layoutShelves: same, shineSupport: same,
+  };
+  new Function(...Object.keys(page), `${fn('refreshGame')}; refreshGame();`)(...Object.values(page));
+  assert.deepEqual(drawn, [pack]);
 });
 
 test('a pack on its way shows its download, never Install again; a soon or unbuilt pack keeps its old button', () => {
@@ -126,7 +137,7 @@ function named(a, names = {}, packs = { p: 2 }) {
   const env = {
     S: { settings: { ui: { game_names: true, names } }, library: {}, arts: {} },
     gameKey: (x) => x.gk || '', ART_KINDS: [], gameArt: () => '', usualArt: () => '',
-    gamesOf: (id) => Array(packs[id] || 0).fill({}), takesGames: () => false, artId: (id) => id,
+    gamesOf: (id) => Array(packs[id] || 0).fill({}), artId: (id) => id,
   };
   const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('ownPics')} ${fn('applyCover')} return applyCover;`);
   return run(...Object.values(env))(Object.assign({}, a), a.id).name;

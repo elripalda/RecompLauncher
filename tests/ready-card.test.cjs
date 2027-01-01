@@ -128,11 +128,6 @@ test('no copy found is still a thing to do on Before you play', () => {
   assert.match(html, /1 thing to do/);
 });
 
-test('an emulator has no row for a copy of a game', () => {
-  const { rows } = card({ owned: {}, su: { ...notSetUp, program: true }, library: { sky: {} } });
-  assert.equal(rows.length, 0);
-});
-
 // Big Picture's page of the same game: the real pageGame, with the rows the desktop's card has and
 // stand-ins for the parts of the page around them.
 function bigPicture(game, more = {}) {
@@ -144,7 +139,7 @@ function bigPicture(game, more = {}) {
     t: (s) => s, esc: String, tf: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
     haveFile: () => ({}), relFile: () => ({}), region: (html) => html, status: () => (game.library ? 'installed' : 'get'), playInside: (icon, word) => word,
     ...Object.fromEntries(['wantCounts', 'conChip', 'glyph', 'svg', 'startingAttrs', 'wantTag', 'backdrop', 'gameBar', 'titleOf', 'tvPartOf', 'gameNoteTV', 'tvRuns', 'tvSysReq', 'ownAbout', 'achGameTV', 'hints', 'date', 'storeVersion', 'notesLine'].map((k) => [k, none])),
-    ...Object.fromEntries(['devOf', 'devPic', 'projectState', 'greatOnDeck', 'takesGames', 'isPackPage', 'gamePlaytime', 'verGroup', 'hasSettings', 'looksHere', 'replacedBy', 'basedGame', 'canSetUpAgain', 'isServer', 'easyNotReady', 'turnkey', 'isSaved', 'wantCount'].map((k) => [k, nothing])),
+    ...Object.fromEntries(['devOf', 'devPic', 'projectState', 'greatOnDeck', 'isPackPage', 'gamePlaytime', 'verGroup', 'hasSettings', 'looksHere', 'replacedBy', 'basedGame', 'canSetUpAgain', 'isServer', 'easyNotReady', 'turnkey', 'isSaved', 'wantCount'].map((k) => [k, nothing])),
     ...Object.fromEntries(['playtimeRows', 'storeFacts', 'tagsOf', 'gamesOf', 'moreLike'].map((k) => [k, empty])),
     ...more,
   });

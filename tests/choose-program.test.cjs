@@ -42,10 +42,10 @@ test('once Play starts the player\'s executable: Set Up by You, and no second bu
 });
 
 // The Easy Setup switch on the Manage tab, with what Easy Setup does and Settings say.
-const easyRowHtml = (easyAll, easyOn, ui = {}, program = false) => {
-  const run = new Function('S', 't', 'esc', 'isProgram', `${fn(app, 'easyRow')}; return easyRow;`);
+const easyRowHtml = (easyAll, easyOn, ui = {}) => {
+  const run = new Function('S', 't', 'esc', `${fn(app, 'easyRow')}; return easyRow;`);
   const S = { settings: { ui }, easyAll: new Set(easyAll ? ['g'] : []), easy: new Set(easyOn ? ['g'] : []) };
-  return run(S, (x) => x, (x) => x, () => program)('g');
+  return run(S, (x) => x, (x) => x)('g');
 };
 
 test('the Easy Setup switch sits above Game Executable and shows whether Easy Setup is on', () => {
@@ -54,12 +54,6 @@ test('the Easy Setup switch sits above Game Executable and shows whether Easy Se
   assert.match(on, /<div class="set-row" id="easy-row"><div class="k"><b>Easy Setup<\/b><span>The launcher sets this game up with your copy\. Off: you set it up yourself\.<\/span>/);
   assert.match(on, /class="switch" role="switch" aria-checked="true"[^>]*data-act="easy-skip" data-id="g"/);
   assert.match(easyRowHtml(true, false), /aria-checked="false"/);
-});
-
-test('on an emulator the Easy Setup switch speaks of files, not of a game', () => {
-  const html = easyRowHtml(true, true, {}, true);
-  assert.match(html, /your files/);
-  assert.doesNotMatch(html, /game|copy/);
 });
 
 test('no Easy Setup switch on a game Easy Setup can\'t do', () => {
@@ -173,10 +167,10 @@ test('Use Default lets the pick go in the core', () => {
 test('Before you play doesn\'t ask a self-managed install for the player\'s copy', () => {
   const rows = fn(app, 'readyRows');
   assert.match(rows, /const selfRun = !!\(su && su\.own_program\);/);
-  assert.match(rows, /const askFiles = !selfRun && !building && feedsCopy\(a\);/);
+  assert.match(rows, /const askCopy = !selfRun && !building && feedsCopy\(a\);/);
   assert.match(rows, /if \(cs && askCopy\) rows\.push\(/);
   assert.match(rows, /else if \(a\.needs && askCopy\) \{/);
-  assert.match(rows, /if \(su && su\.needs && askFiles\) rows\.push\(\.\.\.otherFileRows\(su\)\);/);
+  assert.match(rows, /if \(su && su\.needs && askCopy\) rows\.push\(\.\.\.otherFileRows\(su\)\);/);
 });
 
 test('Before you play doesn\'t ask for the copy while the game builds', () => {
@@ -203,7 +197,7 @@ test('the window doesn\'t guess from a boot profile: only the core\'s Easy Setup
 const rustFn = (name) => fn(rust.replace(/^fn /gm, 'function '), name);
 
 test('Play starts the picked executable only while Easy Setup is off for the game', () => {
-  assert.match(rustFn('player_program'), /let easy_on = has_easy_setup\(&p, Some\(g\)\) && !player_sets_up\(&st, id\);\r?\n\s+\(!easy_on\)\.then_some\(exe\)/);
+  assert.match(rustFn('player_program'), /let easy_on = p\.easy_setup\(\) && !player_sets_up\(&st, id\);\r?\n\s+\(!easy_on\)\.then_some\(exe\)/);
 });
 
 test('Set Game Executable asks first on a game Easy Setup does, then turns it off', () => {

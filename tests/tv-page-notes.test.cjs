@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const ADDED = require('./added-games.cjs');
 
 const read = (name) => fs.readFileSync(path.join(__dirname, '../ui', name), 'utf8').replace(/\r\n/g, '\n');
 const app = read('app.js'), tv = read('tv.js');
@@ -30,7 +29,7 @@ function launcher({ S = {}, a = {}, rows = [], apps = {}, group = null } = {}) {
       running: new Set(), uninstalling: new Set(), missing: new Set(), ...S },
     a: game, did, TV: { view: 'game', arg: 'g' }, window: { followLink: () => null }, GENRES: {}, STATE_ICON: {}, STATE_PILL: {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), esc: String,
-    byId: (id) => (id === game.id ? game : apps[id]), pageApp: () => game, devName: none, setUpByYou: none, parentId: (id) => id.split('--')[0], subOf: () => null, forOS: () => true, isPackPage: () => false, isSaved: () => false, android: () => true, follows: () => [],
+    byId: (id) => (id === game.id ? game : apps[id]), pageApp: () => game, devName: none, setUpByYou: none, parentId: (id) => id.split('--')[0], forOS: () => true, isPackPage: () => false, isSaved: () => false, android: () => true, follows: () => [],
     readyRows: () => rows, okMark: String, haveFile: () => ({}), playtimeRows: () => [], tagsOf: () => [], gamesOf: () => [], moreLike: () => [], aboutFacts: () => [], region: (html) => html, packWall: () => [],
     shownName: (x) => x.name, recompName: (x) => x.name, heldIds: () => new Set(), pickWhy: () => '', focused: () => null, storeFacts: () => [], draw: () => did.push('draw'),
     startInstall: async (...x) => { did.push(['startInstall', ...x]); }, toggleHold: async (id) => { did.push(['toggleHold', id]); },
@@ -38,7 +37,7 @@ function launcher({ S = {}, a = {}, rows = [], apps = {}, group = null } = {}) {
   });
   if (group) c.verGroup = () => group;
   vm.runInContext([
-    ADDED, ...['isMissing', 'checkRow', 'verKey', 'updateOf', 'heldOf', 'versionNotice', 'gameNotice'].map(line),
+    ...['isMissing', 'checkRow', 'verKey', 'updateOf', 'heldOf', 'versionNotice', 'gameNotice'].map(line),
     ...['status', 'poster', 'badVersion', 'crashNotice', 'heldNotice', 'replacedBy', 'replacedNotice', 'betterOf', 'betterNotice', 'noticeGo', 'pageNote', 'readyTodo', 'readyCard'].map(fn),
     ...['btn', 'STATE_WORDS', 'stateWord'].map(tvLine), cut(tv, /^  const stateBadge = [^]*?^  };/m), ...['gameNoteTV', 'noticeActTV', 'pageGame'].map(tvFn),
     `const bp = { poster: (() => { ${tvFn('poster')}; return poster; })() };`,
