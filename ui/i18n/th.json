@@ -1115,6 +1115,7 @@
  "Save": "บันทึก",
  "Save backups": "ข้อมูลสำรองเซฟ",
  "Saved in the game's own settings": "บันทึกไว้ในการตั้งค่าของเกมเอง",
+ "Saved in its own settings": "บันทึกไว้ในการตั้งค่าของตัวเอง",
  "Saved in the game's own settings, so they're the same in its own launcher.": "บันทึกไว้ในการตั้งค่าของเกมเอง จึงเหมือนกับในตัวเปิดเกมของเกมนั้น",
  "Saved {file}.": "บันทึก {file} แล้ว",
  "Saved.": "บันทึกแล้ว",

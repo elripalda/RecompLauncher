@@ -1096,6 +1096,7 @@
  "Save": "Guardar",
  "Save backups": "Copias de las partidas",
  "Saved in the game's own settings": "Se guarda en la configuración del propio juego",
+ "Saved in its own settings": "Se guarda en su propia configuración",
  "Saved in the game's own settings, so they're the same in its own launcher.": "Se guardan en la configuración del propio juego, así que también se aplican en su propio lanzador.",
  "Saved {file}.": "Se guardó {file}.",
  "Saved.": "Guardado.",

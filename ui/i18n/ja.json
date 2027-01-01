@@ -1115,6 +1115,7 @@
  "Save": "保存",
  "Save backups": "セーブデータのバックアップ",
  "Saved in the game's own settings": "ゲーム本体の設定に保存されます",
+ "Saved in its own settings": "本体の設定に保存されます",
  "Saved in the game's own settings, so they're the same in its own launcher.": "ゲーム本体の設定に保存されるので、ゲーム付属のランチャーでも同じ設定になります。",
  "Saved {file}.": "{file} を保存しました。",
  "Saved.": "保存しました。",
