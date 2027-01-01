@@ -119,3 +119,20 @@ test('no beta of it is offered', () => {
   assert.equal(launcher(GONE, { betas }).run("betaOf('g')"), undefined);
   assert.equal(launcher(LISTED, { betas }).run("betaOf('g')").app, 'g');
 });
+
+// The window with a paused download of `a`, and what it asked the core to cancel.
+function pausedDownload(a) {
+  const { c, run } = launcher(a, { paused: { g: { id: 'g', phase: 'paused' } } });
+  const cancelled = [];
+  Object.assign(c, { render: none, invoke: async (cmd, { id }) => { cancelled.push(`${cmd} ${id}`); } });
+  run(`${fn(app, 'cancelDownload')}\n${fn(app, 'endPausedGone')}\nendPausedGone();`);
+  return { status: c.status(a), cancelled };
+}
+
+test('a paused update of a game the store took off is cancelled, so Play is back', () => {
+  assert.deepEqual(pausedDownload(GONE), { status: 'installed', cancelled: ['cancel g'] });
+});
+
+test('a paused update of a game in the store stays', () => {
+  assert.deepEqual(pausedDownload(LISTED), { status: 'paused', cancelled: [] });
+});

@@ -5512,6 +5512,12 @@ function cancelDownload(id) {
   if ((S.paused || {})[id]) { delete S.paused[id]; render(true); }
   return invoke('cancel', { id });
 }
+// A paused download of a game the store took off can't go on. It's cancelled, so the game's page has
+// Play again in place of Resume.
+function endPausedGone() {
+  const gone = Object.keys(S.paused || {}).filter((id) => (byId(id) || {}).off_store);
+  for (const id of gone) cancelDownload(id).catch(() => {});
+}
 // What comes next for a game that was updated, for Play (finishUpdate, on the desktop and in Big
 // Picture) and for the builds in the background: '' (nothing is due), 'ask' (options only the
 // player can answer), 'easy' (Easy Setup: a file is missing) or 'quiet' (its setup step runs as it is).
@@ -8697,6 +8703,7 @@ async function loadCatalog(force, asked) {
     const was = S.cat;
     S.cat = Object.assign({ apps: [], origins: [] }, r.data);
     if (anotherList(was, S.cat)) forgetNoMods();
+    endPausedGone();
     S.offline = !!r.offline;
     S.listGate = '';
     S.owned = ownedHere(S.owned);
