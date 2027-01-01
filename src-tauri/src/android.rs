@@ -199,7 +199,8 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     report(Progress::new(id, "prepare", 0, 0));
     let cat = crate::getting_ready(catalog::catalog(&st.http, &st.dir, false), &cancel).await?.data;
     let entry = catalog::app(&cat, id).ok_or_else(|| Error::Msg("This game isn't listed anymore.".into()))?.clone();
-    let repo = str_of(&entry, "repo").to_string();
+    let had = st.lib.lock().unwrap().installed.get(id).cloned();
+    let repo = crate::project_of_game(&cat, id, had.as_ref())?;
     let listed = str_of(&entry, "tag").to_string();
     let tag = want.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| listed.clone());
     // Another release than the list's, picked in Updates.

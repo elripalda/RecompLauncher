@@ -101,12 +101,11 @@ fn quiet_for(p: &Push) -> Duration {
     }
 }
 
-/// The project a pushed game's releases are asked of: the one the catalog lists now, as the update
-/// check reads them (listed_repo), not the one it was installed from. A project that moved puts its
-/// new releases in the new one.
-fn repo_for(st: &App, g: &crate::library::Installed) -> String {
-    let cat = crate::cached_catalog(st);
-    crate::listed_repo(g, crate::catalog::app(&cat, &g.id))
+/// The project a pushed game's releases are asked of, as the update check reads them: the one the
+/// catalog lists now, not the one it was installed from. None for a game the store doesn't have
+/// anymore: there's no update to look for.
+fn repo_for(st: &App, g: &crate::library::Installed) -> Option<String> {
+    crate::project_on_disk(st, g).ok()
 }
 
 async fn act(app: AppHandle, p: Push) {
@@ -117,8 +116,9 @@ async fn act(app: AppHandle, p: Push) {
             let st = app.state::<App>();
             let g = st.lib.lock().unwrap().installed.get(&id).cloned();
             let Some(g) = g.filter(|g| !g.repo.is_empty() && !g.local) else { return };
+            let Some(repo) = repo_for(&st, &g) else { return };
             // Its releases looked at again now, past the usual six-hour copy.
-            if crate::catalog::releases_refresh(&st.http, &st.dir, &repo_for(&st, &g)).await.map(|f| f.offline).unwrap_or(true) {
+            if crate::catalog::releases_refresh(&st.http, &st.dir, &repo).await.map(|f| f.offline).unwrap_or(true) {
                 return;
             }
             let _ = app.emit("push", json!({"type": "game", "id": id}));
@@ -219,13 +219,30 @@ mod tests {
     #[test]
     fn a_pushed_game_is_asked_of_the_project_the_catalog_lists_now() {
         let (st, g) = moved_game("moved", Some("new/proj"));
-        assert_eq!(repo_for(&st, &g), "new/proj");
+        assert_eq!(repo_for(&st, &g).as_deref(), Some("new/proj"));
     }
 
     #[test]
     fn a_pushed_game_the_catalog_lists_no_project_for_keeps_its_own() {
         let (st, g) = moved_game("unlisted", None);
-        assert_eq!(repo_for(&st, &g), "old/proj");
+        assert_eq!(repo_for(&st, &g).as_deref(), Some("old/proj"));
+    }
+
+    #[test]
+    fn a_pushed_game_the_store_took_off_is_not_asked_about() {
+        let (st, g) = moved_game("taken-off", None);
+        let list = serde_json::json!({ "apps": [{ "id": "g", "custom": true }] });
+        std::fs::write(st.dir.join("cache/pc-catalog.json"), list.to_string()).unwrap();
+        assert_eq!(repo_for(&st, &g), None);
+    }
+
+    // The player's own games are read without the list too, which then has no other game in it.
+    #[test]
+    fn a_pushed_game_keeps_its_project_while_the_list_isnt_there() {
+        let (st, g) = moved_game("no-list", None);
+        std::fs::remove_file(st.dir.join("cache/pc-catalog.json")).unwrap();
+        crate::catalog::save_mine(&st.dir, &[serde_json::json!({ "id": "gh-me-game", "repo": "me/game", "custom": true })]).unwrap();
+        assert_eq!(repo_for(&st, &g).as_deref(), Some("old/proj"));
     }
 
     use super::*;

@@ -3316,6 +3316,7 @@
  "This recomp hasn't put out a release yet.": "За тази рекомпилация още няма публикувана версия.",
  "This recomp isn't listed anymore": "Рекомпилацията вече не е в списъка",
  "This recomp isn't listed anymore.": "Рекомпилацията вече не е в списъка.",
+ "This game is no longer in the store, so it gets no updates here.": "Играта вече не е в магазина, затова тук няма да получава актуализации.",
  "This release doesn't have exactly one Mac app, so it can't replace the app the game was imported as. Nothing was changed.": "Версията не съдържа точно едно приложение за Mac и не може да замени приложението, от което е внесена играта. Нищо не е променено.",
  "This release is an installer. Run its setup from Open Its Folder, then choose the game's program with Set Game Executable.": "Тази версия е инсталатор. Избери „Отвори папката“, пусни инсталатора и избери програмата на играта чрез „Задай изпълнимия файл на играта“.",
  "This rule can't be checked in this version: {why}": "Правилото не може да се провери в тази версия – {why}",

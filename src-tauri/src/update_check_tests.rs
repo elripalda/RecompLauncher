@@ -134,6 +134,25 @@ impl Site {
 
     /// `linux`: the release the store checked for the game's Linux build (`linux_tag`), if it has one.
     fn with_linux_tag(approved: usize, linux: Option<usize>) -> Self {
+        Self::with_list(approved, move |approved| {
+            let mut entry = json!({"id": "game", "repo": REPO, "tag": format!("v{approved}")});
+            if let Some(linux) = linux {
+                entry["linux_tag"] = json!(format!("v{linux}"));
+            }
+            json!({"apps": [entry]})
+        })
+    }
+
+    /// The game was taken off the store: the site keeps its name for players who have it, and leaves
+    /// out its project and its files.
+    fn with_the_game_taken_off() -> Self {
+        let kept = json!({"id": "game", "name": "Game", "custom": true});
+        let list = json!({"apps": [{"id": "other", "repo": "me/other"}], "apps_min": [{"min": "0.90.0-beta.27", "gone": true, "apps": [kept]}]});
+        Self::with_list(1, move |_| list.clone())
+    }
+
+    /// `list`: the games list the site sends, given the approved release.
+    fn with_list(approved: usize, list: impl Fn(usize) -> Value + Send + 'static) -> Self {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         std::env::set_var("RL_API", format!("http://{}", listener.local_addr().unwrap()));
@@ -163,11 +182,7 @@ impl Site {
             let approved = version.load(Ordering::SeqCst);
             let body = if request.starts_with("GET /pc-catalog.json ") {
                 requests.fetch_add(1, Ordering::SeqCst);
-                let mut entry = json!({"id": "game", "repo": REPO, "tag": format!("v{approved}")});
-                if let Some(linux) = linux {
-                    entry["linux_tag"] = json!(format!("v{linux}"));
-                }
-                json!({"apps": [entry]})
+                list(approved)
             } else {
                 assert!(request.starts_with("GET /api/sf.php?repo=approval-probe "), "{request}");
                 sent.fetch_add(1, Ordering::SeqCst);
@@ -335,7 +350,7 @@ fn an_old_list_does_not_say_a_let_out_release_is_no_build() {
 fn found_to_install(approved: usize, tag: Option<&str>) -> Res<Vec<Release>> {
     let site = Site::new(approved);
     let entry = json!({"id": "game", "repo": REPO, "tag": format!("v{approved}")});
-    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(releases_to_install(&site.app, &entry, "game", tag))
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(releases_to_install(&site.app, &entry, REPO, "game", tag))
 }
 
 #[test]
@@ -348,6 +363,86 @@ fn an_install_says_a_let_out_release_that_is_gone_isnt_available() {
 fn a_version_picked_by_hand_installs_though_the_let_out_release_is_gone() {
     if isolated("update_check_tests::a_version_picked_by_hand_installs_though_the_let_out_release_is_gone") { return; }
     assert_eq!(found_to_install(9, Some("v2")).unwrap().len(), 3);
+}
+
+/// What the update check offers for the installed game.
+fn offered(site: &Site) -> Option<String> {
+    let check = check_updates_for(&site.app, None, true);
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check).unwrap().remove("game")
+}
+
+/// The project an install of the game takes its release from, or what it says instead.
+fn install_from(site: &Site) -> Result<String, String> {
+    let list = catalog::catalog(&site.app.http, &site.app.dir, false);
+    let cat = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(list).unwrap().data;
+    let had = site.app.lib.lock().unwrap().installed.get("game").cloned();
+    project_of_game(&cat, "game", had.as_ref()).map_err(|e| e.to_string())
+}
+
+// #2079: the check went by the installed game's own project, the install by the list's, which has none.
+#[test]
+fn a_game_taken_off_the_store_is_offered_no_update() {
+    if isolated("update_check_tests::a_game_taken_off_the_store_is_offered_no_update") { return; }
+    assert_eq!(offered(&Site::with_the_game_taken_off()), None);
+}
+
+#[test]
+fn installing_a_game_taken_off_the_store_says_so() {
+    if isolated("update_check_tests::installing_a_game_taken_off_the_store_says_so") { return; }
+    assert_eq!(install_from(&Site::with_the_game_taken_off()), Err(NOT_IN_STORE.to_string()));
+}
+
+#[test]
+fn the_releases_of_a_game_taken_off_the_store_cant_be_installed() {
+    if isolated("update_check_tests::the_releases_of_a_game_taken_off_the_store_cant_be_installed") { return; }
+    let site = Site::with_the_game_taken_off();
+    let info = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(update_info_for(&site.app, "game")).unwrap();
+    assert_eq!((&info["offered"], &info["refused"]), (&Value::Null, &json!(NOT_IN_STORE)));
+}
+
+#[test]
+fn a_game_the_store_lists_again_gets_its_updates_back() {
+    if isolated("update_check_tests::a_game_the_store_lists_again_gets_its_updates_back") { return; }
+    let site = Site::with_list(1, |approved| match approved {
+        1 => json!({"apps": [{"id": "game", "custom": true}]}),
+        _ => json!({"apps": [{"id": "game", "repo": REPO, "tag": "v2"}]}),
+    });
+    assert_eq!(offered(&site), None);
+    site.approved.store(2, Ordering::SeqCst);
+    assert_eq!(offered(&site).as_deref(), Some("v2"));
+    assert_eq!(install_from(&site).as_deref(), Ok(REPO));
+}
+
+#[test]
+fn a_game_the_player_added_keeps_getting_updates() {
+    if isolated("update_check_tests::a_game_the_player_added_keeps_getting_updates") { return; }
+    let site = Site::with_list(1, |_| json!({"apps": [{"id": "other", "repo": "me/other"}]}));
+    catalog::save_mine(&site.app.dir, &[json!({"id": "game", "repo": REPO, "custom": true})]).unwrap();
+    assert_eq!(offered(&site).as_deref(), Some("v3"));
+    assert_eq!(install_from(&site).as_deref(), Ok(REPO));
+}
+
+#[test]
+fn a_game_the_list_doesnt_have_is_offered_no_update() {
+    if isolated("update_check_tests::a_game_the_list_doesnt_have_is_offered_no_update") { return; }
+    let site = Site::with_list(1, |_| json!({"apps": [{"id": "other", "repo": "me/other"}]}));
+    assert_eq!(offered(&site), None);
+}
+
+// Without the list there's no telling whether the store has the game, so nothing changes for it.
+#[test]
+fn a_list_that_couldnt_be_loaded_takes_no_update_away() {
+    if isolated("update_check_tests::a_list_that_couldnt_be_loaded_takes_no_update_away") { return; }
+    // The site answers nothing. The game's releases are on disk from before.
+    let site = Site::new(0);
+    let releases = site.app.dir.join("cache/releases");
+    std::fs::create_dir_all(&releases).unwrap();
+    let files = ["game-windows-x64.zip", "game-linux-x64.tar.gz", "game-linux-arm64.tar.gz", "game-macos-arm64.zip", "game-macos-x64.zip"];
+    let assets = files.map(|name| json!({"name": name, "browser_download_url": "https://example.invalid/game.zip", "size": 10}));
+    let kept = json!([{"tag_name": "v2", "assets": assets}, {"tag_name": "v1", "assets": []}]);
+    std::fs::write(releases.join("sourceforge_approval-probe.json"), kept.to_string()).unwrap();
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, None, false)).unwrap();
+    assert_eq!(updates.get("game").map(String::as_str), Some("v2"));
 }
 
 /// Hookshot installed from its GitHub project at v2.1.0, after the catalog moved it to its own
@@ -409,6 +504,15 @@ fn the_update_check_leaves_a_moved_games_own_project_until_its_next_install() {
     tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&hookshot.0, None, false)).unwrap();
     let repo = hookshot.0.lib.lock().unwrap().installed["hookshot"].repo.clone();
     assert_eq!(repo, "NotRexed/Hookshot");
+}
+
+#[test]
+fn the_news_leaves_out_a_game_taken_off_the_store() {
+    let hookshot = MovedHookshot::new("news-taken-off");
+    let list = json!({"apps": [{"id": "hookshot", "custom": true}]});
+    std::fs::write(hookshot.0.dir.join("cache/pc-catalog.json"), list.to_string()).unwrap();
+    let news = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(news_for(&hookshot.0)).unwrap();
+    assert!(news.is_empty());
 }
 
 #[test]

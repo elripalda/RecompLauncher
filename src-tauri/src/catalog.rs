@@ -498,6 +498,7 @@ pub fn save_mine(dir: &Path, list: &[Value]) -> std::io::Result<()> {
 /// has keeps its page and updates until it moves over to the catalog's (merge_mine in lib.rs).
 pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
     take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
+    mark_taken_down(&mut cat);
     mark_hosts(&mut cat);
     mark_phone_fit(&mut cat);
     let list = mine(dir);
@@ -1394,6 +1395,16 @@ pub fn app_in_list<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {
 pub fn taken_down(entry: &Value) -> bool {
     let custom = entry.get("custom").and_then(Value::as_bool).unwrap_or(false);
     custom && entry.get("repo").and_then(Value::as_str).unwrap_or("").is_empty()
+}
+
+/// Each game the store took down says so (`off_store`), for the window to leave out what can't work
+/// anymore and to say why no update comes.
+fn mark_taken_down(cat: &mut Value) {
+    for a in cat.get_mut("apps").and_then(Value::as_array_mut).into_iter().flatten() {
+        if taken_down(a) {
+            a["off_store"] = Value::Bool(true);
+        }
+    }
 }
 
 pub fn mark_hosts(cat: &mut Value) {
@@ -2563,6 +2574,14 @@ mod taken_down_tests {
     fn a_game_the_list_keeps_without_its_project_was_taken_down() {
         let list = json!({ "apps": [], "apps_min": [{ "min": "0.0.1", "gone": true, "apps": [{ "id": "gone-game", "name": "Gone Game", "custom": true }] }] });
         assert!(taken_down(app_in_list(&list, "gone-game").unwrap()));
+    }
+
+    #[test]
+    fn the_window_is_told_which_games_were_taken_down() {
+        let list = json!({ "apps": [{ "id": "gone-game", "custom": true }, { "id": "game", "repo": "me/game" }] });
+        let cat = with_mine(Path::new("no-such-folder"), list);
+        assert_eq!(app(&cat, "gone-game").unwrap()["off_store"], json!(true));
+        assert!(app(&cat, "game").unwrap().get("off_store").is_none());
     }
 
     #[test]

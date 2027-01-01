@@ -658,8 +658,7 @@ fn store_pick<'a>(entry: &Value, os: &str, rels: &'a [Release]) -> StorePick<'a>
 /// The project's releases for an install, with the one it names among them: the version the player
 /// picked (`tag`), else the one the store let out. Looked up by its tag when the list lacks it (it's
 /// only the newest 30). An error when that release is gone.
-async fn releases_to_install(st: &App, entry: &Value, id: &str, tag: Option<&str>) -> Res<Vec<Release>> {
-    let repo = str_of(entry, "repo");
+async fn releases_to_install(st: &App, entry: &Value, repo: &str, id: &str, tag: Option<&str>) -> Res<Vec<Release>> {
     let f = catalog::releases_within(&st.http, &st.dir, repo, 600).await?;
     let mut rels = serde_json::from_value(f.data)?;
     let named = tag.map(str::to_string).or_else(|| catalog_tag_for(entry, os_for(st, entry, id)));
@@ -828,8 +827,9 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     report(Progress::new(id, "prepare", 0, 0));
     trail::note(format!("Install {id}: getting ready{}", tag.as_deref().map(|t| format!(" ({t})")).unwrap_or_default()));
     let cat = getting_ready(catalog::catalog(&st.http, &st.dir, false), &cancel).await?.data;
-    let entry = catalog::app(&cat, id).ok_or_else(|| Error::Msg("This recomp isn't listed anymore.".into()))?.clone();
-    let repo = str_of(&entry, "repo").to_string();
+    let had = st.lib.lock().unwrap().installed.get(id).cloned();
+    let repo = project_of_game(&cat, id, had.as_ref())?;
+    let entry = catalog::app(&cat, id).ok_or_else(|| Error::Msg(NOT_LISTED.into()))?.clone();
     // Its project is down and the list says so: the release from the RecompLauncher backup (each
     // file checked against its SHA-256). When the backup can't help, its own releases as usual.
     let backup_ok = catalog::backup_on(&entry);
@@ -854,7 +854,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         }
         None => {
             trail::note(format!("Install {id}: list read, asking {repo} for its releases"));
-            getting_ready(releases_to_install(st, &entry, id, tag.as_deref()), &cancel).await?
+            getting_ready(releases_to_install(st, &entry, &repo, id, tag.as_deref()), &cancel).await?
         }
     };
     trail::note(format!("Install {id}: {} releases", rels.len()));
@@ -954,6 +954,10 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     let started = std::time::Instant::now();
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
+    }
+    // Its turn can come long after it was asked for: the store may have taken the game off meanwhile.
+    if catalog::taken_down(&cached_entry(&st.dir, id)) {
+        return Err(Error::Msg(NOT_IN_STORE.into()));
     }
     // The release it ends up from: the one picked, or a newer one when that was taken down.
     let mut tag_got = rel.tag_name.clone();
@@ -1522,12 +1526,13 @@ async fn next_file(st: &App, entry: &Value, id: &str, tag: &str, file: Option<&s
     let rels: Vec<Release> = match backup.filter(|r| same_tag(&r.tag_name, tag)) {
         Some(r) => vec![r],
         None => {
-            let repo = str_of(entry, "repo");
-            let f = catalog::releases(&st.http, &st.dir, repo, false).await?;
+            let had = st.lib.lock().unwrap().installed.get(id).cloned();
+            let repo = listed_project(Some(entry).filter(|e| !e.is_null()), had.as_ref())?;
+            let f = catalog::releases(&st.http, &st.dir, &repo, false).await?;
             let offline = f.offline;
             let mut rels = serde_json::from_value(f.data)?;
             // It can be older than the list, as for an install (Go Back, or the store's own release).
-            catalog::find_release(&st.http, &st.dir, repo, &mut rels, tag, offline, false).await?;
+            catalog::find_release(&st.http, &st.dir, &repo, &mut rels, tag, offline, false).await?;
             rels
         }
     };
@@ -1747,19 +1752,19 @@ async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<Str
 /// or null when that release hasn't both (the window shows no Change Build then).
 #[tauri::command]
 async fn release_builds(st: State<'_, App>, id: String) -> Res<Value> {
-    let Some(tag) = st.lib.lock().unwrap().installed.get(&id).filter(|g| !g.local).map(|g| g.tag.clone()) else { return Ok(Value::Null) };
+    let Some(g) = st.lib.lock().unwrap().installed.get(&id).filter(|g| !g.local).cloned() else { return Ok(Value::Null) };
     // The release list is only read where there can be a choice.
     if assets::os_now() != "linux" || !st.lib.lock().unwrap().settings.proton {
         return Ok(Value::Null);
     }
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let Some(entry) = catalog::app(&cat, &id) else { return Ok(Value::Null) };
-    let repo = str_of(entry, "repo");
-    let f = catalog::releases(&st.http, &st.dir, repo, false).await?;
+    let Ok(repo) = project_of_game(&cat, &id, Some(&g)) else { return Ok(Value::Null) };
+    let f = catalog::releases(&st.http, &st.dir, &repo, false).await?;
     let mut rels: Vec<Release> = serde_json::from_value(f.data)?;
     // The version installed can be older than the list, which is the newest 30 only.
-    catalog::find_release(&st.http, &st.dir, repo, &mut rels, &tag, f.offline, false).await?;
-    let both = release_on(&rels, &tag).and_then(|rel| linux_and_windows(&st, entry, rel));
+    catalog::find_release(&st.http, &st.dir, &repo, &mut rels, &g.tag, f.offline, false).await?;
+    let both = release_on(&rels, &g.tag).and_then(|rel| linux_and_windows(&st, entry, rel));
     Ok(both.map(|(linux, windows)| json!({ "linux": linux.name, "windows": windows.name })).unwrap_or(Value::Null))
 }
 
@@ -7838,6 +7843,11 @@ fn catalog_on_disk(file: &Path) -> Value {
     look_in_catalog(file, Value::clone)
 }
 
+/// Whether the games list is on disk. Without it, `cached_entry` still finds the player's own games.
+fn has_list(st: &App) -> bool {
+    look_in_catalog(&st.dir.join("cache/pc-catalog.json"), |list| !list.is_null())
+}
+
 /// `look` at the list on disk (Null when there isn't one) without copying it.
 fn look_in_catalog<T>(file: &Path, look: impl FnOnce(&Value) -> T) -> T {
     static READ: Mutex<Option<(PathBuf, std::time::SystemTime, u64, Value)>> = Mutex::new(None);
@@ -11523,11 +11533,10 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
     let mut out = HashMap::new();
     let (mut asked, mut failed) = (0, 0);
     for g in games.into_iter().filter(|g| !g.repo.is_empty() && !g.local) {
-        asked += 1;
         let entry = catalog::app(&cat, &g.id);
-        // The project the catalog names, as installing and the Updates tab read it: a project
-        // that moved (Hookshot, to its own Forgejo server) puts new releases there, not in the old.
-        let repo = listed_repo(&g, entry);
+        // A game the store doesn't have anymore gets no updates: installing one would be refused.
+        let Ok(repo) = project_of_game(&cat, &g.id, Some(&g)) else { continue };
+        asked += 1;
         let listed = entry.map(|a| str_of(a, "version").to_string()).unwrap_or_default();
         let on_disk = if !force && same(&listed, &g.tag) { catalog::releases_on_disk(&st.dir, &repo) } else { None };
         let got = match on_disk {
@@ -11678,33 +11687,70 @@ fn released_secs(s: &str) -> Option<i64> {
     Some(days * 86400 + h * 3600 + m * 60 + sec - offset)
 }
 
-/// The project whose releases a game's Updates tab lists and its update badge and news read, which
-/// is also where installing takes them from: the one the catalog names, or the game's own when the
-/// catalog doesn't list it. The two differ once a project moves (Hookshot, from GitHub to its own
-/// Forgejo server): the installed game still names the old one, which never gets the new releases.
-fn listed_repo(g: &Installed, entry: Option<&Value>) -> String {
-    let listed = entry.map(|e| str_of(e, "repo")).unwrap_or_default();
-    if listed.is_empty() {
-        return g.repo.clone();
+/// Said for a game the store took off. The window says the same on the game's page.
+pub(crate) const NOT_IN_STORE: &str = "This game is no longer in the store, so it gets no updates here.";
+/// Said for an id the games list doesn't have.
+const NOT_LISTED: &str = "This recomp isn't listed anymore.";
+
+/// The project a game's releases come from: the one place that says so, for finding updates and news,
+/// for listing versions and for installing, so what is offered can always be installed (#2079).
+/// An error says why there's none. A list that couldn't be read (`cat` is Null) says nothing about a
+/// game, so an installed one (`g`) keeps the project it came from.
+pub(crate) fn project_of_game(cat: &Value, id: &str, g: Option<&Installed>) -> Res<String> {
+    if cat.is_null() {
+        return g.map(|g| g.repo.clone()).ok_or_else(|| Error::Msg(NOT_LISTED.into()));
     }
-    listed.to_string()
+    listed_project(catalog::app(cat, id), g)
+}
+
+/// project_of_game for a list that was read, by the game's `entry` in it. The entry's project goes
+/// first: once a project moves (Hookshot, from GitHub to its own Forgejo server), the installed game
+/// still names the old one, which never gets the new releases.
+fn listed_project(entry: Option<&Value>, g: Option<&Installed>) -> Res<String> {
+    let entry = entry.ok_or_else(|| Error::Msg(NOT_LISTED.into()))?;
+    if catalog::taken_down(entry) {
+        return Err(Error::Msg(NOT_IN_STORE.into()));
+    }
+    let listed = str_of(entry, "repo");
+    if listed.is_empty() {
+        return Ok(g.map(|g| g.repo.clone()).unwrap_or_default());
+    }
+    Ok(listed.to_string())
+}
+
+/// project_of_game by the list on disk, for an installed game: nothing is asked of the site.
+pub(crate) fn project_on_disk(st: &App, g: &Installed) -> Res<String> {
+    if !has_list(st) {
+        return project_of_game(&Value::Null, &g.id, Some(g));
+    }
+    let entry = cached_entry(&st.dir, &g.id);
+    listed_project(Some(&entry).filter(|e| !e.is_null()), Some(g))
 }
 
 /// What the Updates tab shows for each release, by the same rule as the badge: the update on offer,
 /// the release the store has checked, which releases have a build for this system, and whether the
-/// store's own has one (`no_build`: Go to the newest has nowhere to go then).
+/// store's own has one (`no_build`: Go to the newest has nowhere to go then). `refused`: why none of
+/// them can be installed, for a game the store doesn't have anymore.
 #[tauri::command]
 async fn update_info(st: State<'_, App>, id: String) -> Res<Value> {
-    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    update_info_for(&st, &id).await
+}
+
+/// What update_info answers. Its own function so tests can ask it without a window.
+async fn update_info_for(st: &App, id: &str) -> Res<Value> {
+    let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
-    let entry = catalog::app(&cat, &id);
-    let repo = listed_repo(&g, entry);
+    let entry = catalog::app(&cat, id);
+    let repo = match project_of_game(&cat, id, Some(&g)) {
+        Ok(repo) => repo,
+        Err(why) => return Ok(json!({ "offered": null, "checked": null, "builds": [], "no_build": false, "refused": why.to_string() })),
+    };
     let f = match catalog::releases_on_disk(&st.dir, &repo) {
         Some(f) => f,
         None => catalog::releases(&st.http, &st.dir, &repo, false).await?,
     };
     let rels: Vec<Release> = serde_json::from_value(f.data).unwrap_or_default();
-    let os = os_for(&st, entry.unwrap_or(&Value::Null), &id);
+    let os = os_for(st, entry.unwrap_or(&Value::Null), id);
     let builds: Vec<&str> = rels.iter().filter(|r| fits_update(&g, entry, r, os)).map(|r| r.tag_name.as_str()).collect();
     let no_build = entry.is_some_and(|e| matches!(store_pick(e, build_os(&g), &rels), StorePick::NoBuild));
     Ok(json!({ "offered": offered_update(&g, entry, &rels, os), "checked": checked_tag(&g, entry), "builds": builds, "no_build": no_build }))
@@ -12103,8 +12149,8 @@ struct Version {
 async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
-    let repo = str_of(&entry, "repo").to_string();
-    let repo = if repo.is_empty() { st.lib.lock().unwrap().installed.get(&id).map(|g| g.repo.clone()).unwrap_or_default() } else { repo };
+    let had = st.lib.lock().unwrap().installed.get(&id).cloned();
+    let repo = project_of_game(&cat, &id, had.as_ref())?;
     let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, &repo, false).await?.data)?;
     let available = |r: &Release| {
         let os = download_os(&st, &entry, &id, std::slice::from_ref(r));
@@ -12207,7 +12253,7 @@ async fn news_for(st: &App) -> Res<Vec<News>> {
     // From the release info on disk only (the update check keeps it current, for the project the
     // catalog names).
     for g in games.into_iter().filter(|g| !g.repo.is_empty() && !g.local) {
-        let repo = listed_repo(&g, catalog::app(&cat, &g.id));
+        let Ok(repo) = project_of_game(&cat, &g.id, Some(&g)) else { continue };
         let Some(f) = catalog::releases_on_disk(&st.dir, &repo) else { continue };
         let Ok(rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
         for r in rels.iter().filter(|r| !r.draft).take(3) {
@@ -17074,19 +17120,48 @@ mod tests {
 
     #[test]
     fn the_updates_tab_reads_the_releases_of_the_project_the_catalog_lists() {
-        use super::{listed_repo, Installed};
+        use super::{project_of_game, Installed};
         // Hookshot moved from GitHub to its own Forgejo server after it was installed. The tab lists
         // the Forgejo releases (v2.3.2 and on), so their builds are looked for there too.
         let g = Installed { id: "hookshot".into(), repo: "NotRexed/Hookshot".into(), tag: "v2.1.0".into(), ..Default::default() };
-        let entry = serde_json::json!({ "id": "hookshot", "repo": "forgejo:git.notrexed.dev/Hookshot/Hookshot" });
-        assert_eq!(listed_repo(&g, Some(&entry)), "forgejo:git.notrexed.dev/Hookshot/Hookshot");
+        let cat = serde_json::json!({ "apps": [{ "id": "hookshot", "repo": "forgejo:git.notrexed.dev/Hookshot/Hookshot" }] });
+        assert_eq!(project_of_game(&cat, "hookshot", Some(&g)).unwrap(), "forgejo:git.notrexed.dev/Hookshot/Hookshot");
+    }
+
+    fn with_its_own_project() -> super::Installed {
+        super::Installed { id: "game".into(), repo: "someone/own-recomp".into(), ..Default::default() }
     }
 
     #[test]
-    fn the_updates_tab_reads_a_games_own_project_when_the_catalog_has_none() {
-        use super::{listed_repo, Installed};
-        let g = Installed { id: "mine".into(), repo: "someone/own-recomp".into(), ..Default::default() };
-        assert_eq!(listed_repo(&g, None), "someone/own-recomp");
+    fn a_list_that_couldnt_be_read_leaves_a_game_its_own_project() {
+        let project = super::project_of_game(&serde_json::Value::Null, "game", Some(&with_its_own_project()));
+        assert_eq!(project.unwrap(), "someone/own-recomp");
+    }
+
+    #[test]
+    fn a_listed_game_without_a_project_keeps_its_own() {
+        let cat = serde_json::json!({ "apps": [{ "id": "game" }] });
+        assert_eq!(super::project_of_game(&cat, "game", Some(&with_its_own_project())).unwrap(), "someone/own-recomp");
+    }
+
+    #[test]
+    fn a_game_the_list_doesnt_have_has_no_project_to_install_from() {
+        let cat = serde_json::json!({ "apps": [{ "id": "other", "repo": "a/b" }] });
+        let said = super::project_of_game(&cat, "game", Some(&with_its_own_project())).unwrap_err();
+        assert_eq!(said.to_string(), super::NOT_LISTED);
+    }
+
+    #[test]
+    fn a_game_the_store_took_off_has_no_project_to_install_from() {
+        let cat = serde_json::json!({ "apps": [{ "id": "game", "custom": true }] });
+        let said = super::project_of_game(&cat, "game", Some(&with_its_own_project())).unwrap_err();
+        assert_eq!(said.to_string(), super::NOT_IN_STORE);
+    }
+
+    #[test]
+    fn a_game_the_player_added_installs_from_its_project() {
+        let cat = serde_json::json!({ "apps": [{ "id": "game", "repo": "someone/own-recomp", "custom": true }] });
+        assert_eq!(super::project_of_game(&cat, "game", None).unwrap(), "someone/own-recomp");
     }
 
     fn tagged_release(tag: &str, prerelease: bool) -> super::Release {
