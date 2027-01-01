@@ -2657,8 +2657,7 @@ async fn scan_roms(app: AppHandle) -> Res<Vec<roms::RomFile>> {
 fn scan_folders(st: &App) -> Vec<roms::RomFile> {
     let (dirs, installed) = { let l = st.lib.lock().unwrap(); (l.settings.rom_dirs.clone(), l.installed.clone()) };
     let programs: Vec<player_games::Takes> = installed.values().map(|g| takes_of(st, g)).filter(|t| !t.types.is_empty()).collect();
-    let place = |file: &Path| programs.iter().find(|t| t.opens(file)).map(|t| t.place(file));
-    let (found, others) = roms::scan_for(&dirs, &place);
+    let (found, others) = roms::scan_for(&dirs, &|file| programs.iter().any(|t| t.opens(file)));
     let mut l = st.lib.lock().unwrap();
     l.roms = found.clone();
     l.other_files = others;

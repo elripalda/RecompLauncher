@@ -192,7 +192,12 @@ pub fn picked(takes: &Takes, file: PathBuf) -> Listed {
 /// discs is there once. `consoles`: the ones it plays, empty when that isn't known. `others`: the
 /// second list of roms::scan_for.
 pub fn in_folders(takes: &Takes, consoles: &[String], found: &[RomFile], others: &[RomFile]) -> Vec<Listed> {
-    let plays = |rom: &&RomFile| consoles.is_empty() || consoles.iter().any(|c| roms::fits(rom, c));
+    // A recomp of an arcade game takes any file, so `fits` says yes to every console for "arcade".
+    let not_arcade = |rom: &RomFile, c: &str| c == "arcade" && !matches!(rom.system.as_str(), "" | "arcade");
+    let plays = |rom: &&RomFile| consoles.is_empty() || consoles.iter().any(|c| roms::fits(rom, c) && !not_arcade(rom, c));
+    // Each program has its own place for a file: one knows "eboot.bin" by its folder, another opens any .bin.
+    let here = |rom: &RomFile| roms::by_name_only(&takes.place(&rom.path), rom.size);
+    let others: Vec<RomFile> = others.iter().filter(|rom| takes.opens(&rom.path)).map(here).collect();
     // The program opens its type, so one that doesn't say its console is shown.
     let others = others.iter().filter(|rom| rom.system.is_empty() || plays(rom));
     let mut been = HashSet::new();
@@ -580,8 +585,7 @@ mod tests {
 
     /// What the window lists for a program after a scan of this folder, which goes away with it.
     fn scanned(d: PathBuf, takes: &Takes, consoles: &[&str]) -> Vec<Listed> {
-        let place = |file: &Path| takes.opens(file).then(|| takes.place(file));
-        let (found, others) = roms::scan_for(std::slice::from_ref(&d), &place);
+        let (found, others) = roms::scan_for(std::slice::from_ref(&d), &|file| takes.opens(file));
         let consoles: Vec<String> = consoles.iter().map(|c| c.to_string()).collect();
         let list = in_folders(takes, &consoles, &found, &others);
         let _ = std::fs::remove_dir_all(&d);
@@ -645,10 +649,6 @@ mod tests {
     }
 
     #[test]
-    fn discs_named_only_by_their_number_go_by_the_folder_above() {
-        let files = ["Koi Pond/Disc 1.iso", "Koi Pond/Disc 2.iso", "Marble/Disc 1/image.iso", "Marble/Disc 2/image.iso"];
-        assert_eq!(names(&scanned(with_files("numbers", &files), &takes(), &[])), ["Koi Pond", "Marble"]);
-    #[test]
     fn the_folders_of_the_discs_count_whatever_the_files_are_called() {
         let list = scanned(with_files("folders-other", &["Koi Pond (Disc 1)/first.iso", "Koi Pond (Disc 2)/second.iso"]), &takes(), &[]);
         assert_eq!(names(&list), ["Koi Pond"]);
@@ -660,6 +660,10 @@ mod tests {
         assert_eq!(list.len(), 2);
     }
 
+    #[test]
+    fn discs_named_only_by_their_number_go_by_the_folder_above() {
+        let files = ["Koi Pond/Disc 1.iso", "Koi Pond/Disc 2.iso", "Marble/Disc 1/image.iso", "Marble/Disc 2/image.iso"];
+        assert_eq!(names(&scanned(with_files("numbers", &files), &takes(), &[])), ["Koi Pond", "Marble"]);
     }
 
     fn rom(path: PathBuf, system: &str) -> RomFile {
@@ -734,6 +738,25 @@ mod tests {
     fn a_game_for_another_console_is_not_listed() {
         let list = scanned(with_files("consoles", &["ps2/Koi Pond.iso", "psp/Marble.iso", "Sky Racer.iso"]), &takes(), &["psp"]);
         assert_eq!(names(&list), ["Marble", "Sky Racer"]);
+    }
+
+    #[test]
+    fn a_program_for_arcade_games_gets_no_game_for_another_console() {
+        let roms = [rom("Koi Pond.zip".into(), "gba"), rom("Marble.zip".into(), "arcade"), rom("Sky Racer.zip".into(), "")];
+        let list = in_folders(&takes_types(&["zip"]), &["arcade".into()], &roms, &[]);
+        assert_eq!(names(&list), ["Marble", "Sky Racer"]);
+    }
+
+    #[test]
+    fn another_program_doesnt_change_what_a_program_lists() {
+        let d = with_files("two-programs", &["Koi Pond/game.cso"]);
+        let (by_folder, any) = (takes_types(&["game.cso"]), takes_types(&["cso"]));
+        let (found, others) = roms::scan_for(std::slice::from_ref(&d), &|file| by_folder.opens(file) || any.opens(file));
+        let list = |takes: &Takes| in_folders(takes, &[], &found, &others).into_iter().map(|g| (g.name, g.file)).collect::<Vec<_>>();
+        let (first, second) = (list(&by_folder), list(&any));
+        let _ = std::fs::remove_dir_all(&d);
+        let file = d.join("Koi Pond/game.cso");
+        assert_eq!((first, second), (vec![("Koi Pond".to_string(), file.clone())], vec![("game".to_string(), file)]));
     }
 
     #[test]

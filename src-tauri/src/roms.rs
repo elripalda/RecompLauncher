@@ -1844,8 +1844,9 @@ pub fn scan_for(dirs: &[PathBuf], opens: &dyn Fn(&Path) -> bool) -> (Vec<RomFile
             }
             // A Mac leaves a "._Game.iso" beside each file on other drives, and a .md that got here is a text.
             let no_game = e.file_name().to_string_lossy().starts_with('.') || ext_of(&path) == "md";
-            let game = place(&path).filter(|at| !no_game && !(at.is_dir() && is_update(at)));
-            others.extend(game.map(|at| by_name_only(&at, size().unwrap_or(0))));
+            if !no_game && opens(&path) {
+                others.push(by_name_only(&path, size().unwrap_or(0)));
+            }
         }
     }
     let inside = in_sheets(&out);
@@ -2288,11 +2289,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[test]
     fn the_last_disc_number_counts_in_another_spelling_too() {
         assert_eq!(part_of("Battle Disc 3 (CD1).chd").disc, Some(1));
     }
 
+    #[test]
     fn a_name_without_its_disc_keeps_the_rest() {
         let cases = [
             ("Koi Pond (USA) (Disc 2)", "Koi Pond (USA)"),
