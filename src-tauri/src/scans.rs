@@ -11,7 +11,9 @@ pub enum Verdict {
     Ok,
     /// Scanned or being scanned, with no final answer yet.
     Wait,
-    /// The scan found something.
+    /// The scan found something minor, often a false alarm, and the team hasn't okayed it.
+    Minor,
+    /// The scan found something. What counts as minor or as this is the store's to say.
     Bad,
     /// The store never checked this file.
     None,
@@ -22,6 +24,7 @@ impl Verdict {
         match self {
             Verdict::Ok => "ok",
             Verdict::Wait => "wait",
+            Verdict::Minor => "minor",
             Verdict::Bad => "bad",
             Verdict::None => "none",
         }
@@ -55,6 +58,7 @@ fn verdict_of(scanned: &Value) -> Verdict {
         "red" => Verdict::Bad,
         "green" => Verdict::Ok,
         "yellow" if reviewed => Verdict::Ok,
+        "yellow" => Verdict::Minor,
         _ => Verdict::Wait,
     }
 }
@@ -144,11 +148,28 @@ mod tests {
     }
 
     #[test]
-    fn a_minor_flag_waits_until_the_team_okays_it() {
-        assert_eq!(check(&scan("yellow"), None, "", TOOLS).0, Verdict::Wait);
+    fn a_minor_flag_is_said_with_its_report() {
+        let (v, link) = check(&scan("yellow"), None, "", TOOLS);
+        assert_eq!(v, Verdict::Minor);
+        assert!(link.ends_with(TOOLS));
+    }
+
+    #[test]
+    fn a_minor_flag_the_team_okayed_is_safe() {
         let mut okayed = scan("yellow");
         okayed["files"][0]["reviewed"] = json!(true);
         assert_eq!(check(&okayed, None, "", TOOLS).0, Verdict::Ok);
+    }
+
+    #[test]
+    fn a_check_that_is_not_finished_waits() {
+        assert_eq!(check(&scan("grey"), None, "", TOOLS).0, Verdict::Wait);
+    }
+
+    #[test]
+    fn each_answer_has_a_word_of_its_own() {
+        let words = [Verdict::Ok, Verdict::Wait, Verdict::Minor, Verdict::Bad, Verdict::None].map(Verdict::word);
+        assert_eq!(words, ["ok", "wait", "minor", "bad", "none"]);
     }
 
     #[test]

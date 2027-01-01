@@ -640,7 +640,7 @@
   // Starts on the one the desktop lights.
   window.tvPickBuild = (title, say, choices, go) => {
     if (!TV.on) return false;
-    const pick = (system) => { go(system); draw(true); };
+    const pick = async (system) => { await go(system); draw(true); };
     const items = choices.map((c) => ({ label: c.label, sub: c.sub, tag: c.tag, pill: c.pill, icon: 'down', focus: c.lit, run: () => pick(c.system) }));
     items.push({ label: t('Cancel'), icon: 'chevL', gap: true, run: () => {} });
     sheet(title, items, 'where', `<h3>${esc(title)}</h3><p class="tv-sreq-p dim">${esc(say)}</p>`);

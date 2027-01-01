@@ -40,7 +40,7 @@ async function asking(can) {
   const parts = { '#u-del': el(), '#u-keep': el(), '#u-saves': el(), '[data-x="yes"]': el(), '[data-x="no"]': el() };
   let answer;
   const c = vm.createContext({
-    S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, uninstalling: new Set() },
+    S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, jobs: {}, uninstalling: new Set() },
     parentId: (x) => x, hasGames: () => false, gamesOf: () => [], staysInLibrary: () => false, ownFolder: () => true,
     t: (x) => x, tf: (x) => x, esc: (x) => x, $: (q) => parts[q],
     document: { createElement: () => el(), body: { append() {} } },
@@ -82,7 +82,7 @@ async function tvAsking(can, on = true, { id = 'hookshot', games = [] } = {}) {
   const asked = [];
   const c = vm.createContext({
     ownApp, TV: { on, sheet: null },
-    S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, uninstalling: new Set(), running: new Set() },
+    S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, jobs: {}, uninstalling: new Set(), running: new Set() },
     parentId: (x) => x.split('--')[0], hasGames: () => games.length > 0, gamesOf: () => games, ownFolder: () => true, folderPicks: () => null, picksGoToo: () => '', staysInLibrary: () => false, t: (x) => x, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)), esc: (x) => x,
     invoke: async () => can,
     draw() {}, uninstallNow: async (...args) => { asked.push(args); return {}; },
@@ -106,7 +106,7 @@ test('Big Picture does not offer a copy of the saves that cannot be made, and sa
 // uninstall gives back, or an Error it fails with.
 function uninstalling(answer) {
   const calls = [], toasts = [];
-  const S = { library: { hookshot: { id: 'hookshot', name: 'Hookshot' } }, uninstalling: new Set(), updates: {} };
+  const S = { library: { hookshot: { id: 'hookshot', name: 'Hookshot' } }, jobs: {}, uninstalling: new Set(), updates: {} };
   const c = vm.createContext({
     S, calls, toasts, window: {}, ownApp: () => false,
     t: (x) => x,
@@ -229,7 +229,7 @@ test('Big Picture asks before the player\'s own Android app leaves the Library, 
   const asked = [], sheets = [];
   const id = 'android:com.example.game';
   const c = vm.createContext({
-    ownApp, TV: { on: true, sheet: null }, S: { os: 'android', library: { [id]: { id, name: 'My Game' } }, uninstalling: new Set(), running: new Set() },
+    ownApp, TV: { on: true, sheet: null }, S: { os: 'android', library: { [id]: { id, name: 'My Game' } }, jobs: {}, uninstalling: new Set(), running: new Set() },
     t: (s) => s, parentId: (x) => x, draw() {}, uninstallNow: async (...args) => { asked.push(args); return {}; },
     sheet: (title, items) => sheets.push([title, items]),
   });
@@ -247,7 +247,7 @@ test('Big Picture asks before the player\'s own Android app leaves the Library, 
 test('Big Picture on Android leaves the question to Android, and promises no copy of the saves', async () => {
   const asked = [];
   const c = vm.createContext({
-    ownApp, TV: { on: true, sheet: null }, S: { os: 'android', library: { hookshot: { id: 'hookshot', name: 'Hookshot' } }, uninstalling: new Set(), running: new Set() },
+    ownApp, TV: { on: true, sheet: null }, S: { os: 'android', library: { hookshot: { id: 'hookshot', name: 'Hookshot' } }, jobs: {}, uninstalling: new Set(), running: new Set() },
     parentId: (x) => x, draw() {}, uninstallNow: async (...args) => { asked.push(args); return {}; },
     sheet: () => assert.fail('no sheet of its own'),
   });
@@ -261,7 +261,7 @@ test('Big Picture on Android leaves the question to Android, and promises no cop
 async function uninstalledFrom(at, game) {
   const c = vm.createContext({
     TV: { on: true, sheet: null, back: [{ view: 'home', arg: null }, { view: 'library', arg: null }, { view: 'game', arg: 'mine' }], ...at },
-    S: { os: 'android', library: { mine: { id: 'mine', ...game } }, uninstalling: new Set(), running: new Set() },
+    S: { os: 'android', library: { mine: { id: 'mine', ...game } }, jobs: {}, uninstalling: new Set(), running: new Set() },
     ownApp, parentId: (x) => x, draw() {}, uninstallNow: async () => ({}),
   });
   const views = tv.match(/^  const GAMEVIEWS = .*$/m)[0];

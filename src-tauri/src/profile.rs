@@ -904,6 +904,17 @@ impl Slider {
     pub fn text(&self, v: f64) -> String {
         printf(if self.format.trim().is_empty() { "%g" } else { self.format.trim() }, v)
     }
+
+    /// The text in its file as the player sees it: written its way when that's the same number,
+    /// else as it is. Nothing is rounded to another number.
+    fn shown(&self, text: &str) -> String {
+        let Ok(v) = text.parse::<f64>() else { return text.to_string() };
+        let written = self.text(v);
+        if same(&written, text) {
+            return written;
+        }
+        true_digits(text)
+    }
 }
 
 /// A number in a printf-style format: %d, %i, %f, %.2f, %g, %.3g, %e, with text around it ("%.1fx").
@@ -1953,7 +1964,9 @@ fn key_line(format: &str, key: &str) -> regex_lite::Regex {
     if format == "ini" {
         regex_lite::Regex::new(&format!(r"^(\s*{k}\s*=\s*)([^;#]*?)(\s*(?:[;#].*)?)$")).unwrap()
     } else {
-        regex_lite::Regex::new(&format!(r#"^(\s*{k}\s*=\s*)((?:"[^"]*"|[^#\s])*)(.*)$"#)).unwrap()
+        // A text can be in '...' or '''...''' too, and a path in it can have a space or a #.
+        // A \" inside "..." is part of the text.
+        regex_lite::Regex::new(&format!(r#"^(\s*{k}\s*=\s*)((?:'''.*?'''|"(?:\\.|[^"])*"|'[^']*'|[^#\s])*)(.*)$"#)).unwrap()
     }
 }
 
@@ -2117,6 +2130,22 @@ impl File {
         self.write_beside()?;
         self.put_in_place()
     }
+}
+
+/// A game that keeps a 32-bit number often writes it with every digit of the 64-bit one
+/// (1.3700000047683716): those false digits go. Anything else stays as written.
+fn true_digits(text: &str) -> String {
+    let Ok(v) = text.parse::<f64>() else { return text.to_string() };
+    let narrow = v as f32;
+    if f64::from(narrow) != v {
+        return text.to_string();
+    }
+    let short = narrow.to_string();
+    // The same number written another way (2.0 and 2) has no false digits.
+    if short.parse() == Ok(v) {
+        return text.to_string();
+    }
+    short
 }
 
 /// Two values as the same setting: quotes aside, numbers by value, words in any case.
@@ -2573,14 +2602,15 @@ impl Profile {
         st.advanced || (!st.group.is_empty() && self.groups.iter().any(|g| g.advanced && g.id == st.group))
     }
 
-    /// A slider's value now, exactly as written: in its file (or the player's, on the command line),
-    /// else the game's default, else its low end. Never rounded or rewritten here.
+    /// A slider's value now: in its file (or the player's, on the command line), else the game's
+    /// default, else its low end. Only how it reads changes (`Slider::shown`), never the file.
     pub fn slider_now(&self, st: &Setting, install: &Path) -> Option<String> {
         let sl = st.slider.as_ref()?;
         let un = |x: &str| x.trim().trim_matches(|c| c == '"' || c == '\'').trim().to_string();
         let key = if sl.key.is_empty() { st.id.as_str() } else { sl.key.as_str() };
         let now = if st.target == "args" { self.slider_vals.get(&st.id).cloned() } else { self.config_file(&st.target, install).and_then(|f| f.get(key)) };
-        Some(now.or_else(|| st.defaults.get(key).cloned()).map(|v| un(&v)).filter(|v| !v.is_empty()).unwrap_or_else(|| sl.text(sl.min)))
+        let written = now.or_else(|| st.defaults.get(key).cloned()).map(|v| un(&v)).filter(|v| !v.is_empty());
+        Some(written.map(|v| sl.shown(&v)).unwrap_or_else(|| sl.text(sl.min)))
     }
 
     /// A bindings setting's actions now: each one's keys as its file has them (or the game's
@@ -2598,7 +2628,8 @@ impl Profile {
     }
 
     /// A value the game wrote itself (in its own menu) that isn't one of a setting's choices: as
-    /// written, to show as it is. Only for a setting whose choices all set the same one key.
+    /// written (less a number's false digits), to show. Only for a setting whose choices all set
+    /// the same one key.
     pub fn own_value(&self, st: &Setting, install: &Path) -> Option<String> {
         if st.target == "args" || st.slider.is_some() || st.bindings.is_some() || st.choices.is_empty() {
             return None;
@@ -2613,7 +2644,7 @@ impl Profile {
             return None;
         }
         let v = v.trim().trim_matches(|c| c == '"' || c == '\'').trim().to_string();
-        (!v.is_empty()).then_some(v)
+        (!v.is_empty()).then(|| true_digits(&v))
     }
 
     /// Which choice each setting is on (the first whose values all match), and whether it applies.
@@ -5193,7 +5224,115 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "[Input]\nmouse_sensitivity = \"5.00\"\n");
         // Not in the file yet: the game's default shows.
         std::fs::write(&f, "[Input]\ninvert = false\n").unwrap();
-        assert_eq!(p.slider_now(&p.settings[0], &d).as_deref(), Some("1.0"));
+        assert_eq!(p.slider_now(&p.settings[0], &d).as_deref(), Some("1.00"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// What a slider shows for `raw` in a real settings file, which reading must leave as it was.
+    fn slider_shows(file_format: &str, raw: &str, mut slider: Value) -> String {
+        // Its own folder: these tests run side by side.
+        let d = tmp(&format!("slider-shows-{:?}", std::thread::current().id()));
+        let f = d.join("settings");
+        let text = match file_format {
+            "json" => format!("{{\"v\": {raw}}}"),
+            "ini" => format!("[s]\nv={raw}\n"),
+            _ => format!("[s]\nv = {raw}\n"),
+        };
+        std::fs::write(&f, &text).unwrap();
+        slider["key"] = serde_json::json!(if file_format == "json" { "v" } else { "s/v" });
+        let p: Profile = serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "config": [{ "id": "main", "format": file_format, "file": [{ "path": "{install}/settings" }] }],
+            "settings": [{ "id": "v", "label": "V", "slider": slider }]
+        }))
+        .unwrap();
+        let shown = p.slider_now(&p.settings[0], &d).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), text);
+        let _ = std::fs::remove_dir_all(&d);
+        shown
+    }
+
+    fn unit() -> Value {
+        serde_json::json!({ "min": 0, "max": 1, "step": 0.1 })
+    }
+
+    #[test]
+    fn a_slider_shows_a_32_bit_number_without_its_false_digits() {
+        for file in ["json", "toml", "ini"] {
+            assert_eq!(slider_shows(file, "0.800000011920929", unit()), "0.8", "{file}");
+        }
+    }
+
+    #[test]
+    fn a_slider_writes_the_shown_number_in_its_format() {
+        let two = serde_json::json!({ "min": 0, "max": 1, "step": 0.1, "format": "%.2f" });
+        for file in ["json", "toml", "ini"] {
+            assert_eq!(slider_shows(file, "0.800000011920929", two.clone()), "0.80", "{file}");
+        }
+    }
+
+    #[test]
+    fn a_slider_does_not_round_a_number_its_format_would_change() {
+        let one = serde_json::json!({ "min": 0, "max": 5, "step": 0.1, "format": "%.1f" });
+        for file in ["json", "toml", "ini"] {
+            assert_eq!(slider_shows(file, "1.3700000047683716", one.clone()), "1.37", "{file}");
+            assert_eq!(slider_shows(file, "1.37", one.clone()), "1.37", "{file}");
+        }
+    }
+
+    #[test]
+    fn a_slider_keeps_the_digits_of_a_64_bit_number() {
+        assert_eq!(slider_shows("toml", "1.2345678901234", unit()), "1.2345678901234");
+    }
+
+    #[test]
+    fn a_slider_shows_a_quoted_number_the_same_way() {
+        for file in ["json", "toml", "ini"] {
+            assert_eq!(slider_shows(file, "\"0.800000011920929\"", unit()), "0.8", "{file}");
+        }
+    }
+
+    #[test]
+    fn a_slider_shows_a_negative_number_and_zero() {
+        let both = serde_json::json!({ "min": -1, "max": 1, "step": 0.1 });
+        assert_eq!(slider_shows("toml", "-0.800000011920929", both.clone()), "-0.8");
+        assert_eq!(slider_shows("ini", "0.0", both.clone()), "0");
+        assert_eq!(slider_shows("json", "0", both), "0");
+    }
+
+    #[test]
+    fn a_whole_number_slider_gets_no_decimals() {
+        let whole = serde_json::json!({ "min": 0, "max": 100, "step": 1 });
+        for file in ["json", "toml", "ini"] {
+            assert_eq!(slider_shows(file, "50", whole.clone()), "50", "{file}");
+            assert_eq!(slider_shows(file, "50.0", whole.clone()), "50", "{file}");
+        }
+    }
+
+    #[test]
+    fn a_slider_with_a_very_small_step_keeps_its_digits() {
+        let fine = serde_json::json!({ "min": 0, "max": 0.01, "step": 0.001 });
+        assert_eq!(slider_shows("json", "0.0010000000474974513", fine.clone()), "0.001");
+        assert_eq!(slider_shows("toml", "0.003000000026077032", fine), "0.003");
+    }
+
+    #[test]
+    fn a_slider_shows_text_that_is_not_a_number_as_it_is() {
+        for file in ["toml", "ini"] {
+            assert_eq!(slider_shows(file, "auto", unit()), "auto", "{file}");
+        }
+    }
+
+    #[test]
+    fn a_value_that_is_no_choice_shows_without_false_digits() {
+        let d = tmp("own-digits");
+        let f = d.join("config.toml");
+        let text = "[Display]\nscale = 1.3700000047683716\n";
+        std::fs::write(&f, text).unwrap();
+        let p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"id":"main","format":"toml","file":[{"path":"{install}/config.toml"}]}],
+            "settings":[{"id":"scale","label":"Scale","choices":[{"label":"1x","set":{"Display/scale":"1"}},{"label":"2x","set":{"Display/scale":"2"}}]}]}"#).unwrap();
+        assert_eq!(p.own_value(&p.settings[0], &d).as_deref(), Some("1.37"));
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), text);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -5356,6 +5495,16 @@ mod tests {
         let check = Check { file: "eboot.bin".into(), ids: vec!["CUSA00242".into()], ..Default::default() };
         let need = GameCopy { kind: "folder".into(), check, ..Default::default() };
         assert!(check_copy(&need, &game).unwrap_err().contains("CUSA00035"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_uppercase_xex_does_not_hide_the_wrong_title_id() {
+        let d = tmp("x360-uppercase-wrong-id");
+        std::fs::write(d.join("DEFAULT.XEX"), crate::roms::tests::xex_disc_of(0x4D53_07FA, 1, 1)).unwrap();
+        let check = Check { file: "default.xex".into(), ids: vec!["4D5307E6".into()], ..Default::default() };
+        let need = GameCopy { kind: "folder".into(), check, ..Default::default() };
+        assert!(check_copy(&need, &d).unwrap_err().contains("4D5307FA"));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -5779,6 +5928,32 @@ mod tests {
         f.set("new_key", "3");
         f.save().unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "# comment\nfullscreen = false # mine\nname = \"x y\"\nnew_key = 3\n");
+    }
+
+    #[test]
+    fn toml_single_quotes_with_a_space_are_one_value() {
+        let d = tmp("toml-quotes");
+        let p = d.join("a.toml");
+        std::fs::write(&p, "one = 'C:/My Games/#1' # mine\nthree = '''C:/Bob's Games/a'''\n").unwrap();
+        let mut f = File::open(p.clone(), "toml");
+        assert_eq!(f.get("one").as_deref(), Some("'C:/My Games/#1'"));
+        assert_eq!(f.get("three").as_deref(), Some("'''C:/Bob's Games/a'''"));
+        f.set("one", "'D:/x y'");
+        f.set("three", "'''D:/x y'''");
+        f.save().unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "one = 'D:/x y' # mine\nthree = '''D:/x y'''\n");
+    }
+
+    #[test]
+    fn toml_escaped_quotes_are_part_of_their_value() {
+        let d = tmp("toml-escaped-quotes");
+        let p = d.join("a.toml");
+        std::fs::write(&p, r#"k = "say \"'hello\"' later" # mine"#).unwrap();
+        let mut f = File::open(p.clone(), "toml");
+        assert_eq!(f.get("k").as_deref(), Some(r#""say \"'hello\"' later""#));
+        f.set("k", r#""x""#);
+        f.save().unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "k = \"x\" # mine\n");
     }
 
     #[test]

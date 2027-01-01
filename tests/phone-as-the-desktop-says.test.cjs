@@ -144,7 +144,7 @@ test("Big Picture's Storage shows that size too", () => {
 async function uninstallOnPhone(id, answer) {
   const said = [];
   const c = vm.createContext({
-    S: { library: { [id]: { id, name: 'Kart' } }, uninstalling: new Set(), updates: {} }, window: {},
+    S: { library: { [id]: { id, name: 'Kart' } }, jobs: {}, uninstalling: new Set(), updates: {} }, window: {},
     t: (s) => s, tf: fill, toast: (s) => said.push(s), fail: (e) => said.push(e.message), render: () => {}, refresh: () => {}, refreshState: async () => {}, keepOut: async () => {},
     invoke: async () => { if (answer instanceof Error) throw answer; return answer; },
   });

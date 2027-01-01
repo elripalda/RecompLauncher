@@ -4489,18 +4489,20 @@ function relState(id, inst, list, x) {
 // Android puts an older version of an app on only after the newer one is uninstalled: asked, and
 // uninstalled. False when the player keeps the newer one. True anywhere else, and when `tag` (the
 // store's release without one, as leaving a beta asks for) isn't older than the version installed.
-async function clearNewerApk(id, tag) {
+// `still`: the player hasn't cancelled the install meanwhile. Nothing is asked or uninstalled then.
+async function clearNewerApk(id, tag, still) {
   const g = S.library[id];
   const to = tag || storeTag(byId(id), g);
   if (S.os !== 'android' || !g || !g.tag || !to) return true;
   const repo = (byId(id) || g).repo;
   await relsFor(repo).wait;
+  if (!still()) return false;
   const at = (v) => relsFor(repo).list.findIndex((x) => relKey(x.tag_name) === relKey(v));
   if (at(g.tag) < 0 || at(to) <= at(g.tag)) return true;
   const title = tf('Go back to {v}?', { v: to });
   const why = esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'));
   const v = await ask(title, `<p>${why}</p>`, [{ label: t('Cancel'), icon: 'chevL', v: null, main: true }, { label: t('Uninstall, then install'), icon: 'down', v: 'go' }], false, `<h3>${esc(title)}</h3><p class="tv-sreq-p">${why}</p>`);
-  if (v !== 'go') return false;
+  if (v !== 'go' || !still()) return false;
   const waits = autoUpSkipped().has(id);
   // Android's own uninstall question comes first.
   try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { fail(e); return false; }
@@ -5437,8 +5439,9 @@ function holdUpdate(id) {
 }
 function pumpUpdates() {
   if (updateChainBusy()) return;
-  // One whose game the player is setting up meanwhile waits for that too (nextInLine).
-  const id = S.updQ.find((x) => !settingUp(x));
+  // One whose game the player is setting up meanwhile waits for that too (nextInLine), and one the
+  // player picked another version for waits until that's decided (readyFirst).
+  const id = S.updQ.find((x) => !settingUp(x) && (S.jobs[x] || {}).phase !== 'prepare');
   if (!id) return;
   S.updQ = S.updQ.filter((x) => x !== id);
   delete S.jobs[id];
@@ -5451,11 +5454,21 @@ async function pauseAll() {
   const moving = ids.filter((id) => S.jobs[id].phase !== 'queued');
   for (const id of waiting.concat(moving)) await invoke('pause', { id }).catch(() => {});
 }
-// Cancel on a download: one waiting its turn here leaves the line; the rest the core stops.
+// Takes a download the core doesn't have yet away, and an update of the game that waits its turn.
+function leaveLine(id) {
+  S.updQ = S.updQ.filter((x) => x !== id);
+  delete S.jobs[id];
+}
+// Cancel on a download: one the core doesn't have yet (waiting its turn, or still being looked into)
+// ends here; the rest the core stops. When it was started over an update waiting its turn (`had`),
+// that update is back in the line.
 function cancelDownload(id) {
-  if ((S.jobs[id] || {}).held) {
-    S.updQ = S.updQ.filter((x) => x !== id);
-    delete S.jobs[id];
+  const job = S.jobs[id] || {};
+  if (job.held) {
+    if (job.had) S.jobs[id] = job.had;
+    else leaveLine(id);
+    // The update's turn may have come meanwhile.
+    if (job.had) setTimeout(pumpUpdates, 0);
     render(true);
     if (window.tvRedraw) window.tvRedraw();
     return Promise.resolve();
@@ -7132,21 +7145,22 @@ function dlPhase(id) {
   if (!S.jobs[id]) return t('Paused');
   return j.phase === 'download' && j.total ? tf('Downloading · {pct}%', { pct: pct(j) }) : progLabel(j)[0] || t('Getting ready');
 }
-// How the store checked one exact file, as one plain label: Safe (or Safe Update), Checking,
-// Not verified, or Not Scanned for a file it never scanned. The store scans one file per system of a
-// release, so the label is about the file the player has or is about to get, never the release: the
-// core compares them (scans.rs). Safe carries VirusTotal's mark, the scanner the store uses; how many
-// engines looked stays out of what players see.
+// How the store checked one exact file, as one plain label: Safe (or Safe Update), Minor Warning,
+// Virus Warning, Checking, or Not Scanned for a file it never scanned. The store decides which one
+// it is, never the launcher. It scans one file per system of a release, so the label is about the
+// file the player has or is about to get, never the release: the core compares them (scans.rs). Safe
+// carries VirusTotal's mark, the scanner the store uses; how many engines looked stays out of what
+// players see.
 // What's asked about (h): `id` and `tag`, the release; `file` and `sha256`, the file as its record
 // has it (haveFile, wasFile), or `next: true` for the file an install would get (nextFile).
 S.scans = S.scans || {};
 const VT_MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.87 12 0 22.68h24V1.32H0zm10.73 8.52H5.28l8.637-8.448L5.28 3.48H21.6z"/></svg>';
 const scanAsk = new Map();
-const SCAN_TIP = N_('Scanned before release and checked by the RecompStore team.');
 const NOT_SCANNED_TIP = N_('The store hasn\'t scanned this file. That doesn\'t mean anything is wrong with it.');
 const SCAN_AGAIN = 600e3;
-// The file an installed game has.
-const haveFile = (g) => ({ id: g.id, tag: g.tag, file: g.asset || '', sha256: g.sha256 || '' });
+// The file an installed game has. One game of a pack is asked about as its pack, as in nextFile; a
+// game the player added themselves keeps its own id, which the store knows nothing about.
+const haveFile = (g) => ({ id: updateIdOf(g.id), tag: g.tag, file: g.asset || '', sha256: g.sha256 || '' });
 // The file a finished download got (a line of the history). One from before the history kept the
 // file: the game's own when this was its newest download, else none, which reads Not Scanned (an
 // older one may have been another build of the same release).
@@ -7163,33 +7177,46 @@ function wasFile(h) {
 const nextFile = (id, tag, more) => Object.assign({ id: parentId(id), tag, next: true, had: (S.library[parentId(id)] || {}).asset || '' }, more);
 // The file Install gets for a game that isn't installed: from the release the store let out.
 const relFile = (a, more) => nextFile(a.id, storeTag(a) || a.version || '', more);
+// The file startInstall gets: from the version it was given, else from the one the store let out.
+function installFile(id, tag) {
+  const a = byId(id) || {};
+  return nextFile(id, tag || storeTag(a, S.library[id]) || a.version || '');
+}
 const scanKey = (h) => [h.id + '@' + h.tag, h.next ? 'next' : 'have', h.file || '', h.sha256 || h.had || ''].join('|');
-// The label: { cls, ic, text, tip }, or null while it isn't known. Asked once; again at most every
-// 10 minutes while the store is still checking (so an okay shows up), when it couldn't be asked, and
-// for a file still to come (its developer may replace it).
+// The label: { cls, ic, text, tip }, or null while it isn't known. Asked again at most every 10
+// minutes: an answer can change (the store finishes a check, okays a file or takes the game down), and
+// the developer can replace a file still to come. The core keeps an answer for an hour, but asks the
+// store anew about one that's still being checked or that the team can okay any moment.
 function scanInfo(h) {
   const key = scanKey(h), got = S.scans[key], last = scanAsk.get(key) || 0;
-  const waiting = !!got && got.check === 'wait';
-  const again = (!got || waiting || h.next) && Date.now() - last > SCAN_AGAIN;
-  if (again) {
+  if (Date.now() - last > SCAN_AGAIN) {
     scanAsk.set(key, Date.now());
-    askScan(h, key, waiting);
+    askScan(h, !!got && ['wait', 'minor'].includes(got.check));
   }
   if (!got) return null;
   switch (got.check) {
-    case 'ok': return { cls: 'ok', ic: VT_MARK, text: h.update ? t('Safe Update') : t('Safe'), tip: t(SCAN_TIP) };
-    case 'wait': return { cls: 'wait', ic: '…', text: t('Checking'), tip: t(SCAN_TIP) };
-    case 'bad': return { cls: 'bad', ic: '✕', text: t('Not verified'), tip: t(SCAN_TIP) };
+    case 'ok': return { cls: 'ok', ic: VT_MARK, text: h.update ? t('Safe Update') : t('Safe'), tip: t('The store scanned this file for viruses and cleared it.') };
+    case 'wait': return { cls: 'wait', ic: '…', text: t('Checking'), tip: t('The store hasn\'t finished checking this file yet.') };
+    case 'minor': return { cls: 'warn', ic: '!', text: t('Minor Warning'), tip: t('One or two virus scanners found something in this file. That\'s often a false alarm.') };
+    case 'bad': return { cls: 'bad', ic: '✕', text: t('Virus Warning'), tip: t('The virus scan found something in this file.') };
     default: return { cls: 'none', ic: '–', text: t('Not Scanned'), tip: t(NOT_SCANNED_TIP) };
   }
 }
-async function askScan(h, key, force) {
+// The core's answer about one file, kept for the labels drawn with it. Null: the store doesn't have
+// the game (any more), so there's no label, whatever it said before. Undefined: it couldn't be asked,
+// and the label stays as it was.
+async function askScan(h, force) {
+  const key = scanKey(h);
   const ask = { id: h.id, tag: h.tag, file: h.file || null, sha256: h.sha256 || null, next: !!h.next, force };
-  const got = await invoke('scan_info', ask).catch(() => null);
-  if (!got || !got.check) return;
-  const was = S.scans[key];
-  S.scans[key] = got;
-  if (was && was.check === got.check && was.link === got.link) return;
+  const got = await invoke('scan_info', ask).catch(() => undefined);
+  if (got === undefined) return undefined;
+  const was = S.scans[key] || {};
+  if (got) S.scans[key] = got;
+  else delete S.scans[key];
+  if (got ? was.check !== got.check || was.link !== got.link : was.check) redrawScan(h, key);
+  return got;
+}
+function redrawScan(h, key) {
   for (const el of document.querySelectorAll(`[data-scan="${CSS.escape(key)}"]`)) el.outerHTML = scanPill(Object.assign({}, h, { plain: 'plain' in el.dataset, update: 'update' in el.dataset }));
   if (document.body.classList.contains('tv-on') && window.tvRefresh) window.tvRefresh();
 }
@@ -7199,11 +7226,73 @@ function scanPill(h) {
   const key = scanKey(h), info = scanInfo(h);
   const at = `data-scan="${esc(key)}"${h.plain ? ' data-plain' : ''}${h.update ? ' data-update' : ''}`;
   if (!info) return `<span ${at}></span>`;
-  const link = info.cls === 'ok' && !h.plain ? String(S.scans[key].link || '') : '';
+  const link = String(S.scans[key].link || '');
   const inner = `<i>${info.ic}</i>${esc(info.text)}`;
-  if (/^https:\/\//.test(link)) return `<button type="button" class="scan-pill ok" ${at} data-act="scan-report" data-url="${esc(link)}" title="${esc(t('Open the VirusTotal report'))}">${inner}</button>`;
-  const tip = info.cls === 'ok' ? t('Checked by the RecompStore team') : info.tip;
-  return `<span class="scan-pill ${info.cls}" ${at} title="${esc(tip)}">${inner}</span>`;
+  const opens = !h.plain && info.cls !== 'wait' && /^https:\/\//.test(link);
+  if (!opens) return `<span class="scan-pill ${info.cls}" ${at} title="${esc(info.tip)}">${inner}</span>`;
+  const tip = info.tip + '\n' + t('Open the VirusTotal report');
+  return `<button type="button" class="scan-pill ${info.cls}" ${at} data-act="scan-report" data-url="${esc(link)}" title="${esc(tip)}">${inner}</button>`;
+}
+// The answer an install goes by. The core keeps one for an hour, and one that wasn't final can have
+// turned red since, so that one is asked for again. When it can't be, the kept one counts.
+async function scanNow(h) {
+  const got = await askScan(h, false);
+  if (!got || !['wait', 'minor'].includes(got.check)) return got;
+  const now = await askScan(h, true);
+  return now === undefined ? got : now;
+}
+// The files with a Virus Warning the player chose to install anyway.
+const RED_AGREED = new Set();
+// Before a file (h, from nextFile) installs: one with a Virus Warning is asked about, once per file.
+// The core is asked first, as no label may have been drawn yet. When it can't say (no connection),
+// the install goes on. false: nothing installs. `still`: the player hasn't cancelled it meanwhile.
+async function redAgreed(h, still) {
+  const got = h.tag ? await scanNow(h) : null;
+  if (!still()) return false;
+  if (!got || got.check !== 'bad') return true;
+  const file = [h.id, h.tag, got.file, got.link].join('|');
+  if (RED_AGREED.has(file)) return true;
+  if (!(await askRed(h.id))) return false;
+  RED_AGREED.add(file);
+  return still();
+}
+// Runs what's still to be looked up or asked before the core hears of an install (`look`), which can
+// take a while when the site is slow. The game says Getting ready from the press on: a job only
+// this page knows (held), so there's nothing to pause and Cancel ends it here. false: nothing
+// installs, and the game is as it was before the press.
+async function readyFirst(id, look) {
+  const had = S.jobs[id];
+  // Pressed again while the first press is still being looked into.
+  if (had && had.held && had.phase === 'prepare') return false;
+  const job = { id, phase: 'prepare', held: true, had: S.updQ.includes(id) ? had : null, done: 0, total: 0, at: Date.now() };
+  S.jobs[id] = job;
+  render(true);
+  if (window.tvSoon) window.tvSoon();
+  // Not the same job anymore: cancelled meanwhile, or its game was uninstalled.
+  const still = () => S.jobs[id] === job;
+  let go = false;
+  try { go = await look(still); } finally { if (!go && still()) cancelDownload(id); }
+  if (!go || !still()) return false;
+  // It takes the place of an update of the game that waited its turn.
+  S.updQ = S.updQ.filter((x) => x !== id);
+  return true;
+}
+async function askRed(id) {
+  const title = t('This File Has a Virus Warning');
+  // Which game it's about: Update All can ask for several, one after the other.
+  const name = esc((byId(id) || S.library[id] || { name: id }).name);
+  const why = esc(t('The virus scan found something in this file. It can be a false alarm, but only install it if you trust its developer.'));
+  const tvHead = `<h3>${esc(title)}</h3><p class="tv-sreq-p"><b>${name}</b></p><p class="tv-sreq-p">${why}</p>`;
+  const buttons = [{ label: t('Cancel'), icon: 'chevL', v: null, main: true }, { label: t('Install Anyway'), icon: 'down', v: 'go' }];
+  return (await ask(title, `<p><b>${name}</b></p><p>${why}</p>`, buttons, false, tvHead)) === 'go';
+}
+// Of these updates, the ones with a Virus Warning: they never install by themselves.
+async function redUpdates(ids) {
+  const red = await Promise.all(ids.map(async (id) => {
+    const got = await scanNow(nextFile(id, S.updates[id]));
+    return got && got.check === 'bad';
+  }));
+  return new Set(ids.filter((id, i) => red[i]));
 }
 // A Completed row's way to its patch notes: a quiet "i", so the list stays calm.
 const INFO_I = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
@@ -8924,7 +9013,12 @@ async function checkUpdates(loud, byButton, asked = loud) {
   // that's being uninstalled or set up (the core turns that down: the next check updates it).
   // Nor with no window: a shortcut started the launcher only to play, so an update would take the PC
   // from the game and be cut off when the launcher closes with it.
-  const auto = S.noWindow ? [] : Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !needsFiles.has(id) && !badVersion(byId(id), S.updates[id]));
+  // Nor to a file with a Virus Warning: that's the player's to decide, with the update's button.
+  // Only the ones looked at here can start: one the player let update again meanwhile waits.
+  const looked = S.noWindow ? [] : Object.keys(S.updates).filter((id) => autoUpdates(id));
+  const red = await redUpdates(looked);
+  if (S.updBasis !== checked) return 'stale';
+  const auto = looked.filter((id) => S.updates[id] && autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !needsFiles.has(id) && !badVersion(byId(id), S.updates[id]) && !red.has(id));
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));
@@ -9982,6 +10076,8 @@ function sayUninstalled(g, r, del) {
 async function uninstallNow(id, del, keep) {
   const g = S.library[id];
   if (!g || S.uninstalling.has(id)) return null;
+  // An update the core doesn't have yet would install the game again once it's gone.
+  if ((S.jobs[id] || {}).held) leaveLine(id);
   S.uninstalling.add(id);
   render(true);
   let r = {};
@@ -10197,13 +10293,18 @@ async function startInstall(id, dir, tag, anyway, asked) {
       [{ label: t('Keep My Version'), icon: 'chevL', v: null, main: true }, { label: t('Update Anyway'), icon: 'down', v: 'go' }], false, tvHead);
     if (v !== 'go') return;
   }
-  // Android: the launcher must be allowed to install apps before anything downloads. Android's page
-  // for it is offered, and the install carries on by itself once the player comes back allowed.
-  if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return;
-  if (!(await clearNewerApk(id, tag))) return;
+  const coming = installFile(id, tag);
+  const ready = await readyFirst(id, async (still) => {
+    if (!(await redAgreed(coming, still))) return false;
+    // Android: the launcher must be allowed to install apps before anything downloads. Android's page
+    // for it is offered, and the install carries on by itself once the player comes back allowed.
+    if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return false;
+    return clearNewerApk(id, tag, still);
+  });
+  if (!ready) return;
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
-  dlArgs(id, { id, dir: dir || null, tag: tag || null }, updating);
+  dlArgs(id, { id, dir: dir || null, tag: tag || null }, updating, coming);
   try { await invoke('install', { id, dir: dir || null, tag: tag || null }); } catch (err) { delete S.jobs[id]; fail(err); render(true); }
 }
 // An update to the version the update check found (S.updates), by name: an install with no
@@ -10243,11 +10344,15 @@ function updateAllGames() {
   return ids;
 }
 // What each download was started with, so Resume and Try again go on with the same version and folder.
+// coming: the file it gets, as scanNow asks about it.
 // update: the version on offer when this is that update, '' for a version or a build the player picked.
-function dlArgs(id, args, update = '') { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
-// Carries on a paused download from where it stopped (the part file is still there).
-function resumeDl(id) {
+function dlArgs(id, args, update, coming) { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; (S.dlFile = S.dlFile || {})[id] = coming; }
+// Carries on a paused download from where it stopped (the part file is still there). Its file can have
+// turned red since it was started: a No leaves it paused.
+async function resumeDl(id) {
   const args = (S.dlArgs || {})[id] || { id, dir: null, tag: null };
+  const coming = (S.dlFile || {})[id] || installFile(id, args.tag);
+  if (!(await readyFirst(id, (still) => redAgreed(coming, still)))) return;
   if (S.paused) delete S.paused[id];
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
@@ -10315,11 +10420,13 @@ const twoBuilds = (id) => {
 };
 // The question an install on Linux asks: "PICK_BUILD|<release>|<the Linux file>|<the Windows file>".
 const askedBuilds = (msg) => { const [, tag, linux, windows] = String(msg).split('|'); return { tag, linux, windows }; };
-// How the store checked one of the two builds, beside its name. With no release named yet (a first
+// One of the two builds, as scanPill and redAgreed ask about it. With no release named yet (a first
 // install), it's the one the store let out.
+function buildFile(id, tag, file) {
+  return tag ? nextFile(id, tag, { file }) : relFile(byId(id) || { id }, { file });
+}
 function buildPill(id, tag, file) {
-  const more = { file, plain: true };
-  return scanPill(tag ? nextFile(id, tag, more) : relFile(byId(id) || { id }, more));
+  return scanPill(Object.assign(buildFile(id, tag, file), { plain: true }));
 }
 // The Linux build or the Windows one through Proton, for a release with both. Never a list of its
 // files: each system has one, and the core picks it.
@@ -10332,11 +10439,13 @@ function pickBuild(id, builds) {
   const dir = g ? null : was.dir || null;
   // The release the files are from, which can be an older one than the newest.
   const from = builds.tag || tag;
-  const go = (system) => {
+  const go = async (system) => {
+    const coming = buildFile(id, from, builds[system]);
+    if (!(await readyFirst(id, (still) => redAgreed(coming, still)))) return;
     const args = { id, dir, tag, system };
     S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
     render(true);
-    dlArgs(id, args);
+    dlArgs(id, args, '', coming);
     invoke('install', args).catch((e) => { delete S.jobs[id]; fail(e); render(true); });
   };
   // The one it has now is lit, else the Linux one, the usual pick.

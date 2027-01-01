@@ -113,7 +113,7 @@ function gameCheck(answer) {
     invoke: async () => (answer instanceof Error ? Promise.reject(answer) : { updates: answer, needs_files: [] }),
     document: { body: { classList: { contains: () => false } } },
     holdUpdates() {}, renderSide() {}, checkModUpdates() {}, render() {}, toast: (m) => toasts.push(m), async loadCatalog() {}, anotherList: () => false, async loadEasy() {},
-    updatingLine: () => 'updating', readyLine: () => 'ready', badVersion: () => false,
+    updatingLine: () => 'updating', readyLine: () => 'ready', redUpdates: async () => new Set(), badVersion: () => false,
     byId: (id) => ({ id }), parentId: (id) => id, autoUpdates: () => false, updateGame() {},
     fail: (e) => toasts.push('error ' + e.message),
   });

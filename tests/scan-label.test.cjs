@@ -37,13 +37,26 @@ test('a file the store never scanned says so, with no report and no warning', as
   const html = await page(() => ({ check: 'none', link: '' })).label({ id: 'g', tag: 'v1', file: 'other.zip', sha256: 'bb' });
   assert.match(html, /class="scan-pill none"/);
   assert.match(html, /Not Scanned/);
-  assert.doesNotMatch(html, /Safe|scan-report|Not verified/);
+  assert.doesNotMatch(html, /Safe|scan-report|Warning/);
 });
 
-test('a bad file is Not verified', async () => {
+test('a bad file has a Virus Warning, which opens its report', async () => {
   const html = await page(() => ({ check: 'bad', link: REPORT })).label({ id: 'g', tag: 'v1', file: 'g.zip', sha256: 'aa' });
-  assert.match(html, /scan-pill bad.*Not verified/);
-  assert.doesNotMatch(html, /scan-report/);
+  assert.match(html, /^<button[^>]*class="scan-pill bad"[^>]*data-act="scan-report"[^]*Virus Warning/);
+});
+
+test('a file with something minor in it has a Minor Warning, which opens its report', async () => {
+  const html = await page(() => ({ check: 'minor', link: REPORT })).label({ id: 'g', tag: 'v1', file: 'g.zip', sha256: 'aa' });
+  assert.match(html, /^<button[^>]*class="scan-pill warn"[^>]*data-act="scan-report"[^]*Minor Warning/);
+});
+
+test('each label has a tip of its own', async () => {
+  const tip = async (check) => (await page(() => ({ check, link: '' })).label({ id: 'g', tag: 'v1', file: 'g.zip' })).match(/title="([^"]*)"/)[1];
+  assert.equal(await tip('ok'), 'The store scanned this file for viruses and cleared it.');
+  assert.equal(await tip('wait'), 'The store hasn\'t finished checking this file yet.');
+  assert.equal(await tip('minor'), 'One or two virus scanners found something in this file. That\'s often a false alarm.');
+  assert.equal(await tip('bad'), 'The virus scan found something in this file.');
+  assert.equal(await tip('none'), 'The store hasn\'t scanned this file. That doesn\'t mean anything is wrong with it.');
 });
 
 test('a file still being checked is Checking', async () => {
@@ -53,6 +66,36 @@ test('a file still being checked is Checking', async () => {
 test('with nobody to ask there is no label, and never a Safe one', async () => {
   const html = await page(() => { throw new Error('offline'); }).label({ id: 'g', tag: 'v1', file: 'g.zip' });
   assert.equal(html.replace(/ data-scan="[^"]*"/, ''), '<span></span>');
+});
+
+// The label after SCAN_AGAIN has passed, when it's asked about once more.
+async function labelLater(c, h) {
+  await c.label(h);
+  c.run('scanAsk.clear()');
+  return c.label(h);
+}
+
+test('a game the store took down loses its Safe', async () => {
+  const answers = [{ check: 'ok', link: '' }, null];
+  const html = await labelLater(page(() => answers.shift()), { id: 'g', tag: 'v1', file: 'g.zip' });
+  assert.doesNotMatch(html, /scan-pill/);
+});
+
+test('a label stays when it can\'t be asked about again', async () => {
+  const answers = [() => ({ check: 'ok', link: '' }), () => { throw new Error('offline'); }];
+  const html = await labelLater(page(() => answers.shift()()), { id: 'g', tag: 'v1', file: 'g.zip' });
+  assert.match(html, /Safe/);
+});
+
+test('only an answer that can change any moment is asked for past the core\'s kept one', async () => {
+  const forced = async (check) => {
+    const c = page(() => ({ check, link: '' }));
+    await labelLater(c, { id: 'g', tag: 'v1', file: 'g.zip' });
+    return c.asked.map((a) => a.force);
+  };
+  assert.deepEqual(await forced('wait'), [false, true]);
+  assert.deepEqual(await forced('minor'), [false, true]);
+  assert.deepEqual(await forced('ok'), [false, false]);
 });
 
 test('an update\'s scanned file is a Safe Update', async () => {
@@ -66,6 +109,19 @@ test('the update of one game of a pack is asked about as the pack, from the buil
   assert.match(await c.label(c.run("nextFile('p--one', 'v2', { update: true })")), /Safe Update/);
   assert.equal(c.asked[0].id, 'p');
   assert.equal(c.run("nextFile('p--one', 'v2').had"), 'p-linux.zip');
+});
+
+test('an installed game of a pack asks about the file as its pack\'s', async () => {
+  const c = page(() => ({ check: 'ok', link: '' }), { 'p--one': { id: 'p--one', tag: 'v1', asset: 'p.zip', sha256: 'aa' } });
+  c.S.subs = { 'p--one': { rid: 'p', game: { id: 'one' } } };
+  assert.match(await c.label(c.run("haveFile(S.library['p--one'])")), /Safe/);
+  assert.equal(c.asked[0].id, 'p');
+});
+
+test('a game from the player\'s own file never takes its program\'s label', async () => {
+  const c = page((a) => (a.id === 'p' ? { check: 'ok', link: '' } : null), { 'p--mine': { id: 'p--mine', tag: 'v1', asset: 'p.zip' } });
+  c.S.subs = { 'p--mine': { rid: 'p', game: { id: 'mine', file: 'C:/mine.z64' } } };
+  assert.doesNotMatch(await c.label(c.run("haveFile(S.library['p--mine'])")), /scan-pill/);
 });
 
 test('inside a row that is pressed as a whole the label is no button', async () => {

@@ -168,6 +168,9 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Net(String),
+    /// The site answered that it doesn't have this (404).
+    #[error("{0}")]
+    NotThere(String),
     #[error("{0}")]
     Json(#[from] serde_json::Error),
 }
@@ -1439,23 +1442,28 @@ async fn ig_view(st: State<'_, App>, id: String, variant: String, round: u64) ->
     Ok(())
 }
 
-/// How the store checked one exact file of a release: `{check, link}` (see scans.rs), for the label
-/// beside it everywhere. `file` and `sha256`: the file the player has, as its record says. With
-/// `next`, the file an install of that release would get (or `file`, the Linux or the Windows build
-/// to choose from), looked up in the release itself. An error when it can't be told (offline with nothing
-/// kept): the window shows no label then.
+/// How the store checked one exact file of a release: `{check, link, file}` (see scans.rs), for the
+/// label beside it everywhere, with the name of the file it's about. `file` and `sha256`: the file
+/// the player has, as its record says. With `next`, the file an install of that release would get (or
+/// `file`, the Linux or the Windows build to choose from), looked up in the release itself. None when
+/// the store doesn't have the recomp (any more): the window shows no label then, whatever it said
+/// before. An error when it can't be told (offline with nothing kept): the window leaves the label as
+/// it was.
 #[tauri::command]
-async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<String>, sha256: Option<String>, next: Option<bool>, force: Option<bool>) -> Res<Value> {
-    let said = |v: scans::Verdict, link: String| json!({ "check": v.word(), "link": link });
+async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<String>, sha256: Option<String>, next: Option<bool>, force: Option<bool>) -> Res<Option<Value>> {
+    let said = |v: scans::Verdict, link: String, file: String| Ok(Some(json!({ "check": v.word(), "link": link, "file": file })));
     // Off the async side: the first look after a new list reads the whole file.
     let (dir, wanted) = (st.dir.clone(), id.clone());
     let entry = tokio::task::spawn_blocking(move || cached_entry(&dir, &wanted)).await.unwrap_or_default();
+    if catalog::taken_down(&entry) {
+        return Ok(None);
+    }
+    let (mut name, mut sha) = (file.unwrap_or_default(), sha256.unwrap_or_default());
     // Added by the player from a link: the store doesn't know it, so there's nothing to ask.
     if entry.get("custom").and_then(Value::as_bool).unwrap_or(false) {
-        return Ok(said(scans::Verdict::None, String::new()));
+        return said(scans::Verdict::None, String::new(), name);
     }
-    let scan = catalog::scan(&st.http, &st.dir, &id, &tag, force.unwrap_or(false)).await?.data;
-    let (mut name, mut sha) = (file.unwrap_or_default(), sha256.unwrap_or_default());
+    let Some(scan) = catalog::scan(&st.http, &st.dir, &id, &tag, force.unwrap_or(false)).await? else { return Ok(None) };
     if next.unwrap_or(false) {
         let named = Some(name.as_str()).filter(|n| !n.is_empty());
         let coming = next_file(&st, &entry, &id, &tag, named).await;
@@ -1469,7 +1477,7 @@ async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<Str
     // The list's `files` are its own release's.
     let listed = entry.get("files").filter(|_| catalog_tag(&entry).is_some_and(|t| same_tag(&t, &tag)));
     let (verdict, link) = scans::check(&scan, listed, &name, &sha);
-    Ok(said(verdict, link))
+    said(verdict, link, name)
 }
 
 /// The file an install of the release `tag` would download, or the one named `file` in it. Read
@@ -1483,10 +1491,8 @@ async fn next_file(st: &App, entry: &Value, id: &str, tag: &str, file: Option<&s
             let f = catalog::releases(&st.http, &st.dir, repo, false).await?;
             let offline = f.offline;
             let mut rels = serde_json::from_value(f.data)?;
-            // The store's release can be older than the list, as for an install.
-            if let Some(t) = catalog_tag_for(entry, os_for(st, entry, id)).filter(|t| same_tag(t, tag)) {
-                catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, offline, false).await?;
-            }
+            // It can be older than the list, as for an install (Go Back, or the store's own release).
+            catalog::find_release(&st.http, &st.dir, repo, &mut rels, tag, offline, false).await?;
             rels
         }
     };
@@ -2962,6 +2968,14 @@ async fn fs_paste(from: String, to_dir: String, cut: bool) -> Res<String> {
     Ok(to.to_string_lossy().into())
 }
 
+/// The games among a folder's entries. A game folder is read by its default.xex.
+fn games_in(listing: &files::Listing) -> Vec<roms::RomFile> {
+    let marked = listing.entries.iter().filter(|e| ["disc", "rom", "game"].contains(&e.kind.as_str())).take(400);
+    marked
+        .filter_map(|e| if e.kind == "game" { roms::identify(&roms::folder_xex(&e.path)?, 0) } else { roms::identify(&e.path, e.size) })
+        .collect()
+}
+
 /// What's in a folder, with the games in it that have recomps marked.
 #[tauri::command]
 async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
@@ -2972,15 +2986,8 @@ async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
     };
     tauri::async_runtime::spawn_blocking(move || {
         let listing = files::list(Path::new(&path));
-        let found: Vec<roms::RomFile> = listing
-            .entries
-            .iter()
-            .filter(|e| ["disc", "rom", "game"].contains(&e.kind.as_str()))
-            .take(400)
-            .filter_map(|e| if e.kind == "game" { roms::identify(&e.path.join("default.xex"), 0) } else { roms::identify(&e.path, e.size) })
-            .collect();
         // A disc set's .m3u and the .cue files it lists sit side by side: the set is one game.
-        let found = roms::fold_sets(found);
+        let found = roms::fold_sets(games_in(&listing));
         let mut games = HashMap::new();
         if !found.is_empty() {
             for (id, r) in copies_for(&cat, &found, &installed, proton) {
@@ -6654,10 +6661,65 @@ mod win_job {
         SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const std::ffi::c_void, size)
     }
 
-    /// Whether a process is still in the job: one the step started and left running, after the
-    /// step itself ended.
+    /// Whether a program is still running in the job: one the step started and left running, after
+    /// the step itself ended.
     pub fn has_processes(job: &Job) -> bool {
-        accounting(job).is_some_and(|info| info.ActiveProcesses > 0)
+        one_runs(|| process_ids(job), still_runs).unwrap_or_else(|| accounting(job).is_some_and(|info| info.ActiveProcesses > 0))
+    }
+
+    /// Whether one of the processes listed runs. Listed again until no new one is in it: one that ended
+    /// while it was looked at can have started the next, as a build goes from program to program. None
+    /// when there's no list.
+    fn one_runs(list: impl Fn() -> Option<Vec<u32>>, runs: impl Fn(u32) -> bool) -> Option<bool> {
+        let mut seen = std::collections::HashSet::new();
+        loop {
+            let new: Vec<u32> = list()?.into_iter().filter(|pid| seen.insert(*pid)).collect();
+            if new.is_empty() {
+                return Some(false);
+            }
+            if new.into_iter().any(&runs) {
+                return Some(true);
+            }
+        }
+    }
+
+    /// Whether this process of the job is a program that still runs. A job counts two that aren't, for
+    /// a moment after the step ended: one that has ended already, and the console host Windows starts
+    /// beside a console program, which closes after it.
+    fn still_runs(pid: u32) -> bool {
+        use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, STILL_ACTIVE};
+        use windows::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        let process = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+            Ok(process) => process,
+            // No process has this ID anymore. Any other error is about one that's there.
+            Err(e) => return e.code() != ERROR_INVALID_PARAMETER.to_hresult(),
+        };
+        // The name first: an ended process has none, and its exit code then says it ended.
+        let file = crate::win::process_file_of(process);
+        let mut code = 0;
+        let known = unsafe { GetExitCodeProcess(process, &mut code) }.is_ok();
+        unsafe {
+            let _ = CloseHandle(process);
+        }
+        let ended = known && code != STILL_ACTIVE.0 as u32;
+        let console_host = file.is_some_and(|f| f.file_name().is_some_and(|n| n.eq_ignore_ascii_case("conhost.exe")));
+        !ended && !console_host
+    }
+
+    /// The IDs of the processes in the job. None when Windows doesn't say, or there are more than fit.
+    fn process_ids(job: &Job) -> Option<Vec<u32>> {
+        use windows::Win32::System::JobObjects::{JobObjectBasicProcessIdList, QueryInformationJobObject};
+        /// JOBOBJECT_BASIC_PROCESS_ID_LIST, with room for more than its one ID.
+        #[repr(C)]
+        struct Ids {
+            assigned: u32,
+            listed: u32,
+            ids: [usize; 256],
+        }
+        let mut list = Ids { assigned: 0, listed: 0, ids: [0; 256] };
+        let size = std::mem::size_of::<Ids>() as u32;
+        unsafe { QueryInformationJobObject(Some(job.0), JobObjectBasicProcessIdList, &mut list as *mut _ as *mut std::ffi::c_void, size, None) }.ok()?;
+        Some(list.ids.iter().take(list.listed as usize).map(|id| *id as u32).collect())
     }
 
     /// The CPU time every process in the job has used so far, ended ones too (in 100 ns ticks): when
@@ -6708,6 +6770,46 @@ mod win_job {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
             step.try_wait().unwrap().is_some()
+        }
+
+        /// A step in its job that has just ended, started without a window as run_prepare does:
+        /// Windows starts a console host beside it. It waits for its input to close first, so it does
+        /// nothing before it's in the job.
+        fn ended_step(line: &str) -> super::Job {
+            use std::os::windows::process::CommandExt;
+            let line = format!("set /p go= & {line}");
+            let mut step = std::process::Command::new("cmd").args(["/c", &line]).stdin(std::process::Stdio::piped()).creation_flags(0x0800_0000).spawn().unwrap();
+            let job = super::kill_on_close(&step).expect("a job");
+            drop(step.stdin.take());
+            step.wait().unwrap();
+            job
+        }
+
+        /// The first ends while it's looked at, and has just started the second.
+        #[test]
+        fn a_program_started_while_the_job_is_looked_at_is_counted() {
+            let looks = std::cell::Cell::new(0);
+            let list = || {
+                looks.set(looks.get() + 1);
+                Some(if looks.get() == 1 { vec![1] } else { vec![2] })
+            };
+            assert_eq!(super::one_runs(list, |pid| pid == 2), Some(true));
+        }
+
+        /// Many times: whether the console host is still there when it's asked is chance.
+        #[test]
+        fn a_console_host_closing_after_the_step_isnt_left_running() {
+            for _ in 0..20 {
+                assert!(!super::has_processes(&ended_step("exit 0")));
+            }
+        }
+
+        #[test]
+        fn a_console_program_the_step_left_running_is_counted() {
+            let job = ended_step("start /b ping -n 30 127.0.0.1 >nul");
+            let counted = super::has_processes(&job);
+            super::end_all(&job);
+            assert!(counted);
         }
 
         /// The launcher gone (Windows closes its handle to the job, nothing let go): the step ends.
@@ -22838,6 +22940,16 @@ mod beta54_tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn the_file_browser_reads_a_game_folder_with_a_capitalized_xex() {
+        let d = tmp("browser-xex");
+        std::fs::create_dir_all(d.join("Hopper")).unwrap();
+        std::fs::write(d.join("Hopper/Default.xex"), b"x").unwrap();
+        let found = games_in(&files::list(&d));
+        assert_eq!(found.iter().map(|g| (g.path.clone(), g.system.as_str())).collect::<Vec<_>>(), vec![(d.join("Hopper"), "x360")]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
