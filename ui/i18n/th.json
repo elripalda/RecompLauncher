@@ -981,6 +981,8 @@
  "Places": "ตำแหน่ง",
  "Platformers": "แพลตฟอร์ม",
  "Play": "เล่น",
+ "Run": "เปิด",
+ "Run {name}": "เปิด {name}",
  "Play Windows recomps with Proton": "เล่น Recomp สำหรับ Windows ผ่าน Proton",
  "Play Without the Look": "เล่นโดยไม่ใช้สไตล์ภาพ",
  "Play another version": "เล่นเวอร์ชันอื่น",

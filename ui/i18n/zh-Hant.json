@@ -981,6 +981,8 @@
  "Places": "位置",
  "Platformers": "平台跳躍",
  "Play": "開始遊戲",
+ "Run": "執行",
+ "Run {name}": "執行 {name}",
  "Play Windows recomps with Proton": "用 Proton 玩 Windows 版重製",
  "Play Without the Look": "不用畫面風格開始遊戲",
  "Play another version": "玩另一個版本",

@@ -1999,6 +1999,8 @@
  "Plain": "Απλό",
  "Platformers": "Platformers",
  "Play": "Παίξε",
+ "Run": "Εκκίνηση",
+ "Run {name}": "Εκκίνηση: {name}",
  "Play Both": "Παίξε και τα δύο",
  "Play It From Where It Is": "Παίξε το από εκεί που είναι",
  "Play Starts This One": "Το Παίξε ξεκινά αυτό",
