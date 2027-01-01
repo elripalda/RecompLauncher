@@ -221,6 +221,15 @@ pub fn hide_files(text: &str, places: &[PathBuf]) -> String {
     out
 }
 
+/// As hide_files, for the files a program's setup asks for, like a BIOS. Their bare names stay: they
+/// are often everyday words ("bios"), and a log without those can't be read.
+pub fn hide_setup_files(text: &str, files: &[PathBuf]) -> String {
+    let paths = files.iter().filter_map(|f| path_look(f));
+    let names = files.iter().filter(|f| f.extension().is_some()).filter_map(|f| name_look(f));
+    let looks: Vec<String> = paths.chain(names).collect();
+    looks.iter().fold(text.to_string(), hide)
+}
+
 fn plain_form(text: &str) -> String {
     text.to_lowercase().replace("%20", " ")
 }
@@ -608,6 +617,18 @@ mod tests {
 
     fn hidden(text: &str, file: &str) -> String {
         hide_files(text, &[file.into()])
+    }
+
+    #[test]
+    fn a_setup_files_path_and_name_are_hidden_but_not_the_word() {
+        let said = hide_setup_files("bios: /home/me/dumps/bios.bin, bios.bin is fine", &["/home/me/dumps/bios.bin".into()]);
+        assert_eq!(said, format!("bios: {HIDDEN}, {HIDDEN} is fine"));
+    }
+
+    #[test]
+    fn a_setup_folder_is_hidden_by_its_path_only() {
+        let said = hide_setup_files("firmware from /home/me/firmware", &["/home/me/firmware".into()]);
+        assert_eq!(said, format!("firmware from {HIDDEN}"));
     }
 
     #[test]

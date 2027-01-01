@@ -324,6 +324,11 @@ impl Installed {
         self.mode == SetupMode::Own
     }
 
+    /// It's the program a plugin brings, like an emulator, not a game.
+    pub fn is_program(&self) -> bool {
+        self.added_by.as_ref().is_some_and(|by| by.kind.is_some())
+    }
+
     /// Its plugin says `no_reports`: nothing asks the player to report a problem with it.
     pub fn no_reports(&self) -> bool {
         self.added_by.as_ref().is_some_and(|by| by.no_reports)

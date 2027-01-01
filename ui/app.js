@@ -337,7 +337,8 @@ const hasSettings = (id) => { const su = S.setup[id]; return !!su && su !== 'loa
 // One just installed isn't either while its status is read (justInstalled): its button would say Play
 // first, on whichever page is drawn before that.
 const justInstalled = (id) => !!(S.justIn || {})[parentId(id)] && (S.setup[id] === undefined || S.setup[id] === 'loading');
-const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(parentId(id)) && (st ? !st.ready && !st.changed : justInstalled(id)); };
+// A game added to an emulator still says Play: it's the emulator that isn't set up ("program").
+const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(parentId(id)) && (st ? !st.ready && !st.changed && st.reason !== 'program' : justInstalled(id)); };
 // A new release came in since it was set up: its setup step runs again before it plays, and only that
 // step knows if there's anything to build. Play stays Play, and runs the step on the way (finishUpdate,
 // update-build.js).
@@ -1941,7 +1942,7 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
   // A program that plays files of the player's: its page is where they're added.
   const newer = size === 'big' && typeof programUpdate === 'function' ? extra(programUpdate(a.id)) : '';
-  const add = newer + (size === 'big' && takesGames(a.id) ? extra(b('', 'add-games', esc(t('Add Games')), PLUS)) : '');
+  const add = newer + (size === 'big' && takesGames(a.id) && !easyNotReady(a.id) ? extra(b('', 'add-games', esc(t('Add Games')), PLUS)) : '');
   const play = (cls, word) => `<button type="button" class="btn ${size} ${cls} starts" data-act="play" data-id="${id}"${startingAttrs(a.id)}>${playInside(PLAY, word)}</button>`;
   // A release that carries several games (a pack): each game sets up and plays from its own page, so
   // on the release's page the main button picks one of them, and says the pack is installed (its
@@ -2255,8 +2256,10 @@ function readyRows(a) {
   const selfRun = !!(su && su.own_program);
   // While it builds, its copy and other files are in use: asking for them then only reads as missing.
   const building = status(a) === 'settingup' || buildWaits(id);
-  // Only ask for the copy when the launcher can hand it to the game, and not while it builds.
-  const askCopy = !selfRun && !building && feedsCopy(a);
+  // Only ask for files when the launcher can hand them to the game, and not while it builds.
+  const askFiles = !selfRun && !building && feedsCopy(a);
+  // A program a plugin brings has files of its own, but no copy of a game.
+  const askCopy = askFiles && !(su && su.program);
   const cs = su && su.needs ? copyState(id, su) : null;
   // Set up without a copy to show: built from the copy (it plays without it).
   const st = setupStatus(id);
@@ -2275,8 +2278,8 @@ function readyRows(a) {
       d: !own && played ? t('Set up the first time you played') : '', html: own ? copyLine(id) : played ? '' : missLine(id),
       todo: !own && !played, fix: '' });
   }
-  if (su && su.needs && askCopy) rows.push(...otherFileRows(su));
-  if (st && st.detail === 'cut' && askCopy) rows.push(cutRow());
+  if (su && su.needs && askFiles) rows.push(...otherFileRows(su));
+  if (st && st.detail === 'cut' && askFiles) rows.push(cutRow());
   return rows;
 }
 // How many of those rows are still a thing to do, for the desktop's card and Big Picture's page. A
@@ -3519,7 +3522,8 @@ function libChips() {
     chip('update', esc(t('Update ready')), tabUpdates().length),
     // One for each tile the filter shows: the versions of one game share a tile.
     chip('ready', esc(t('Ready to play')), gameCount(readyGames().map(libApp))),
-    chip('setup', esc(t('Needs your copy')), recs.filter(needsCopySetup).length),
+    // A plugin's emulators need files of their own, never a copy of a game.
+    chip('setup', esc(t(libTabKind(S.lib.tab) ? 'Easy Setup' : 'Needs your copy')), recs.filter(needsCopySetup).length),
     chip('fav', STAR + esc(t('Favorites')), favs().filter((id) => inLibTab(id, S.lib.tab)).length),
     chip('saved', esc(t('Not Installed')), nsaved),
     chip('plug', esc(t('From Plugins')), plugRecs().length),
@@ -5037,6 +5041,7 @@ async function setupModal(id) {
   closeEditionPage();
   if (S.setup[id] === undefined || S.setup[id] === 'loading') await loadSetup(id);
   const su = S.setup[id];
+  if (su && su.status && su.status.reason === 'program') return setupModal(parentId(id));
   if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
   closeSetup(true);
   // Every game's files, whatever its profile asks for, are chosen in the same steps (setup-steps.js).
@@ -5888,9 +5893,9 @@ function suDraw() {
       <div class="su-bar"><i style="width:${whole}%"></i></div>`;
   } else if (SU.stage === 'ready') {
     const r = SU.result || {};
-    right = `<span class="su-ok${r.verified ? '' : ' plain'}">${CHECK}${esc(r.text || t('Checked'))}</span><h2 style="font-size:32px">${esc(t('Ready to play'))}</h2>
-      <p>${esc(tf('{name} is set up with your copy. Change how it looks and runs any time in its settings.', { name: a.name }))}</p>
-      <div class="picks" style="margin-top:auto"><button type="button" class="btn main big" data-su="play">${PLAY}${esc(t('Play'))}</button><button type="button" class="btn big" data-su="settings">${esc(t('Settings'))}</button></div>`;
+    right = `<span class="su-ok${r.verified ? '' : ' plain'}">${CHECK}${esc(r.text || t('Checked'))}</span><h2 style="font-size:32px">${esc(isProgram(SU.id) ? t('You\'re all set') : t('Ready to play'))}</h2>
+      <p>${esc(setUpText(SU.id, a.name))}</p>
+      <div class="picks" style="margin-top:auto"><button type="button" class="btn main big" data-su="play">${PLAY}${esc(playWord(SU.id))}</button><button type="button" class="btn big" data-su="settings">${esc(t('Settings'))}</button></div>`;
   } else if (SU.stage === 'wrong') {
     const w = SU.wrong || {};
     right = `<span class="kick">${esc(t('Easy Setup'))} · ${esc(a.name)}</span><h2>${esc(t('This Looks Like Another Copy'))}</h2><p class="su-err">${esc(tf('Your copy reads as {found}. This recomp is made for {want}.', { found: w.found || '', want: (w.want || []).join(', ') }))}</p>
@@ -5993,10 +5998,10 @@ function settingsTab(a) {
     ${su.needs ? (() => {
       // A game built from a copy that's gone since plays without it: said, and picking a copy is
       // only for building it again (not the main button).
-      const gone = copyNotNeeded(id), have = su.copy || gone;
-      const sub = su.copy ? su.copy : gone ? copyGoneText(id) : su.needs;
-      const label = su.copy ? ((su.prepare_options || []).length ? t('Setup Options') : t('Change')) : gone ? t('Change') : t('Insert it');
-      return `<div class="card"><div class="set-row"><div class="k"><b>${esc(t('Your copy of the game'))}</b><span>${esc(sub)}</span></div><button type="button" class="btn${have ? '' : ' main'}" data-act="setup" data-id="${esc(id)}">${esc(label)}</button></div>${spareRow(id, su)}</div>`;
+      const gone = copyNotNeeded(id), have = su.copy || gone || (su.program && su.status.ready);
+      const sub = su.copy ? su.copy : gone ? copyGoneText(id) : su.program ? t('Choose the files it needs') : su.needs;
+      const label = su.copy ? ((su.prepare_options || []).length ? t('Setup Options') : t('Change')) : have ? t('Change') : t('Insert it');
+      return `<div class="card"><div class="set-row"><div class="k"><b>${esc(su.program ? t('Files') : t('Your copy of the game'))}</b><span>${esc(sub)}</span></div><button type="button" class="btn${have ? '' : ' main'}" data-act="setup" data-id="${esc(id)}">${esc(label)}</button></div>${spareRow(id, su)}</div>`;
     })() : ''}
     ${su.settings.length ? `<div class="card"><div class="card-h"><h3>${esc(t('How it runs'))}</h3><span>${esc(t('Saved in the game\'s own settings'))}</span></div>
       ${gameSettingRows(id, su, seg)}</div>` : ''}
@@ -9918,7 +9923,7 @@ function gameMenu(id) {
       { act: 'customize', id, label: t('Edit Name and Artwork…'), icon: 'shot' },
       ...(x && x.custom ? [{ act: 'edit-info', id, label: t('Edit Game Info…'), icon: 'page' }] : []),
       ...(canSetUpAgain(id) ? [{ act: 'setup', id, label: t('Setup Options…'), icon: 'disc', dot: newOpts }] : []),
-      ...(takesGames(id) ? [{ act: 'add-games', id, label: t('Add Games'), icon: 'plus' }] : []),
+      ...(takesGames(id) && !easyNotReady(id) ? [{ act: 'add-games', id, label: t('Add Games'), icon: 'plus' }] : []),
       ...(g.added ? [{ act: 'game-file', id, label: t('Pick Its File Again'), icon: 'page' }] : []),
       ...(changeEditionOk(id) ? [{ act: 'edition', id, label: t('Change Edition…'), icon: 'swap' }] : []),
       { label: t('Add To'), icon: 'plus', sub: [

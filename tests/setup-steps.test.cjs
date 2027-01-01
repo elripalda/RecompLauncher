@@ -15,6 +15,22 @@ test('a game that needs one file and nothing else is one page', () => {
   assert.ok(m.blocked);
 });
 
+// The files a plugin's emulator asks for.
+const bios = (x) => Object.assign({ id: 'bios', label: 'BIOS', role: 'other', file: true, active: true, path: null }, x);
+const emulator = (...inputs) => ({ program: true, needs: 'Files', kind: '', inputs, prepare_options: [] });
+
+test('an emulator is asked for its files, not for a copy of a game', () => {
+  const html = context().stepsView('emu', emulator(bios()), {}, { name: 'Emu' });
+  assert.match(html, /<h2>Choose the files it needs<\/h2>/);
+  assert.doesNotMatch(html, /copy|Play/);
+});
+
+test('an emulator with optional files only has one page, and nothing holds it back', () => {
+  const m = context().stepsModel('emu', emulator(bios({ optional: true })), {});
+  assert.equal(ids(m), 'addons');
+  assert.equal(m.blocked, false);
+});
+
 test('steps with nothing in them are left out: Discs, Add-ons, Extras only when there is something', () => {
   const c = context();
   const su = { needs: 'x', kind: '', inputs: [disc(1), disc(2), dlc('dreams'), { id: 'dlss', label: 'NVIDIA DLSS', role: 'runtime', runtime: true, optional: true, active: true }], prepare_options: [] };

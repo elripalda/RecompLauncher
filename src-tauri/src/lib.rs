@@ -94,6 +94,8 @@ mod setup_window_tests;
 #[cfg(test)]
 mod player_games_tests;
 #[cfg(test)]
+mod program_setup_tests;
+#[cfg(test)]
 mod play_program_tests;
 pub mod sysenv;
 mod play_host;
@@ -2767,11 +2769,19 @@ fn support_for(g: Option<&Installed>, entry: &Value, proton: bool) -> Option<Val
     // Only ours' mods parts set nothing up: Launcher Support says what it says with no profile.
     let p = p.filter(|p| p.origin.sets_up())?;
     let mut answer = support_answer(&p);
+    answer["easy"] = json!(has_easy_setup(&p, g));
     let own_build = profile::catalog_file(entry, build_os).filter(|f| g.is_none() && !f.only_for.is_empty());
     if let Some(f) = own_build {
         answer["file"] = f.file.clone();
     }
     Some(answer)
+}
+
+/// Whether the launcher sets it up. A program that a plugin brings takes files too, like its own
+/// console's BIOS, but never a game: Profile::easy_setup, which the website shares, is about games.
+fn has_easy_setup(p: &profile::Profile, g: Option<&Installed>) -> bool {
+    let takes_files = || p.start.is_some() && p.inputs.iter().any(|i| i.picked());
+    p.easy_setup() || (g.is_some_and(Installed::is_program) && takes_files())
 }
 
 /// What a game's profile sets up, and whose each part is. `from`: "folder" or "release" (the
@@ -5740,7 +5750,8 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
     // the install.
     let pick = game_of(st, &id);
     let rid = pick.as_ref().map(|p| p.recomp.clone()).unwrap_or_else(|| id.clone());
-    let sub = pick.as_ref().map(|p| p.game.id.clone());
+    // A game the player added has no setup of its own: its program's counts for all of them.
+    let sub = pick.as_ref().filter(|p| p.game.file.is_none()).map(|p| p.game.id.clone());
     if setup_busy(&id) || setup_busy(&rid) || st.running.lock().unwrap().contains_key(&rid) {
         return Err("Close the game or stop setup first.".into());
     }
@@ -8679,6 +8690,8 @@ struct SetupAction {
 
 #[derive(Serialize)]
 struct Setup {
+    /// A program that a plugin brings, like an emulator: its files are its own, none is a game.
+    program: bool,
     /// Every file it asks for but the main one (that one is `needs`, `kind` and `copy`, the big
     /// box): its update, discs, DLC, keys.
     inputs: Vec<inputs::Row>,
@@ -8865,17 +8878,21 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
     }
     let p = p;
     let cur = p.current(&g.path, &g.picks);
-    let main = p.main_input().cloned();
+    let program = kept.is_program();
+    // The big box is for the player's copy of a game, which a program has none of.
+    let main = p.main_input().filter(|_| !program).cloned();
     let picks_waiting = g.setup_inputs != kept.setup_inputs;
     // Picked in the window and not set up yet: its Set Up keeps them.
     let status = if picks_waiting { setup_state::picked_not_set_up() } else { easy_status(&st, &id, &g, &p, sub.as_deref()) };
-    let copy = inputs::main_path(&p, &g);
+    let status = if sub.is_some() && program { setup_state::of_added_game(status) } else { status };
+    let copy = inputs::main_path(&p, &g).filter(|_| !program);
     let system = system_needs(&whole, &g);
     // The copy in the window's box asks for the files its format names, before Set Up keeps it.
     let rows = inputs::rows(&p, &with_window_copy(&id, &p, g.clone()), &st.dir).unwrap_or_default();
     let roms = st.lib.lock().unwrap().roms.clone();
     let found = found_discs(&roms, &p, &g, &cleared_in_window(&id));
     Some(Setup {
+        program,
         found,
         inputs: rows.into_iter().filter(|r| main.as_ref().map_or(true, |m| m.id != r.id)).collect(),
         inputs_error: inputs::validate(&p).err(),
@@ -9746,12 +9763,11 @@ fn stop_game(st: &App, id: &str) {
 
 /// What the launcher started for a game last time, for reports: the program, its options and how the
 /// game was set up. Kept on disk, so a report sent later still has it. The player's home folder is
-/// written as %USERPROFILE%, and a file they added as a game isn't named.
+/// written as %USERPROFILE%, and a file they added as a game or picked for a plugin's program isn't named.
 fn note_run(st: &App, id: &str, g: &Installed, exe: &Path, args: &[String], cwd: &Path, prof: Option<&profile::Profile>, look: bool) {
     let home = dirs::home_dir().map(|h| h.to_string_lossy().to_string()).unwrap_or_default();
-    let places = player_places(st, g);
     let hide = |s: String| {
-        let s = player_games::hide_files(&s, &places);
+        let s = without_files_of(st, g, &s);
         if home.len() > 3 { s.replace(&home, "%USERPROFILE%") } else { s }
     };
     let quote = |a: &String| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() };
@@ -9824,10 +9840,20 @@ fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     Some((p.to_string_lossy().into(), tail))
 }
 
-/// A text on its way out of this PC (a log, its name), without the files the player added as games.
+/// A text on its way out of this PC (a log, its name), without the files the player added as games
+/// or picked for a plugin's program.
 pub(crate) fn without_player_files(st: &App, id: &str, text: &str) -> String {
     let g = st.lib.lock().unwrap().installed.get(id).cloned().unwrap_or_default();
-    player_games::hide_files(text, &player_places(st, &g))
+    without_files_of(st, &g, text)
+}
+
+fn without_files_of(st: &App, g: &Installed, text: &str) -> String {
+    let text = player_games::hide_files(text, &player_places(st, g));
+    if !g.is_program() {
+        return text;
+    }
+    let picked: Vec<PathBuf> = g.setup_inputs.values().cloned().collect();
+    player_games::hide_setup_files(&text, &picked)
 }
 
 /// Where the games the player added are, as a text on its way out has to hide them.
@@ -10534,7 +10560,7 @@ fn picked_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, profile
 /// the game's page and Play can't disagree (picking the program turns it off, in the UI).
 fn player_program(st: &App, id: &str, g: &Installed) -> Option<PathBuf> {
     let (exe, p) = picked_program(st, id, g)?;
-    let easy_on = p.easy_setup() && !player_sets_up(&st, id);
+    let easy_on = has_easy_setup(&p, Some(g)) && !player_sets_up(&st, id);
     (!easy_on).then_some(exe)
 }
 

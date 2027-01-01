@@ -715,7 +715,7 @@
     const newer = typeof programNewer === 'function' ? programNewer(id) : null;
     const adding = [
       ...(newer ? [{ act: newer.act ? 'program' : '', id: newer.plugin, label: newer.label, icon: 'refresh', page: true }] : []),
-      ...(takesGames(id) ? [{ act: 'add-games', label: t('Add Games'), icon: 'plus' }] : []),
+      ...(takesGames(id) && !easyNotReady(id) ? [{ act: 'add-games', label: t('Add Games'), icon: 'plus' }] : []),
     ];
     switch (st) {
       case 'running': return [{ act: 'resume', label: t('Back to the game'), icon: 'play' }];
@@ -734,7 +734,7 @@
       }
       case 'paused': return [{ act: 'dl-resume', id: rid, label: t('Resume'), sub: progLabel(S.paused[rid])[1], icon: 'down' }, cancel];
       case 'update': return [{ act: 'install', label: t('Update now'), sub: updateOf(id) ? tf('{v} is out', { v: updateOf(id) }) : '', icon: 'refresh' }, play(), ...adding];
-      case 'installed': return [easyNotReady(id) && !pack ? { act: 'setup', label: t('Easy Setup'), sub: t('Pick your copy of the game'), icon: 'disc', cls: 'easy' } : play(), ...adding];
+      case 'installed': return [easyNotReady(id) && !pack ? { act: 'setup', label: t('Easy Setup'), sub: isProgram(id) ? t('Choose the files it needs') : t('Pick your copy of the game'), icon: 'disc', cls: 'easy' } : play(), ...adding];
       case 'soon': {
         if (a.custom) return [{ act: '', label: t('Coming soon') }];
         return [isSaved(id) ? { act: 'unsave', label: t('Saved'), icon: 'heartOn', cls: 'save-on', wants: true, page: true, home: t('Coming soon') } : { act: 'addlib', label: t('Save'), icon: 'heart', wants: true, page: true, home: t('Coming soon') }];
@@ -2851,9 +2851,9 @@
     const items = waiting ? `<p class="tv-empty">${esc(t('Loading…'))}</p>` : [
       prof && prof.needs ? (() => {
         // Built from a copy that's gone since: it plays without it, as on the desktop.
-        const gone = copyNotNeeded(id), have = prof.copy || gone;
-        const sub = prof.copy ? baseName(prof.copy) : gone ? copyGoneText(id) : prof.needs;
-        return `<button type="button" class="tv-item" data-f data-key="gs:copy" data-tvact="setup" data-id="${esc(id)}"><span class="k">${esc(t('Your copy of the game'))}<small>${esc(sub)}</small></span><span class="tv-pill${have ? ' on' : ''}">${esc(have ? t('Change') : t('Insert it'))}</span></button>`;
+        const gone = copyNotNeeded(id), have = prof.copy || gone || (prof.program && prof.status.ready);
+        const sub = prof.copy ? baseName(prof.copy) : gone ? copyGoneText(id) : prof.program ? t('Choose the files it needs') : prof.needs;
+        return `<button type="button" class="tv-item" data-f data-key="gs:copy" data-tvact="setup" data-id="${esc(id)}"><span class="k">${esc(prof.program ? t('Files') : t('Your copy of the game'))}<small>${esc(sub)}</small></span><span class="tv-pill${have ? ' on' : ''}">${esc(have ? t('Change') : t('Insert it'))}</span></button>`;
       })() : '',
       ...lookRows,
       ...tvSettingRows(id, prof),
@@ -3734,6 +3734,7 @@
     if (ed && !shownEditionId(ed.rid, ed.lead)) return tvEdition(id, ed, false);
     if (S.setup[id] === undefined || S.setup[id] === 'loading') await loadSetup(id);
     const su = S.setup[id];
+    if (su && su.status && su.status.reason === 'program') return tvSetup(parentId(id));
     if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
     if (TV.sheet) closeSheet();
     // The same steps as the desktop window (setup-steps.js), as items for the controller.
@@ -3833,8 +3834,8 @@
     } else if (TS.stage === 'ready') {
       const r = TS.result || {};
       items = [{ run: () => playGame(id) }, { run: () => { if (TV.view === 'gsettings' && TV.arg === id) draw(true); else go('gsettings', id); } }];
-      body = `${med('is-done')}<div class="tt"><span class="ok${r.verified ? '' : ' plain'}">${esc(r.text || t('Checked'))}</span><h2>${esc(t('Ready to play'))}</h2><p>${esc(tf('{name} is set up with your copy.', { name: a.name }))}</p></div>
-        <div class="two"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Play'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Settings'))}</span></button></div>`;
+      body = `${med('is-done')}<div class="tt"><span class="ok${r.verified ? '' : ' plain'}">${esc(r.text || t('Checked'))}</span><h2>${esc(isProgram(id) ? t('You\'re all set') : t('Ready to play'))}</h2><p>${esc(isProgram(id) ? setUpText(id, a.name) : tf('{name} is set up with your copy.', { name: a.name }))}</p></div>
+        <div class="two"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(playWord(id))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Settings'))}</span></button></div>`;
     } else if (TS.stage === 'wrong') {
       const w = TS.wrong || {};
       items = [{ run: tsAgain }, { run: () => tsBegin(TS.path, true) }];

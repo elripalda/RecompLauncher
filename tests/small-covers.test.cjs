@@ -20,7 +20,7 @@ const small = (w) => `https://recompstore.com/api/thumb.php?f=pc-game-cover-1a2b
 function context(dpr, more) {
   const c = vm.createContext(Object.assign({
     S: { site: 'https://recomplauncher.com', thumbs: 'https://recompstore.com/api/thumb.php', library: {}, setup: {}, settings: { ui: {} } },
-    window: { devicePixelRatio: dpr }, devicePixelRatio: dpr, LOADED: new Set(), T: { core: {} },
+    window: { devicePixelRatio: dpr }, isProgram: () => false, setUpText: () => '', playWord: () => 'Play', devicePixelRatio: dpr, LOADED: new Set(), T: { core: {} },
     t: (s) => s, tf: (s) => s, tn: (n, one, many) => (n === 1 ? one : many), N_: (s) => s,
   }, more));
   for (const name of ['esc', 'webUrl', 'THUMB_RE', 'THUMB_W', 'thumbW', 'thumbOf', 'sharpOf', 'media', 'cssUrl', 'pic', 'origAttr']) {

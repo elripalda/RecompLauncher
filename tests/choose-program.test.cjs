@@ -167,10 +167,10 @@ test('Use Default lets the pick go in the core', () => {
 test('Before you play doesn\'t ask a self-managed install for the player\'s copy', () => {
   const rows = fn(app, 'readyRows');
   assert.match(rows, /const selfRun = !!\(su && su\.own_program\);/);
-  assert.match(rows, /const askCopy = !selfRun && !building && feedsCopy\(a\);/);
+  assert.match(rows, /const askFiles = !selfRun && !building && feedsCopy\(a\);/);
   assert.match(rows, /if \(cs && askCopy\) rows\.push\(/);
   assert.match(rows, /else if \(a\.needs && askCopy\) \{/);
-  assert.match(rows, /if \(su && su\.needs && askCopy\) rows\.push\(\.\.\.otherFileRows\(su\)\);/);
+  assert.match(rows, /if \(su && su\.needs && askFiles\) rows\.push\(\.\.\.otherFileRows\(su\)\);/);
 });
 
 test('Before you play doesn\'t ask for the copy while the game builds', () => {
@@ -197,7 +197,7 @@ test('the window doesn\'t guess from a boot profile: only the core\'s Easy Setup
 const rustFn = (name) => fn(rust.replace(/^fn /gm, 'function '), name);
 
 test('Play starts the picked executable only while Easy Setup is off for the game', () => {
-  assert.match(rustFn('player_program'), /let easy_on = p\.easy_setup\(\) && !player_sets_up\(&st, id\);\r?\n\s+\(!easy_on\)\.then_some\(exe\)/);
+  assert.match(rustFn('player_program'), /let easy_on = has_easy_setup\(&p, Some\(g\)\) && !player_sets_up\(&st, id\);\r?\n\s+\(!easy_on\)\.then_some\(exe\)/);
 });
 
 test('Set Game Executable asks first on a game Easy Setup does, then turns it off', () => {
