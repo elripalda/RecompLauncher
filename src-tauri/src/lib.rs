@@ -6838,12 +6838,10 @@ mod win_job {
     }
 
     /// Ends every process in the job, those whose parent has already ended too (which
-    /// `taskkill /T` can't find).
-    pub fn end_all(job: &Job) {
+    /// `taskkill /T` can't find). False when Windows refused.
+    pub fn end_all(job: &Job) -> bool {
         use windows::Win32::System::JobObjects::TerminateJobObject;
-        unsafe {
-            let _ = TerminateJobObject(job.0, 1);
-        }
+        unsafe { TerminateJobObject(job.0, 1) }.is_ok()
     }
 
     fn accounting(job: &Job) -> Option<windows::Win32::System::JobObjects::JOBOBJECT_BASIC_ACCOUNTING_INFORMATION> {
@@ -7462,8 +7460,11 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             return windows_programs::end_step(mark, child);
         }
         #[cfg(windows)]
-        if let Some(j) = job.as_ref() {
-            win_job::end_all(j);
+        if job.as_ref().is_some_and(win_job::end_all) {
+            // The step itself is in its job, so it's ended too. taskkill would take seconds to find that
+            // out, and until then the game can't be set up again.
+            let _ = child.wait();
+            return;
         }
         #[cfg(unix)]
         end_group(pid);
@@ -22463,7 +22464,10 @@ mod prepare_env_tests {
     #[test]
     fn a_hand_off_idle_past_its_window_is_ended_and_an_error() {
         let dir = fresh_dir("idle");
-        let pr = hands_off(&dir, "cmd /c \"ping -n 12 127.0.0.1 >nul & echo alive>alive.txt\"", "sleep 10; echo alive > alive.txt");
+        // Not ping as in the others: it works once a second, and a busy machine counts that as CPU used.
+        // waitfor sleeps until its time is up. Its signal is named for this run, as only one may wait for each.
+        let idles = format!("cmd /c \"waitfor /t 11 rl{} >nul 2>nul & echo alive>alive.txt\"", std::process::id());
+        let pr = hands_off(&dir, &idles, "sleep 10; echo alive > alive.txt");
         let began = Instant::now();
         let res = run_waiting(&dir, &pr, 3, &|| false, &|_, _| {});
         let took = began.elapsed();
