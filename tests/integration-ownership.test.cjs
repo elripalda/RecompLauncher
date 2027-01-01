@@ -26,7 +26,7 @@ function render(entry, core = null, dev = null, installed = false, more = {}) {
     devName: (a) => (dev ? dev.name : (a.repo || '').split('/')[0]),
     byDev: (a) => `<span class="bydev">By ${dev ? dev.name : (a.repo || '').split('/')[0]}${dev && dev.verified ? '<svg class="vtick"></svg>' : ''}</span>`,
     isSF: () => false, isLab: () => false, repoHome: (r) => `https://github.com/${r}`, repoIssues: (r) => `https://github.com/${r}/issues`,
-    a: { id: 'game', name: 'Example Game', repo: 'studio/game', ...entry },
+    a: { id: 'game', name: 'Example Game', repo: 'studio/game', added: '2026-10-31T17:52:52Z', ...entry },
   });
   vm.runInContext(block, ctx);
   return vm.runInContext('supportCard(a)', ctx);

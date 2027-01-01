@@ -47,9 +47,11 @@ function pressRefresh() {
   return refreshAll();
 }
 
-// Whether loading the window again would lose something: a window or sheet open over the page, or
-// a text box holding something other than what the page put there.
+// Whether loading the window again would lose something: a window or sheet open over the page, a
+// game's settings that aren't saved yet, or a text box holding something other than what the page
+// put there.
 function reloadLoses() {
+  if (DRAFTS.size) return true;
   if (document.querySelector('.scrim, .oob, .upd-start, .tv-sheet')) return true;
   const boxes = document.querySelectorAll('textarea, input:not([type="range"])');
   return [...boxes].some((x) => x.value !== x.defaultValue);

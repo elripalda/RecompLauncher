@@ -107,8 +107,12 @@ test('the mouse\'s back button leaves the desktop\'s hidden page as it is', () =
 });
 
 test('a game setting changed in Big Picture leaves the player on its page', async () => {
-  const { c, did } = onAPage(['showTab', 'setGameSetting']);
-  await c.setGameSetting('hopper', 'fps', 1);
+  const { c, did } = onAPage(['showTab']);
+  Object.assign(c, { parentId: String, refreshGame() {}, document: { body: { classList: { toggle() {} } } }, invoke: async (cmd, { changes }) => ({ settings: [], changes }) });
+  c.S.setup = {};
+  c.S.looks = {};
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui/settings-draft.js'), 'utf8'), c);
+  await c.changeSetting('hopper', { kind: 'choice', setting: 'fps', choice: 1 });
   assert.deepEqual(did, []);
 });
 

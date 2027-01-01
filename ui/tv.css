@@ -74,6 +74,10 @@ html.droid .tv-stage[class*=tvx-] .tv-row>:nth-child(n+7),html.droid .tv-stage[c
 .tv-hints{position:absolute;left:0;right:0;bottom:0;height:92px;padding:0 var(--sx);display:flex;align-items:center;gap:40px;border-top:1px solid rgba(var(--tvinkrgb,244,248,252),.08);background:rgba(var(--tvrgb),.86);backdrop-filter:blur(14px);font-size:20px;font-weight:600;color:var(--tvsoft,#dbe5ee);z-index:6}
 .tv-hints span{display:flex;align-items:center;gap:12px;white-space:nowrap}
 .tv-hints .end{margin-left:auto;color:var(--tvdim,#8f9cb0)}
+.tv-setbar{margin-inline-start:auto;display:flex;align-items:center;gap:20px;font-size:22px;font-weight:700;color:var(--tvink,#F4F8FC)}
+.tv-setbar b{margin-inline-end:10px;white-space:nowrap}
+.tv-setbar .tv-btn{height:62px;padding:0 28px;font-size:21px}
+.tv-item .set-new{width:10px;height:10px;margin-inline-start:12px;background:var(--acc,#34F2E8);vertical-align:3px}
 .tv-hints em{font-style:normal;color:#6f7d90;margin:0 -6px}
 
 /* button icons, in the controller's own shapes */
