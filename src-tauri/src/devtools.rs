@@ -671,7 +671,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
     }
     // Where it saves: what backups and cloud saves copy.
     items.extend(no_saves_item(p));
-    for t in &p.saves {
+    for t in &save_paths(p) {
         // Backups and cloud saves match a * in the last part only: one earlier never matches, so
         // the folder would never be "there yet" and nothing would ever be copied.
         if star_before_last(t) {
@@ -862,6 +862,18 @@ fn done_item(p: &profile::Profile) -> Option<Item> {
     ))
 }
 
+/// Every save path the file names, the release's own and each game's, once each.
+fn save_paths(p: &profile::Profile) -> Vec<String> {
+    let all = games::of(p.games.as_ref(), &Value::Null);
+    let mut paths: Vec<String> = vec![];
+    for path in p.saves.iter().chain(all.iter().flat_map(|g| &g.saves)) {
+        if !paths.contains(path) {
+            paths.push(path.clone());
+        }
+    }
+    paths
+}
+
 /// A `*` in a part of the path before the last one ("{documents}/Game/*/saves").
 fn star_before_last(path: &str) -> bool {
     let path = path.trim().replace('\\', "/");
@@ -902,7 +914,8 @@ fn saves_folder_items(p: &profile::Profile) -> Vec<Item> {
 /// uninstalled, and backups miss it; everything in `{install}` or `{data}` goes with the game.
 fn outside_item(p: &profile::Profile) -> Option<Item> {
     const OUTSIDE: [&str; 5] = ["{home}", "{local}", "{config}", "{documents}", "{appdata}"];
-    let mut written: Vec<&str> = p.saves.iter().map(String::as_str).collect();
+    let saves = save_paths(p);
+    let mut written: Vec<&str> = saves.iter().map(String::as_str).collect();
     written.extend(p.config.iter().flat_map(|c| c.file.iter().map(|f| f.path.as_str())));
     written.extend(p.folders.values().flatten().map(|f| f.path.as_str()));
     if let Some(s) = p.start.as_ref() {
@@ -1424,6 +1437,43 @@ mod tests {
         assert_eq!(item.level, "err");
         assert!(item.text.contains("{data}/../logs") && item.text.contains("{install}/.."), "{}", item.text);
         assert!(!item.text.contains("{data}/saves"), "{}", item.text);
+    }
+
+    #[test]
+    fn a_games_own_saves_outside_the_game_folder_are_an_error() {
+        let p = profile(r#"{"format":1,"games":[{"id":"one","name":"One","saves":["{documents}/One"]},{"id":"two","name":"Two","saves":["{data}/two"]}]}"#);
+        let item = super::outside_item(&p).unwrap();
+        assert!(item.text.contains("{documents}/One") && !item.text.contains("{data}/two"), "{}", item.text);
+    }
+
+    /// What the developer check says of each save path of a pack whose first game saves in `one`.
+    fn path_lines(one: &str) -> Vec<(&'static str, String)> {
+        let d = std::env::temp_dir().join(format!("rl-devtools-paths-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("there")).unwrap();
+        let games = serde_json::json!([{ "id": "one", "name": "One", "saves": [one] }, { "id": "two", "name": "Two", "saves": ["{install}/there"] }]);
+        let v = serde_json::json!({ "format": 1, "start": { "program": ["game"] }, "saves": ["{install}/there"], "games": games });
+        let p = super::read_profile(&v, &d).unwrap();
+        let mut items = vec![];
+        super::check_profile(&p, &d, &Installed { path: d.clone(), ..Default::default() }, &mut items);
+        items.into_iter().filter(|i| i.text.starts_with("Saves: ")).map(|i| (i.level, i.text)).collect()
+    }
+
+    #[test]
+    fn a_games_save_folder_that_isnt_there_yet_is_said() {
+        let said = path_lines("{install}/not-there");
+        assert!(said.iter().any(|(level, text)| *level == "warn" && text.contains("not-there")), "{said:?}");
+    }
+
+    #[test]
+    fn a_games_save_path_with_an_early_star_is_an_error() {
+        let said = path_lines("{install}/*/save");
+        assert!(said.iter().any(|(level, text)| *level == "err" && text.contains("{install}/*/save")), "{said:?}");
+    }
+
+    #[test]
+    fn a_save_path_the_release_and_a_game_both_name_is_checked_once() {
+        let said = path_lines("{install}/there");
+        assert_eq!(said.iter().filter(|(_, text)| text.contains("there")).count(), 1, "{said:?}");
     }
 
     #[test]

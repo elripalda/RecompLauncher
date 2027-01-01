@@ -364,6 +364,21 @@ const SAVES_UNKNOWN_HELP = N_('Nothing is backed up or sent to the cloud until y
 const SAVES_PICK = N_('Pick a Folder');
 const savesUnknown = (s) => !!(s && Array.isArray(s.spots) && !s.spots.length);
 window.savesUnknown = savesUnknown;
+// The release of a pack where games keep their own saves (`games` in the core's answer): every one
+// of them, so there's no folder to pick, or only some.
+const PACK_SAVES = {
+  all: { each: true, head: N_('Each game keeps its own saves'), help: N_('Open a game to see its backups and cloud saves.') },
+  some: { head: N_('The launcher doesn\'t know where some of these games save'), help: N_('Their saves aren\'t backed up or sent to the cloud until you pick the folder where they keep them.') },
+};
+// A pack's game that shares the release's saves gets the release's answer, but its page is about
+// that one game.
+const packSays = (id, x) => (subOf(id) ? null : PACK_SAVES[x.games] || null);
+// What the Saves tab says while its save folder isn't known.
+const unknownSays = (id, s) => packSays(id, s) || { head: SAVES_UNKNOWN, help: SAVES_UNKNOWN_HELP };
+// The release of such a pack can still have saves of its own, from a version whose games shared
+// them: they stay listed. Also while the cloud can't be asked, since it may have some.
+const savesKept = (s) => saveHistory(s).length > 0 || (s.cloudOn === true && !!s.offline);
+const packGameApps = (a) => gamesOf(a.id, a).map((g) => byId(a.id + GAME_SEP + g.id)).filter(Boolean);
 const SHARE_SAVES = N_('Share saves between versions');
 const SHARE_SAVES_HELP = N_('Ask before copying a newer save from another installed version.');
 const saveShareTitle = (id) => !subOf(id) && verGroup(byId(id))?.id;
@@ -379,14 +394,25 @@ function savesTab(a) {
   const id = a.id, s = S.saves[id], g = S.library[id] || {};
   if (!s || s === 'loading') { if (!s) loadSaves(id); return `<div class="stack"><div class="card"><p class="muted" style="margin:0">${esc(t('Loading…'))}</p></div></div>`; }
   if (s.error) return `<div class="stack"><div class="card"><p style="margin:0">${esc(t(s.error))}</p></div></div>`;
-  if (savesUnknown(s)) return `<div class="stack">${unknownCard(id)}${historyCard(id, s, g, true)}${savesSettingsCard(id)}</div>`;
+  if (savesUnknown(s)) {
+    const says = unknownSays(id, s);
+    const lead = says.each ? eachGameCard(a, says) : unknownCard(id, says);
+    const history = says.each && !savesKept(s) ? '' : historyCard(id, s, g, true);
+    return `<div class="stack">${lead}${history}${savesSettingsCard(id)}</div>`;
+  }
   return `<div class="stack">${saveStatusCard(id, s)}${historyCard(id, s, g, false)}${savesSettingsCard(id)}${whereCard(id, s)}</div>`;
 }
 
 // Nobody has said where it saves: nothing is backed up or uploaded, even with cloud saves on, so
 // it's red like a problem, and Pick a Folder is the way out.
-function unknownCard(id) {
-  return `<div class="card svs sb-bad" role="status"><div class="svs-row"><span class="svs-ico">${badgeIcon('alert', 30)}</span><div class="k"><b>${esc(t(SAVES_UNKNOWN))}</b><span>${esc(t(SAVES_UNKNOWN_HELP))}</span></div><span class="acts"><button type="button" class="btn sm main" data-act="saves-place" data-id="${esc(id)}">${esc(t(SAVES_PICK))}</button></span></div></div>`;
+function unknownCard(id, says) {
+  return `<div class="card svs sb-bad" role="status"><div class="svs-row"><span class="svs-ico">${badgeIcon('alert', 30)}</span><div class="k"><b>${esc(t(says.head))}</b><span>${esc(t(says.help))}</span></div><span class="acts"><button type="button" class="btn sm main" data-act="saves-place" data-id="${esc(id)}">${esc(t(SAVES_PICK))}</button></span></div></div>`;
+}
+
+// Every game of the pack keeps its own saves: nothing is wrong, and each game's Saves tab is a click away.
+function eachGameCard(a, says) {
+  const games = packGameApps(a).map((c) => miniSlot(c)).join('');
+  return `<div class="card svs sb-dim" role="status"><div class="svs-row"><span class="svs-ico">${badgeIcon('dash', 30)}</span><div class="k"><b>${esc(t(says.head))}</b><span>${esc(t(says.help))}</span></div></div></div><div class="slots dim">${games}</div>`;
 }
 
 const cardLabel = (b) => `${esc(b.label)}${b.note ? ` <small>· ${esc(b.note)}</small>` : ''}`;
@@ -824,7 +850,15 @@ const badgeIcon = (mark, size = 18) => `<svg width="${size}" height="${size}" vi
 // The tooltip: the heading, its line, then each row on its own line.
 const badgeTip = (b) => [b.head, b.text, ...b.rows.map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join('\n');
 
-// The status for a game page id, or null while it's not known (or not installed).
+// A pack's release with no save folder of its own, in the words of its Saves tab. Nothing when every
+// game keeps its own and the release has none kept from before.
+function packBadge(st, says) {
+  if (says.each && !st.kept) return null;
+  const label = says.each ? says.head : N_('Saves not backed up');
+  return { tone: 'dim', mark: says.each ? 'dash' : 'off', label: t(label), note: '', head: t(says.head), text: t(says.help), rows: [] };
+}
+
+// The status for a game page id, or null while it's not known (or not installed), or has nothing to say.
 function saveBadgeFor(id) {
   if (!S.library[parentId(id)]) return null;
   const sid = saveIdOf(id);
@@ -833,7 +867,9 @@ function saveBadgeFor(id) {
   if (!st) return null;
   const phase = S.savePhase[sid], running = S.running.has(parentId(sid));
   const next = incomingSave(S.saveNext[sid], st, phase, running);
-  const b = next ? incomingBadge(next) : saveBadgeInfo(st, phase, running);
+  const pack = st.known === false && packSays(id, st);
+  const b = next ? incomingBadge(next) : pack ? packBadge(st, pack) : saveBadgeInfo(st, phase, running);
+  if (!b) return null;
   const pct = !next && b.mark === 'up' ? upPercent(sid) : '';
   if (pct) b.note = pct;
   return { ...b, tip: badgeTip(b) };
@@ -946,6 +982,14 @@ function savePlace(x) {
   const b = saveBadgeInfo(x);
   return { tone: { bad: 'ended', warn: 'wait' }[b.tone] || '', label: b.label };
 }
+// Covers from the website's small copy, at the size they're shown: full-size ones made a long list
+// slow to scroll (each was decoded from its full size as it came into view) and held more memory.
+const slotCover = (a) => (a.cover ? pic(sharpOf(a.cover, 52)) : '');
+// A game as a short row that opens its Saves tab, with a line under its name when there's one to say.
+function miniSlot(a, said = '') {
+  const line = said ? `<span>${esc(said)}</span>` : '';
+  return `<button type="button" class="slot-main mini" data-act="saves-game" data-id="${esc(a.id)}"><span class="slot-art">${slotCover(a)}</span><span class="slot-txt"><b>${esc(a.name)}</b>${line}</span></button>`;
+}
 function pageSaves() {
   const o = S.savesAll;
   if (!o) { loadSavesAll(); return savesWait(); }
@@ -965,13 +1009,10 @@ function pageSaves() {
       <p>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</p></div>`
     : `<div class="mc cloud off"><div class="mc-top"><span class="mc-ico">${CLOUD_ICON}</span><div><b>${esc(t('Cloud saves'))}</b><span>${esc(t('Sign in to keep your saves on any PC.'))}</span></div></div>
       <div class="acts grid2"><button type="button" class="btn" data-act="acc-create">${esc(t('Create an account'))}</button><button type="button" class="btn main" data-act="acc-signin">${esc(t('Sign in'))}</button></div></div>`;
-  // Covers from the website's small copy, at the size they're shown: full-size ones made a long list
-  // slow to scroll (each was decoded from its full size as it came into view) and held more memory.
-  const cover = (a) => (a.cover ? pic(sharpOf(a.cover, 52)) : '');
   const slot = (x, i) => {
     const a = x.a || { id: x.id, name: x.g.name }, n = x.newest;
     const place = savePlace(x);
-    return `<div class="slot" style="--i:${i}"><button type="button" class="slot-main" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${cover(a)}</span>
+    return `<div class="slot" style="--i:${i}"><button type="button" class="slot-main" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${slotCover(a)}</span>
         <span class="slot-txt"><b>${esc(a.name)}</b><span title="${esc(whenText(n.when))}">${esc(tf('Last saved {when}', { when: ago(n.when) }))}${n.device ? ' · ' + esc(n.device) : ''}</span></span>
         <span class="slot-meta"><span class="tag ${place.tone}">${esc(place.label)}</span><span class="slot-n">${esc(tn(x.copies, '1 copy', '{n} copies'))}<small>${esc(fmtB(x.size))}</small></span></span></button>
       <button type="button" class="icon-btn" data-act="saves-now" data-id="${esc(x.id)}" title="${esc(t('Back up now'))}" aria-label="${esc(t('Back up now'))} · ${esc(a.name)}"${S.running.has(parentId(x.id)) || x.known === false ? ' disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/></svg></button></div>`;
@@ -984,7 +1025,7 @@ function pageSaves() {
     <div class="mcs">${pcCard}${cloudCard}</div>
     ${rootCard(o)}
     ${withSaves.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('Games'))}</h2></div><div class="slots">${withSaves.map(slot).join('')}</div></section>` : ''}
-    ${none.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('No saves yet'))}</h2><span class="muted">${esc(t('Play them once and their saves show up here.'))}</span></div><div class="slots dim">${none.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="slot-main mini" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${cover(a)}</span><span class="slot-txt"><b>${esc(a.name)}</b><span>${esc(noSavesLine(x))}</span></span></button>`; }).join('')}</div></section>` : ''}
+    ${none.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('No saves yet'))}</h2><span class="muted">${esc(t('Play them once and their saves show up here.'))}</span></div><div class="slots dim">${none.map((x) => miniSlot(x.a || { id: x.id, name: x.g.name }, noSavesLine(x))).join('')}</div></section>` : ''}
     ${empty}</div>`;
 }
 window.pageSaves = pageSaves;

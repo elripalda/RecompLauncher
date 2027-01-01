@@ -13,6 +13,6 @@ test('a played game without saves found says so', () => {
 
 test('the No saves yet shelf uses it', () => {
   const page = js.slice(js.indexOf('function pageSaves()'));
-  assert.match(page, /\$\{esc\(noSavesLine\(x\)\)\}/);
+  assert.match(page, /miniSlot\(.*, noSavesLine\(x\)\)/);
   assert.doesNotMatch(page, /x\.found \? t\('Saves found, copied after you play'\) : t\('Not played yet'\)/);
 });

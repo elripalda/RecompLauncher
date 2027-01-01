@@ -1556,6 +1556,26 @@ pub(crate) fn save_ids(st: &App, g: &Installed) -> Vec<String> {
     std::iter::once(g.id.clone()).chain(own).collect()
 }
 
+/// What the release of a pack says of its games' saves on its own page: "all" when every game keeps
+/// its own, so the release has no folder to pick, "some" when only some do. "" for anything else: no
+/// game keeps its own, one game of the pack, one game in several editions (its page goes by the
+/// edition played), or a program with games the player added. Not on a phone: its save places are
+/// the Android build's (spots_of).
+fn games_with_saves(st: &App, id: &str, g: &Installed) -> &'static str {
+    if cfg!(target_os = "android") || id != g.id {
+        return "";
+    }
+    let all = crate::games_of(st, id, g);
+    if !crate::games::is_pack(&all) || crate::games::has_players(&all) {
+        return "";
+    }
+    match all.iter().filter(|x| x.has_own_saves()).count() {
+        0 => "",
+        n if n == all.len() => "all",
+        _ => "some",
+    }
+}
+
 fn pending_ids(st: &App) -> Vec<String> {
     let installed: Vec<Installed> = {
         let l = st.lib.lock().unwrap();
@@ -2427,7 +2447,7 @@ pub async fn saves_info(app: AppHandle, id: String) -> Res<Value> {
         // Seconds until a copy that didn't get through is tried again, and whether the account's
         // cloud saves are full (no uploads until there's room).
         "retryIn": state.pending.as_deref().and_then(|p| copy_wait_left(&id, p)), "full": full_now(),
-        "override": swap,
+        "override": swap, "games": games_with_saves(&st, &id, &g),
     }))
 }
 
@@ -2478,6 +2498,7 @@ fn sync_status(app: &AppHandle, id: &str) -> Res<Value> {
         "problem": s.problem, "conflict": s.conflict.is_some(), "newest": local.first(),
         // False: nobody has said where it saves, so nothing of it is backed up or synced.
         "known": !spots.is_empty(),
+        "games": games_with_saves(&st, id, &g), "kept": !local.is_empty() || seen_in_cloud(&st.dir, id, &s),
         // Where the saves go. Only RecompStore today; named so another cloud can say so later.
         "provider": "recompstore",
     }))
@@ -2509,6 +2530,12 @@ fn peeked(id: &str, synced: &str, account: &str) -> Option<Vec<CloudCopy>> {
 fn keep_peek(id: &str, synced: &str, account: &str, list: &[CloudCopy]) {
     let peek = Peek { at: crate::clock::Mark::now(), synced: synced.to_string(), account: account.to_string(), list: list.to_vec() };
     PEEKED.lock().unwrap().get_or_insert_with(Default::default).insert(id.to_string(), peek);
+}
+
+/// Whether this PC knows of a save of `id` in the cloud: one it synced, or one on the list its Saves
+/// tab just asked for. Never asks the website.
+fn seen_in_cloud(dir: &Path, id: &str, s: &saves::State) -> bool {
+    !s.synced_hash.is_empty() || peeked(id, &s.synced_hash, &account_uid(dir)).is_some_and(|l| !l.is_empty())
 }
 
 /// On sign-in and sign-out: no list kept for one account is left for the next.
@@ -3776,6 +3803,89 @@ mod child_retry_tests {
         assert_eq!(line_of(st, "series--first").unwrap()["state"], "waiting");
         assert_eq!(line_of(st, "series--second").unwrap()["state"], "none");
         assert!(line_of(st, "series").is_none(), "the pack itself keeps no saves");
+    }
+
+    /// What a page is told of its games' saves, for a release with these games.
+    fn told_of(games: Value, id: &str) -> &'static str {
+        let fixture = Fixture::new(games);
+        let g = game(&fixture.0, id).unwrap();
+        games_with_saves(&fixture.0, id, &g)
+    }
+
+    #[test]
+    fn a_pack_whose_games_all_keep_their_own_saves_says_so() {
+        assert_eq!(told_of(games(), "series"), "all");
+    }
+
+    #[test]
+    fn a_pack_where_only_some_games_keep_their_own_saves_says_so() {
+        let some = json!([{ "id": "first", "name": "First", "saves": ["{install}/first.sav"] }, { "id": "second", "name": "Second", "saves": [] }]);
+        assert_eq!(told_of(some, "series"), "some");
+    }
+
+    #[test]
+    fn a_pack_whose_games_share_their_saves_is_like_any_release() {
+        assert_eq!(told_of(json!([{ "id": "first", "name": "First" }, { "id": "second", "name": "Second" }]), "series"), "");
+    }
+
+    #[test]
+    fn one_game_of_a_pack_is_told_nothing_of_the_others() {
+        assert_eq!(told_of(games(), "series--first"), "");
+    }
+
+    #[test]
+    fn one_game_in_several_editions_is_not_told_of_as_a_pack() {
+        let editions = json!([
+            { "id": "first", "name": "Game", "console": "switch", "saves": ["{install}/first.sav"] },
+            { "id": "second", "name": "Game", "console": "ps4", "edition_of": "first", "saves": ["{install}/second.sav"] }
+        ]);
+        let fixture = Fixture::new(json!([]));
+        let st = &fixture.0;
+        let g = game(st, "series").unwrap();
+        std::fs::create_dir_all(&g.path).unwrap();
+        std::fs::write(g.path.join("recomplauncher.json"), json!({ "format": 1, "games": editions }).to_string()).unwrap();
+        assert!(crate::games::one_game(&crate::games_of(st, "series", &g)).is_some());
+        assert_eq!(games_with_saves(st, "series", &g), "");
+    }
+
+    /// From a version whose games shared the release's saves: the new one has no folder for it.
+    #[test]
+    fn a_packs_own_copy_from_before_is_still_listed_and_goes_back() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        let g = game(st, "series").unwrap();
+        let save = g.path.join("saves/slot.sav");
+        std::fs::create_dir_all(save.parent().unwrap()).unwrap();
+        std::fs::write(&save, "old").unwrap();
+        let shared = [saves::Spot { template: "{install}/saves".into(), from: "developer" }];
+        saves::backup(&st.dir, "series", &shared, &g).unwrap();
+        std::fs::remove_file(&save).unwrap();
+        let now = spots_of(st, "series", &g);
+        let copies = saves::list(&st.dir, "series", &g);
+        assert!(now.is_empty() && copies.len() == 1);
+        let file = saves::dir_of(&st.dir, "series", &g).join(&copies[0].name);
+        saves::restore(&st.dir, "series", &file, &now, &g).unwrap();
+        assert_eq!(std::fs::read_to_string(&save).unwrap(), "old");
+    }
+
+    #[test]
+    fn a_save_this_pc_synced_is_one_in_the_cloud() {
+        let fixture = Fixture::new(games());
+        let dir = &fixture.0.dir;
+        assert!(!seen_in_cloud(dir, "series", &saves::State::default()));
+        assert!(seen_in_cloud(dir, "series", &saves::State { synced_hash: "a".into(), ..Default::default() }));
+    }
+
+    #[test]
+    fn a_save_on_the_list_the_saves_tab_asked_for_is_one_in_the_cloud() {
+        let _one = PEEK_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let fixture = Fixture::new(games());
+        let dir = &fixture.0.dir;
+        sign_in_for_tests(dir, "a");
+        keep_peek("seen-empty", "", &account_uid(dir), &[]);
+        keep_peek("seen-one", "", &account_uid(dir), &[CloudCopy { v: "2".into(), ..Default::default() }]);
+        assert!(!seen_in_cloud(dir, "seen-empty", &saves::State::default()));
+        assert!(seen_in_cloud(dir, "seen-one", &saves::State::default()));
     }
 
     #[test]
