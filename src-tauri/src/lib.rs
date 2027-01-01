@@ -8033,8 +8033,8 @@ fn remove_github(st: State<'_, App>, id: String) -> Res<()> {
     Ok(())
 }
 
-/// A recomp's games (games.rs): its developer's list (the file in its release, or the catalog's
-/// copy of it), else the catalog entry's, where fewer than two is none. Then the ones the player
+/// A recomp's games (games.rs): the list in the profile Play uses (its developer's file, or ours
+/// where that has none), else the catalog entry's, where fewer than two is none. Then the ones the player
 /// added (player_games.rs).
 pub(crate) fn games_of(st: &App, id: &str, g: &Installed) -> Vec<games::Game> {
     installed_games(g, &cached_entry(&st.dir, id))
@@ -8044,11 +8044,12 @@ fn installed_games(g: &Installed, entry: &Value) -> Vec<games::Game> {
     games_and_takes(g, entry).0
 }
 
-/// An install's games, and what it takes of the player's own files (None: nothing).
+/// An install's games, and what it takes of the player's own files (None: nothing), from the profile
+/// Play uses: a file Add Games takes is one Play knows how to hand over.
 fn games_and_takes(g: &Installed, entry: &Value) -> (Vec<games::Game>, Option<player_games::Takes>) {
-    let file = profile::release_profile(&g.path).map(|r| r.profile);
-    let takes = file.as_ref().and_then(|p| player_games::read(p.player_games.as_ref()?).ok());
-    let own = file.and_then(|p| p.games).or_else(|| profile::catalog_games(g, entry));
+    let used = profile::find_for(g, entry);
+    let takes = used.as_ref().and_then(|p| player_games::read(p.player_games.as_ref()?).ok());
+    let own = used.and_then(|p| p.games).or_else(|| profile::catalog_games(g, entry));
     let mut all = games::of(own.as_ref(), entry);
     if let Some(takes) = &takes {
         all.extend(player_games::as_games(takes, &g.player_games, &all));
@@ -16822,6 +16823,56 @@ mod tests {
         assert!(super::installed_games(&older, &entry)[0].saves.is_empty());
         let current = crate::library::Installed { tag: "v2".into(), ..older };
         assert_eq!(ids(&current), ["one", "two", "three"]);
+    }
+
+    // The kinds of file Add Games takes for an install.
+    #[cfg(not(target_os = "android"))]
+    fn taken(g: &crate::library::Installed, entry: &serde_json::Value) -> Vec<String> {
+        super::games_and_takes(g, entry).1.map(|t| t.types).unwrap_or_default()
+    }
+
+    // A setup file for a program that opens the player's files of this kind.
+    #[cfg(not(target_os = "android"))]
+    fn plays(kind: &str) -> serde_json::Value {
+        serde_json::json!({ "format": 1, "start": { "program": ["emu"] }, "player_games": { "types": [kind], "args": ["{game}"] } })
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn add_games_works_from_our_file_when_the_release_has_none() {
+        let entry = with_ours(serde_json::json!({ "id": "game" }), plays("wad"));
+        assert_eq!(taken(&installed_at(std::path::Path::new("")), &entry), ["wad"]);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn add_games_works_from_the_catalogs_copy_of_the_projects_file() {
+        let entry = serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": plays("iso") });
+        assert_eq!(taken(&installed_at(std::path::Path::new("")), &entry), ["iso"]);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn add_games_follows_the_projects_own_file_over_ours() {
+        let dir = folder_with_file("own-player-games", plays("iso"));
+        let found = taken(&installed_at(&dir), &with_ours(serde_json::json!({ "id": "game" }), plays("wad")));
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(found, ["iso"]);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn an_older_installs_add_games_takes_nothing_from_a_newer_releases_file() {
+        let entry = serde_json::json!({ "id": "game", "tag": "v2", "launcher_from": "release", "launcher": plays("iso") });
+        assert!(taken(&installed_at(std::path::Path::new("")), &entry).is_empty());
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn our_files_games_show_when_the_release_has_none() {
+        let ours = serde_json::json!({ "format": 1, "start": { "program": ["emu"] }, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] });
+        let games = super::installed_games(&installed_at(std::path::Path::new("")), &with_ours(serde_json::json!({ "id": "game" }), ours));
+        assert_eq!(games.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["one", "two"]);
     }
 
     #[test]
