@@ -1376,6 +1376,7 @@
  "The launcher keeps it up to date.": "启动器会让它保持最新。",
  "The launcher restarts in first-time setup. Your games, saves and settings stay as they are.": "启动器会重新启动并进入首次设置。你的游戏、存档和设置保持不变。",
  "The launcher sets this game up with your copy. Off: you set it up yourself.": "启动器会用你的副本配置这个游戏。关闭：由你自己配置。",
+ "The launcher sets it up with your files. Off: you set it up yourself.": "启动器会用你的文件进行配置。关闭：由你自己配置。",
  "The launcher starts it its own way again.": "启动器会重新按自己的方式启动它。",
  "The name under each cover, or just the covers": "在每个封面下显示名称，或只显示封面",
  "The new version didn't download right (its checksum doesn't match). Try again.": "新版本未正确下载（校验和不匹配）。请重试。",

@@ -3040,7 +3040,7 @@
     // Play is the big button on the page and on the tile, so the sheet doesn't repeat it. Setup
     // Options goes first instead (as in the desktop's "…" menu), marked while there's a new option.
     const fresh = g && canSetUpAgain(id) ? newPrepOpts(S.setup[id]).length : 0;
-    const setupItem = g && canSetUpAgain(id) ? [{ label: t('Setup Options'), sub: t('Your copy and its options'), tag: fresh ? t('New option') : '', icon: 'disc', run: () => { closeSheet(); setTimeout(() => tvSetup(id), 250); } }] : [];
+    const setupItem = g && canSetUpAgain(id) ? [{ label: t('Setup Options'), sub: isProgram(id) ? t('Choose the files it needs') : t('Your copy and its options'), tag: fresh ? t('New option') : '', icon: 'disc', run: () => { closeSheet(); setTimeout(() => tvSetup(id), 250); } }] : [];
     const offered = S.updates[id];
     const items = [
       ...mainActs(a).filter((m, i) => m.act && !m.page && !(m.play && i === 0)).map((m) => actItem(a, m)),
@@ -4549,7 +4549,7 @@
         <div class="dots">${o.choices.map((c, i) => `<i class="${o.own == null && i === o.current ? 'on' : ''}" title="${esc(c)}"></i>`).join('')}</div><p>${esc(optionHelp(o))}</p>`;
     } else if (el.dataset.key === 'gs:copy') {
       const gone = copyNotNeeded(TV.arg);
-      html = `<span class="k">${esc(t('Your copy'))}</span><h3>${esc((su.status ? su.status.ready : su.copy) ? t('Set up') : t('Not set up yet'))}</h3><p>${esc(su.copy || (gone ? copyGoneText(TV.arg) : su.needs) || '')}</p>`;
+      html = `<span class="k">${esc(su.program ? t('Files') : t('Your copy'))}</span><h3>${esc((su.status ? su.status.ready : su.copy) ? t('Set up') : t('Not set up yet'))}</h3><p>${esc(su.copy || (gone ? copyGoneText(TV.arg) : su.program ? t('Choose the files it needs') : su.needs) || '')}</p>`;
     } else if (el.dataset.key === 's:buttons' && window.buttonGuide) {
       html = `<span class="k">${esc(t('Controller'))}</span><div class="tv-padguide">${window.buttonGuide(glyph).map(([k, n, d]) => `<div><span class="pg-k">${k}</span><span class="pg-t"><b>${esc(n)}</b></span></div>`).join('')}</div>`;
     } else if (el.dataset.key === 's:homerows') {

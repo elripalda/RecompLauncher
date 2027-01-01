@@ -1376,6 +1376,7 @@
  "The launcher keeps it up to date.": "Le lanceur le tient à jour.",
  "The launcher restarts in first-time setup. Your games, saves and settings stay as they are.": "Le launcher redémarre sur la configuration initiale. Vos jeux, sauvegardes et paramètres restent tels quels.",
  "The launcher sets this game up with your copy. Off: you set it up yourself.": "Le lanceur configure ce jeu avec votre copie. Désactivée : vous le configurez vous-même.",
+ "The launcher sets it up with your files. Off: you set it up yourself.": "Le lanceur le configure avec vos fichiers. Désactivée : vous le configurez vous-même.",
  "The launcher starts it its own way again.": "Le lanceur le démarre de nouveau à sa façon.",
  "The name under each cover, or just the covers": "Le nom sous chaque jaquette, ou seulement les jaquettes",
  "The new version didn't download right (its checksum doesn't match). Try again.": "La nouvelle version ne s'est pas bien téléchargée (sa somme de contrôle ne correspond pas). Réessayez.",

@@ -42,10 +42,10 @@ test('once Play starts the player\'s executable: Set Up by You, and no second bu
 });
 
 // The Easy Setup switch on the Manage tab, with what Easy Setup does and Settings say.
-const easyRowHtml = (easyAll, easyOn, ui = {}) => {
-  const run = new Function('S', 't', 'esc', `${fn(app, 'easyRow')}; return easyRow;`);
+const easyRowHtml = (easyAll, easyOn, ui = {}, program = false) => {
+  const run = new Function('S', 't', 'esc', 'isProgram', `${fn(app, 'easyRow')}; return easyRow;`);
   const S = { settings: { ui }, easyAll: new Set(easyAll ? ['g'] : []), easy: new Set(easyOn ? ['g'] : []) };
-  return run(S, (x) => x, (x) => x)('g');
+  return run(S, (x) => x, (x) => x, () => program)('g');
 };
 
 test('the Easy Setup switch sits above Game Executable and shows whether Easy Setup is on', () => {
@@ -54,6 +54,12 @@ test('the Easy Setup switch sits above Game Executable and shows whether Easy Se
   assert.match(on, /<div class="set-row" id="easy-row"><div class="k"><b>Easy Setup<\/b><span>The launcher sets this game up with your copy\. Off: you set it up yourself\.<\/span>/);
   assert.match(on, /class="switch" role="switch" aria-checked="true"[^>]*data-act="easy-skip" data-id="g"/);
   assert.match(easyRowHtml(true, false), /aria-checked="false"/);
+});
+
+test('on an emulator the Easy Setup switch speaks of files, not of a game', () => {
+  const html = easyRowHtml(true, true, {}, true);
+  assert.match(html, /your files/);
+  assert.doesNotMatch(html, /game|copy/);
 });
 
 test('no Easy Setup switch on a game Easy Setup can\'t do', () => {

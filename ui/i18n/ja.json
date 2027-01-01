@@ -1376,6 +1376,7 @@
  "The launcher keeps it up to date.": "ランチャーが常に最新に保ちます。",
  "The launcher restarts in first-time setup. Your games, saves and settings stay as they are.": "ランチャーが初回セットアップで再起動します。ゲーム、セーブデータ、設定はそのままです。",
  "The launcher sets this game up with your copy. Off: you set it up yourself.": "ランチャーがあなたのコピーでこのゲームをセットアップします。オフ：自分でセットアップします。",
+ "The launcher sets it up with your files. Off: you set it up yourself.": "ランチャーがあなたのファイルでセットアップします。オフ：自分でセットアップします。",
  "The launcher starts it its own way again.": "ランチャーが再び自分のやり方で起動します。",
  "The name under each cover, or just the covers": "各カバーの下に名前を表示するか、カバーだけにするか",
  "The new version didn't download right (its checksum doesn't match). Try again.": "新しいバージョンが正しくダウンロードされませんでした（チェックサムが一致しません）。もう一度お試しください。",

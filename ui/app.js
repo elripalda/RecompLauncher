@@ -9788,7 +9788,7 @@ function exePath(inst) {
 // games Easy Setup can do. The Settings switch is for new games, so it never hides this one.
 function easyRow(id) {
   if (!S.easyAll || !S.easyAll.has(id)) return '';
-  const sub = t('The launcher sets this game up with your copy. Off: you set it up yourself.');
+  const sub = isProgram(id) ? t('The launcher sets it up with your files. Off: you set it up yourself.') : t('The launcher sets this game up with your copy. Off: you set it up yourself.');
   return `<div class="set-row" id="easy-row"><div class="k"><b>${esc(t('Easy Setup'))}</b><span>${esc(sub)}</span></div><button type="button" class="switch" role="switch" aria-checked="${S.easy.has(id)}" aria-label="${esc(t('Easy Setup'))}" data-act="easy-skip" data-id="${esc(id)}"></button></div>`;
 }
 // Game Executable on the game's page: what Play starts, in a path box, with Change. On a game Easy

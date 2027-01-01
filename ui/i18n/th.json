@@ -1376,6 +1376,7 @@
  "The launcher keeps it up to date.": "ตัวเปิดเกมจะอัปเดตให้เสมอ",
  "The launcher restarts in first-time setup. Your games, saves and settings stay as they are.": "ตัวเปิดเกมจะเริ่มใหม่ที่การตั้งค่าครั้งแรก เกม เซฟ และการตั้งค่าของคุณยังอยู่เหมือนเดิม",
  "The launcher sets this game up with your copy. Off: you set it up yourself.": "ลอนเชอร์จะตั้งค่าเกมนี้ด้วยสำเนาของคุณ ปิด: คุณตั้งค่าเอง",
+ "The launcher sets it up with your files. Off: you set it up yourself.": "ลอนเชอร์จะตั้งค่าด้วยไฟล์ของคุณ ปิด: คุณตั้งค่าเอง",
  "The launcher starts it its own way again.": "ตัวเปิดเกมจะเปิดเกมด้วยวิธีของตัวเองอีกครั้ง",
  "The name under each cover, or just the covers": "ชื่อใต้หน้าปกแต่ละเกม หรือแค่หน้าปก",
  "The new version didn't download right (its checksum doesn't match). Try again.": "ดาวน์โหลดเวอร์ชันใหม่ไม่สำเร็จ (checksum ไม่ตรงกัน) ลองอีกครั้ง",
