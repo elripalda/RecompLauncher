@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "Bu recomp artık listelenmiyor.",
  "This game is no longer in the store, so it gets no updates here.": "Bu oyun artık mağazada yok, bu yüzden burada güncelleme almıyor.",
  "No Longer in the Store": "Artık Mağazada Yok",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "Bu oyun, güvenlik kontrolü için mağazada gizlendi. Kontrol bitince güncellemeler geri gelir.",
+ "Hidden for a Security Check": "Güvenlik Kontrolü İçin Gizlendi",
  "Missing: {files}. They should come with the game.": "Eksik: {files}. Bunların oyunla birlikte gelmesi gerekir.",
  "It looks like a Linux build.": "Bu bir Linux derlemesi gibi görünüyor.",
  "This recomp": "Bu recomp",

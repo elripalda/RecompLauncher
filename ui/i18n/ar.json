@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "لم تعد هذه اللعبة المعاد تجميعها مدرجة.",
  "This game is no longer in the store, so it gets no updates here.": "لم تعد هذه اللعبة في المتجر، لذا لن تحصل على تحديثات هنا.",
  "No Longer in the Store": "لم تعد في المتجر",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "هذه اللعبة مخفية من المتجر لإجراء فحص أمني. ستعود التحديثات بعد انتهائه.",
+ "Hidden for a Security Check": "مخفية لإجراء فحص أمني",
  "Missing: {files}. They should come with the game.": "مفقود: {files}. يُفترض أن تأتي مع اللعبة.",
  "It looks like a Linux build.": "يبدو أنها نسخة Linux.",
  "This recomp": "هذه اللعبة المعاد تجميعها",

@@ -1438,7 +1438,7 @@ function status(a) {
 // What a game without a version for this system says in place of Install: on Android, why this
 // phone can't run the one it has.
 function noBuildText(a) {
-  if (a && a.off_store) return t('No Longer in the Store');
+  if (a && a.off_store) return t(a.off_store.label);
   const n = a && a.android_needs;
   if (n && n.android) return tf('Needs Android {version} or Newer', { version: n.android });
   if (n && n.abi) return t('Not Made for This Phone');
@@ -1491,12 +1491,12 @@ function statePill(a) {
 const versionNotice = (a) => betterNotice(a) || crashNotice(a);
 // The one note the desktop and Big Picture show there.
 const gameNotice = (a) => replacedNotice(a) || offStoreNotice(a) || versionNotice(a) || heldNotice(a);
-// Why no update comes for an installed game the store took off (off_store, which the core sets). It
-// goes on playing, but can't be installed again. Nothing to press, so no title either.
+// Why no update comes for an installed game the store took off, in the core's words (off_store in
+// catalog.rs). It can't be installed again. Nothing to press, so no title either.
 function offStoreNotice(a) {
   const g = S.library[a.id];
   if (!g || g.local || !a.off_store) return null;
-  return { kind: 'off-store', title: '', text: t('This game is no longer in the store, so it gets no updates here.'), acts: [] };
+  return { kind: 'off-store', title: '', text: t(a.off_store.text), acts: [] };
 }
 // The site found the installed version (or the update on offer) crashing for a lot of players, with
 // the version to go back to when there is one.
@@ -12796,6 +12796,8 @@ const TS_TEXT = [
   N_('Install Steam with Proton, or umu-launcher, or Wine, then press Play again.'),
   N_('It looks like a Linux build. Reinstall the game to get its Windows build.'),
   N_('It looks like a Linux build.'),
+  N_('No Longer in the Store'),
+  N_('Hidden for a Security Check'),
   N_('It starts {name}'),
   N_('It\'s a Windows version and Proton isn\'t installed'),
   N_('It\'s a Windows version, run through Proton'),

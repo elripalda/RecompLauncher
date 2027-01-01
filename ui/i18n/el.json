@@ -3160,6 +3160,8 @@
  "This recomp isn't listed anymore.": "Αυτό το recomp δεν είναι πια στη λίστα.",
  "This game is no longer in the store, so it gets no updates here.": "Αυτό το παιχνίδι δεν είναι πια στο store, οπότε δεν παίρνει ενημερώσεις εδώ.",
  "No Longer in the Store": "Δεν είναι πια στο store",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "Αυτό το παιχνίδι είναι κρυμμένο από το store για έλεγχο ασφαλείας. Οι ενημερώσεις επιστρέφουν μόλις ολοκληρωθεί.",
+ "Hidden for a Security Check": "Κρυμμένο για έλεγχο ασφαλείας",
  "Missing: {files}. They should come with the game.": "Λείπουν: {files}. Θα έπρεπε να έρχονται με το παιχνίδι.",
  "It looks like a Linux build.": "Μοιάζει με build για Linux.",
  "This release doesn't have exactly one Mac app, so it can't replace the app the game was imported as. Nothing was changed.": "Αυτή η έκδοση δεν έχει ακριβώς μία εφαρμογή Mac, οπότε δεν μπορεί να αντικαταστήσει την εφαρμογή με την οποία εισήχθη το παιχνίδι. Δεν άλλαξε τίποτα.",

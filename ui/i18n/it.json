@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "Questo recomp non è più in elenco.",
  "This game is no longer in the store, so it gets no updates here.": "Questo gioco non è più nello store, quindi qui non riceve aggiornamenti.",
  "No Longer in the Store": "Non più nello store",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "Questo gioco è nascosto dallo store per un controllo di sicurezza. Gli aggiornamenti torneranno una volta concluso.",
+ "Hidden for a Security Check": "Nascosto per un controllo di sicurezza",
  "Missing: {files}. They should come with the game.": "Mancano: {files}. Dovrebbero essere inclusi nel gioco.",
  "It looks like a Linux build.": "Sembra una build per Linux.",
  "This recomp": "Questo recomp",

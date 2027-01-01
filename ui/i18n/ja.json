@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "このリコンパイル版は掲載終了しました。",
  "This game is no longer in the store, so it gets no updates here.": "このゲームはストアでの掲載が終了したため、ここでは更新されません。",
  "No Longer in the Store": "ストアでの掲載終了",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "このゲームはセキュリティ確認のため、ストアで非表示になっています。確認が終わると、更新が再開されます。",
+ "Hidden for a Security Check": "セキュリティ確認のため非表示",
  "Missing: {files}. They should come with the game.": "不足：{files}。これらはゲームに含まれているはずです。",
  "It looks like a Linux build.": "Linux ビルドのようです。",
  "This recomp": "このリコンパイル版",

@@ -389,7 +389,7 @@ fn a_game_taken_off_the_store_is_offered_no_update() {
 #[test]
 fn installing_a_game_taken_off_the_store_says_so() {
     if isolated("update_check_tests::installing_a_game_taken_off_the_store_says_so") { return; }
-    assert_eq!(install_from(&Site::with_the_game_taken_off()), Err(NOT_IN_STORE.to_string()));
+    assert_eq!(install_from(&Site::with_the_game_taken_off()), Err(catalog::NOT_IN_STORE.text.to_string()));
 }
 
 #[test]
@@ -397,7 +397,28 @@ fn the_releases_of_a_game_taken_off_the_store_cant_be_installed() {
     if isolated("update_check_tests::the_releases_of_a_game_taken_off_the_store_cant_be_installed") { return; }
     let site = Site::with_the_game_taken_off();
     let info = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(update_info_for(&site.app, "game")).unwrap();
-    assert_eq!((&info["offered"], &info["refused"]), (&Value::Null, &json!(NOT_IN_STORE)));
+    assert_eq!((&info["offered"], &info["refused"]), (&Value::Null, &json!(catalog::NOT_IN_STORE.text)));
+}
+
+#[test]
+fn the_releases_of_a_game_hidden_for_a_security_check_cant_be_installed() {
+    if isolated("update_check_tests::the_releases_of_a_game_hidden_for_a_security_check_cant_be_installed") { return; }
+    let site = Site::with_list(1, |_| json!({"apps": [{"id": "game", "custom": true, "hidden_for": "security"}]}));
+    let info = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(update_info_for(&site.app, "game")).unwrap();
+    assert_eq!((&info["offered"], &info["refused"]), (&Value::Null, &json!(catalog::SECURITY_CHECK.text)));
+}
+
+#[test]
+fn a_game_back_from_a_security_check_gets_its_updates_back() {
+    if isolated("update_check_tests::a_game_back_from_a_security_check_gets_its_updates_back") { return; }
+    let site = Site::with_list(1, |approved| match approved {
+        1 => json!({"apps": [{"id": "game", "custom": true, "hidden_for": "security"}]}),
+        _ => json!({"apps": [{"id": "game", "repo": REPO, "tag": "v2"}]}),
+    });
+    assert_eq!(offered(&site), None);
+    site.approved.store(2, Ordering::SeqCst);
+    assert_eq!(offered(&site).as_deref(), Some("v2"));
+    assert_eq!(install_from(&site).as_deref(), Ok(REPO));
 }
 
 #[test]

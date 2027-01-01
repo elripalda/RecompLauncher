@@ -1397,12 +1397,40 @@ pub fn taken_down(entry: &Value) -> bool {
     custom && entry.get("repo").and_then(Value::as_str).unwrap_or("").is_empty()
 }
 
+/// Why a game the store took down gets no updates: `label` in place of Install, `text` on its page
+/// and as the answer to an install.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct OffStore {
+    pub label: &'static str,
+    pub text: &'static str,
+}
+
+pub const NOT_IN_STORE: OffStore = OffStore {
+    label: "No Longer in the Store",
+    text: "This game is no longer in the store, so it gets no updates here.",
+};
+/// For a game the store hides until a security check is done. It may come back.
+pub const SECURITY_CHECK: OffStore = OffStore {
+    label: "Hidden for a Security Check",
+    text: "This game is hidden from the store for a security check. Updates come back once that's done.",
+};
+
+/// What to say of a game the store took down, by the reason the site gives (`hidden_for`). None for a
+/// game that wasn't. A reason this launcher doesn't know gets the plain words.
+pub fn off_store(entry: &Value) -> Option<OffStore> {
+    if !taken_down(entry) {
+        return None;
+    }
+    let reason = entry.get("hidden_for").and_then(Value::as_str);
+    Some(if reason == Some("security") { SECURITY_CHECK } else { NOT_IN_STORE })
+}
+
 /// Each game the store took down says so (`off_store`), for the window to leave out what can't work
 /// anymore and to say why no update comes.
 fn mark_taken_down(cat: &mut Value) {
     for a in cat.get_mut("apps").and_then(Value::as_array_mut).into_iter().flatten() {
-        if taken_down(a) {
-            a["off_store"] = Value::Bool(true);
+        if let Some(why) = off_store(a) {
+            a["off_store"] = serde_json::json!(why);
         }
     }
 }
@@ -2580,8 +2608,33 @@ mod taken_down_tests {
     fn the_window_is_told_which_games_were_taken_down() {
         let list = json!({ "apps": [{ "id": "gone-game", "custom": true }, { "id": "game", "repo": "me/game" }] });
         let cat = with_mine(Path::new("no-such-folder"), list);
-        assert_eq!(app(&cat, "gone-game").unwrap()["off_store"], json!(true));
+        assert_eq!(app(&cat, "gone-game").unwrap()["off_store"], json!(NOT_IN_STORE));
         assert!(app(&cat, "game").unwrap().get("off_store").is_none());
+    }
+
+    #[test]
+    fn the_window_is_told_which_games_are_hidden_for_a_security_check() {
+        let kept = json!({ "id": "game", "name": "Game", "custom": true, "hidden_for": "security" });
+        let list = json!({ "apps": [], "apps_min": [{ "min": "0.0.1", "gone": true, "apps": [kept] }] });
+        let cat = with_mine(Path::new("no-such-folder"), list);
+        assert_eq!(app(&cat, "game").unwrap()["off_store"], json!(SECURITY_CHECK));
+    }
+
+    #[test]
+    fn a_game_taken_down_without_a_reason_gets_the_plain_words() {
+        assert_eq!(off_store(&json!({ "id": "game", "custom": true })), Some(NOT_IN_STORE));
+    }
+
+    #[test]
+    fn a_game_taken_down_for_an_unknown_reason_gets_the_plain_words() {
+        for reason in [json!("Security"), json!("security "), json!("rights"), json!(""), json!(true), json!(null)] {
+            assert_eq!(off_store(&json!({ "id": "game", "custom": true, "hidden_for": reason })), Some(NOT_IN_STORE));
+        }
+    }
+
+    #[test]
+    fn a_game_in_the_store_has_nothing_to_say_whatever_the_reason() {
+        assert_eq!(off_store(&json!({ "id": "game", "repo": "me/game", "hidden_for": "security" })), None);
     }
 
     #[test]

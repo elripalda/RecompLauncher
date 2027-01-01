@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "Recomp ini sudah tidak terdaftar.",
  "This game is no longer in the store, so it gets no updates here.": "Game ini sudah tidak ada di toko, jadi tidak mendapat pembaruan di sini.",
  "No Longer in the Store": "Sudah Tidak Ada di Toko",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "Game ini disembunyikan dari toko untuk pemeriksaan keamanan. Pembaruan akan kembali setelah pemeriksaan selesai.",
+ "Hidden for a Security Check": "Disembunyikan untuk Pemeriksaan Keamanan",
  "Missing: {files}. They should come with the game.": "Tidak ada: {files}. File ini seharusnya ikut bersama game.",
  "It looks like a Linux build.": "Sepertinya ini build Linux.",
  "This recomp": "Recomp ini",

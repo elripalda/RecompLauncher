@@ -13,7 +13,9 @@ const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async 
 const line = (src, name) => src.match(new RegExp(`^ *const ${name} = .*$`, 'm'))[0];
 
 const LINE = 'This game is no longer in the store, so it gets no updates here.';
-const GONE = { id: 'g', name: 'Game', custom: true, off_store: true };
+const SECURITY_LINE = "This game is hidden from the store for a security check. Updates come back once that's done.";
+const GONE = { id: 'g', name: 'Game', custom: true, off_store: { label: 'No Longer in the Store', text: LINE } };
+const HIDDEN = { ...GONE, off_store: { label: 'Hidden for a Security Check', text: SECURITY_LINE } };
 const LISTED = { id: 'g', name: 'Game', repo: 'me/game' };
 const no = () => false, none = () => '';
 
@@ -44,6 +46,11 @@ for (const [where, draw] of [['the desktop', 'pageNote'], ['Big Picture', 'gameN
     assert.doesNotMatch(html, /<button|<b>/);
   });
 
+  test(`${where} says once that a security check hides it, in the same calm box`, () => {
+    const plain = launcher(GONE).c[draw](GONE), html = launcher(HIDDEN).c[draw](HIDDEN);
+    assert.equal(html, plain.replace(LINE, SECURITY_LINE));
+  });
+
   test(`${where} doesn't say it of a game in the store`, () => {
     assert.equal(launcher(LISTED).c[draw](LISTED), '');
   });
@@ -59,14 +66,24 @@ test('a listing that was replaced says where it went, not that it is gone', () =
   assert.equal(times(html, LINE), 0);
 });
 
-test('the line is the one an install answers with', () => {
-  assert.equal(read('src-tauri/src/lib.rs').match(/NOT_IN_STORE: &str = "([^"]+)"/)[1], LINE);
+// The core picks the words (off_store in catalog.rs), so an install answers with the same ones.
+test('the window has no words of its own for it', () => {
+  const words = ({ off_store: o }) => `label: "${o.label}",\n    text: "${o.text}",`;
+  const core = read('src-tauri/src/catalog.rs');
+  assert.ok(core.includes(words(GONE)) && core.includes(words(HIDDEN)));
+  for (const src of [app, tv, phone, more]) assert.ok(!src.includes('hidden_for'));
 });
 
 test('it has no Install button once it is uninstalled, and the button says why', () => {
   const { c } = launcher(GONE, { library: {} });
   assert.equal(c.status(GONE), 'nobuild');
   assert.equal(c.noBuildText(GONE), 'No Longer in the Store');
+});
+
+test('a game hidden for a security check says that in place of Install', () => {
+  const { c } = launcher(HIDDEN, { library: {} });
+  assert.equal(c.status(HIDDEN), 'nobuild');
+  assert.equal(c.noBuildText(HIDDEN), 'Hidden for a Security Check');
 });
 
 const FAILED = [{ id: 'g', phase: 'error', msg: 'No.' }];

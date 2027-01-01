@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "Этой рекомпиляции больше нет в каталоге.",
  "This game is no longer in the store, so it gets no updates here.": "Этой игры больше нет в магазине, поэтому здесь она не получает обновлений.",
  "No Longer in the Store": "Больше нет в магазине",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "Эта игра скрыта в магазине на время проверки безопасности. Обновления вернутся, когда проверка закончится.",
+ "Hidden for a Security Check": "Скрыта на время проверки безопасности",
  "Missing: {files}. They should come with the game.": "Отсутствуют: {files}. Они должны идти вместе с игрой.",
  "It looks like a Linux build.": "Похоже, это сборка для Linux.",
  "This recomp": "Эта рекомпиляция",

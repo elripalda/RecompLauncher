@@ -956,8 +956,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         return Err(Error::Cancelled);
     }
     // Its turn can come long after it was asked for: the store may have taken the game off meanwhile.
-    if catalog::taken_down(&cached_entry(&st.dir, id)) {
-        return Err(Error::Msg(NOT_IN_STORE.into()));
+    if let Some(why) = catalog::off_store(&cached_entry(&st.dir, id)) {
+        return Err(Error::Msg(why.text.into()));
     }
     // The release it ends up from: the one picked, or a newer one when that was taken down.
     let mut tag_got = rel.tag_name.clone();
@@ -11694,8 +11694,6 @@ fn released_secs(s: &str) -> Option<i64> {
     Some(days * 86400 + h * 3600 + m * 60 + sec - offset)
 }
 
-/// Said for a game the store took off. The window says the same on the game's page.
-pub(crate) const NOT_IN_STORE: &str = "This game is no longer in the store, so it gets no updates here.";
 /// Said for an id the games list doesn't have.
 const NOT_LISTED: &str = "This recomp isn't listed anymore.";
 
@@ -11715,8 +11713,8 @@ pub(crate) fn project_of_game(cat: &Value, id: &str, g: Option<&Installed>) -> R
 /// still names the old one, which never gets the new releases.
 fn listed_project(entry: Option<&Value>, g: Option<&Installed>) -> Res<String> {
     let entry = entry.ok_or_else(|| Error::Msg(NOT_LISTED.into()))?;
-    if catalog::taken_down(entry) {
-        return Err(Error::Msg(NOT_IN_STORE.into()));
+    if let Some(why) = catalog::off_store(entry) {
+        return Err(Error::Msg(why.text.into()));
     }
     let listed = str_of(entry, "repo");
     if listed.is_empty() {
@@ -17162,7 +17160,14 @@ mod tests {
     fn a_game_the_store_took_off_has_no_project_to_install_from() {
         let cat = serde_json::json!({ "apps": [{ "id": "game", "custom": true }] });
         let said = super::project_of_game(&cat, "game", Some(&with_its_own_project())).unwrap_err();
-        assert_eq!(said.to_string(), super::NOT_IN_STORE);
+        assert_eq!(said.to_string(), crate::catalog::NOT_IN_STORE.text);
+    }
+
+    #[test]
+    fn a_game_hidden_for_a_security_check_says_so_when_installed() {
+        let cat = serde_json::json!({ "apps": [{ "id": "game", "custom": true, "hidden_for": "security" }] });
+        let said = super::project_of_game(&cat, "game", Some(&with_its_own_project())).unwrap_err();
+        assert_eq!(said.to_string(), crate::catalog::SECURITY_CHECK.text);
     }
 
     #[test]

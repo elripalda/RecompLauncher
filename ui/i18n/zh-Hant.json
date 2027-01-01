@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "這款重新編譯遊戲已下架。",
  "This game is no longer in the store, so it gets no updates here.": "這款遊戲已不在商店中，因此在這裡不會收到更新。",
  "No Longer in the Store": "已不在商店中",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "這款遊戲因安全檢查而在商店中隱藏。檢查完成後，更新會恢復。",
+ "Hidden for a Security Check": "因安全檢查而隱藏",
  "Missing: {files}. They should come with the game.": "缺少：{files}。這些檔案應該隨遊戲附帶。",
  "It looks like a Linux build.": "這看起來是 Linux 組建。",
  "This recomp": "這款重新編譯遊戲",

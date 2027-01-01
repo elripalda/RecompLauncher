@@ -3318,6 +3318,8 @@
  "This recomp isn't listed anymore.": "Рекомпилацията вече не е в списъка.",
  "This game is no longer in the store, so it gets no updates here.": "Играта вече не е в магазина, затова тук няма да получава актуализации.",
  "No Longer in the Store": "Вече не е в магазина",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "Играта е скрита от магазина за проверка на сигурността. Актуализациите ще се върнат, щом тя приключи.",
+ "Hidden for a Security Check": "Скрита за проверка на сигурността",
  "Missing: {files}. They should come with the game.": "Липсват: {files}. Трябва да са част от играта.",
  "It looks like a Linux build.": "Изглежда като компилация за Linux.",
  "This release doesn't have exactly one Mac app, so it can't replace the app the game was imported as. Nothing was changed.": "Версията не съдържа точно едно приложение за Mac и не може да замени приложението, от което е внесена играта. Нищо не е променено.",

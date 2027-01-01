@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "Recomp นี้ไม่อยู่ในรายการแล้ว",
  "This game is no longer in the store, so it gets no updates here.": "เกมนี้ไม่อยู่ในสโตร์แล้ว จึงไม่ได้รับอัปเดตที่นี่",
  "No Longer in the Store": "ไม่อยู่ในสโตร์แล้ว",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "เกมนี้ถูกซ่อนจากสโตร์เพื่อตรวจสอบความปลอดภัย อัปเดตจะกลับมาเมื่อตรวจสอบเสร็จ",
+ "Hidden for a Security Check": "ซ่อนไว้เพื่อตรวจสอบความปลอดภัย",
  "Missing: {files}. They should come with the game.": "ไม่มี: {files} ไฟล์เหล่านี้ควรมากับเกม",
  "It looks like a Linux build.": "ดูเหมือนจะเป็นบิลด์สำหรับ Linux",
  "This recomp": "recomp นี้",

@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "Deze recomp staat er niet meer tussen.",
  "This game is no longer in the store, so it gets no updates here.": "Deze game staat niet meer in de store en krijgt hier dus geen updates.",
  "No Longer in the Store": "Niet meer in de store",
+ "This game is hidden from the store for a security check. Updates come back once that's done.": "Deze game is verborgen in de store voor een beveiligingscontrole. Updates komen terug zodra die klaar is.",
+ "Hidden for a Security Check": "Verborgen voor een beveiligingscontrole",
  "Missing: {files}. They should come with the game.": "Ontbreekt: {files}. Die horen bij de game te zitten.",
  "It looks like a Linux build.": "Dit lijkt een Linux-build.",
  "This recomp": "Deze recomp",
