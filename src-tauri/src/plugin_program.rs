@@ -61,6 +61,10 @@ struct Download {
     url: String,
     sha256: String,
     size: u64,
+    /// Its own setup file instead of the program's, for a system where the program keeps its files
+    /// somewhere else.
+    #[serde(default)]
+    manifest: Option<String>,
 }
 
 const UNREADABLE: &str = "The program it brings needs a name, a version and a download with its url, sha256 and size.";
@@ -81,14 +85,13 @@ pub(crate) fn program_in(provides: &[Value], permissions: &[String], sites: &[St
     if !permissions.iter().any(|p| p == "install") {
         return Err(NO_PERMISSION.into());
     }
-    if written.manifest.as_deref().is_some_and(|file| !good_rel(file)) {
-        return Err(SETUP.into());
-    }
+    check_setup(written.manifest.as_deref())?;
     // Every system's, so a mistake in one shows wherever the plugin is tried.
     for (system, download) in &written.downloads {
         if !good_platform(system) {
             return Err(UNKNOWN_SYSTEM.into());
         }
+        check_setup(download.manifest.as_deref())?;
         check_download(download, sites)?;
     }
     let here = written.downloads.into_iter().find(|(system, _)| runs_here(std::slice::from_ref(system)));
@@ -97,7 +100,7 @@ pub(crate) fn program_in(provides: &[Value], permissions: &[String], sites: &[St
         kind: entry["kind"].as_str().unwrap_or_default().into(),
         name,
         version,
-        manifest: written.manifest,
+        manifest: download.manifest.or(written.manifest),
         about: about(written.about),
         site: host_of(&download.url).unwrap_or_default(),
         url: download.url,
@@ -115,6 +118,13 @@ fn short(text: &str, most: usize) -> String {
 fn host_of(url: &str) -> Option<String> {
     let url = reqwest::Url::parse(url).ok().filter(|u| u.scheme() == "https")?;
     Some(url.host_str()?.to_lowercase())
+}
+
+fn check_setup(file: Option<&str>) -> Result<(), String> {
+    if file.is_some_and(|file| !good_rel(file)) {
+        return Err(SETUP.into());
+    }
+    Ok(())
 }
 
 fn check_download(d: &Download, sites: &[String]) -> Result<(), String> {
@@ -211,6 +221,22 @@ mod tests {
     #[test]
     fn its_setup_file_stays_inside_the_plugin() {
         assert_eq!(read(&provides(|p| p["manifest"] = json!("../setup.json"))), Err(SETUP.into()));
+    }
+
+    #[test]
+    fn a_download_can_have_a_setup_file_of_its_own() {
+        let own = |p: &mut Value| ["windows", "linux", "macos"].iter().for_each(|system| p["downloads"][system]["manifest"] = json!("here.json"));
+        assert_eq!(read(&provides(own)).unwrap().unwrap().manifest.as_deref(), Some("here.json"));
+    }
+
+    #[test]
+    fn a_download_without_one_takes_the_programs() {
+        assert_eq!(read(&provides(|_| {})).unwrap().unwrap().manifest.as_deref(), Some("setup.json"));
+    }
+
+    #[test]
+    fn a_downloads_setup_file_stays_inside_the_plugin() {
+        assert_eq!(read(&provides(|p| p["downloads"]["linux"]["manifest"] = json!("../setup.json"))), Err(SETUP.into()));
     }
 
     #[test]
