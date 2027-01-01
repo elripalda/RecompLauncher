@@ -488,6 +488,15 @@ mod tests {
     }
 
     #[test]
+    fn a_32_bit_number_shows_short_while_a_change_waits() {
+        let f = Fixture::new("gs-short-32");
+        std::fs::write(f.dir.join("hopper.ini"), FILE.replace("volume=0.5", "volume=0.800000011920929")).unwrap();
+        let rows = f.tried(&[choice("fps", 2)]).settings;
+        let volume = rows.into_iter().find(|r| r.id == "volume").and_then(|r| r.slider).unwrap();
+        assert_eq!(volume.value, "0.80");
+    }
+
+    #[test]
     fn changes_that_also_change_another_row_are_kept() {
         let f = Fixture::new("gs-shared");
         // Both rows look as before, and Water, which the preset turned on, doesn't.
