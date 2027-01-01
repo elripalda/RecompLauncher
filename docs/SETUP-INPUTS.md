@@ -463,7 +463,9 @@ Switch keys a launcher before 2026-12-02 copied into `shared-keys/switch.prod-ke
 A file named `prod.keys`, `title.keys` or `common.key` in a game's folder is never save data,
 whoever put it there.
 
-Managed inputs are excluded from save/cloud snapshots and update backups; key contents never
+Managed inputs are excluded from save/cloud snapshots and update backups, and so are files that
+`into` put in the game's folder, except the game and its discs (role `game` or `disc`): a folder of
+those can hold a save the game goes on writing to. Key contents never
 appear in launcher diagnostics. Inputs delivered by path stay outside game saves. Game-side
 code runs as the user and can read any path it receives: this feature is file management, not an
 application sandbox or trust certification.

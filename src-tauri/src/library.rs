@@ -154,6 +154,14 @@ pub struct Installed {
     pub input_staged: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub input_stamps: BTreeMap<String, String>,
+    /// The paths of picked files as the launcher last wrote them into the game's settings files, by
+    /// input id (Profile::input_written).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub input_written: BTreeMap<String, PathBuf>,
+    /// Picked files that `into` put in the game's folder, as paths inside it: never saves
+    /// (inputs::excluded).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub input_placed: BTreeSet<String>,
     /// A Windows build, started through Proton on Linux.
     #[serde(default)]
     pub proton: bool,

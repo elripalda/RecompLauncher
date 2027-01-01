@@ -1367,7 +1367,8 @@ A value can name a file the player picked, by its input's id:
 ```
 
 While the player hasn't picked that file, the key isn't written. A key in `always` is taken out again
-when they clear their pick.
+when they clear their pick. A path the player chose in the game itself stays (RecompLauncher 0.95
+Beta 4 and later; an older one takes that out too).
 
 ### `settings`: what the player can change
 

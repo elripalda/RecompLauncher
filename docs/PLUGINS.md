@@ -232,7 +232,8 @@ A program that needs files of the player's own, like an emulator that needs a BI
 - **A file it can't do without:** the page starts with Easy Setup. Add Games and Run come once the file is picked.
 - **A file only some games need:** add `"optional": true`. Run and Add Games are there at once, and the player picks the file under Setup Options.
 - **One setup for all its games:** the games the player adds have no setup of their own. Play on one of them opens your program's setup while a file is missing.
-- **Give it the path where you can**, as above, so the file stays where the player has it.
+- **Give it the path where you can**, as above, so the file stays where the player has it. With `always`, a file picked in the setup is used at every start, also one changed later. While none is picked, a file the player chose in your program itself stays.
+- **A file put in your program's folder** with `into` or `destination` is left out of save copies and cloud saves, also when it's in one of your `saves` folders.
 - **Say what the file is, never where to get it.** Don't link to it, and don't name a site or a search.
 
 ## Games your plugin adds

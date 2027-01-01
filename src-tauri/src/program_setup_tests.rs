@@ -121,3 +121,97 @@ fn a_reports_logs_dont_name_the_programs_file() {
     let _ = std::fs::remove_dir_all(&d);
     assert_eq!(form[0].1, "Loading (the player's file)");
 }
+
+/// A program that takes an optional BIOS by its path and keeps its settings in one file.
+fn with_bios_path(name: &str) -> (PathBuf, App) {
+    let d = folder(name, true);
+    let mut file: Value = serde_json::from_slice(&std::fs::read(d.join("emu/recomplauncher.json")).unwrap()).unwrap();
+    file["config"] = json!([{ "format": "ini", "file": [{ "path": "{install}/emu.ini" }], "always": { "BIOS/Path": "{input:bios}" } }]);
+    std::fs::write(d.join("emu/recomplauncher.json"), file.to_string()).unwrap();
+    let st = launcher(&d, &program(&d));
+    (d, st)
+}
+
+/// The settings file after the program is started with this BIOS picked.
+fn started_with(d: &Path, st: &App, bios: Option<&Path>) -> String {
+    let mut g = st.lib.lock().unwrap().installed["emu"].clone();
+    g.setup_inputs = bios.map(|b| ("bios".to_string(), b.to_path_buf())).into_iter().collect();
+    st.lib.lock().unwrap().installed.insert("emu".into(), g.clone());
+    let p = profile_of(st, "emu", &g).unwrap();
+    p.prepare(&g.path, None).unwrap();
+    note_written(st, "emu", &p);
+    std::fs::read_to_string(d.join("emu/emu.ini")).unwrap_or_default()
+}
+
+#[test]
+fn a_bios_chosen_in_the_program_stays_when_none_is_picked() {
+    let (d, st) = with_bios_path("own-choice");
+    std::fs::write(d.join("emu/emu.ini"), "[BIOS]\nPath=mine.bin\n").unwrap();
+    let after = started_with(&d, &st, None);
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(after.contains("mine.bin"), "{after}");
+}
+
+#[test]
+fn a_bios_changed_later_is_written() {
+    let (d, st) = with_bios_path("changed");
+    std::fs::write(d.join("new.bin"), "new").unwrap();
+    started_with(&d, &st, Some(&d.join("bios.bin")));
+    let after = started_with(&d, &st, Some(&d.join("new.bin")));
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(after.contains("new.bin"), "{after}");
+}
+
+#[test]
+fn a_bios_taken_out_leaves_the_settings_file() {
+    let (d, st) = with_bios_path("taken-out");
+    started_with(&d, &st, Some(&d.join("bios.bin")));
+    let after = started_with(&d, &st, None);
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(!after.contains("bios.bin"), "{after}");
+}
+
+#[test]
+fn a_bios_chosen_in_the_program_after_taking_the_picked_one_out_stays() {
+    let (d, st) = with_bios_path("own-after");
+    started_with(&d, &st, Some(&d.join("bios.bin")));
+    started_with(&d, &st, None);
+    std::fs::write(d.join("emu/emu.ini"), "[BIOS]\nPath=bios.bin\n").unwrap();
+    let after = started_with(&d, &st, None);
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(after.contains("Path=bios.bin"), "{after}");
+}
+
+/// What a save copy takes from the program's `user` folder, with these rules for one input whose
+/// picked folder holds `part.bin`, and a save beside it.
+fn copied_saves(name: &str, role: &str) -> Vec<String> {
+    let d = folder(name, true);
+    let input = json!({ "id": "picked", "label": "Picked", "role": role, "optional": true, "into": "user", "formats": [{ "type": "folder" }] });
+    let file = json!({ "format": 1, "start": { "program": ["emu.exe"] }, "inputs": [input] });
+    std::fs::write(d.join("emu/recomplauncher.json"), file.to_string()).unwrap();
+    std::fs::create_dir_all(d.join("picked")).unwrap();
+    std::fs::write(d.join("picked/part.bin"), "part").unwrap();
+    let mut g = program(&d);
+    g.setup_inputs.insert("picked".into(), d.join("picked"));
+    let st = launcher(&d, &g);
+    let p = profile_of(&st, "emu", &g).unwrap();
+    let put = p.place(&g.path, Some(&d.join("picked"))).unwrap();
+    note_placed(&st, "emu", &p, &[("picked".to_string(), put)].into());
+    std::fs::write(d.join("emu/user/slot1.sav"), "save").unwrap();
+    let now = st.lib.lock().unwrap().installed["emu"].clone();
+    let spots = saves::spots(&["{install}/user".to_string()], &[], &now);
+    let mut names: Vec<String> = saves::collect(&spots, &now).into_iter().map(|e| e.rel).collect();
+    names.sort();
+    let _ = std::fs::remove_dir_all(&d);
+    names
+}
+
+#[test]
+fn a_picked_file_put_beside_the_saves_is_in_no_save_copy() {
+    assert_eq!(copied_saves("beside-saves", "other"), ["slot1.sav"]);
+}
+
+#[test]
+fn a_file_of_the_game_itself_that_can_be_a_save_is_still_copied() {
+    assert_eq!(copied_saves("game-saves", "game"), ["part.bin", "slot1.sav"]);
+}

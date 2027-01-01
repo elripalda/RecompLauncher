@@ -1189,6 +1189,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         freed_inputs: prev.as_ref().map(|p| p.freed_inputs.clone()).unwrap_or_default(),
         input_staged: prev.as_ref().map(|p| p.input_staged.clone()).unwrap_or_default(),
         input_stamps: prev.as_ref().map(|p| p.input_stamps.clone()).unwrap_or_default(),
+        input_written: prev.as_ref().map(|p| p.input_written.clone()).unwrap_or_default(),
+        input_placed: prev.as_ref().map(|p| p.input_placed.clone()).unwrap_or_default(),
         proton,
         picks: prev.as_ref().map(|p| p.picks.clone()).unwrap_or_default(),
         screen_fit: prev.as_ref().map(|p| p.screen_fit.clone()).unwrap_or_default(),
@@ -4811,7 +4813,9 @@ fn start_game_with_monitor_context(
             // (Set up: checked above, before anything was written.)
             let copy = inputs::main_path(p, &g);
             p.prepare(&g.path, copy.as_deref()).map_err(|e| Error::Msg(format!("Couldn't write its settings: {e}")))?;
-            p.place(&g.path, copy.as_deref()).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
+            note_written(&st, id, p);
+            let put = p.place(&g.path, copy.as_deref()).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
+            note_placed(&st, id, p, &p.main_input().map(|i| (i.id.clone(), put)).into_iter().collect());
             // Everything the game reads has to be there now; if not, the copy picked isn't the
             // right folder (the files are one level down, or it's a different disc): pick again.
             let mut missing = p.missing_after_place(&g.path);
@@ -4827,7 +4831,8 @@ fn start_game_with_monitor_context(
                         x.setup_inputs.insert(main.id.clone(), inner.clone());
                     }
                     st.save();
-                    p.place(&g.path, Some(inner.as_path())).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
+                    let put = p.place(&g.path, Some(inner.as_path())).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
+                    note_placed(&st, id, p, &[(main.id.clone(), put)].into());
                     missing = p.missing_after_place(&g.path);
                 }
             }
@@ -4837,7 +4842,7 @@ fn start_game_with_monitor_context(
                 return Err(Error::Msg(format!("NEED_COPY|{}|{}", main.label, missing.join(", "))));
             }
             // Its other files that go in a folder of its own (its update, say): put there too.
-            place_others(p, &g)?;
+            note_placed(&st, id, p, &place_others(p, &g)?);
             game_env = p.env_vars(&g.path, copy.as_deref());
             // Its program under another name than the profile's (a Linux build): the one the game
             // starts with, still given the copy and the rest of the profile's command line.
@@ -4850,6 +4855,7 @@ fn start_game_with_monitor_context(
         // Settings only: the program starts as usual, with the settings on the command line.
         Some(p) => {
             p.prepare(&g.path, None).map_err(|e| Error::Msg(format!("Couldn't write its settings: {e}")))?;
+            note_written(&st, id, p);
             // No program to start is said below, where it's chosen.
             args = own_program(&g).map(|e| p.setting_args(&g.path, &g.path.join(e), &g.picks)).unwrap_or_default();
             None
@@ -5931,6 +5937,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     st.save();
     placed?;
     let others_placed = place_others(p, g).map_err(|e| e.to_string())?;
+    note_placed(&st, job.rid, p, &others_placed);
     // 4. The recomp's own setup step, with every file it names.
     let copy = if job.from_kept { None } else { inputs::main_path(p, g) };
     if let Some(pr) = &p.prepare {
@@ -5961,6 +5968,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     emit(SetupEv { step: "setup".into(), ..Default::default() });
     note_pad();
     p.prepare(&g.path, copy.as_deref()).map_err(|e| format!("Couldn't write its settings: {e}"))?;
+    note_written(&st, job.rid, p);
     // An edition set up: the player plays it from now on, so its game's other editions give up
     // their setup (edition_pick only kept the pick, so a switch looked at and left costs nothing).
     let all = job.sub.map(|_| games_of(&st, job.rid, g)).unwrap_or_default();
@@ -6233,10 +6241,38 @@ fn place_others(p: &profile::Profile, g: &Installed) -> Res<BTreeMap<String, Vec
     for i in others {
         let Some(path) = inputs::picked(i, g) else { continue };
         let what = if i.role == "update" { "the update".to_string() } else { i.label.clone() };
-        let put = i.as_extra().place(&g.path, &path).map_err(|e| Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")))?;
-        placed.insert(i.id.clone(), put);
+        match i.as_extra().place(&g.path, &path) {
+            Ok(put) => placed.insert(i.id.clone(), put),
+            Err(e) => {
+                placed.values().for_each(|put| profile::unplace(put));
+                return Err(Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")));
+            }
+        };
     }
     Ok(placed)
+}
+
+/// Keeps which picked files the settings files name now (Profile::input_written).
+fn note_written(st: &App, rid: &str, p: &profile::Profile) {
+    let mut l = st.lib.lock().unwrap();
+    let Some(x) = l.installed.get_mut(rid).filter(|x| x.input_written != p.input_paths) else { return };
+    x.input_written = p.input_paths.clone();
+    drop(l);
+    st.save();
+}
+
+/// Keeps which picked files were put in the game's folder, by input, so none goes into a save copy.
+fn note_placed(st: &App, rid: &str, p: &profile::Profile, placed: &BTreeMap<String, Vec<PathBuf>>) {
+    if placed.values().all(Vec::is_empty) {
+        return;
+    }
+    if let Some(x) = st.lib.lock().unwrap().installed.get_mut(rid) {
+        let of_input = |id: &String| p.inputs.iter().find(|i| i.id == *id);
+        for (i, put) in placed.iter().filter_map(|(id, put)| Some((of_input(id)?, put))) {
+            inputs::note_placed(x, i, put);
+        }
+    }
+    st.save();
 }
 
 #[tauri::command(async)]
@@ -8500,6 +8536,7 @@ fn profile_with_mods(st: &App, id: &str, g: &Installed) -> Option<profile::Profi
         // Optional inputs this launcher can't use (newer shared types, DLSS without an RTX card).
         inputs::prepare(&mut p, dlss::applies(&st.dir));
         p.input_paths = inputs::available(&p, g, &st.dir);
+        p.input_written = g.input_written.clone();
         p.slider_vals = g.slider_vals.clone();
         p.add_screen_choices(screen_now());
         p
@@ -9154,6 +9191,7 @@ fn pick_file(st: &App, id: &str, input: Option<&str>, path: Option<String>, pend
     // Written now too, so the recomp's own launcher knows the copy as well.
     if main {
         let _ = p.prepare(&g.path, picked.as_deref());
+        note_written(st, &rid, &p);
     }
     Ok(())
 }

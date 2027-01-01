@@ -24,6 +24,11 @@ pub struct Profile {
     pub inputs: Vec<crate::inputs::Input>,
     #[serde(skip)]
     pub input_paths: BTreeMap<String, PathBuf>,
+    /// The paths the launcher last wrote into the settings files, by input, supplied by the
+    /// launcher: once a file isn't picked, only that value goes, never one the player chose in the
+    /// game itself.
+    #[serde(skip)]
+    pub input_written: BTreeMap<String, PathBuf>,
     /// Optional inputs this launcher skipped (a shared type or role it doesn't know, or DLSS on a PC
     /// it doesn't apply to), and the other games' inputs when one game of several is played: their
     /// {input:...} arguments are left out instead of failing.
@@ -449,10 +454,13 @@ impl Extra {
     /// folder's contents the same way. What's already there stays. Answers what it put there, so a
     /// file its setup step then refuses can be taken out again (unplace).
     pub fn place(&self, install: &Path, from: &Path) -> std::io::Result<Vec<PathBuf>> {
-        let mut placed = Vec::new();
-        let Some(dir) = self.dir(install) else { return Ok(placed) };
+        all_or_none(|placed| self.place_each(install, from, placed))
+    }
+
+    fn place_each(&self, install: &Path, from: &Path, placed: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        let Some(dir) = self.dir(install) else { return Ok(()) };
         if dir == from {
-            return Ok(placed);
+            return Ok(());
         }
         std::fs::create_dir_all(&dir)?;
         let items: Vec<PathBuf> = if from.is_dir() { std::fs::read_dir(from)?.flatten().map(|e| e.path()).collect() } else { vec![from.to_path_buf()] };
@@ -481,8 +489,19 @@ impl Extra {
             }
             placed.push(to);
         }
-        Ok(placed)
+        Ok(())
     }
+}
+
+/// Files put in the game's folder, or none of them when one fails: one left there would be taken
+/// for the game's own the next time.
+fn all_or_none(put: impl FnOnce(&mut Vec<PathBuf>) -> std::io::Result<()>) -> std::io::Result<Vec<PathBuf>> {
+    let mut placed = Vec::new();
+    let done = put(&mut placed);
+    if done.is_err() {
+        unplace(&placed);
+    }
+    done.map(|()| placed)
 }
 
 /// Takes out what `Extra::place` put in the game's folder: its links and the files it linked or
@@ -2158,6 +2177,12 @@ fn same(a: &str, b: &str) -> bool {
     }
 }
 
+/// Two values that name a file as the same one: a game can write the path back with other slashes.
+fn same_file_value(a: &str, b: &str) -> bool {
+    let plain = |x: &str| x.replace("\\\\", "/").replace('\\', "/");
+    same(&plain(a), &plain(b))
+}
+
 /// A path as a value in the file's own syntax.
 pub fn path_value(format: &str, p: &Path) -> String {
     match format {
@@ -2305,11 +2330,12 @@ impl Profile {
     /// file the game is given.
     fn prepared(&self, c: &Config, install: &Path, game: Option<&Path>, through_proton: bool) -> Option<File> {
         // A path put into a TOML or JSON string: forward slashes, so the backslashes aren't escapes.
-        let value = |v: &str| {
-            let f = self.filled(v, install, game, through_proton)?;
+        let value_with = |v: &str, files: &BTreeMap<String, PathBuf>| {
+            let f = self.filled_with(v, install, game, through_proton, files)?;
             let is_path = ["{install}", "{data}", "{game}", "{input:", "{documents}", "{appdata}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k));
             Some(if c.format != "ini" && is_path { f.replace('\\', "/") } else { f })
         };
+        let value = |v: &str| value_with(v, &self.input_paths);
         let mut f = self.file_now(c, install)?;
         let mut set = false;
         // A value for one of the player's games is left out when none of them is played.
@@ -2321,9 +2347,11 @@ impl Profile {
             }
         }
         for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
-            // Its file was picked once and isn't any more: the path of then goes too.
+            // Its file was picked once and isn't any more: the path of then goes too. Another value
+            // is one the player chose in the game itself, and stays.
             let Some(v) = value(v) else {
-                if f.get(k).is_some() {
+                let written = value_with(v, &self.input_written);
+                if f.get(k).zip(written).is_some_and(|(now, written)| same_file_value(&now, &written)) {
                     f.remove(k);
                     set = true;
                 }
@@ -2363,8 +2391,12 @@ impl Profile {
     /// `start.env`, filled in; names that aren't allowed are left out.
     /// Puts the player's copy where the recomp reads it (`game.into`), before a start. A folder's
     /// files and folders go in as links (junctions on Windows), a disc image as a hard link, or a
-    /// copy when it's on another drive. What's already there stays.
-    pub fn place(&self, install: &Path, game: Option<&Path>) -> std::io::Result<()> {
+    /// copy when it's on another drive. What's already there stays. Answers what it put there.
+    pub fn place(&self, install: &Path, game: Option<&Path>) -> std::io::Result<Vec<PathBuf>> {
+        all_or_none(|placed| self.place_each(install, game, placed))
+    }
+
+    fn place_each(&self, install: &Path, game: Option<&Path>, placed: &mut Vec<PathBuf>) -> std::io::Result<()> {
         let (Some(g), Some(copy)) = (self.main_copy(), game) else { return Ok(()) };
         let into = g.into.trim().trim_matches(['/', '\\']);
         if into.is_empty() || into.contains("..") {
@@ -2416,11 +2448,10 @@ impl Profile {
             }
             if from.is_dir() {
                 link_dir(&from, &to)?;
-            } else if place_z64(&from, &to)? {
-                continue;
-            } else if std::fs::hard_link(&from, &to).is_err() {
+            } else if !place_z64(&from, &to)? && std::fs::hard_link(&from, &to).is_err() {
                 copy_checked(&from, &to)?;
             }
+            placed.push(to);
         }
         Ok(())
     }
@@ -2496,7 +2527,11 @@ impl Profile {
     /// A value with everything filled in, also the files the player picked (`{input:disc}`). None
     /// while one of those isn't there.
     fn filled(&self, v: &str, install: &Path, game: Option<&Path>, through_proton: bool) -> Option<String> {
-        let value = crate::inputs::expand(&fill(v, install, game, self.prefix_user.as_deref()), &self.input_paths, through_proton);
+        self.filled_with(v, install, game, through_proton, &self.input_paths)
+    }
+
+    fn filled_with(&self, v: &str, install: &Path, game: Option<&Path>, through_proton: bool, files: &BTreeMap<String, PathBuf>) -> Option<String> {
+        let value = crate::inputs::expand(&fill(v, install, game, self.prefix_user.as_deref()), files, through_proton);
         (!value.contains("{input:")).then_some(value)
     }
 
@@ -4221,7 +4256,7 @@ mod tests {
         of_a_game.prepare(&dir, None).unwrap();
         assert_eq!(settings(), serde_json::json!({ "bios": "bios.bin", "slot": "saves/gabc01" }));
         // Played without a game again: that value stays, the file no longer picked goes.
-        p.input_paths.clear();
+        p.input_written = std::mem::take(&mut p.input_paths);
         p.prepare(&dir, None).unwrap();
         assert_eq!(settings(), serde_json::json!({ "slot": "saves/gabc01" }));
         let _ = std::fs::remove_dir_all(&dir);
@@ -4236,12 +4271,53 @@ mod tests {
             p.input_paths.insert("dlc".into(), PathBuf::from("dlc.pkg"));
             p.prepare(&dir, None).unwrap();
             assert!(std::fs::read_to_string(dir.join(name)).unwrap().contains("dlc.pkg"), "{format}");
-            p.input_paths.clear();
+            p.input_written = std::mem::take(&mut p.input_paths);
             p.prepare(&dir, None).unwrap();
             let left = std::fs::read_to_string(dir.join(name)).unwrap();
             assert!(!left.contains("dlc") && left.contains("vsync"), "{format}: {left}");
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn a_file_chosen_in_the_game_itself_stays_while_none_is_picked() {
+        for (format, name, own) in [
+            ("json", "config.json", r#"{ "Paths": { "bios": "D:\\mine.bin" } }"#),
+            ("ini", "config.ini", "[Paths]\nbios=D:\\mine.bin\n"),
+            ("toml", "config.toml", "[Paths]\nbios = \"D:/mine.bin\"\n"),
+        ] {
+            let dir = tmp(&format!("config-own-pick-{format}"));
+            std::fs::write(dir.join(name), own).unwrap();
+            let mut p: Profile = serde_json::from_value(serde_json::json!({ "format": 1, "config": [{ "format": format,
+                "file": [{ "path": format!("{{install}}/{name}") }], "always": { "Paths/bios": "{input:bios}" } }] })).unwrap();
+            p.prepare(&dir, None).unwrap();
+            assert_eq!(std::fs::read_to_string(dir.join(name)).unwrap(), own, "{format}: never picked");
+            // Also after another file was picked in the launcher once.
+            p.input_written.insert("bios".into(), PathBuf::from("D:/picked.bin"));
+            p.prepare(&dir, None).unwrap();
+            assert_eq!(std::fs::read_to_string(dir.join(name)).unwrap(), own, "{format}: picked once");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn a_path_the_game_wrote_back_with_other_slashes_is_still_the_picked_one() {
+        assert!(super::same_file_value(r#""D:\\bios\\a.bin""#, "D:/bios/a.bin"));
+        assert!(super::same_file_value(r"D:\bios\a.bin", "D:/bios/a.bin"));
+        assert!(!super::same_file_value(r"D:\bios\b.bin", "D:/bios/a.bin"));
+    }
+
+    #[test]
+    fn a_failed_placing_leaves_nothing_behind() {
+        let dir = tmp("place-fails");
+        std::fs::write(dir.join("one"), "1").unwrap();
+        let placed = super::all_or_none(|put| {
+            put.push(dir.join("one"));
+            Err(std::io::Error::other("no room"))
+        });
+        let left = dir.join("one").exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(placed.is_err() && !left);
     }
 
     #[test]

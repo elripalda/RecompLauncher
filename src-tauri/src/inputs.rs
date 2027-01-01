@@ -335,9 +335,18 @@ fn key_path(dir: &Path, shared: &str) -> Option<PathBuf> {
 fn id_ok(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
+/// Keeps what `into` put in the game's folder for one input (`excluded`). The game and its discs
+/// aren't kept: a folder of them can hold a save the game goes on writing to.
+pub fn note_placed(g: &mut Installed, i: &Input, put: &[PathBuf]) {
+    if ["game", "disc"].contains(&i.role.as_str()) { return; }
+    let inside = put.iter().filter_map(|p| p.strip_prefix(&g.path).ok());
+    let names: Vec<String> = inside.map(|p| p.to_string_lossy().replace('\\', "/")).collect();
+    g.input_placed.extend(names);
+}
+
 /// Managed inputs are not save data, including a secret staged under a custom filename.
 pub fn excluded(g: &Installed, path: &Path) -> bool {
-    g.input_staged.values().filter(|s| relative(s)).any(|s| {
+    g.input_staged.values().chain(&g.input_placed).filter(|s| relative(s)).any(|s| {
         let target = g.path.join(s);
         target == path || target.canonicalize().ok().zip(path.canonicalize().ok()).is_some_and(|(a, b)| a == b)
     }) || path.file_name().and_then(|s| s.to_str()).is_some_and(|s| ["prod.keys", "title.keys", "common.key"].iter().any(|n| s.eq_ignore_ascii_case(n)))
