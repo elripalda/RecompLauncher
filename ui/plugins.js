@@ -573,15 +573,12 @@ window.programWith = programWith;
 window.pickProgramFolder = pickProgramFolder;
 window.getProgram = getProgram;
 
-// What stays when the plugin is uninstalled: its program, with the games the player added to it.
+// What stays when the plugin is uninstalled: its program.
 function programStays(id) {
   const all = t('Its files and the settings it kept go too. Games it put in your Library stay.');
   const have = programOf(id);
   if (!have) return all;
-  const name = libApp(have).name;
-  const games = gamesOf(have.id, null).some((x) => x.file);
-  const stays = games ? tf('{name} and the games you added to it stay too, but {name} gets no more updates.', { name }) : tf('{name} stays too, but gets no more updates.', { name });
-  return `${all} ${stays}`;
+  return `${all} ${tf('{name} stays too, but gets no more updates.', { name: libApp(have).name })}`;
 }
 
 // The lines under an installed plugin: an update that's out, a version we pulled, another system.

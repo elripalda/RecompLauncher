@@ -20,11 +20,6 @@ test('a game whose setup step changed is set up again, with its copy kept', () =
   assert.equal(load(S).easyNotReady('hookshot'), true);
 });
 
-test('a game whose emulator is not set up still says Play', () => {
-  const S = { easy: new Set(['emu']), setup: { emu: { status: { ready: false, reason: 'program' } } } };
-  assert.equal(load(S).easyNotReady('emu'), false);
-});
-
 test('nothing is decided before the core answers, nor for a game Easy Setup does not do', () => {
   const S = { easy: new Set(['hookshot']), setup: { hookshot: 'loading', other: { status: { ready: false, reason: 'copy' } } } };
   const { easyNotReady, setupStatus } = load(S);
@@ -70,8 +65,8 @@ test('a game built from a copy that is gone, or of a type it no longer takes, sa
 test('every copy row uses it: Before You Play, the Manage tab and Big Picture', () => {
   assert.match(app, /d: copyGoneText\(id\)/);
   // Manage tab: said, and picking a copy isn't the main button then.
-  assert.match(app, /const gone = copyNotNeeded\(id\), have = su\.copy \|\| gone[^;]*;\r?\n\s+const sub = su\.copy \? su\.copy : gone \? copyGoneText\(id\) : /);
+  assert.match(app, /const gone = copyNotNeeded\(id\), have = su\.copy \|\| gone;\r?\n\s+const sub = su\.copy \? su\.copy : gone \? copyGoneText\(id\) : su\.needs;/);
   assert.match(app, /class="btn\$\{have \? '' : ' main'\}" data-act="setup"/);
-  assert.match(tv, /const gone = copyNotNeeded\(id\), have = prof\.copy \|\| gone/);
+  assert.match(tv, /const gone = copyNotNeeded\(id\), have = prof\.copy \|\| gone;/);
   assert.match(tv, /const gone = copyNotNeeded\(TV\.arg\);/);
 });

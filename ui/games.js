@@ -9,9 +9,6 @@
 // recomp_games' `editions`). Only the developer's list groups them: the core's list, or for a recomp
 // not installed the catalog's copy of it (setupFileOf). A recomp whose entries are all one
 // game's editions is that game: no games of its own, and it wears the edition played.
-//
-// A program that plays the player's own files (player_games.rs) keeps its own tile beside the games
-// they added, and has games from the first one on.
 
 const GAME_SEP = '--';
 const gameIdOk = (id) => typeof id === 'string' && /^[a-z0-9]{1,16}$/.test(id);
@@ -80,8 +77,6 @@ function allGamesOf(rid, entry) {
 // The edition of a game the player plays, by its first entry's id: the core's answer ('' for none yet).
 const shownEditionId = (rid, lead) => (((S.gameSets || {})[rid] || {}).editions || {})[lead] || '';
 
-// Whether the player adds games of their own to it: the core's answer, so only an installed one.
-const takesGames = (rid) => !!((((S.gameSets || {})[rid] || {}).takes || []).length);
 // A program that a plugin brings, on its first download: its tile is there with the progress. It has
 // no page yet, so a press opens Downloads. An update shows on the tile the program has already.
 const isComing = (id) => !!(S.jobs[id] && S.jobs[id].plug && S.jobs[id].kind) && !programOf(S.jobs[id].plugin);
@@ -89,10 +84,9 @@ const comingApp = (id) => ({ id, name: S.jobs[id].name, systems: [S.os], cover: 
 // The program a plugin brought, as it is in the Library.
 const programOf = (plugin) => Object.values(S.library).find((g) => g.added_by && g.added_by.kind && g.added_by.plugin === plugin && parentId(g.id) === g.id);
 // A program a plugin brought, like an emulator, is a tool: its button says Run and its settings aren't
-// a game's. The games added to it say what games do.
+// a game's.
 const isProgram = (id) => !!((S.library[id] || {}).added_by || {}).kind && parentId(id) === id;
 const playWord = (id) => (isProgram(id) ? t('Run') : t('Play'));
-const setUpText = (id, name) => (isProgram(id) ? tf('{name} has its files. Add your games on its page.', { name }) : tf('{name} is set up with your copy. Change how it looks and runs any time in its settings.', { name }));
 const settingsWord = (id) => (isProgram(id) ? t('Settings') : t('Game settings'));
 // The line under its tile. How much of it is there is the bar's to say: that moves without a redraw.
 const comingLine = (job) => (job.phase === 'download' ? t('Downloading…') : progLabel(job)[0]);
@@ -101,8 +95,7 @@ function comingItems() {
 }
 
 // A list's games, one per game whatever its editions: the edition played (else the first), with all
-// of them in `editions` and the first's id in `lead`. Fewer than two games: none, unless the player
-// adds them.
+// of them in `editions` and the first's id in `lead`. Fewer than two games: none.
 function groupGames(rid, all) {
   const out = [];
   for (const g of all) {
@@ -112,7 +105,7 @@ function groupGames(rid, all) {
     const shown = eds.find((x) => x.id === shownEditionId(rid, g.id)) || g;
     out.push(Object.assign({}, shown, { editions: eds, lead: g.id }));
   }
-  return out.length < 2 && !takesGames(rid) ? [] : out;
+  return out.length < 2 ? [] : out;
 }
 
 // A recomp's games: the core's (installed), else the catalog entry's. [] for one that has none, and
@@ -238,9 +231,6 @@ function subOf(id) {
   return (S.subs || {})[id] || null;
 }
 const parentId = (id) => { const s = subOf(id); return s ? s.rid : id; };
-// Whose updates a game goes by: a pack's game by the pack's. A game the player added has none, its
-// program's updates are the program's own.
-const updateIdOf = (id) => (((subOf(id) || {}).game || {}).file ? id : parentId(id));
 
 // One game's pictures of a kind, game and project (app.js pickArt picks between them). An edition
 // with none of its own takes the recomp's: it's the same game (`same`). A pack's game doesn't, as the
@@ -273,9 +263,6 @@ function childApp(a, g) {
   const c = Object.assign({}, a, {
     id: a.id + GAME_SEP + g.id, name: g.name, game: g.name, parent: a.id, parentName: a.name, sub: g.id,
     menuPick: !(Array.isArray(g.args) && g.args.length),
-    // The player's own file, for one they added to a program. Not "added": in the catalog's entries
-    // that's the day a recomp joined the store.
-    ...(g.file ? { playerFile: g.file } : {}),
   });
   const con = gameConsole(a, g);
   if (con) c.origin = con;
@@ -495,15 +482,13 @@ function expandLib() {
         played_secs: mine.played_secs || 0, last_played: mine.last_played || 0, sessions: mine.sessions || [],
         size: 0, cover_file: null, hero_file: null, logo_file: null, icon_file: null,
         ready: !set.ready || set.ready[g.id] !== false, menuPick: !(Array.isArray(g.args) && g.args.length),
-        ...(g.file ? { playerFile: g.file } : {}),
       });
     }
   }
 }
 
-// A recomp with several games installed: its games stand in for it in the lists. Not for a program
-// the player adds games to: it's opened by itself too.
-const hasGames = (id) => !takesGames(id) && !!((S.gameSets || {})[id] && gamesOf(id, null).length && S.library[id] && !S.library[id]._sub);
+// A recomp with several games installed: its games stand in for it in the lists.
+const hasGames = (id) => !!((S.gameSets || {})[id] && gamesOf(id, null).length && S.library[id] && !S.library[id]._sub);
 // The Library's records as the lists show them: each game of a recomp, not the recomp itself.
 const libRecs = () => Object.values(S.library).filter((g) => !hasGames(g.id));
 // The game of a recomp the player installed it from (its full id): the one whose setup opens after
@@ -610,7 +595,7 @@ function playtimeRows(a, total) {
 // folder, settings): those get the recomp's id. Playing it, its setup, shortcuts and achievements
 // go by the game's own id, and so do its saves when it keeps its own. A setup run is kept under the
 // id it started with, so stopping it has to send that same id.
-const GAME_CMDS = new Set(['play', 'player_game_file', 'player_game_remove', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'game_settings_try', 'troubleshoot', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
+const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'game_settings_try', 'troubleshoot', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
 // The ones of them that are sent the game's id as `game`.
 const NAMED_GAME = new Set(['ach_report', 'ach_game_web', 'ach_board']);
 const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_cloud', 'saves_info', 'saves_status', 'saves_peek', 'saves_upload_now', 'saves_backup', 'saves_restore', 'saves_cloud_delete', 'saves_cloud_delete_older', 'saves_open', 'saves_open_backups']);

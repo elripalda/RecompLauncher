@@ -4,7 +4,6 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const ADDED = require('./added-games.cjs');
 const vm = require('node:vm');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
@@ -36,7 +35,7 @@ function whileRunning(setupJobs) {
     ...['setupRunOf', 'setupModal', 'status', 'setupProg', 'actions', 'gameMenu', 'forgetSetup', 'onSetupFinished'].map((n) => fn(n)),
     fn('tvSetup', tv), read('update-build.js'),
   ].join('\n');
-  vm.runInContext(`${ADDED}${src}\nObject.assign(this, { SU, TS });`, c);
+  vm.runInContext(`${src}\nObject.assign(this, { SU, TS });`, c);
   return c;
 }
 const packRuns = () => whileRunning({ pack: { step: 'extras', extras: true } });

@@ -25,7 +25,7 @@ function settingsContext(settings) {
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
     homePinned: () => false, ownedGames: () => [], bgMode: () => '', ownBg: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', setClock: () => {},
-    parentId: (id) => id, updateIdOf: (id) => id,
+    parentId: (id) => id,
   });
   c.window = c;
   c.clockRow = () => ''; c.hideNameItem = () => ''; c.monitorPicked = () => ''; c.monitorName = () => '';
@@ -244,7 +244,7 @@ const recompOf = (id) => id.split('--')[0];
 
 test('the update check leaves a recomp alone while one of its games is being set up', async () => {
   const c = updateCheckContext([]);
-  c.parentId = c.updateIdOf = recompOf;
+  c.parentId = recompOf;
   c.S.setupJobs = { 'b--two': { step: 'extras' } };
   await c.checkUpdates();
   assert.deepEqual(plain(c.started), ['a']);
