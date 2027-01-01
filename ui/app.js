@@ -3632,7 +3632,7 @@ function pageGame(id) {
       <div class="gp-name">${edLine ? edKick(a, edLine) : kick ? `<span class="kick">${con ? window.dropIcon('c:' + oneConsole(a)) : ''}${kick}</span>` : ''}<h1 class="${title.length > 34 ? 'long' : ''}">${esc(title)}</h1></div>
       <div class="gp-title">${gameTitle(a, id)}</div>
       <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}<div class="gp-noteslot">${pageNote(a)}</div>${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}</div></div>
-    ${includesBox(a)}
+    <div class="gp-incslot">${includesBox(a)}</div>
     <div class="tabs"><div class="tabs-in" role="tablist"><span class="tab-pill" aria-hidden="true"></span>${gameTabs(a).map(([k, n, x]) => `<button type="button" role="tab" class="${S.tab === k ? 'on' : ''}" aria-selected="${S.tab === k}" data-act="tab" data-tab="${k}">${esc(n)}${x || ''}</button>`).join('')}</div></div>
     <div class="g-body" id="g-body">${gameBody(a)}</div></div>`;
 }
@@ -4768,7 +4768,19 @@ async function readSetup(id, quiet) {
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
 }
-// A game page's data changed: redraw its tabs and body, not its banner.
+// The games a pack's open page holds, drawn again when one changed: its setup ended and it's ready,
+// say. Only then, because a pack can hold dozens and the page is refreshed often.
+function redrawGames(a) {
+  const slot = $('.gp-incslot');
+  if (!slot) return;
+  const box = includesBox(a), sig = tileSig(box);
+  if (slot.__sig === sig) return;
+  slot.__sig = sig;
+  morph(slot, box);
+  evenGrids(slot);
+  fitTitles(slot);
+}
+// A game page's data changed: redraw its tabs, body and games, not its banner.
 function refreshGame() {
   if (S.view !== 'game' || !$('#g-body') || ($('.gp') && $('.gp').dataset.gp !== S.arg)) return render(true);
   const id = S.arg, a = byId(id) || (S.library[id] && libApp(S.library[id]));
@@ -4793,6 +4805,7 @@ function refreshGame() {
   if (title) morph(title, gameTitle(a, id));
   const note = $('.gp-noteslot');
   if (note) morph(note, pageNote(a));
+  redrawGames(a);
   // The cloud save badge: the game started or closed, or its saves changed.
   if (window.paintSaveBadges) window.paintSaveBadges();
   const main = $('#main'), top = main.scrollTop;
@@ -5650,6 +5663,7 @@ async function onSetupFinished(id, watching) {
     await saveUi({ saved: Object.assign({}, curSaved, { [id]: Math.floor(Date.now() / 1000) }) }, true);
   }
   await refreshState();
+  await packRoadChanged(id);
   render(true);
   if (S.view === 'game') refreshGame();
   if (window.tvRefresh) window.tvRefresh();
@@ -9803,7 +9817,7 @@ async function setEasySkip(id, on) {
   if (S.setup[id] !== undefined) { forgetSetup(id); await loadSetup(id); }
 }
 // A recomp that carries several games: who sets it up decides what Play sends and what its games
-// say (the core's `own`), so their list is asked again.
+// say (the core's `own`), and a setup that finished makes them ready, so their list is asked again.
 async function packRoadChanged(id) {
   const rid = parentId(id);
   if (!(S.gameSets || {})[rid]) return;
