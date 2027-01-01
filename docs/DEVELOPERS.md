@@ -37,7 +37,9 @@ dump. Verification works with either.
 
 Game pages have a Launcher Support box with four rows: Easy Setup (`start` and the player's copy),
 Straight to Game ([`"opens": "game"`](#opens-what-play-opens)), Game Settings (`settings`) and Cloud
-Saves (`saves`). When all four come from your own file, the box says Full Support.
+Saves (`saves`). When all four come from your own file, the box says Full Support. In a release with
+several games, a game's page goes by that game's own `saves`, or the release's when it has none. The
+release's page shows Cloud Saves only when that gives every game a place.
 
 Each row is marked as coming from your own `recomplauncher.json`, from RecompLauncher, or not there
 yet. Only the file in your release counts

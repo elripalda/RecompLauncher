@@ -75,6 +75,12 @@ pub struct Game {
 }
 
 impl Game {
+    /// Whether this game keeps saves of its own. One that doesn't saves where its release says, with
+    /// the other games that don't. An edition goes by its own entry, never by another edition's.
+    pub fn has_own_saves(&self) -> bool {
+        !self.saves.is_empty()
+    }
+
     /// This game's (game, project) picture of a kind: cover, hero, logo, icon or grid.
     pub fn art(&self, kind: &str) -> (&str, &str) {
         match kind {
@@ -198,6 +204,12 @@ pub fn settle_editions(list: &mut [Game]) {
 /// The first entry of a game's group: the game itself, or the one it's an edition of.
 pub fn lead(g: &Game) -> &str {
     if g.edition_of.is_empty() { &g.id } else { &g.edition_of }
+}
+
+/// The games nobody has named a save place for: no saves of their own, in a release that has none to
+/// share (`shared`, its own "saves").
+pub fn without_saves<'a>(all: &'a [Game], shared: &[String]) -> Vec<&'a Game> {
+    all.iter().filter(|g| !g.has_own_saves() && shared.is_empty()).collect()
 }
 
 /// The entries of one game's group, in the list's order: the lead, then its editions.
@@ -326,7 +338,7 @@ pub fn scope(p: &mut crate::profile::Profile, game: &Game, all: &[Game]) {
     // arguments are left out of this game's command line instead of failing it as unknown.
     let dropped: Vec<String> = p.inputs.iter().filter(|i| !kept.contains(&i.id)).map(|i| i.id.clone()).collect();
     crate::inputs::leave_out(p, &dropped);
-    if !game.saves.is_empty() {
+    if game.has_own_saves() {
         p.saves = game.saves.clone();
     }
     if game.file.is_some() {
@@ -583,6 +595,36 @@ mod tests {
         scope(&mut b, &all[1], &all);
         assert_eq!(b.inputs.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["b", "keys"]);
         assert_eq!(crate::inputs::validate(&b), Ok(()));
+    }
+
+    #[test]
+    fn a_game_has_its_own_saves_only_when_its_list_names_one() {
+        let all = parse(&json!([
+            { "id": "named", "name": "Named", "saves": ["{data}/named"] },
+            { "id": "empty", "name": "Empty", "saves": [] },
+            { "id": "missing", "name": "Missing" }
+        ]));
+        let own: Vec<bool> = all.iter().map(Game::has_own_saves).collect();
+        assert_eq!(own, [true, false, false]);
+    }
+
+    #[test]
+    fn an_edition_has_its_own_saves_only_when_its_own_entry_names_them() {
+        let list = json!([
+            { "id": "switch", "name": "Game", "console": "switch", "saves": ["{data}/switch"] },
+            { "id": "ps4", "name": "Game", "console": "ps4", "edition_of": "switch" }
+        ]);
+        let all = of(Some(&list), &Value::Null);
+        assert_eq!(all[1].edition_of, "switch");
+        assert!(all[0].has_own_saves() && !all[1].has_own_saves());
+    }
+
+    #[test]
+    fn a_game_without_its_own_saves_plays_with_the_releases() {
+        let all = parse(&two());
+        let mut p = crate::profile::Profile { saves: vec!["{data}/shared".into()], ..Default::default() };
+        scope(&mut p, &all[0], &all);
+        assert_eq!(p.saves, ["{data}/shared"]);
     }
 
     #[test]
