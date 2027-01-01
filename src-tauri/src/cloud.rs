@@ -5536,6 +5536,18 @@ mod put_back_tests {
     }
 
     #[test]
+    fn a_save_the_game_did_not_take_through_its_door_leaves_no_note() {
+        let dir = Folder::new("here-door");
+        let desk = Pc::new(&dir, "desk");
+        let phone = pc_saving_in(&dir, "phone", &["{door}/0"], 0);
+        let cloud = from_another_pc(desk.sends("1", "desk 1h"), &["{install}/save"]);
+        // No game here has a door, so this one can't be reached.
+        let said = saves::restore(&phone.app, "g", &cloud.archive, &phone.spots, &phone.game).unwrap_err().to_string();
+        assert_eq!(said, crate::door::DOOR_GONE);
+        assert!(saves::state(&phone.app, "g").from_others.is_empty());
+    }
+
+    #[test]
     fn a_save_that_came_from_another_place_can_be_replaced_by_another_versions() {
         let dir = Folder::new("here-shared");
         let places = ["{install}/old", "{install}/save"];

@@ -2003,9 +2003,13 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     }
     let mut written: HashSet<PathBuf> = HashSet::new();
     let put = write_saves(&mut z, &same, &roots, &skip, g, &mut written);
-    // A game reached through its save door gets the files only now. Before the copy counts as put
-    // back: when the game didn't take them, its saves are as they were and must still be seen so.
-    let put = put.and_then(|n| crate::door::push(g, &same).map(|()| n));
+    // What was written when it fails is looked at below.
+    if put.is_ok() {
+        // A game reached through its save door gets the files only now. Before the copy counts as
+        // put back: when the game didn't take them, its saves are as they were and must still be
+        // seen so.
+        crate::door::push(g, &same)?;
+    }
     let places: Vec<String> = same.iter().map(|s| s.template.clone()).collect();
     let known: HashSet<SaveName> = had(app_dir, id, g).into_iter().collect();
     let new: Vec<SaveName> = names_in(&man.files, &places).into_iter().filter(|n| !known.contains(n)).collect();
