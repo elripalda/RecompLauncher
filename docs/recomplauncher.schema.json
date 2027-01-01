@@ -555,7 +555,7 @@
     },
     "folders": {
       "type": "object",
-      "description": "Named places, under {install} or {data}, that actions open or clear. The launcher itself uses game (the entry that applies is the keeps_copy build folder), logs (the newest .log there goes with a crash report) and mods (opened by an Open Mods Folder action). Saves to back up go in the top-level saves, not here.",
+      "description": "Named places, under {install} or {data}, that actions open or clear. The launcher itself uses game (the entry that applies is the keeps_copy build folder), logs (the newest .log there goes with a crash report) and mods (opened by an Open Mods Folder action). Saves to back up go in the top-level saves, not here. With saves listed here for several systems, a cloud save from another system goes to the one that fits this PC.",
       "additionalProperties": {
         "$ref": "#/definitions/places"
       }
