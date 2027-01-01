@@ -767,7 +767,9 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     }
     let _ = end_now(app, s.id);
     let session = new_session_id();
-    let started = now();
+    // Keep the file watch precise even when two profiles write in the same second.
+    let start_time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let started = start_time.as_secs();
     let list = list_for(&st.dir, s.id);
     let voids: Vec<String> = list.as_ref().and_then(|l| l.get("voids")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
     let voided = voided(s.prof, s.install, &voids);
@@ -844,7 +846,7 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
         }
         let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
         live(|m| { if let Some(l) = m.get_mut(s.id) { l.rex_done = Some(done_rx); } });
-        let w = RexWatch { game: s.id.into(), pid_key: s.play_id.into(), install: s.install.to_path_buf(), started, catalog_folder: s.catalog_folder.clone(), title, roots: s.roots.clone() };
+        let w = RexWatch { game: s.id.into(), pid_key: s.play_id.into(), install: s.install.to_path_buf(), started, started_nanos: start_time.subsec_nanos(), catalog_folder: s.catalog_folder.clone(), title, roots: s.roots.clone() };
         tauri::async_runtime::spawn(rex_watch(app.clone(), w, rx_rx, done_tx));
     }
     // A fresh list, for this session too: events go by it from the moment it's here. Memory rules
@@ -2013,6 +2015,7 @@ struct RexWatch {
     pid_key: String,
     install: PathBuf,
     started: u64,
+    started_nanos: u32,
     catalog_folder: Option<String>,
     /// The game's title id (from default.xex): its unlock file is achievements/<it>.toml.
     title: Option<String>,
@@ -2057,6 +2060,82 @@ fn unlock_files_in(dir: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(dir.join("achievements")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| title_file(p)).collect()
 }
 
+/// Proton can use a Windows-created "Achievements" directory on a
+/// case-sensitive host. Prefer the exact spelling, otherwise accept just
+/// one real directory. An incomplete lookup must not settle a profile race.
+fn managed_achievements(dir: &Path) -> std::io::Result<Option<PathBuf>> {
+    use std::io::ErrorKind;
+
+    let exact = dir.join("achievements");
+    match std::fs::symlink_metadata(&exact) {
+        Ok(info) if info.is_dir() => return Ok(Some(exact)),
+        Ok(_) => return Err(ErrorKind::InvalidData.into()),
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let mut choice = None;
+    if cfg!(target_os = "linux") {
+        for (i, entry) in std::fs::read_dir(dir)?.enumerate() {
+            if i >= 512 {
+                return Err(ErrorKind::InvalidData.into());
+            }
+            let entry = entry?;
+            if !entry.file_name().eq_ignore_ascii_case("achievements") {
+                continue;
+            }
+            if choice.is_some() || !entry.file_type()?.is_dir() {
+                return Err(ErrorKind::InvalidData.into());
+            }
+            choice = Some(entry.path());
+        }
+    }
+    Ok(choice)
+}
+
+/// A remembered profile may have been moved since we chose it. Check
+/// from the data folder down so a link cannot redirect the next read.
+fn profile_directory(dir: &Path, data: &Path) -> bool {
+    let Ok(sub) = dir.strip_prefix(data) else { return true };
+    if sub.iter().next().is_some_and(|first| first.eq_ignore_ascii_case("cache")) {
+        return false;
+    }
+    let real = |path: &Path| std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir());
+    let mut path = data.to_owned();
+    real(data) && sub.components().all(|part| {
+        let std::path::Component::Normal(name) = part else { return false };
+        path.push(name);
+        real(&path)
+    })
+}
+
+fn usable_unlock_file(file: &Path, install: &Path) -> bool {
+    let data = crate::profile::data_dir(install);
+    !file.starts_with(&data) || (file.parent().is_some_and(|p| profile_directory(p, &data))
+        && std::fs::symlink_metadata(file).is_ok_and(|m| m.is_file()))
+}
+
+/// Only look for alternate spellings in the game's own managed profiles.
+/// In particular, do not rescan every directory under Documents.
+fn profile_unlock_files(dir: &Path, install: &Path) -> Vec<PathBuf> {
+    let data = crate::profile::data_dir(install);
+    let Ok(sub) = dir.strip_prefix(&data) else { return unlock_files_in(dir) };
+    if !profile_directory(dir, &data) {
+        return vec![];
+    }
+    let folder = if sub.components().count() > 2 {
+        // A deeper, explicitly named folder still uses the exact catalog spelling.
+        let folder = dir.join("achievements");
+        if !std::fs::symlink_metadata(&folder).is_ok_and(|m| m.is_dir()) { return vec![]; }
+        folder
+    } else {
+        let Ok(Some(folder)) = managed_achievements(dir) else { return vec![] };
+        folder
+    };
+    std::fs::read_dir(folder).into_iter().flatten().flatten()
+        .filter(|e| title_file(&e.path()) && e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.path()).collect()
+}
+
 /// Folders a ReXGlue game may keep its user data in: the game's own folder (a few levels down),
 /// what the catalog says, and the usual places in the player's folders (two levels down).
 fn rex_candidates(w: &RexWatch) -> Vec<PathBuf> {
@@ -2074,13 +2153,13 @@ fn rex_candidates(w: &RexWatch) -> Vec<PathBuf> {
 fn unlock_files_near(w: &RexWatch) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = vec![];
     if let Some(f) = w.catalog_folder.as_deref().map(|f| expand(f, &w.install)) {
-        out.extend(unlock_files_in(&f));
+        out.extend(profile_unlock_files(&f, &w.install));
         // A folder that's the achievements folder itself.
         out.extend(std::fs::read_dir(&f).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| title_file(p)));
     }
     let mut stack = vec![(w.install.clone(), 0usize)];
     while let Some((d, depth)) = stack.pop() {
-        out.extend(unlock_files_in(&d));
+        out.extend(profile_unlock_files(&d, &w.install));
         if depth < 3 {
             stack.extend(std::fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false)).map(|e| (e.path(), depth + 1)).take(200));
         }
@@ -2092,7 +2171,8 @@ fn unlock_files_near(w: &RexWatch) -> Vec<PathBuf> {
     // One file reached two ways (the game's folder inside AppData, or a short 8.3 name on Windows
     // beside the long one) is one file: the first path found for it is kept.
     let mut seen = std::collections::HashSet::new();
-    out.retain(|p| seen.insert(std::fs::canonicalize(p).unwrap_or_else(|_| p.clone())));
+    out.retain(|p| usable_unlock_file(p, &w.install)
+        && seen.insert(std::fs::canonicalize(p).unwrap_or_else(|_| p.clone())));
     out.sort();
     out
 }
@@ -2171,7 +2251,7 @@ fn roots_for(env: Vec<PathBuf>, home: Option<PathBuf>, documents: Option<PathBuf
 fn unlock_file_since(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let mut all = unlock_files_near(w);
     if let Some(f) = remembered {
-        all.extend(unlock_files_in(&expand(f, &w.install)));
+        all.extend(profile_unlock_files(&expand(f, &w.install), &w.install));
     }
     let fresh: Vec<PathBuf> = one_each(all).into_iter().filter(|p| changed_since(p, w.started)).collect();
     if fresh.len() == 1 { fresh.into_iter().next() } else { None }
@@ -2195,12 +2275,13 @@ fn one_each(mut files: Vec<PathBuf>) -> Vec<PathBuf> {
 fn lone_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let mut files = vec![];
     if let Some(f) = remembered {
-        files.extend(unlock_files_in(&expand(f, &w.install)));
+        files.extend(profile_unlock_files(&expand(f, &w.install), &w.install));
     }
     if let Some(f) = w.catalog_folder.as_deref().map(|f| expand(f, &w.install)) {
-        files.extend(unlock_files_in(&f));
+        files.extend(profile_unlock_files(&f, &w.install));
         files.extend(std::fs::read_dir(&f).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| title_file(p)));
     }
+    files.retain(|p| usable_unlock_file(p, &w.install));
     let files = one_each(files);
     if files.len() == 1 { files.into_iter().next() } else { None }
 }
@@ -2278,23 +2359,97 @@ fn find_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     moved_to_data(w, file.as_deref()).or(file)
 }
 
-/// The game's own unlock file in {data}, when the one seen so far is somewhere else (or there is
-/// none). A game that starts keeping its data there leaves its old file behind, and that one never
-/// changes again. Looks nowhere else, so it's cheap enough to repeat while the game runs.
+/// A game can move between two profiles in {data}. Only follow a unique
+/// write from this session. If a scan is incomplete, try again next poll.
+fn managed_replacement(data: &Path, previous: &Path, title: &str, w: &RexWatch) -> Option<PathBuf> {
+    use std::io::ErrorKind;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    if w.started == 0 || !std::fs::symlink_metadata(data).ok()?.is_dir() {
+        return None;
+    }
+    let second = UNIX_EPOCH.checked_add(Duration::from_secs(w.started))?;
+    let start = second.checked_add(Duration::from_nanos(w.started_nanos.into()))?;
+    // A whole-second file time can be a rounded write on either side of
+    // launch. Keep the current watch when we cannot tell which.
+    let ambiguous = |t: SystemTime| t == second && second < start;
+    match std::fs::symlink_metadata(previous) {
+        Ok(info) => {
+            let t = info.modified().ok()?;
+            if !info.is_file() || t >= start || ambiguous(t) {
+                return None;
+            }
+        }
+        Err(e) if e.kind() != ErrorKind::NotFound => return None,
+        _ => {}
+    }
+
+    let mut active = None;
+    let mut entries_left = 4096usize;
+    let mut stack = vec![(data.to_owned(), 0usize)];
+    let mut remaining = 200usize;
+    while let Some((dir, depth)) = stack.pop() {
+        remaining = remaining.checked_sub(1)?;
+        if let Some(folder) = managed_achievements(&dir).ok()? {
+            for file in std::fs::read_dir(folder).ok()? {
+                entries_left = entries_left.checked_sub(1)?;
+                let file = file.ok()?;
+                let path = file.path();
+                if !title_file(&path) || !is_title_file(&path, title) {
+                    continue;
+                }
+                let info = file.metadata().ok()?;
+                if !info.is_file() {
+                    continue;
+                }
+                let t = info.modified().ok()?;
+                if ambiguous(t) {
+                    return None;
+                }
+                if (start..=SystemTime::now()).contains(&t) {
+                    if path == previous || active.is_some() {
+                        return None;
+                    }
+                    active = Some(path);
+                }
+            }
+        }
+        if depth < 2 {
+            for entry in std::fs::read_dir(dir).ok()? {
+                entries_left = entries_left.checked_sub(1)?;
+                let entry = entry.ok()?;
+                if entry.file_name().eq_ignore_ascii_case("achievements")
+                    || (depth == 0 && entry.file_name().eq_ignore_ascii_case("cache"))
+                {
+                    continue;
+                }
+                if entry.file_type().ok()?.is_dir() {
+                    if stack.len() >= remaining {
+                        return None;
+                    }
+                    stack.push((entry.path(), depth + 1));
+                }
+            }
+        }
+    }
+    active
+}
+
+/// Follow this title into the managed data folder, or between profiles in it.
 fn moved_to_data(w: &RexWatch, seen: Option<&Path>) -> Option<PathBuf> {
     let title = w.title.as_deref()?;
     let data = crate::profile::data_dir(&w.install);
-    if seen.is_some_and(|f| f.starts_with(&data)) {
-        return None;
+    if let Some(current) = seen.filter(|file| file.starts_with(&data)) {
+        return managed_replacement(&data, current, title, w);
     }
-    let cache = data.join("cache");
+    if !std::fs::symlink_metadata(&data).ok()?.is_dir() { return None; }
     let mut files = vec![];
     let mut stack = vec![(data, 0usize)];
     while let Some((d, depth)) = stack.pop() {
-        files.extend(unlock_files_in(&d).into_iter().filter(|p| is_title_file(p, title)));
+        files.extend(profile_unlock_files(&d, &w.install).into_iter().filter(|p| is_title_file(p, title)));
         if depth < 2 {
             let folders = std::fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
-            stack.extend(folders.map(|e| e.path()).filter(|p| *p != cache).take(200).map(|p| (p, depth + 1)));
+            stack.extend(folders.filter(|e| depth != 0 || !e.file_name().eq_ignore_ascii_case("cache")).take(200).map(|e| (e.path(), depth + 1)));
         }
     }
     newest(files)
@@ -2306,7 +2461,7 @@ fn moved_to_data(w: &RexWatch, seen: Option<&Path>) -> Option<PathBuf> {
 fn remembered_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let Some(title) = w.title.as_deref() else { return lone_unlock_file(w, remembered) };
     if let Some(f) = remembered {
-        let files: Vec<PathBuf> = unlock_files_in(&expand(f, &w.install)).into_iter().filter(|x| is_title_file(x, title)).collect();
+        let files: Vec<PathBuf> = profile_unlock_files(&expand(f, &w.install), &w.install).into_iter().filter(|x| is_title_file(x, title)).collect();
         if let Some(x) = newest(files) {
             return Some(x);
         }
@@ -2381,6 +2536,15 @@ fn use_table(app: &AppHandle, w: &mut RexWatch, t: &crate::xex::Table) {
     tauri::async_runtime::spawn(async move { sync(&a).await; });
 }
 
+/// Recheck the managed path each time. A watch can last for hours.
+async fn read_unlock_file(file: &Path, install: &Path) -> Option<String> {
+    let (file, install) = (file.to_owned(), install.to_owned());
+    tokio::task::spawn_blocking(move || {
+        if !usable_unlock_file(&file, &install) { return None; }
+        std::fs::read_to_string(file).ok()
+    }).await.ok().flatten()
+}
+
 async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::oneshot::Receiver<()>, done: tokio::sync::oneshot::Sender<()>) {
     let dir = app.state::<App>().dir.clone();
     let roots = std::mem::take(&mut w.roots);
@@ -2440,7 +2604,7 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
             }
         }
         if let Some(f) = &file {
-            if let Ok(text) = tokio::fs::read_to_string(f).await {
+            if let Some(text) = read_unlock_file(f, &w.install).await {
                 let now_entries = parse_unlock_file(&text);
                 if first_sight {
                     first_sight = false;
@@ -2568,16 +2732,25 @@ fn already_there(entries: &BTreeMap<u32, u64>, started: u64, secs_in: u64) -> BT
 impl RexWatch {
     /// For a look on another thread (no roots: those are only for the table).
     fn copy(&self) -> RexWatch {
-        RexWatch { game: self.game.clone(), pid_key: self.pid_key.clone(), install: self.install.clone(), started: self.started, catalog_folder: self.catalog_folder.clone(), title: self.title.clone(), roots: vec![] }
+        RexWatch { game: self.game.clone(), pid_key: self.pid_key.clone(), install: self.install.clone(), started: self.started, started_nanos: self.started_nanos, catalog_folder: self.catalog_folder.clone(), title: self.title.clone(), roots: vec![] }
     }
 }
 
 /// The unlock file the game wrote by the time it closed: this game's (or, without a title id,
 /// the only one changed during the session), changed since the session started. Pure, for tests.
 fn file_after_close(w: &RexWatch, seen: Option<PathBuf>, remembered: Option<&str>) -> Option<PathBuf> {
+    let fresh = |f: &PathBuf| usable_unlock_file(f, &w.install) && changed_since(f, w.started);
     match &w.title {
-        Some(_) => moved_to_data(w, seen.as_deref()).or(seen.filter(|f| f.exists())).or_else(|| find_unlock_file(w, remembered)).filter(|f| changed_since(f, w.started)),
-        None => seen.filter(|f| changed_since(f, w.started)).or_else(|| unlock_file_since(w, remembered)),
+        Some(_) => {
+            // If our managed file disappeared, a second search without its
+            // path could pick a profile that the first search couldn't verify.
+            let managed = seen.as_ref().is_some_and(|f| f.starts_with(crate::profile::data_dir(&w.install)));
+            moved_to_data(w, seen.as_deref())
+                .or(seen.filter(|f| managed || f.exists()))
+                .or_else(|| find_unlock_file(w, remembered))
+                .filter(fresh)
+        }
+        None => seen.filter(fresh).or_else(|| unlock_file_since(w, remembered)),
     }
 }
 
@@ -2619,7 +2792,7 @@ async fn after_close(app: &AppHandle, mut w: RexWatch, seen: Option<PathBuf>, kn
         }
         let folder = f.parent().and_then(|p| p.parent()).map(|p| unexpand(p, &w.install)).unwrap_or_default();
         with_store(&dir, |d| { let c = d.found.get(&w.game) != Some(&folder); d.found.insert(w.game.clone(), folder.clone()); (c, c) });
-        if let (Ok(text), Some(c)) = (tokio::fs::read_to_string(&f).await, ctx.clone()) {
+        if let (Some(text), Some(c)) = (read_unlock_file(&f, &w.install).await, ctx.clone()) {
             let new = new_after_close(&text, &f, watched.as_deref(), &known, w.started, secs);
             for (id, at) in &new {
                 let old = *at != 0 && *at + 60 < w.started;
@@ -3032,15 +3205,25 @@ pub fn set_alias(dir: &Path, custom: &str, listing: &str) {
 
 /// The unlock files in a folder the player showed: the folder itself, its achievements folder,
 /// or the folders in it (two levels). Pure, for tests.
-fn unlock_files_from(place: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = std::fs::read_dir(place).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| title_file(p)).collect();
-    out.extend(unlock_files_in(place));
-    for e in std::fs::read_dir(place).into_iter().flatten().flatten().filter(|e| e.path().is_dir()).take(200) {
-        out.extend(unlock_files_in(&e.path()));
-        for e2 in std::fs::read_dir(e.path()).into_iter().flatten().flatten().filter(|e| e.path().is_dir()).take(60) {
-            out.extend(unlock_files_in(&e2.path()));
+fn unlock_files_from(place: &Path, install: &Path) -> Vec<PathBuf> {
+    let data = crate::profile::data_dir(install);
+    if !profile_directory(place, &data) { return vec![]; }
+    // A player can choose linked files or folders outside managed data.
+    // Inside it, use the watcher's checks before descending or picking a file.
+    let folder = |e: &std::fs::DirEntry| {
+        let path = e.path();
+        profile_directory(&path, &data) && path.is_dir()
+    };
+    let mut out: Vec<PathBuf> = std::fs::read_dir(place).into_iter().flatten().flatten()
+        .map(|e| e.path()).filter(|p| title_file(p)).collect();
+    out.extend(profile_unlock_files(place, install));
+    for e in std::fs::read_dir(place).into_iter().flatten().flatten().filter(folder).take(200) {
+        out.extend(profile_unlock_files(&e.path(), install));
+        for e2 in std::fs::read_dir(e.path()).into_iter().flatten().flatten().filter(folder).take(60) {
+            out.extend(profile_unlock_files(&e2.path(), install));
         }
     }
+    out.retain(|p| usable_unlock_file(p, install) && p.is_file());
     one_each(out)
 }
 
@@ -3053,7 +3236,9 @@ pub async fn ach_set_folder(app: AppHandle, id: String, path: String, install: O
     let id = achievements_id(&dir, id);
     let title = with_store(&dir, |d| (d.sessions.values().filter(|s| s.game == id).max_by_key(|s| s.started).and_then(|s| s.title.clone()), false));
     let place = PathBuf::from(&path);
-    let files = tokio::task::spawn_blocking(move || unlock_files_from(&place)).await.map_err(|e| Error::Msg(e.to_string()))?;
+    let install = install.map(PathBuf::from).unwrap_or_default();
+    let root = install.clone();
+    let files = tokio::task::spawn_blocking(move || unlock_files_from(&place, &root)).await.map_err(|e| Error::Msg(e.to_string()))?;
     let pick = match &title {
         Some(t) => files.iter().find(|f| is_title_file(f, t)).cloned(),
         None if files.len() == 1 => files.first().cloned(),
@@ -3062,9 +3247,8 @@ pub async fn ach_set_folder(app: AppHandle, id: String, path: String, install: O
     let Some(f) = pick else {
         return Ok(json!({"ok": false, "several": title.is_none() && files.len() > 1}));
     };
-    let install = install.map(PathBuf::from).unwrap_or_default();
     let folder = f.parent().and_then(|p| p.parent()).map(|p| unexpand(p, &install)).unwrap_or_default();
-    let count = tokio::fs::read_to_string(&f).await.map(|t| parse_unlock_file(&t).len()).unwrap_or(0);
+    let count = read_unlock_file(&f, &install).await.map(|t| parse_unlock_file(&t).len()).unwrap_or(0);
     with_store(&dir, |d| {
         d.found.insert(id.clone(), folder.clone());
         d.missing.remove(&id);
@@ -3228,7 +3412,7 @@ pub fn ach_reset(app: AppHandle, id: String) {
 /// The game's own unlock file where this PC last found it: in that folder, named after the title
 /// id its latest session had (else the only one there). Pure, for tests.
 fn known_unlock_file(found: &str, install: &Path, title: Option<&str>) -> Option<PathBuf> {
-    let files = unlock_files_in(&expand(found, install));
+    let files = profile_unlock_files(&expand(found, install), install);
     match title {
         Some(t) => files.into_iter().find(|f| is_title_file(f, t)),
         None if files.len() == 1 => files.into_iter().next(),
@@ -3932,14 +4116,14 @@ mod tests {
         let f = find_unlock_file(&watch(&install, Some("454108D2")), Some(&remembered)).unwrap();
         assert_eq!(title_of_unlock_file(&f).as_deref(), Some("454108D2"));
         // A folder the player shows: only the one with the title, or the only one.
-        assert_eq!(unlock_files_from(&saves).len(), 2);
-        assert_eq!(unlock_files_from(&saves.join("achievements")).len(), 2);
+        assert_eq!(unlock_files_from(&saves, &install).len(), 2);
+        assert_eq!(unlock_files_from(&saves.join("achievements"), &install).len(), 2);
         let _ = (std::fs::remove_dir_all(&install), std::fs::remove_dir_all(&saves));
     }
 
     fn watch(install: &Path, title: Option<&str>) -> RexWatch {
         NO_ROOTS.with(|c| c.set(true));
-        RexWatch { game: "g".into(), pid_key: "g".into(), install: install.to_path_buf(), started: 0, catalog_folder: None, title: title.map(str::to_string), roots: vec![] }
+        RexWatch { game: "g".into(), pid_key: "g".into(), install: install.to_path_buf(), started: 0, started_nanos: 0, catalog_folder: None, title: title.map(str::to_string), roots: vec![] }
     }
 
     #[test]
@@ -4033,6 +4217,302 @@ mod tests {
         crate::profile::data_dir(&w.install).join("user")
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_manual_pick_accepts_external_unlock_links_at_each_depth() {
+        use std::os::unix::fs::symlink;
+        let d = tmp("pick-linked-unlocks");
+        let install = d.join("game");
+        let src = unlock(&d.join("real"), "545407EE", "[unlocked.4]\n");
+        let p = d.join("external");
+        let a = p.join("achievements");
+        std::fs::create_dir_all(&a).unwrap();
+        let link = a.join("545407EE.toml");
+        symlink(&src, &link).unwrap();
+        assert_eq!(unlock_files_from(&a, &install), vec![link.clone()]);
+        assert_eq!(unlock_files_from(&p, &install), vec![link]);
+        let shown = d.join("shown");
+        std::fs::create_dir_all(&shown).unwrap();
+        symlink(&p, shown.join("user")).unwrap();
+        let files = unlock_files_from(&shown, &install);
+        assert_eq!(files.len(), 1);
+        assert_eq!(std::fs::canonicalize(&files[0]).unwrap(), std::fs::canonicalize(&src).unwrap());
+        let outer = d.join("outer");
+        std::fs::create_dir_all(outer.join("slot")).unwrap();
+        symlink(&p, outer.join("slot/user")).unwrap();
+        let files = unlock_files_from(&outer, &install);
+        assert_eq!(files.len(), 1);
+        assert_eq!(std::fs::canonicalize(&files[0]).unwrap(), std::fs::canonicalize(&src).unwrap());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_manual_pick_still_ignores_links_in_managed_profiles() {
+        use std::os::unix::fs::symlink;
+        let d = tmp("pick-managed-links");
+        let install = d.join("game");
+        let data = crate::profile::data_dir(&install);
+        let src = unlock(&d.join("real"), "545407EE", "[unlocked.4]\n");
+        let a = data.join("achievements");
+        std::fs::create_dir_all(&a).unwrap();
+        symlink(&src, a.join("545407EE.toml")).unwrap();
+        symlink(d.join("real"), data.join("user")).unwrap();
+        for place in [a.clone(), data.join("user"), data.clone(), install.clone()] {
+            assert!(unlock_files_from(&place, &install).is_empty(), "{}", place.display());
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(target_os = "linux")]
+    mod proton_folders {
+        use super::*;
+
+        fn mixed_folder(dir: &Path, name: &str) -> PathBuf {
+            let parent = dir.join(name);
+            std::fs::create_dir_all(&parent).unwrap();
+            let file = parent.join("545407ee.TOML");
+            std::fs::write(&file, "[unlocked.3]\n").unwrap();
+            file
+        }
+
+        #[test]
+        fn a_mixed_case_managed_export_is_found_before_and_after_launch() {
+            let d = tmp("mixed-export");
+            let w = running_watch(&d, "545407EE");
+            let data = crate::profile::data_dir(&w.install);
+            let file = mixed_folder(&data, "Achievements");
+            assert_eq!(find_unlock_file(&w, None), Some(file.clone()));
+            assert_eq!(file_after_close(&w, None, None), Some(file));
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn the_managed_folder_can_be_found_again_by_the_watch_and_reset() {
+            let d = tmp("mixed-remembered");
+            let w = watch(&d.join("game"), Some("545407EE"));
+            let folder = data_user(&w);
+            let file = mixed_folder(&folder, "ACHIEVEMENTS");
+            let found = unexpand(&folder, &w.install);
+            assert_eq!(remembered_unlock_file(&w, Some(&found)), Some(file.clone()));
+            assert_eq!(known_unlock_file(&found, &w.install, w.title.as_deref()), Some(file.clone()));
+            assert_eq!(known_unlock_file(&found, &w.install, None), Some(file));
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn a_mixed_case_active_profile_takes_over_a_stale_watch() {
+            let d = tmp("mixed-new");
+            let w = running_watch(&d, "545407EE");
+            let data = crate::profile::data_dir(&w.install);
+            let old = unlock(&data, "545407EE", &old_unlocks());
+            age(&old, 3600);
+            let file = mixed_folder(&data_user(&w).join("current"), "AcHievEmenTs");
+            assert_eq!(moved_to_data(&w, Some(&old)), Some(file.clone()));
+            assert_eq!(file_after_close(&w, Some(old), None), Some(file));
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn a_mixed_case_write_counts_as_a_competing_profile() {
+            let d = tmp("mixed-active");
+            let w = running_watch(&d, "545407EE");
+            let data = crate::profile::data_dir(&w.install);
+            let old = unlock(&data, "545407EE", &old_unlocks());
+            age(&old, 3600);
+            unlock(&data.join("first"), "545407EE", "[unlocked.4]\n");
+            mixed_folder(&data.join("second"), "Achievements");
+            assert_eq!(moved_to_data(&w, Some(&old)), None);
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn an_exact_managed_folder_wins_and_two_other_spellings_are_ambiguous() {
+            let d = tmp("mixed-ambiguous");
+            let w = watch(&d.join("game"), Some("545407EE"));
+            let data = crate::profile::data_dir(&w.install);
+            mixed_folder(&data, "Achievements");
+            mixed_folder(&data, "ACHIEVEMENTS");
+            if !data.join("achievements").exists() {
+                assert_eq!(find_unlock_file(&w, None), None);
+                let file = unlock(&data, "545407EE", "[unlocked.4]\n");
+                assert_eq!(moved_to_data(&w, None), Some(file));
+            }
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn mixed_case_lookup_does_not_follow_links_or_matching_names_in_the_cache() {
+            let d = tmp("mixed-links");
+            let w = watch(&d.join("game"), Some("545407EE"));
+            let data = crate::profile::data_dir(&w.install);
+            let outside = mixed_folder(&d, "outside");
+            mixed_folder(&data.join("cache"), "Achievements");
+            mixed_folder(&data, "Achievements.old");
+            std::os::unix::fs::symlink(outside.parent().unwrap(), data.join("Achievements")).unwrap();
+            let folder = data_user(&w).join("ACHIEVEMENTS");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::os::unix::fs::symlink(&outside, folder.join("545407EE.toml")).unwrap();
+            assert_eq!(moved_to_data(&w, None), None);
+            assert_eq!(known_unlock_file(&unexpand(&data, &w.install), &w.install, None), None);
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn a_mixed_case_managed_export_identifies_an_unknown_title() {
+            let d = tmp("mixed-title");
+            let w = RexWatch { started: now().saturating_sub(1), ..watch(&d.join("game"), None) };
+            let data = crate::profile::data_dir(&w.install);
+            let file = mixed_folder(&data, "Achievements");
+            let folder = unexpand(&data, &w.install);
+            assert_eq!(lone_unlock_file(&w, Some(&folder)), Some(file.clone()));
+            assert_eq!(unlock_file_since(&w, None), Some(file));
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn choosing_a_managed_profile_also_finds_its_mixed_case_export() {
+            let d = tmp("mixed-choice");
+            let w = watch(&d.join("game"), Some("545407EE"));
+            let data = crate::profile::data_dir(&w.install);
+            let file = mixed_folder(&data_user(&w), "Achievements");
+            assert_eq!(unlock_files_from(&data, &w.install), [file.clone()]);
+            assert_eq!(unlock_files_from(&data_user(&w), &w.install), [file]);
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn a_replaced_data_link_does_not_switch_the_watch_to_another_game() {
+            let d = tmp("mixed-replaced-data");
+            let w = running_watch(&d, "545407EE");
+            let data = crate::profile::data_dir(&w.install);
+            let old = unlock(&data_user(&w), "545407EE", &old_unlocks());
+            std::fs::rename(&data, d.join("original")).unwrap();
+            let other = d.join("elsewhere");
+            mixed_folder(&other, "Achievements");
+            std::os::unix::fs::symlink(&other, &data).unwrap();
+            assert_eq!(moved_to_data(&w, Some(&old)), None);
+            assert_eq!(moved_to_data(&w, None), None);
+            assert_eq!(known_unlock_file(&unexpand(&data, &w.install), &w.install, None), None);
+            std::fs::remove_file(&data).unwrap();
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn a_watched_profile_replaced_by_a_link_is_ignored_on_exit() {
+            let d = tmp("mixed-replaced-profile");
+            let w = running_watch(&d, "545407EE");
+            let user = data_user(&w);
+            let old = mixed_folder(&user, "Achievements");
+            let elsewhere = d.join("elsewhere");
+            mixed_folder(&elsewhere, "Achievements");
+            std::fs::rename(&user, d.join("previous")).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &user).unwrap();
+            assert_eq!(file_after_close(&w, Some(old.clone()), None), None);
+            assert!(unlock_files_from(old.parent().unwrap(), &w.install).is_empty());
+            std::fs::remove_file(user).unwrap();
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn a_watched_file_replaced_by_a_link_is_ignored_on_exit() {
+            let d = tmp("mixed-replaced-toml");
+            let w = running_watch(&d, "545407EE");
+            let user = data_user(&w);
+            let old = mixed_folder(&user, "Achievements");
+            let other = mixed_folder(&d.join("elsewhere"), "Achievements");
+            std::fs::remove_file(&old).unwrap();
+            std::os::unix::fs::symlink(&other, &old).unwrap();
+            assert_eq!(file_after_close(&w, Some(old.clone()), None), None);
+            std::fs::remove_file(old).unwrap();
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[tokio::test]
+        async fn a_running_watch_checks_its_profile_again_before_reading() {
+            let d = tmp("mixed-running-profile");
+            let w = running_watch(&d, "545407EE");
+            let user = data_user(&w);
+            let file = mixed_folder(&user, "Achievements");
+            let previous = d.join("previous");
+            assert_eq!(read_unlock_file(&file, &w.install).await.as_deref(), Some("[unlocked.3]\n"));
+            std::fs::rename(&user, &previous).unwrap();
+            std::os::unix::fs::symlink(&previous, &user).unwrap();
+            assert_eq!(read_unlock_file(&file, &w.install).await, None);
+            std::fs::remove_file(&user).unwrap();
+            std::fs::rename(&previous, &user).unwrap();
+            assert!(read_unlock_file(&file, &w.install).await.is_some());
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn a_reset_can_locate_the_mixed_case_export_without_another_search() {
+            let d = tmp("mixed-reset");
+            let w = watch(&d.join("game"), Some("545407EE"));
+            let data = crate::profile::data_dir(&w.install);
+            let file = mixed_folder(&data, "Achievements");
+            let found = unexpand(&data, &w.install);
+            assert_eq!(known_unlock_file(&found, &w.install, None), Some(file.clone()));
+            assert_eq!(known_unlock_file(&found, &w.install, Some("4D53082D")), None);
+            assert_eq!(known_unlock_file(&found, &w.install, w.title.as_deref()), Some(file));
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn an_incomplete_case_lookup_never_picks_another_active_profile() {
+            let d = tmp("mixed-incomplete");
+            let w = running_watch(&d, "545407EE");
+            let data = crate::profile::data_dir(&w.install);
+            let old = unlock(&data_user(&w), "545407EE", &old_unlocks());
+            age(&old, 3600);
+            unlock(&data, "545407EE", "[unlocked.4]\n");
+            let other = data.join("another");
+            mixed_folder(&other, "Achievements");
+            mixed_folder(&other, "ACHIEVEMENTS");
+            if !other.join("achievements").exists() {
+                assert_eq!(moved_to_data(&w, Some(&old)), None);
+            }
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn alternate_lookup_does_not_escape_managed_data_or_replace_exact_catalog_paths() {
+            let d = tmp("mixed-linked-profile");
+            let w = watch(&d.join("game"), Some("545407EE"));
+            let data = crate::profile::data_dir(&w.install);
+            std::fs::create_dir_all(&data).unwrap();
+            mixed_folder(&d.join("elsewhere"), "Achievements");
+            std::os::unix::fs::symlink(d.join("elsewhere"), data_user(&w)).unwrap();
+            let found = unexpand(&data_user(&w), &w.install);
+            assert_eq!(known_unlock_file(&found, &w.install, None), None);
+            let external = unexpand(&d.join("elsewhere"), &w.install);
+            assert_eq!(known_unlock_file(&external, &w.install, None), None);
+            let deep = data.join("one/two/three");
+            let exact = unlock(&deep, "545407EE", "[unlocked.5]\n");
+            assert_eq!(known_unlock_file(&unexpand(&deep, &w.install), &w.install, None), Some(exact));
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn a_long_profile_listing_does_not_authorize_a_watch_change() {
+            let d = tmp("mixed-long");
+            let w = running_watch(&d, "545407EE");
+            let data = crate::profile::data_dir(&w.install);
+            let old = unlock(&data_user(&w), "545407EE", &old_unlocks());
+            age(&old, 3600);
+            let active = unlock(&data, "545407EE", "[unlocked.4]\n");
+            let large = data.join("large");
+            std::fs::create_dir_all(&large).unwrap();
+            for i in 0..513 {
+                std::fs::write(large.join(i.to_string()), "").unwrap();
+            }
+            assert_eq!(moved_to_data(&w, Some(&old)), None);
+            std::fs::create_dir(large.join("achievements")).unwrap();
+            assert_eq!(moved_to_data(&w, Some(&old)), Some(active));
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
     #[test]
     fn a_file_that_turns_up_in_data_during_the_session_takes_over() {
         let (d, w, remembered, old) = moved_game("moved-later");
@@ -4045,6 +4525,268 @@ mod tests {
         // Once it's the watched one there's nothing left to look for.
         assert_eq!(moved_to_data(&w, Some(&new)), None);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // A just-created file can get a cached filesystem timestamp from
+    // the preceding tick. Give ordinary in-session writes a clear start.
+    // The clock cases below set exact file times around the boundary.
+    fn running_watch(dir: &Path, title: &str) -> RexWatch {
+        RexWatch { started: now().saturating_sub(1), ..watch(&dir.join("game"), Some(title)) }
+    }
+
+    #[test]
+    fn a_managed_watch_follows_the_file_written_during_play() {
+        let d = tmp("managed-moved");
+        let w = running_watch(&d, "4D53082D");
+        let remembered = unexpand(&data_user(&w), &w.install);
+        let previous = unlock(&data_user(&w), "4d53082d", &old_unlocks());
+        age(&previous, 3600);
+        let data = crate::profile::data_dir(&w.install);
+        let current = unlock(&data, "4D53082D", &old_unlocks());
+        age(&current, 7200);
+        let first = find_unlock_file(&w, Some(&remembered));
+        assert_eq!(first.as_ref(), Some(&previous));
+
+        let body = format!("{}[unlocked.3]\nfiletime = {}\n", old_unlocks(), ft(w.started));
+        std::fs::write(&current, &body).unwrap();
+        assert_eq!(moved_to_data(&w, first.as_deref()), Some(current.clone()));
+        assert_eq!(moved_to_data(&w, Some(&current)), None);
+        assert_eq!(file_after_close(&w, first, Some(&remembered)), Some(current));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_last_write_in_another_managed_folder_is_found_at_exit() {
+        let d = tmp("managed-close");
+        let w = running_watch(&d, "4D53082D");
+        let data = crate::profile::data_dir(&w.install);
+        let old = old_unlocks();
+        let previous = unlock(&data, "4D53082D", &old);
+        age(&previous, 3600);
+        let body = format!("{old}[unlocked.3]\nfiletime = {}\n", ft(w.started));
+        let current = unlock(&data_user(&w), "4d53082d", &body);
+        assert_eq!(file_after_close(&w, Some(previous.clone()), None), Some(current.clone()));
+        assert_eq!(new_after_close(&body, &current, Some(&previous), &parse_unlock_file(&old), w.started, 60), vec![(3, w.started)]);
+        assert_eq!(std::fs::read_to_string(previous).unwrap(), old);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_managed_watch_keeps_its_file_when_several_profiles_change() {
+        let d = tmp("managed-many");
+        let w = running_watch(&d, "4D53082D");
+        let old = unlock(&data_user(&w), "4D53082D", &old_unlocks());
+        age(&old, 3600);
+        let data = crate::profile::data_dir(&w.install);
+        unlock(&data, "4D53082D", "[unlocked.4]\n");
+        unlock(&data.join("other"), "4D53082D", "[unlocked.5]\n");
+        assert_eq!(moved_to_data(&w, Some(&old)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_active_managed_profile_keeps_its_watch() {
+        let d = tmp("managed-active");
+        let w = running_watch(&d, "4D53082D");
+        let active = unlock(&data_user(&w), "4D53082D", "[unlocked.1]\n");
+        let data = crate::profile::data_dir(&w.install);
+        unlock(&data, "4D53082D", "[unlocked.2]\n");
+        assert_eq!(moved_to_data(&w, Some(&active)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_write_just_before_launch_does_not_hide_the_active_profile() {
+        let d = tmp("managed-recent");
+        let w = running_watch(&d, "4D53082D");
+        let old = unlock(&data_user(&w), "4D53082D", &old_unlocks());
+        let before = std::time::UNIX_EPOCH + std::time::Duration::from_secs(w.started - 2);
+        std::fs::File::options().write(true).open(&old).unwrap().set_modified(before).unwrap();
+        let data = crate::profile::data_dir(&w.install);
+        let new = unlock(&data, "4D53082D", "[unlocked.3]\n");
+        assert_eq!(moved_to_data(&w, Some(&old)), Some(new.clone()));
+        assert_eq!(file_after_close(&w, Some(old), None), Some(new));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_future_timestamp_is_not_a_write_from_this_session() {
+        let d = tmp("managed-future");
+        let w = running_watch(&d, "4D53082D");
+        let old = unlock(&data_user(&w), "4D53082D", &old_unlocks());
+        age(&old, 3600);
+        let data = crate::profile::data_dir(&w.install);
+        let new = unlock(&data, "4D53082D", "[unlocked.3]\n");
+        let future = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(&new).unwrap().set_modified(future).unwrap();
+        assert_eq!(moved_to_data(&w, Some(&old)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_large_tree_is_left_alone_when_checking_a_managed_profile() {
+        let d = tmp("managed-limit");
+        let w = running_watch(&d, "4D53082D");
+        let old = unlock(&data_user(&w), "4D53082D", &old_unlocks());
+        age(&old, 3600);
+        let data = crate::profile::data_dir(&w.install);
+        unlock(&data, "4D53082D", "[unlocked.3]\n");
+        for i in 0..200 {
+            std::fs::create_dir(data.join(format!("slot-{i}"))).unwrap();
+        }
+        assert_eq!(moved_to_data(&w, Some(&old)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_managed_watch_skips_the_cache_and_other_titles() {
+        let d = tmp("managed-other");
+        let w = running_watch(&d, "4D53082D");
+        let old = unlock(&data_user(&w), "4D53082D", &old_unlocks());
+        age(&old, 3600);
+        let data = crate::profile::data_dir(&w.install);
+        unlock(&data.join("cache"), "4D53082D", "[unlocked.3]\n");
+        unlock(&data, "4D5307E6", "[unlocked.4]\n");
+        std::fs::create_dir(data.join("achievements").join("4D53082D.toml")).unwrap();
+        assert_eq!(moved_to_data(&w, Some(&old)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_managed_watch_follows_a_single_write_two_folders_down() {
+        let d = tmp("managed-deeper");
+        let w = running_watch(&d, "4D53082D");
+        let data = crate::profile::data_dir(&w.install);
+        let old = unlock(&data, "4D53082D", &old_unlocks());
+        age(&old, 3600);
+        let current = unlock(&data_user(&w).join("slot"), "4d53082d", "[unlocked.3]\n");
+        assert_eq!(moved_to_data(&w, Some(&old)), Some(current));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn stale_watch_loses_its_file_during_an_ambiguous_move() {
+        let d = tmp("gone-ambiguous");
+        let w = running_watch(&d, "545407EE");
+        let data = crate::profile::data_dir(&w.install);
+        let old = unlock(&data_user(&w), "545407EE", &old_unlocks());
+        let remembered = unexpand(&data_user(&w), &w.install);
+        std::fs::rename(&old, d.join("previous.txt")).unwrap();
+        unlock(&data, "545407EE", "[unlocked.3]\n");
+        unlock(&data.join("other"), "545407EE", "[unlocked.4]\n");
+        assert_eq!(moved_to_data(&w, Some(&old)), None);
+        assert_eq!(file_after_close(&w, Some(old), Some(&remembered)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn stale_watch_loses_its_file_but_finds_one_live_write() {
+        let d = tmp("gone-unique");
+        let w = running_watch(&d, "545407EE");
+        let data = crate::profile::data_dir(&w.install);
+        let old = unlock(&data_user(&w), "545407EE", &old_unlocks());
+        let remembered = unexpand(&data_user(&w), &w.install);
+        std::fs::rename(&old, d.join("previous.txt")).unwrap();
+        let new = unlock(&data, "545407ee", "[unlocked.3]\n");
+        assert_eq!(moved_to_data(&w, Some(&old)), Some(new.clone()));
+        assert_eq!(file_after_close(&w, Some(old), Some(&remembered)), Some(new));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_incomplete_scan_keeps_the_watch_until_the_next_poll() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tmp("incomplete-scan");
+        let w = running_watch(&d, "545407EE");
+        let data = crate::profile::data_dir(&w.install);
+        let old = unlock(&data_user(&w), "545407EE", &old_unlocks());
+        age(&old, 3600);
+        let visible = unlock(&data, "545407ee", "[unlocked.3]\n");
+        let other = data.join("another");
+        let hidden = unlock(&other.join("user"), "545407EE", "[unlocked.4]\n");
+        for folder in [other.as_path(), hidden.parent().unwrap()] {
+            let permissions = std::fs::metadata(folder).unwrap().permissions();
+            std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o000)).unwrap();
+            let denied = std::fs::read_dir(folder).is_err();
+            let during = moved_to_data(&w, Some(&old));
+            let after = file_after_close(&w, Some(old.clone()), None);
+            std::fs::set_permissions(folder, permissions).unwrap();
+            if denied {
+                assert_eq!((during, after), (None, None));
+            }
+        }
+        assert_eq!(moved_to_data(&w, Some(&old)), None);
+        age(&hidden, 3600);
+        assert_eq!(moved_to_data(&w, Some(&old)), Some(visible));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // A whole-second cutoff can mistake an earlier write for a new profile.
+    fn managed_clock_case(name: &str, old_ms: i32, other_ms: i32, third_ms: Option<i32>, follow: bool) {
+        use std::time::{Duration, UNIX_EPOCH};
+        let d = tmp(name);
+        let w = RexWatch {
+            started: now() - 10,
+            started_nanos: 500_000_000,
+            ..watch(&d.join("game"), Some("545407EE"))
+        };
+        let root = crate::profile::data_dir(&w.install);
+        let write = |dir: &Path, ms: i32| {
+            let p = unlock(dir, "545407EE", &old_unlocks());
+            let time = UNIX_EPOCH + Duration::from_millis((w.started * 1000).checked_add_signed(ms.into()).unwrap());
+            std::fs::File::options().write(true).open(&p).unwrap().set_modified(time).unwrap();
+            p
+        };
+        let old = write(&data_user(&w), old_ms);
+        let other = write(&root, other_ms);
+        if let Some(ms) = third_ms {
+            write(&root.join("third"), ms);
+        }
+        let remembered = unexpand(&data_user(&w), &w.install);
+        let expected = follow.then_some(other);
+        assert_eq!(moved_to_data(&w.copy(), Some(&old)), expected);
+        assert_eq!(find_unlock_file(&w, Some(&remembered)), expected.clone().or_else(|| Some(old.clone())));
+        let final_file = expected.or_else(|| changed_since(&old, w.started).then(|| old.clone()));
+        assert_eq!(file_after_close(&w, Some(old), Some(&remembered)), final_file);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_prelaunch_write_in_the_same_second_does_not_keep_the_watch() {
+        managed_clock_case("watch-stale-fraction", 125, 875, None, true);
+    }
+
+    #[test]
+    fn a_prelaunch_write_in_the_same_second_is_not_a_replacement() {
+        managed_clock_case("watch-early-fraction", -12000, 125, None, false);
+    }
+
+    #[test]
+    fn a_prelaunch_third_profile_does_not_block_the_only_current_write() {
+        managed_clock_case("watch-stale-third", -12000, 875, Some(125), true);
+    }
+
+    #[test]
+    fn adjacent_millisecond_writes_stay_on_their_side_of_launch() {
+        managed_clock_case("watch-immediately-before", -12000, 499, None, false);
+        managed_clock_case("watch-immediately-on", -12000, 500, None, true);
+        managed_clock_case("watch-immediately-after", 499, 501, None, true);
+        managed_clock_case("watch-immediately-both", 500, 501, None, false);
+    }
+
+    #[test]
+    fn a_timestamp_rounded_to_the_launch_second_is_ambiguous() {
+        managed_clock_case("watch-coarse", -12000, 0, None, false);
+        managed_clock_case("watch-coarse-old", 0, 875, None, false);
+        managed_clock_case("watch-coarse-third", -12000, 875, Some(0), false);
+    }
+
+    #[test]
+    fn both_current_writes_still_keep_the_previous_watch() {
+        managed_clock_case("watch-active-fraction", 625, 875, None, false);
+        managed_clock_case("watch-conflict-fraction", -12000, 875, Some(625), false);
+        managed_clock_case("watch-close-fraction", 500, 875, None, false);
     }
 
     #[test]
