@@ -26,7 +26,7 @@ jobs:
     steps:
       - name: Install build dependencies
         run: |
-          pacman -Syu --noconfirm --needed git rust cmake pkgconf webkit2gtk-4.1 libappindicator librsvg desktop-file-utils namcap
+          pacman -Syu --noconfirm --needed git rust cmake pkgconf webkit2gtk-4.1 libappindicator gtk-layer-shell librsvg desktop-file-utils namcap
 
       - uses: actions/checkout@v6
         with:
