@@ -121,6 +121,16 @@ test('a plugin the launcher added or updated on its own downloads nothing', asyn
   assert.deepEqual(l.asked(), []);
 });
 
+test('the open game page follows a plugin that changed', async () => {
+  const l = launcher({ library: inLibrary(OLD) });
+  let drawn = 0;
+  l.ctx.refreshGame = () => { drawn += 1; };
+  l.run("S.view = 'game'");
+  l.heard['plugins-changed']();
+  await settled();
+  assert.equal(drawn, 1);
+});
+
 test('why the program could not go in is said once', async () => {
   const l = launcher({ refuse: 'Close the game first.' });
   await l.run('getProgram("emu-plugin")');

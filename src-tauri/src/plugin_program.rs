@@ -29,6 +29,8 @@ pub struct Program {
     /// The plugin's own page downloads other things too (rl.install.zip). Without it the player isn't
     /// told that the plugin downloads add-ons, and it can't.
     pub own_downloads: bool,
+    /// The launcher offers no way to report a problem with it, or with a game played with it.
+    pub no_reports: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -49,6 +51,8 @@ struct Written {
     about: Vec<About>,
     #[serde(default)]
     own_downloads: bool,
+    #[serde(default)]
+    no_reports: bool,
     downloads: BTreeMap<String, Download>,
 }
 
@@ -103,6 +107,7 @@ pub(crate) fn program_in(provides: &[Value], permissions: &[String], sites: &[St
         sha256: download.sha256.trim().to_lowercase(),
         size: download.size,
         own_downloads: written.own_downloads,
+        no_reports: written.no_reports,
     }))
 }
 
@@ -166,6 +171,14 @@ mod tests {
         let p = read(&provides(|_| {})).unwrap().unwrap();
         assert_eq!((p.kind.as_str(), p.name.as_str(), p.version.as_str(), p.size), ("emulator", "Emu", "2", 20));
         assert_eq!((p.site.as_str(), p.sha256), ("dl.example.org", "a".repeat(64)));
+    }
+
+    #[test]
+    fn the_program_can_be_reported_unless_the_plugin_says_no() {
+        let says = |change: fn(&mut Value)| read(&provides(change)).unwrap().unwrap().no_reports;
+        assert!(says(|p| p["no_reports"] = json!(true)));
+        assert!(!says(|p| p["no_reports"] = json!(false)));
+        assert!(!says(|_| {}));
     }
 
     #[test]
