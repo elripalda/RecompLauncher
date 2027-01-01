@@ -702,7 +702,8 @@ mod tests {
     /// A Windows game on Linux: what the launcher starts for it, and the mark its programs carry.
     #[cfg(target_os = "linux")]
     fn start_windows_game() -> (Game, Tree, Run) {
-        let (game, tree) = start("sleep 600");
+        // exec: some shells stay beside the program they run, and the tests count what was ended.
+        let (game, tree) = start("exec sleep 600");
         let run = windows_programs::stand_in::new_run();
         (game, tree.with_windows_programs(Some(run.clone())), run)
     }
