@@ -220,7 +220,7 @@ A program that needs files of the player's own, like an emulator that needs a BI
   "inputs": [{
     "id": "bios",
     "label": "BIOS",
-    "description": "The BIOS from your own console.",
+    "help": "The BIOS from your own console.",
     "role": "other",
     "formats": [{ "type": "file", "extensions": ["bin"] }]
   }],
