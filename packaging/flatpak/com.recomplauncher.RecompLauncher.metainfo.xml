@@ -12,7 +12,7 @@
   <url type="vcs-browser">https://github.com/elripalda/RecompLauncher</url>
   <url type="bugtracker">https://github.com/elripalda/RecompLauncher/issues</url>
   <url type="contact">https://discord.gg/FUzqGM2cvf</url>
-  <url type="donation">https://ko-fi.com/recomp</url>
+  <url type="donation">https://ko-fi.com/ripalda</url>
   <launchable type="desktop-id">com.recomplauncher.RecompLauncher.desktop</launchable>
   <description>
     <p>Recompilations and decompilations are native PC versions of console games, rebuilt by their developers from the original game. RecompLauncher finds, installs, updates and starts them, straight from each developer's own GitHub release.</p>
