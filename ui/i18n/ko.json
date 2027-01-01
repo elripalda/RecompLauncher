@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "더 이상 목록에 없는 리컴프입니다.",
  "This game is no longer in the store, so it gets no updates here.": "이 게임은 더 이상 스토어에 없으므로 여기에서 업데이트를 받지 않습니다.",
  "No Longer in the Store": "더 이상 스토어에 없음",
+ "Missing: {files}. They should come with the game.": "없음: {files}. 게임에 포함되어 있어야 하는 파일입니다.",
+ "It looks like a Linux build.": "Linux 빌드로 보입니다.",
  "This recomp": "이 리컴프",
  "This version of RecompLauncher is too old to keep up with the recomps. Update to {version} to keep playing. It only takes a moment.": "이 RecompLauncher 버전은 지금의 리컴프를 따라가기엔 너무 오래됐습니다. 계속 플레이하려면 {version}(으)로 업데이트하세요. 금방 끝납니다.",
  "This week": "이번 주",

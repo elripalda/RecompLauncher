@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "這款重新編譯遊戲已下架。",
  "This game is no longer in the store, so it gets no updates here.": "這款遊戲已不在商店中，因此在這裡不會收到更新。",
  "No Longer in the Store": "已不在商店中",
+ "Missing: {files}. They should come with the game.": "缺少：{files}。這些檔案應該隨遊戲附帶。",
+ "It looks like a Linux build.": "這看起來是 Linux 組建。",
  "This recomp": "這款重新編譯遊戲",
  "This version of RecompLauncher is too old to keep up with the recomps. Update to {version} to keep playing. It only takes a moment.": "這個版本的 RecompLauncher 太舊，跟不上現在的重製了。更新到 {version} 就能繼續玩，只需片刻。",
  "This week": "本週",

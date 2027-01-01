@@ -10271,6 +10271,8 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
         return Ok(out);
     }
     out.push(check("ok", "Its folder is there", g.path.display().to_string(), ""));
+    // A game the store doesn't have anymore can't be installed again, so nothing here says to.
+    let no_reinstall = !g.local && g.added_by.is_none() && project_on_disk(st, &g).is_err();
     // Letters outside English in the path: many recomps on Windows can't open files there.
     if cfg!(windows) && !g.path.to_string_lossy().is_ascii() {
         out.push(check("warn", "Its folder's path has letters some games can't read", "Many recomps can't open files in a folder whose path has accents or letters outside English. Move it to a folder with plain letters, like C:\\Recomp Library.", "move"));
@@ -10323,7 +10325,10 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // The right build for this PC.
     let ext = exe.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     if cfg!(windows) {
-        if ext == "sh" || ext == "appimage" || ext.is_empty() {
+        let linux_build = ext == "sh" || ext == "appimage" || ext.is_empty();
+        if linux_build && no_reinstall {
+            out.push(check("bad", "That's not a Windows program", "It looks like a Linux build.", ""));
+        } else if linux_build {
             out.push(check("bad", "That's not a Windows program", "It looks like a Linux build. Reinstall the game to get its Windows build.", "reinstall"));
         }
     } else if matches!(ext.as_str(), "exe" | "cmd" | "bat") {
@@ -10350,6 +10355,8 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
             ("Missing: {files}. It needs the Visual C++ runtime, and part of it is missing.", "vcredist")
         } else if runtime == "dxruntime" {
             ("Missing: {files}. It needs the older DirectX runtime (June 2010), which Windows doesn't come with.", "dxruntime")
+        } else if cfg!(windows) && no_reinstall {
+            ("Missing: {files}. They should come with the game.", "")
         } else if cfg!(windows) && g.no_reports() {
             ("Missing: {files}. They should come with the game. Reinstall it.", "reinstall")
         } else if cfg!(windows) {
@@ -21856,6 +21863,41 @@ mod tests {
         let checks = troubleshoot_game(&st, "g".into(), None).unwrap();
         let _ = std::fs::remove_dir_all(&d);
         checks.into_iter().find(|c| c.title == title).map(|c| c.detail)
+    }
+
+    /// What Troubleshoot says of a game on Windows that has a Linux build, with `list` as the games list.
+    #[cfg(windows)]
+    fn linux_build_check(name: &str, list: serde_json::Value) -> super::Check {
+        let d = std::env::temp_dir().join(format!("rl-{name}-{}", std::process::id()));
+        let st = game_with_logs(&d, "", "");
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        std::fs::write(d.join("cache/pc-catalog.json"), list.to_string()).unwrap();
+        let exe = d.join("game/game.sh");
+        std::fs::write(&exe, "x").unwrap();
+        {
+            let mut lib = st.lib.lock().unwrap();
+            let g = lib.installed.get_mut("g").unwrap();
+            g.exe = Some(exe);
+            g.local = false;
+            g.repo = "me/game".into();
+        }
+        let checks = troubleshoot_game(&st, "g".into(), None).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        checks.into_iter().find(|c| c.title == "That's not a Windows program").unwrap()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn troubleshoot_doesnt_say_to_reinstall_a_game_the_store_took_off() {
+        let check = linux_build_check("no-reinstall", json!({ "apps": [{ "id": "g", "custom": true }] }));
+        assert_eq!((check.detail.as_str(), check.fix), ("It looks like a Linux build.", ""));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn troubleshoot_says_to_reinstall_a_game_in_the_store() {
+        let check = linux_build_check("reinstall", json!({ "apps": [{ "id": "g", "repo": "me/game" }] }));
+        assert_eq!(check.fix, "reinstall");
     }
 
     #[test]

@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "Recomp นี้ไม่อยู่ในรายการแล้ว",
  "This game is no longer in the store, so it gets no updates here.": "เกมนี้ไม่อยู่ในสโตร์แล้ว จึงไม่ได้รับอัปเดตที่นี่",
  "No Longer in the Store": "ไม่อยู่ในสโตร์แล้ว",
+ "Missing: {files}. They should come with the game.": "ไม่มี: {files} ไฟล์เหล่านี้ควรมากับเกม",
+ "It looks like a Linux build.": "ดูเหมือนจะเป็นบิลด์สำหรับ Linux",
  "This recomp": "recomp นี้",
  "This version of RecompLauncher is too old to keep up with the recomps. Update to {version} to keep playing. It only takes a moment.": "RecompLauncher เวอร์ชันนี้เก่าเกินไปสำหรับ Recomp ตอนนี้ อัปเดตเป็น {version} เพื่อเล่นต่อ ใช้เวลาแป๊บเดียว",
  "This week": "สัปดาห์นี้",

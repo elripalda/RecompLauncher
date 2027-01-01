@@ -1435,6 +1435,8 @@
  "This recomp isn't listed anymore.": "Tego portu nie ma już na liście.",
  "This game is no longer in the store, so it gets no updates here.": "Tej gry nie ma już w sklepie, więc nie dostaje tu aktualizacji.",
  "No Longer in the Store": "Nie ma już w sklepie",
+ "Missing: {files}. They should come with the game.": "Brak: {files}. Powinny być dołączone do gry.",
+ "It looks like a Linux build.": "Wygląda na wersję dla systemu Linux.",
  "This recomp": "Ten port",
  "This version of RecompLauncher is too old to keep up with the recomps. Update to {version} to keep playing. It only takes a moment.": "Ta wersja RecompLaunchera jest za stara dla obecnych recompów. Zaktualizuj do {version}, aby grać dalej. To zajmie chwilę.",
  "This week": "W tym tygodniu",
