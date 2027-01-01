@@ -862,7 +862,6 @@ fn done_item(p: &profile::Profile) -> Option<Item> {
     ))
 }
 
-/// A `*` in a part of the path before the last one ("{documents}/Game/*/saves").
 /// Every save path the file names, the release's own and each game's, once each.
 fn save_paths(p: &profile::Profile) -> Vec<String> {
     let all = games::of(p.games.as_ref(), &Value::Null);
@@ -875,6 +874,7 @@ fn save_paths(p: &profile::Profile) -> Vec<String> {
     paths
 }
 
+/// A `*` in a part of the path before the last one ("{documents}/Game/*/saves").
 fn star_before_last(path: &str) -> bool {
     let path = path.trim().replace('\\', "/");
     let Some((head, _last)) = path.trim_end_matches('/').rsplit_once('/') else { return false };
