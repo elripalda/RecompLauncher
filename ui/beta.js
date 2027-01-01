@@ -38,6 +38,8 @@
     // Wrong game info is about a game's listing, not about the launcher or the PC: what's wrong
     // instead of where and how the beta feels, and nothing about the PC goes along.
     const info = f.kind === 'info';
+    // Picked before it left the list: nothing is sent about a game the form doesn't show.
+    if (!games().some((g) => g.id === f.game)) f.game = '';
     const none = info ? (f.game ? '' : `<option value="" selected>${esc(t('Pick a game'))}</option>`) : `<option value="">${esc(t('None, the launcher itself'))}</option>`;
     const asks = info
       ? `<div class="bt-row"><span class="bt-l">${esc(t('What\'s wrong?'))}</span>${seg('what', WRONG, f.what, t('What\'s wrong?'))}</div>`

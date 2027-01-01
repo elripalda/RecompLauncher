@@ -159,11 +159,34 @@ test('the window about Windows Security tells Microsoft about it, not its develo
   assert.deepEqual(reports('hopper'), ['vt', 'ms', 'gh', 'no']);
 });
 
-test('Report a Problem doesn\'t list it, on the desktop and on a phone', () => {
+test('Report a Problem doesn\'t list it', () => {
   const S = state();
   const games = new Function('S', 'pluginNoReports', `${beta.match(/^  const games = .*$/m)[0]} return games;`)(S, pluginNoReports(S));
   assert.deepEqual(games().map((g) => g.id), ['fetched', 'hopper', 'open--one', 'open']);
-  assert.match(inner(phone, 'reportHTML'), /Object\.keys\(S\.library\)\.filter\(\(id\) => !pluginNoReports\(id\)\)/);
+});
+
+test('Report a Problem lets go of a picked program that left its list', () => {
+  const S = state();
+  const draw = (game) => {
+    const f = { kind: 'bug', area: '', mood: '', text: '', contact: '', game, what: '' };
+    const games = () => Object.keys(S.library).filter((id) => !pluginNoReports(S)(id)).map((id) => ({ id, name: id }));
+    run(inner(beta, 'form'), 'form', { ...words, fb: () => f, games, hint: () => '', KINDS: [], WRONG: [], MOODS: [], AREAS: [] })();
+    return f.game;
+  };
+  assert.deepEqual(['emu', 'emu--one', 'open', 'hopper'].map(draw), ['', '', 'open', 'hopper']);
+});
+
+test('Report a Problem doesn\'t list it on a phone', () => {
+  const html = (S) => run(inner(phone, 'reportHTML'), 'reportHTML', {
+    ...words, S, pluginNoReports: pluginNoReports(S), P: { rep: { kind: 'bug', game: '', what: '' } }, appOf: (id) => S.library[id],
+    REP_KINDS: [['bug', 'Bug'], ['info', 'Wrong Game Info']], window: { WRONG_INFO: [] },
+  })();
+  const shown = html(state());
+  assert.ok(!shown.includes('data-k="emu"') && !shown.includes('data-k="emu--one"'));
+  assert.ok(shown.includes('data-k="open"') && shown.includes('data-k="hopper"') && shown.includes('Wrong Game Info'));
+  const only = state();
+  only.library = { emu: only.library.emu };
+  assert.ok(!html(only).includes('Wrong Game Info'), 'nothing installed can be reported');
 });
 
 test('its saves offer no report when they are too big', () => {

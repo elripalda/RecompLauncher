@@ -41,6 +41,7 @@ async function loadPlugins() {
 async function pluginsChanged() {
   await refreshState();
   await loadPlugins();
+  if (S.view === 'game') refreshGame();
 }
 
 // Each plugin with a page gets a place in the sidebar, which the player can move or hide like the rest.

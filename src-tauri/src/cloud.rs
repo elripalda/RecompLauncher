@@ -1158,6 +1158,10 @@ fn why_paused(spots: &[saves::Spot], g: &Installed, too_big: &[saves::LeftOut]) 
 /// is there: looked at each time instead of kept, so deleting it is enough. Never written back.
 fn state_now(dir: &Path, id: &str, g: &Installed, spots: &[Spot]) -> saves::State {
     let mut s = saves::state(dir, id);
+    // Kept from the last look at its folders; whether its plugin takes reports may have changed since.
+    if let Some(p) = s.problem.as_mut().filter(|p| p.kind == "too-big-folder") {
+        p.text = sync_paused(spots, g).into();
+    }
     let Some(file) = saves::first_big_file(dir, id, spots, g) else { return s };
     let syncs = g.cloud == Some(true) && signed_in(dir);
     let (kind, text) = if syncs { (saves::BIG_FILE_PAUSED, file.said_paused()) } else { (saves::BIG_FILE, file.said()) };
@@ -3795,6 +3799,20 @@ mod child_retry_tests {
         let program = Installed { added_by: Some(by), ..Default::default() };
         let spots = [saves::Spot { template: "{install}/save".into(), from: "developer" }];
         assert_eq!(sync_paused(&spots, &program), SYNC_PAUSED_NO_REPORTS);
+    }
+
+    #[test]
+    fn a_kept_note_on_a_folder_too_big_follows_no_reports() {
+        let d = std::env::temp_dir().join(format!("rl-note-no-reports-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        sign_in_for_tests(&d, "A");
+        let spots = [saves::Spot { template: "{install}/save".into(), from: "developer" }];
+        let mut g = Installed { id: "emu".into(), path: d.join("emu"), added_by: Some(Default::default()), ..Default::default() };
+        note_folder_too_big(&d, "emu", Some(SYNC_PAUSED_SET.into()));
+        assert_eq!(state_now(&d, "emu", &g, &spots).problem.unwrap().text, SYNC_PAUSED_SET);
+        g.added_by.as_mut().unwrap().no_reports = true;
+        assert_eq!(state_now(&d, "emu", &g, &spots).problem.unwrap().text, SYNC_PAUSED_NO_REPORTS);
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]
