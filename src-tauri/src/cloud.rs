@@ -5015,14 +5015,24 @@ mod put_back_tests {
     /// A copy as it comes from another PC. All PCs here run on this one, so its name and its places
     /// (folders of their own there, one folder on a Mac) are written in afterwards.
     fn from_another_pc(sent: Sent, places: &[&str]) -> Sent {
-        let mut man = saves::manifest(&sent.archive).unwrap();
-        man.device = "another PC".into();
-        man.spots = places.iter().map(|p| p.to_string()).collect();
-        let archive = sent.archive.with_extension("download");
+        rewritten(sent, |man| {
+            man["device"] = "another PC".into();
+            man["spots"] = json!(places);
+            // As a launcher from before copies said it.
+            man.as_object_mut().unwrap().remove("build");
+        })
+    }
+
+    /// The copy with something else in its `rlsave.json`.
+    fn rewritten(sent: Sent, change: impl Fn(&mut Value)) -> Sent {
+        let man = saves::manifest(&sent.archive).unwrap();
+        let mut said = serde_json::to_value(&man).unwrap();
+        change(&mut said);
+        let archive = sent.archive.with_extension(if sent.archive.extension().unwrap() == "zip" { "download" } else { "again" });
         let mut from = zip::ZipArchive::new(std::fs::File::open(&sent.archive).unwrap()).unwrap();
         let mut to = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
         to.start_file("rlsave.json", zip::write::SimpleFileOptions::default()).unwrap();
-        serde_json::to_writer(&mut to, &man).unwrap();
+        serde_json::to_writer(&mut to, &said).unwrap();
         for f in &man.files {
             to.raw_copy_file(from.by_name(&format!("{}/{}", f.spot, f.rel)).unwrap()).unwrap();
         }
@@ -5372,6 +5382,105 @@ mod put_back_tests {
         assert_eq!(linux.at_play(&newer), Play::TakesTheClouds, "nobody is asked");
         assert!(linux.sends_what_goes_up("linux 52h").is_some());
         assert_eq!(linux.at_play(&newer), Play::Asks);
+    }
+
+    /// The same copy, from a build for another system.
+    fn from_another_build(sent: Sent, places: &[&str]) -> Sent {
+        rewritten(from_another_pc(sent, places), |man| man["build"] = "another system".into())
+    }
+
+    /// A PC without a save yet that takes the other system's, and the place the save is in then.
+    fn first_save_goes_to(linux: &Pc, cloud: &Sent) -> usize {
+        linux.takes(cloud, cloud);
+        let places: Vec<usize> = (0..linux.spots.len()).filter(|&i| linux.slot_in(i).exists()).collect();
+        assert_eq!(places.len(), 1);
+        places[0]
+    }
+
+    #[test]
+    fn a_first_save_from_another_build_goes_where_the_games_file_says() {
+        let dir = Folder::new("first-build");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        let cloud = from_another_build(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        assert_eq!(first_save_goes_to(&linux, &cloud), 2);
+        assert_eq!(linux.at_play(&cloud), Play::KeepsThisPcs);
+    }
+
+    #[test]
+    fn what_is_there_decides_which_folder_the_games_file_means() {
+        let dir = Folder::new("first-if");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        std::fs::write(linux.game.path.join("is-0"), "").unwrap();
+        let cloud = from_another_build(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        assert_eq!(first_save_goes_to(&linux, &cloud), 0);
+    }
+
+    #[test]
+    fn a_first_save_from_the_same_build_goes_where_it_was() {
+        let dir = Folder::new("first-same");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        let build = saves::build_of(&linux.game);
+        let cloud = rewritten(from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM), |man| man["build"] = build.into());
+        assert_eq!(first_save_goes_to(&linux, &cloud), 1);
+    }
+
+    #[test]
+    fn a_first_save_that_doesnt_say_its_build_goes_where_it_was() {
+        let dir = Folder::new("first-old");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        let cloud = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        assert_eq!(first_save_goes_to(&linux, &cloud), 1);
+    }
+
+    #[test]
+    fn a_first_save_goes_where_it_was_before_the_game_is_set_up() {
+        let dir = Folder::new("first-setup");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        let file = linux.game.path.join("recomplauncher.json");
+        let mut says: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        says["game"] = json!({"kind": "iso", "label": "your disc"});
+        says["start"] = json!({"program": ["game"]});
+        std::fs::write(&file, says.to_string()).unwrap();
+        let cloud = from_another_build(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        assert_eq!(first_save_goes_to(&linux, &cloud), 1);
+    }
+
+    #[test]
+    fn a_first_save_goes_where_it_was_when_only_the_games_own_folder_tells() {
+        let dir = Folder::new("first-own-if");
+        let places = ["{install}/config/saves", "{install}/local/saves"];
+        let (windows, linux) = (pc_saving_in(&dir, "windows", &places, 0), pc_saving_in(&dir, "linux", &places, 1));
+        let folders = json!([{"path": places[0], "if": "{install}/config/settings.ini"}, {"path": places[1]}]);
+        let file = json!({"format": 1, "saves": places, "folders": {"saves": folders}});
+        std::fs::write(linux.game.path.join("recomplauncher.json"), file.to_string()).unwrap();
+        let cloud = from_another_build(windows.sends("1", "windows 50h"), &places);
+        assert_eq!(first_save_goes_to(&linux, &cloud), 0);
+    }
+
+    #[test]
+    fn a_first_save_goes_in_the_folder_of_a_flatpak() {
+        let dir = Folder::new("first-flatpak");
+        let places = ["{install}/app/config/game/save", "{install}/save", "{install}/config/game/save"];
+        let (windows, mut flatpak) = (pc_saving_in(&dir, "windows", &places, 2), pc_saving_in(&dir, "deck", &places, 0));
+        let folders = json!([{"path": places[0], "if": "{install}/game.flatpak"}, {"path": places[1], "if": "{install}/portable.txt"}, {"path": places[2]}]);
+        let file = json!({"format": 1, "saves": places, "folders": {"saves": folders}});
+        std::fs::write(flatpak.game.path.join("recomplauncher.json"), file.to_string()).unwrap();
+        std::fs::write(flatpak.game.path.join("game.flatpak"), "").unwrap();
+        flatpak.game.exe = Some("game.flatpak".into());
+        assert_eq!(saves::build_of(&flatpak.game), "flatpak");
+        let cloud = from_another_build(windows.sends("1", "windows 50h"), &places);
+        assert_eq!(first_save_goes_to(&flatpak, &cloud), 0);
+    }
+
+    #[test]
+    fn a_copy_says_which_build_made_it_and_what_it_says_more_is_no_trouble() {
+        let dir = Folder::new("first-unknown");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        let sent = windows.sends("1", "windows 50h");
+        assert_eq!(saves::manifest(&sent.archive).unwrap().build, saves::build_of(&windows.game));
+        let cloud = rewritten(from_another_pc(sent, &PER_SYSTEM), |man| man["from_a_later_launcher"] = json!({"a": 1}));
+        linux.takes(&cloud, &cloud);
+        assert_eq!(std::fs::read_to_string(linux.slot_in(1)).unwrap(), "windows 50h");
     }
 
     #[test]

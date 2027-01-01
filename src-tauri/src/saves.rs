@@ -727,6 +727,9 @@ pub struct Manifest {
     pub made: u64,
     #[serde(default)]
     pub device: String,
+    /// The kind of build that made the saves (`build_of`). Empty in a copy from an older launcher.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub build: String,
     #[serde(default)]
     pub played: u64,
     pub hash: String,
@@ -735,6 +738,13 @@ pub struct Manifest {
     /// The places of `spots` with saves that aren't in this copy (see `not_whole`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left_out: Vec<usize>,
+}
+
+/// The kind of build a game is here: the same kind saves in the same folder on every PC. "windows"
+/// through Proton too, and "flatpak" for a game that is one: it has folders of its own on Linux.
+pub fn build_of(g: &Installed) -> &'static str {
+    let is_flatpak = |exe: &PathBuf| exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("flatpak"));
+    if g.exe.as_ref().is_some_and(is_flatpak) { "flatpak" } else { crate::build_os(g) }
 }
 
 /// The saves, each file's checksum, the set's, and what was left out for being too big (see `look`).
@@ -1568,6 +1578,7 @@ fn write_copy(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, now: &Cur
         game: id.into(),
         made: when,
         device: device_name(),
+        build: build_of(g).into(),
         played: g.played_secs,
         hash: hash.into(),
         spots: spots.iter().map(|s| s.template.clone()).collect(),
@@ -1802,9 +1813,16 @@ fn where_the_game_saves(app_dir: &Path, id: &str, man: &Manifest, same: &[Spot],
     let folders = if now.3.is_empty() { crate::save_places::Folders::of(app_dir, id, g) } else { None };
     let Some(folders) = folders else { return same.to_vec() };
     let has_saves = |i: usize| !skip.contains(&i) && man.files.iter().any(|f| f.spot == i);
+    let first_from_another_build = !own.contains(&true) && !man.build.is_empty() && man.build != build_of(g);
+    let place_here = |place: &str| {
+        if first_from_another_build {
+            return folders.place_for_this_build(place, spots_now, app_dir, g);
+        }
+        folders.place_here(place, spots_now, own, g)
+    };
     let mut here = same.to_vec();
     for (i, spot) in here.iter_mut().enumerate().filter(|(i, _)| has_saves(*i)) {
-        if let Some(template) = folders.place_here(&same[i].template, spots_now, own, g) {
+        if let Some(template) = place_here(&same[i].template) {
             spot.template = template;
         }
     }
@@ -4389,6 +4407,7 @@ pub(crate) mod tests {
             game: "g".into(),
             made: 1,
             device: "Phone".into(),
+            build: String::new(),
             played: 0,
             hash: "x".into(),
             spots: places.iter().map(|p| p.to_string()).collect(),

@@ -5,8 +5,8 @@
 //! `folders.saves` says which of the places are the same save on another system.
 
 use crate::library::Installed;
-use crate::profile::Place;
-use crate::saves::{no_slash, resolve_for, Spot};
+use crate::profile::{path_in, Profile};
+use crate::saves::{build_of, no_slash, resolve_for, Spot};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -15,18 +15,24 @@ use std::path::{Path, PathBuf};
 /// `{local}/Game/saves`.
 pub struct Folders {
     roots: Vec<String>,
+    /// What all of them end with in the file, with its slash.
+    end: String,
+    profile: Profile,
 }
+
+/// Where a Mac keeps what programs save: never a folder a Windows or Linux build uses.
+const MAC_FOLDER: &str = "{home}/Library/Application Support";
 
 impl Folders {
     /// None for a game that doesn't say it has more than one.
     pub fn of(app_dir: &Path, id: &str, g: &Installed) -> Option<Self> {
         let recomp = crate::games::split(id).map_or(id, |(recomp, _)| recomp);
         let profile = crate::profile::find_for(g, &crate::cached_entry(app_dir, recomp))?;
-        Self::new(profile.folders.get("saves")?)
+        Self::new(profile)
     }
 
-    fn new(list: &[Place]) -> Option<Self> {
-        let paths: BTreeSet<&str> = list.iter().map(|p| no_slash(&p.path)).collect();
+    fn new(profile: Profile) -> Option<Self> {
+        let paths: BTreeSet<&str> = profile.folders.get("saves")?.iter().map(|p| no_slash(&p.path)).collect();
         if paths.len() < 2 {
             return None;
         }
@@ -38,7 +44,8 @@ impl Folders {
         let mut roots: Vec<String> = paths.iter().map(|p| p[..p.len() - shared].join("/")).collect();
         // The longest first: one of them can be inside another.
         roots.sort_by_key(|r| std::cmp::Reverse(r.len()));
-        Some(Self { roots })
+        let end = paths[0][paths[0].len() - shared..].iter().map(|part| format!("/{part}")).collect();
+        Some(Self { roots, end, profile })
     }
 
     /// The folder a place is in, and the rest of it.
@@ -71,5 +78,82 @@ impl Folders {
         let folders: BTreeSet<PathBuf> = here.iter().map(|s| resolve_for(&s.template, g)).collect();
         let only_one = folders.len() == 1 && !folders.contains(&resolve_for(place, g));
         only_one.then(|| here[0].template.clone())
+    }
+
+    /// The place here for a save of another kind of build, when this PC has none of its own yet: the
+    /// one in the folder `folders.saves` picks. None when that can't be relied on.
+    pub fn place_for_this_build(&self, place: &str, today: &[Spot], app_dir: &Path, g: &Installed) -> Option<String> {
+        if place.starts_with("{data}") || !today.iter().any(|s| s.template == place) || !self.set_up(app_dir, g) {
+            return None;
+        }
+        let (_, rest) = self.split(place)?;
+        let there = format!("{}{rest}", self.picked(today, g)?);
+        let here = today.iter().find(|s| s.template == there)?;
+        (resolve_for(&there, g) != resolve_for(place, g)).then(|| here.template.clone())
+    }
+
+    /// Easy Setup is done. Before that, what an `if` tests can be something the setup still makes.
+    fn set_up(&self, app_dir: &Path, g: &Installed) -> bool {
+        let Ok(rows) = crate::inputs::rows(&self.profile, g, app_dir) else { return false };
+        let facts = crate::setup_state::Facts { profile: &self.profile, game: g, rows: &rows, set_up: &g.set_up, cut: g.build_cut, own_program: false, skipped: false };
+        crate::setup_state::of(&facts).ready
+    }
+
+    /// The folder `folders.saves` picks for the game as it is now: the first whose `if` exists, else
+    /// the one without `if`.
+    fn picked(&self, today: &[Spot], g: &Installed) -> Option<&str> {
+        for entry in &self.profile.folders["saves"] {
+            // Not there before the first start, whichever system this is: it says nothing yet.
+            if !entry.when.is_empty() && self.made_by_the_game(&entry.when, today) {
+                return None;
+            }
+            if !entry.when.is_empty() && !path_in(&entry.when, &g.path, self.profile.prefix_user.as_deref()).exists() {
+                continue;
+            }
+            if entry.path.starts_with(MAC_FOLDER) && build_of(g) != "macos" {
+                return None;
+            }
+            return no_slash(&entry.path).strip_suffix(self.end.as_str());
+        }
+        None
+    }
+
+    /// Whether what an `if` tests is in a folder the game keeps its saves in.
+    fn made_by_the_game(&self, tested: &str, today: &[Spot]) -> bool {
+        let folder = |path: &str| path.split('/').take(2).map(String::from).collect::<Vec<_>>();
+        let listed = self.profile.folders["saves"].iter().map(|entry| entry.path.as_str());
+        let mut places = today.iter().map(|s| s.template.as_str()).chain(listed);
+        places.any(|place| place.contains('/') && folder(place) == folder(tested))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn folders(saves: serde_json::Value) -> Option<Folders> {
+        Folders::new(serde_json::from_value(json!({"format": 1, "folders": {"saves": saves}})).unwrap())
+    }
+
+    #[test]
+    fn places_belong_together_by_what_follows_the_folder() {
+        let f = folders(json!([{"path": "{config}/Game/saves", "if": "{install}/game.exe"}, {"path": "{local}/game/saves"}])).unwrap();
+        assert_eq!(f.split("{config}/Game/saves"), Some(("{config}/Game", "/saves")));
+        assert_eq!(f.split("{local}/game/states/1.sav"), Some(("{local}/game", "/states/1.sav")));
+        assert_eq!(f.split("{local}/game2/saves"), None);
+    }
+
+    #[test]
+    fn one_folder_on_every_system_has_nothing_to_line_up() {
+        assert!(folders(json!([{"path": "{data}/saves"}])).is_none());
+    }
+
+    #[test]
+    fn a_mac_folder_is_never_the_one_on_windows_or_linux() {
+        let f = folders(json!([{"path": "{config}/game", "if": "{install}/game.exe"}, {"path": "{home}/Library/Application Support/game"}])).unwrap();
+        let g = Installed { path: "/nowhere".into(), proton: true, ..Default::default() };
+        assert_eq!(build_of(&g), "windows");
+        assert_eq!(f.picked(&[], &g), None);
     }
 }
