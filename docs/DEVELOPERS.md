@@ -346,8 +346,8 @@ So your AppImage is, for the launcher, a way to ship a folder. It has to run fro
   [Where your game writes](#where-your-game-writes)). Don't update yourself through `APPIMAGE`:
   updates come from your releases through the launcher.
 - Put quotes around `$APPDIR` in your `AppRun` and its hooks, because the player's folder can have a
-  space (the normal one, `Recomp Library`, has): `"$APPDIR/usr/bin/game"`. A script that doesn't is
-  given a link to the folder, without a space, as `APPDIR`.
+  space (the normal one, `Recomp Library`, has): `"$APPDIR/usr/bin/game"`. Without them the script
+  stops at the space, and your game doesn't start.
 - A `start.program` or `prepare.program` that names a program inside the AppImage instead (`mkw`,
   `usr/bin/game`) starts without your `AppRun`. It gets `APPDIR` and `OWD` the same way, and the
   library folders your AppImage brings (`lib`, `lib64`, `usr/lib`, `usr/lib64` and
