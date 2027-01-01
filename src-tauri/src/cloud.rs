@@ -5517,6 +5517,25 @@ mod put_back_tests {
     }
 
     #[test]
+    fn a_save_that_came_from_another_place_can_be_replaced_by_another_versions() {
+        let dir = Folder::new("here-shared");
+        let places = ["{install}/old", "{install}/save"];
+        let old = pc_saving_in(&dir, "old", &places, 1);
+        let (here, newer) = (pc_saving_in(&dir, "here", &places[1..], 0), pc_saving_in(&dir, "newer", &places[1..], 0));
+        let cloud = from_another_pc(old.sends("1", "old 1h"), &places);
+        here.takes(&cloud, &cloud);
+        newer.plays("newer 2h");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        std::fs::File::options().write(true).open(newer.slot_in(0)).unwrap().set_modified(later).unwrap();
+
+        let spot = &here.spots[0];
+        let source = saves::share_file(spot, &newer.game, None).unwrap();
+        let (source, target) = saves::share_pair(spot, &here.game, source).unwrap();
+        saves::share_save(&here.app, "g", spot, &here.game, &source, &target).unwrap();
+        assert_eq!(here.save(), "newer 2h");
+    }
+
+    #[test]
     fn a_copy_made_of_a_save_in_another_folder_is_still_the_same_save_on_both_pcs() {
         let dir = Folder::new("here-copied");
         let (windows, linux) = old_windows_and_linux(&dir);

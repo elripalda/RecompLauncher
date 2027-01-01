@@ -2169,7 +2169,8 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
             let man = read_manifest(&zip_path).ok_or_else(changed)?;
             let mut zip = zip::ZipArchive::new(fs::File::open(&zip_path)?)
                 .map_err(|e| Error::Msg(e.to_string()))?;
-            if man.hash != target.hash || set_hash(&man.files) != target.hash {
+            // Not `man.hash`: that can be the checksum these saves have on another PC (see `current`).
+            if set_hash(&man.files) != target.hash {
                 return Err(Error::Msg(CURRENT_NOT_KEPT.into()));
             }
             for file in &man.files {
