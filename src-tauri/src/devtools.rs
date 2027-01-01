@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 const FILE: &str = "recomplauncher.json";
-const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "player_games", "achievements", "leaderboards", "system", "retroachievements"];
+const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "achievements", "leaderboards", "system", "retroachievements"];
 /// Written by manifests from before, and ignored: what a release's own manifest describes is the
 /// release, so it never has to tell an older launcher what to leave out.
 const IGNORED_KEYS: &[&str] = &["requires", "min"];
@@ -136,9 +136,9 @@ fn read_raw(dir: &Path) -> Option<Value> {
 }
 
 /// The program Play starts from a folder whose files just changed (an update of a plugin's program).
-pub(crate) fn program_of(dir: &Path, name: &str) -> Option<PathBuf> {
-    let prof = read_raw(dir).and_then(|v| serde_json::from_value::<profile::Profile>(v).ok());
-    program_in(dir, prof.as_ref(), name)
+pub(crate) fn program_of(g: &Installed) -> Option<PathBuf> {
+    let prof = read_raw(&g.path).and_then(|v| profile::reader_for(g)(&v).ok());
+    program_in(&g.path, prof.as_ref(), &g.name)
 }
 
 /// The program Play starts: the file's own `start.program`, or the likeliest one in the folder.
@@ -236,17 +236,18 @@ fn add_image_record(st: &App, image: &Path) -> Res<String> {
 
 /// `tag`: "local" for a developer's build, "own" for a game the player added themselves.
 pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag: &str) -> Res<Installed> {
-    add_folder_as(st, path, exe_pick, tag, |_| {})
+    add_folder_as(st, path, exe_pick, tag, profile::read_standard, |_| {})
 }
 
-/// `more`: what else to write on it, when it's new. A folder that's in the Library stays as it is.
-pub(crate) fn add_folder_as(st: &App, path: String, exe_pick: Option<PathBuf>, tag: &str, more: impl FnOnce(&mut Installed)) -> Res<Installed> {
+/// `read`: how its recomplauncher.json is read. `more`: what else to write on it, when it's new. A
+/// folder that's in the Library stays as it is.
+pub(crate) fn add_folder_as(st: &App, path: String, exe_pick: Option<PathBuf>, tag: &str, read: profile::Reader, more: impl FnOnce(&mut Installed)) -> Res<Installed> {
     let dir = PathBuf::from(&path);
     if !dir.is_dir() {
         return Err(Error::Msg("That folder isn't there.".into()));
     }
     let raw = read_raw(&dir);
-    let prof = raw.as_ref().and_then(|v| serde_json::from_value::<profile::Profile>(v.clone()).ok());
+    let prof = raw.as_ref().and_then(|v| read(v).ok());
     let name = name_of(&dir, raw.as_ref());
     let game = game_in(&dir, raw.as_ref(), &name);
     let exe = exe_pick.filter(|e| dir.join(e).is_file()).or_else(|| program_in(&dir, prof.as_ref(), &name));
@@ -388,12 +389,6 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                                 format!("Not part of the format: {}", unknown.iter().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(", ")),
                                 "These are skipped. Check the spelling against the developer guide.",
                             ));
-                        }
-                        if let Some(v) = o.get("player_games") {
-                            match crate::player_games::read(v) {
-                                Err(why) => items.push(err("\"player_games\" can't be used as it is", why)),
-                                Ok(takes) => items.push(ok(format!("Plays the player's own files: {}", takes.types.join(", ")))),
-                            }
                         }
                         // Several games in one recomp: each with its own tile, time and achievements.
                         if let Some(list) = o.get("games") {
@@ -572,18 +567,9 @@ fn check_item(field: &str, copy: &profile::GameCopy) -> Item {
     ok("Checks the player's copy and finds it in their folders")
 }
 
-/// Values the launcher leaves out of a settings file: a line break in an INI file, a list in
-/// another kind of file or with nothing in it.
+/// Values the launcher leaves out of a settings file: a line break in an INI file.
 fn bad_values(p: &profile::Profile, c: &profile::Config) -> Vec<Item> {
     let mut items = vec![];
-    for (key, lines) in &c.new {
-        if lines.0.is_empty() {
-            items.push(err(format!("Settings file \"{}\": \"{key}\" has an empty list", c.id), "Give a value, or leave the key out."));
-        }
-        if lines.0.len() > 1 && c.format != "ini" {
-            items.push(err(format!("Settings file \"{}\": \"{key}\" has a list", c.id), "Only an \"ini\" file can have a key more than once. Give one value."));
-        }
-    }
     if c.format != "ini" {
         return items;
     }
@@ -592,7 +578,7 @@ fn bad_values(p: &profile::Profile, c: &profile::Config) -> Vec<Item> {
     let listed = c.new.iter().flat_map(|(k, lines)| lines.0.iter().map(move |v| (k, v)));
     let broken: BTreeSet<&String> = single.chain(listed).filter(|(k, v)| profile::breaks_line(k) || profile::breaks_line(v)).map(|(k, _)| k).collect();
     for key in broken {
-        items.push(err(format!("Settings file \"{}\": {key:?} has a line break", c.id), "It's left out of the file. For a key more than once, give a list in \"new\"."));
+        items.push(err(format!("Settings file \"{}\": {key:?} has a line break", c.id), "It's left out of the file."));
     }
     items
 }
@@ -1690,26 +1676,8 @@ mod tests {
     }
 
     #[test]
-    fn a_list_in_a_new_ini_file_is_fine() {
-        let said = said_of_values(serde_json::json!({ "format": 1, "config": [{ "format": "ini", "file": [], "new": { "a": ["1", "2"], "b": "3" } }] }));
-        assert!(said.is_empty(), "{said:?}");
-    }
-
-    #[test]
-    fn a_list_in_a_toml_file_is_an_error() {
-        let said = said_of_values(serde_json::json!({ "format": 1, "config": [{ "format": "toml", "file": [], "new": { "a": ["1", "2"] } }] }));
-        assert_eq!(said, ["Settings file \"main\": \"a\" has a list"]);
-    }
-
-    #[test]
-    fn an_empty_list_is_an_error() {
-        let said = said_of_values(serde_json::json!({ "format": 1, "config": [{ "format": "ini", "file": [], "new": { "a": [] } }] }));
-        assert_eq!(said, ["Settings file \"main\": \"a\" has an empty list"]);
-    }
-
-    #[test]
     fn a_line_break_in_an_ini_value_is_an_error() {
-        let said = said_of_values(serde_json::json!({ "format": 1, "config": [{ "format": "ini", "file": [], "always": { "a": "1\nb=2" }, "new": { "c": ["3", "4\nd=5"] } }] }));
+        let said = said_of_values(serde_json::json!({ "format": 1, "config": [{ "format": "ini", "file": [], "always": { "a": "1\nb=2" }, "new": { "c": "4\nd=5" } }] }));
         assert_eq!(said, ["Settings file \"main\": \"a\" has a line break", "Settings file \"main\": \"c\" has a line break"]);
     }
 
@@ -1897,7 +1865,7 @@ mod tests {
     #[test]
     fn every_field_a_developer_writes_is_in_the_schema() {
         // Read from profile.rs itself, so a new field can't be added without one or the other.
-        const INTERNAL: [&str; 8] = ["input_paths", "input_written", "skipped_inputs", "windows_build", "prefix_user", "origin", "ours_parts", "slider_vals"];
+        const INTERNAL: [&str; 9] = ["player_games", "input_paths", "input_written", "skipped_inputs", "windows_build", "prefix_user", "origin", "ours_parts", "slider_vals"];
         // A Windows checkout has CRLF line endings.
         let src = include_str!("profile.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub struct Profile {").unwrap() + "pub struct Profile {".len()..];

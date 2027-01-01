@@ -92,9 +92,10 @@ pub struct Profile {
     /// games::of, which leaves out what doesn't fit instead of failing the whole file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<Value>,
-    /// What a program that plays the player's own files takes (see player_games.rs), as written.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub player_games: Option<Value>,
+    /// What a plugin's program takes of the player's own files (plugin_setup.rs), never read from a
+    /// recomp's file.
+    #[serde(skip)]
+    pub player_games: Option<crate::player_games::Takes>,
     /// Whose this profile is (see Origin), worked out by `find`, never read from a file.
     #[serde(skip)]
     pub origin: Origin,
@@ -665,28 +666,15 @@ pub struct Config {
     unsaved: Option<File>,
 }
 
-/// What `new` sets a key to: one value, or a list for an INI key the game reads more than once,
-/// with a line for each.
-#[derive(Debug, Clone, Serialize, Default)]
+/// What `new` sets a key to: one value. Only a plugin's program can have more (plugin_setup.rs), for
+/// an INI key it reads more than once, with a line for each.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(from = "String")]
 pub struct Lines(pub Vec<String>);
 
-/// Read by hand so a value of the wrong type is still reported as "should be text".
-impl<'de> Deserialize<'de> for Lines {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct Read;
-        impl<'de> serde::de::Visitor<'de> for Read {
-            type Value = Lines;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a string")
-            }
-            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Lines, E> {
-                Ok(Lines(vec![v.to_string()]))
-            }
-            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, seq: A) -> Result<Lines, A::Error> {
-                Vec::deserialize(serde::de::value::SeqAccessDeserializer::new(seq)).map(Lines)
-            }
-        }
-        d.deserialize_any(Read)
+impl From<String> for Lines {
+    fn from(value: String) -> Self {
+        Lines(vec![value])
     }
 }
 
@@ -1076,6 +1064,9 @@ pub fn listed(entry: &Value) -> Option<Profile> {
 /// catalog's, so a newer release coming out takes nothing away from it: it's still that release's
 /// file, never another version's.
 pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile> {
+    if g.is_program() {
+        return of_program(g);
+    }
     let build_os = crate::build_os(g);
     let file = kept_file(g, build_os).filter(|_| !same_release(&file_release(entry, build_os), &g.tag));
     let ours = g.ours_file.as_ref().filter(|_| !same_release(listed_release(entry), &g.tag));
@@ -1096,6 +1087,19 @@ pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile>
         kept["ours"] = with_current_mods(o, entry);
     }
     Some(find(&g.path, &g.tag, &kept, build_os)?.kept_in(crate::saves::prefix_user(g)))
+}
+
+/// A plugin's program has only the file in its folder: no catalog knows it.
+fn of_program(g: &crate::library::Installed) -> Option<Profile> {
+    // As in `find`.
+    if cfg!(target_os = "android") {
+        return None;
+    }
+    let mut p = installed_file(g)?.profile;
+    p.origin = Origin::Folder;
+    p.lift_game();
+    to_apprun(&mut p, &g.path);
+    Some(p.kept_in(crate::saves::prefix_user(g)))
 }
 
 /// A release file an install kept, back in the entry where it came from: `launcher`, or its system's
@@ -1601,9 +1605,31 @@ pub(crate) fn parse_json_bytes(bytes: &[u8]) -> Option<Value> {
     serde_json::from_slice(without_bom(bytes)).ok()
 }
 
+/// How a recomplauncher.json is read: as the standard says, or as a plugin's program has it.
+pub(crate) type Reader = fn(&Value) -> serde_json::Result<Profile>;
+
+pub(crate) fn read_standard(raw: &Value) -> serde_json::Result<Profile> {
+    Profile::deserialize(raw)
+}
+
+/// The reader for the file in this install's folder.
+pub(crate) fn reader_for(g: &crate::library::Installed) -> Reader {
+    if g.is_program() { crate::plugin_setup::read } else { read_standard }
+}
+
+/// The file in an install's own folder.
+pub(crate) fn installed_file(g: &crate::library::Installed) -> Option<ReleaseProfile> {
+    profile_in(&g.path, reader_for(g))
+}
+
+/// A release's own file.
+pub(crate) fn release_profile(dir: &Path) -> Option<ReleaseProfile> {
+    profile_in(dir, read_standard)
+}
+
 /// Embedded metadata belongs to the installed image and wins over a stale
 /// sidecar. Unsupported, missing or unreadable metadata keeps the old fallback.
-pub(crate) fn release_profile(dir: &Path) -> Option<ReleaseProfile> {
+fn profile_in(dir: &Path, read: Reader) -> Option<ReleaseProfile> {
     if dir.as_os_str().is_empty() {
         return None;
     }
@@ -1612,7 +1638,7 @@ pub(crate) fn release_profile(dir: &Path) -> Option<ReleaseProfile> {
         if let Some(image) = image {
             bind_image(&mut raw, image)?;
         }
-        let profile: Profile = serde_json::from_value(raw.clone()).ok()?;
+        let profile = read(&raw).ok()?;
         if profile.format != 1 {
             return None;
         }
@@ -1633,26 +1659,47 @@ pub(crate) fn release_profile(dir: &Path) -> Option<ReleaseProfile> {
     parse(&bytes, None)
 }
 
-/// Why the launcher skips the release's recomplauncher.json in this folder, in plain words, for a
-/// folder where release_profile found nothing to use. None when there is no file at all: that
-/// isn't a problem, the launcher just sets the game up without one.
-pub(crate) fn release_file_problem(dir: &Path) -> Option<String> {
+/// Why the launcher skips the recomplauncher.json in an install's folder, in plain words, where
+/// installed_file found nothing to use. None when there is no file at all: that isn't a problem, the
+/// launcher just sets the game up without one.
+pub(crate) fn installed_file_problem(g: &crate::library::Installed) -> Option<String> {
+    let bytes = release_file_bytes(&g.path)?;
+    Some(if g.is_program() { program_file_problem(&bytes) } else { file_problem(without_bom(&bytes)) })
+}
+
+fn release_file_bytes(dir: &Path) -> Option<Vec<u8>> {
     if dir.as_os_str().is_empty() {
         return None;
     }
     let embedded = crate::appimage::installed_image(dir).and_then(|image| crate::appimage::manifest(&image).ok());
-    let bytes = embedded.or_else(|| std::fs::read(dir.join(crate::appimage::MANIFEST)).ok())?;
-    Some(file_problem(without_bom(&bytes)))
+    embedded.or_else(|| std::fs::read(dir.join(crate::appimage::MANIFEST)).ok())
 }
 
 /// Whether the launcher can use these bytes as a recomplauncher.json. Err says what's wrong.
 pub(crate) fn check_release_file(bytes: &[u8]) -> Result<(), String> {
     // Read the way release_profile reads the file once it's installed.
-    let read: Option<Profile> = parse_json_bytes(bytes).and_then(|v| serde_json::from_value(v).ok());
-    if read.is_some_and(|p| p.format == 1) {
+    if usable(bytes, read_standard) {
         return Ok(());
     }
     Err(file_problem(without_bom(bytes)))
+}
+
+/// The same for the file of a plugin's program.
+pub(crate) fn check_program_file(bytes: &[u8]) -> Result<(), String> {
+    if usable(bytes, crate::plugin_setup::read) {
+        return Ok(());
+    }
+    Err(program_file_problem(bytes))
+}
+
+fn usable(bytes: &[u8], read: Reader) -> bool {
+    parse_json_bytes(bytes).and_then(|v| read(&v).ok()).is_some_and(|p| p.format == 1)
+}
+
+/// What's wrong with a program's file: what its own parts are is no mistake there.
+fn program_file_problem(bytes: &[u8]) -> String {
+    let standard = parse_json_bytes(bytes).map(|v| crate::plugin_setup::standard_part(&v).to_string());
+    file_problem(standard.as_deref().map_or(without_bom(bytes), str::as_bytes))
 }
 
 /// What's wrong with a recomplauncher.json the launcher can't use: the first thing, as the
@@ -2339,7 +2386,7 @@ impl Profile {
         let mut f = self.file_now(c, install)?;
         let mut set = false;
         // A value for one of the player's games is left out when none of them is played.
-        let set_now = |v: &str| !v.contains(crate::player_games::GAME_ID);
+        let set_now = |v: &str| self.player_games.is_none() || !v.contains(crate::player_games::GAME_ID);
         for (k, v) in c.ensure.iter().filter(|(_, v)| set_now(v)) {
             if let (true, Some(v)) = (f.get(k).is_none_or(|x| x.is_empty()), value(v)) {
                 f.set(k, &v);
@@ -3543,7 +3590,7 @@ mod tests {
     fn a_folder_without_a_file_has_no_file_problem() {
         let dir = std::env::temp_dir().join(format!("rl-no-file-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let problem = super::release_file_problem(&dir);
+        let problem = super::installed_file_problem(&crate::library::Installed { path: dir.clone(), ..Default::default() });
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(problem, None);
     }
@@ -4140,7 +4187,7 @@ mod tests {
         let dir = tmp(name);
         let file = format!("game.{format}");
         let config = serde_json::json!([{ "format": format, "file": [{ "path": format!("{{install}}/{file}") }], "new": new }]);
-        let p: Profile = serde_json::from_value(serde_json::json!({ "format": 1, "config": config })).unwrap();
+        let p = crate::plugin_setup::read(&serde_json::json!({ "format": 1, "config": config })).unwrap();
         p.prepare(&dir, None).unwrap();
         std::fs::read_to_string(dir.join(file)).unwrap()
     }
@@ -4244,8 +4291,8 @@ mod tests {
     #[test]
     fn a_settings_file_gets_a_picked_file_and_the_id_of_the_players_game() {
         let dir = tmp("config-inputs-game-id");
-        let mut p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"format":"json","file":[{"path":"{install}/config.json"}],
-            "always":{"bios":"{input:bios}","slot":"saves/{game_id}"}}]}"#).unwrap();
+        let mut p = crate::plugin_setup::read(&serde_json::json!({ "format": 1, "player_games": { "types": ["iso"], "args": ["{game}"] },
+            "config": [{ "format": "json", "file": [{ "path": "{install}/config.json" }], "always": { "bios": "{input:bios}", "slot": "saves/{game_id}" } }] })).unwrap();
         p.input_paths.insert("bios".into(), PathBuf::from("bios.bin"));
         let settings = || serde_json::from_slice::<Value>(&std::fs::read(dir.join("config.json")).unwrap()).unwrap();
         // None of the player's games is played: the value for one stays out.

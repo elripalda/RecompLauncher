@@ -850,7 +850,8 @@ mod tests {
         let file = r#"{ "format": 1, "start": { "program": ["emu.exe"] }, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }], "player_games": { "types": ["iso"], "args": ["{game}"] } }"#;
         fs::write(d.join("emu/recomplauncher.json"), file).unwrap();
         let mut lib = crate::library::Library::default();
-        lib.installed.insert("emu".into(), Installed { id: "emu".into(), name: "Emu".into(), path: d.join("emu"), ..Default::default() });
+        let by = crate::plugin_games::AddedBy { kind: Some("emulator".into()), ..Default::default() };
+        lib.installed.insert("emu".into(), Installed { id: "emu".into(), name: "Emu".into(), path: d.join("emu"), added_by: Some(by), ..Default::default() });
         let (now, later) = wants(&crate::tests::app_in(&d, lib)).await;
         let _ = fs::remove_dir_all(&d);
         let mut tiles: Vec<String> = now.into_iter().map(|w| w.id).chain(later).collect();

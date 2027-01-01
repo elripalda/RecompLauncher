@@ -44,13 +44,14 @@ pub struct AddedBy {
 /// this. `igdb`: the game's number on IGDB, when the plugin gave it. A folder that's in the Library
 /// already keeps the entry it has, name and all.
 pub(crate) fn add(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool, igdb: Option<u32>) -> Res<Installed> {
-    add_with(st, m, folder, name, made, igdb, |_| {})
+    add_with(st, m, folder, name, made, igdb, profile::read_standard, |_| {})
 }
 
 /// A program the launcher just downloaded and unpacked into `folder`, made for it. `files` and
 /// `sha256` (the download's) stay with it, so an update knows which files are the old version's.
 pub(crate) fn add_download(st: &App, m: &Manifest, folder: &Path, name: &str, igdb: Option<u32>, kind: Option<String>, files: Vec<PathBuf>, sha256: String) -> Res<Installed> {
-    add_with(st, m, folder, name, true, igdb, |g| {
+    let read: profile::Reader = if kind.is_some() { crate::plugin_setup::read } else { profile::read_standard };
+    add_with(st, m, folder, name, true, igdb, read, |g| {
         g.files = files.into_iter().filter(|f| !in_data(f)).collect();
         g.sha256 = sha256;
         // An emulator isn't based on a game, whatever its name or its README looked like.
@@ -95,10 +96,11 @@ pub(crate) fn program_of(st: &App, plugin: &str) -> Option<Installed> {
     st.lib.lock().unwrap().installed.values().find(is_it).cloned()
 }
 
-fn add_with(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool, igdb: Option<u32>, more: impl FnOnce(&mut Installed)) -> Res<Installed> {
+#[allow(clippy::too_many_arguments)]
+fn add_with(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool, igdb: Option<u32>, read: profile::Reader, more: impl FnOnce(&mut Installed)) -> Res<Installed> {
     let by = AddedBy { plugin: m.id.clone(), name: m.name.clone(), icon: keep_icon(&st.dir, m), folder: made.then(|| folder.to_path_buf()), kind: None, no_reports: false, consoles: vec![], igdb: igdb.filter(|n| *n > 0), info: None };
     let name: String = name.trim().chars().take(80).collect();
-    crate::devtools::add_folder_as(st, folder.to_string_lossy().to_string(), None, "own", |g| {
+    crate::devtools::add_folder_as(st, folder.to_string_lossy().to_string(), None, "own", read, |g| {
         g.added_by = Some(by);
         if !name.is_empty() {
             g.name = name;
@@ -146,7 +148,7 @@ pub(crate) async fn update(st: &App, m: &Manifest, id: &str, file: PathBuf, stag
     let (was, keep, sum) = (old.clone(), picked.clone(), sha256.clone());
     let placed = tokio::task::spawn_blocking(move || put_in(&was, &file, &staging, &sum, manifest, keep.as_deref()));
     let (files, swapped) = placed.await.map_err(|e| Error::Msg(e.to_string()))??;
-    let exe = picked.filter(|e| old.path.join(e).is_file()).or_else(|| crate::devtools::program_of(&old.path, &old.name));
+    let exe = picked.filter(|e| old.path.join(e).is_file()).or_else(|| crate::devtools::program_of(&old));
     let new = {
         let mut l = st.lib.lock().unwrap();
         // Changed where it is: play time, its games and settings may have changed since the download began.
@@ -178,7 +180,7 @@ pub(crate) async fn update(st: &App, m: &Manifest, id: &str, file: PathBuf, stag
 }
 
 fn profile_of(g: &Installed) -> Option<profile::Profile> {
-    profile::find(&g.path, &g.tag, &serde_json::Value::Null, crate::build_os(g)).map(|p| p.kept_in(crate::saves::prefix_user(g)))
+    profile::find_for(g, &serde_json::Value::Null)
 }
 
 /// The new version's files, unpacked beside the program first and then moved into its folder. What

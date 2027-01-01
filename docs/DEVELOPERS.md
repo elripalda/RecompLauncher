@@ -814,7 +814,6 @@ These fill in anywhere a path, an argument or a value is written, but not in `st
 | `{appdata}` | Where the system keeps programs' own data, the folder SDL-based games save in: AppData\Roaming, Application Support on a Mac, ~/.local/share on Linux. Read only, never written to |
 | `{home}` | The user's home folder. Read only, never written to |
 | `{pad}` | The controller plugged in: `xbox` or `playstation` |
-| `{game}`, `{game_id}` | A game the player added, only with [`player_games`](#player_games-files-the-player-adds): its file, in `args` there, and its id, in `args`, `saves` and `config` |
 
 Your game may read an old file from `{documents}`, `{local}`, `{config}`, `{appdata}` or `{home}`,
 but it writes only in `{install}` and `{data}` ([Where your game writes](#where-your-game-writes)).
@@ -1139,55 +1138,6 @@ doesn't fit (an id that isn't in your list, a missing `console`, two editions fo
 is left out, and its entry shows as a game of its own; the developer tools say why. Launchers older
 than 0.95 Beta 2 show each edition as a game of its own.
 
-### `player_games`: files the player adds
-
-For a program that plays files of the player's own, like an emulator. Add Games on its page lists the
-games in the player's ROM folders that your program opens. The player ticks the ones they want, or picks a
-file by hand, and each one becomes a game with its own tile, play time and saves. Your program keeps its own tile
-beside them. The launcher never moves, copies or deletes the player's files.
-
-```json
-"start": { "program": ["MyPlayer.exe"], "args": ["--data", "{data}"] },
-"player_games": {
-  "types": ["iso"],
-  "args": ["--play", "{game}", "--card={data}/cards/{game_id}"],
-  "saves": ["{data}/cards/{game_id}"]
-}
-```
-
-- `types`: the file types your program opens. For games that are a folder, give the whole name of the
-  file inside that starts one: `["iso", "eboot.bin"]` takes every `.iso` and only the `.bin` files called
-  `eboot.bin`, in any letter case. Such a game goes by its folder, and `{game}` is still the file.
-  A game on several discs is one game in the list, and `{game}` is its first disc: your program should
-  ask for the next one itself. With `m3u` in `types` it gets the list of discs when the player has one.
-- `args`: added after `start.args` when one of these games is played. One of them has to hold
-  `{game}`, the player's file, or `{game_id}`, for a program that starts its installed games by their
-  ID: `["--run", "{game_id}"]`. When your program is opened by itself, none of them are added.
-  A player who skips Easy Setup gets them too, but not `start.args` or `config`: `args` alone should be
-  enough to start the game.
-- `saves`: where each game keeps its own saves, as [`saves`](#saves) but with `{game_id}` in the path.
-  A slash at the end means the same there. Without `saves` here, the games share your program's
-  `saves`.
-
-A plugin that brings your program can say which consoles it plays
-([`consoles`](PLUGINS.md#a-program-your-plugin-brings)), and the list then has only the games for these.
-
-`{game_id}` is 1 to 16 of `a-z` and `0-9`: the ID on the disc or cartridge when the launcher can read
-it, else one made from the file's name. It's the same on every PC and when the player adds the game
-again, so their saves are found. Two files with the same ID can't both have it: the one added second
-goes by its file's name. A program that gets only `{game_id}` can be given such a made-up one: have it
-say that it doesn't know the game.
-
-`player_games` needs RecompLauncher 0.95 Beta 4 or later, `{game_id}` in `args` included.
-
-A program that takes the save place from its settings file gets it in [`config`](#config-your-settings-files).
-A value with `{game_id}` is written when one of these games starts, and left as it is when your
-program is opened by itself:
-
-```json
-"config": [{ "format": "ini", "file": [{ "path": "{data}/player.ini" }], "always": { "Cards/Slot1": "{game_id}.card" } }]
-```
-
 ### `system`: what your game needs from the PC
 
 Say what each of your builds needs, so a player with an older PC is told why the game won't start
@@ -1358,15 +1308,6 @@ Each entry is a file the launcher may edit before every start.
 
 Values are written exactly as given, so TOML strings keep their quotes: `"\"xenos\""`. A value for
 an INI file can't have a line break: it's left out.
-
-**A key more than once.** Some games read an INI key once for each line that has it, like a button
-with a key and a controller input. In `new`, give a list and each entry gets its own line. Only for
-INI files, and for RecompLauncher 0.95 Beta 4 and later: an older launcher can't read a file with a
-list there, and sets the game up without it.
-
-```json
-"new": { "Pad1/Up": ["Keyboard/Up", "SDL-0/DPadUp"] }
-```
 
 A value can name a file the player picked, by its input's id:
 

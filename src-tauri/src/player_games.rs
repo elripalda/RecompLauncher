@@ -1,5 +1,5 @@
-//! Games the player adds to a program that plays files of their own. The program's
-//! recomplauncher.json says what it takes (`"player_games"`), and the list is kept on its install
+//! Games the player adds to a plugin's program that plays files of their own. The program's setup file
+//! says what it takes (`"player_games"`, plugin_setup.rs), and the list is kept on its install
 //! (`Installed::player_games`). From there on each one is a game of a pack (games.rs): its own tile,
 //! play time and saves. The files stay where the player keeps them; only where they are is kept.
 
@@ -77,7 +77,7 @@ pub struct PlayerGame {
     pub console: String,
 }
 
-/// What a `player_games` says. Err: what's wrong with it, for the developer tools.
+/// What a `player_games` says. Err: what's wrong with it.
 pub fn read(v: &Value) -> Result<Takes, String> {
     let mut takes: Takes = serde_json::from_value(v.clone()).map_err(|e| format!("It doesn't fit the format: {e}."))?;
     for t in &mut takes.types {

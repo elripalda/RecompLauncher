@@ -1258,7 +1258,8 @@ struct Wanted {
 async fn install_wanted(app: &AppHandle, st: &App, m: &Manifest, mut want: Wanted) -> Res<Installed> {
     let u = check_url(&st.dir, m, &want.url)?;
     want.sha256 = want.sha256.as_deref().map(checksum).transpose()?;
-    let manifest = want.manifest.as_deref().map(|file| brought_manifest(&st.dir, m, file)).transpose()?;
+    let check = manifest_check(st, &want);
+    let manifest = want.manifest.as_deref().map(|file| brought_manifest(&st.dir, m, file, check)).transpose()?;
     let name: String = want.name.trim().chars().take(80).collect();
     if name.is_empty() {
         return Err(Error::Msg("It needs a name.".into()));
@@ -1303,13 +1304,26 @@ pub(crate) fn checksum(sha256: &str) -> Res<String> {
     Ok(sum)
 }
 
+/// Whether the launcher can use a recomplauncher.json. Err says what's wrong.
+type ManifestCheck = fn(&[u8]) -> Result<(), String>;
+
+/// The check for what a plugin installs: its own program's file can have more in it than a game's
+/// (plugin_setup.rs), also in an update its page asks for.
+fn manifest_check(st: &App, want: &Wanted) -> ManifestCheck {
+    let is_program = |id: &String| st.lib.lock().unwrap().installed.get(id).is_some_and(Installed::is_program);
+    if want.kind.is_some() || want.game.as_ref().is_some_and(is_program) {
+        return crate::profile::check_program_file;
+    }
+    crate::profile::check_release_file
+}
+
 /// The recomplauncher.json a plugin brings for a program whose own release has none: a file in the
 /// plugin's folder, read before anything downloads.
-fn brought_manifest(dir: &Path, m: &Manifest, file: &str) -> Res<Vec<u8>> {
+fn brought_manifest(dir: &Path, m: &Manifest, file: &str, check: ManifestCheck) -> Res<Vec<u8>> {
     let unusable = |why: &str| Error::Msg(format!("The recomplauncher.json from {} can't be used, so nothing was downloaded: {why}", m.name));
     let bytes = plugin_file(dir, &m.id, file).and_then(|f| std::fs::read(f).ok());
     let bytes = bytes.ok_or_else(|| unusable(&format!("{file} isn't in its folder.")))?;
-    crate::profile::check_release_file(&bytes).map_err(|why| unusable(&why))?;
+    check(&bytes).map_err(|why| unusable(&why))?;
     Ok(bytes)
 }
 
@@ -2858,8 +2872,17 @@ mod tests {
 
     /// rl.install.zip for a program of its own, with the recomplauncher.json its plugin brings.
     async fn install_with(app: &App, url: reqwest::Url, manifest: &str) -> Res<Installed> {
+        install_as(app, url, manifest, Wanted::default()).await
+    }
+
+    /// The same for the plugin's own program.
+    async fn install_program(app: &App, url: reqwest::Url, manifest: &str) -> Res<Installed> {
+        install_as(app, url, manifest, Wanted { kind: Some("emulator".into()), ..Wanted::default() }).await
+    }
+
+    async fn install_as(app: &App, url: reqwest::Url, manifest: &str, want: Wanted) -> Res<Installed> {
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        install_zip(app, &m(), url, "Toolkit", Wanted::default(), Some(manifest.into()), "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
+        install_zip(app, &m(), url, "Toolkit", want, Some(manifest.into()), "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
     }
 
     const BROUGHT: &str = r#"{"format":1,"start":{"program":["tool"]}}"#;
@@ -2881,14 +2904,36 @@ mod tests {
         std::fs::write(folder.join("good.json"), BROUGHT).unwrap();
         // A key written twice: the launcher reads such a file, so a plugin may bring one.
         std::fs::write(folder.join("twice.json"), r#"{"format":1,"format":1}"#).unwrap();
-        assert!(brought_manifest(&d, &m(), "twice.json").is_ok());
+        let check = crate::profile::check_release_file;
+        assert!(brought_manifest(&d, &m(), "twice.json", check).is_ok());
         std::fs::write(folder.join("later.json"), r#"{"format":2}"#).unwrap();
         std::fs::write(root(&d).join("outside.json"), BROUGHT).unwrap();
-        assert_eq!(brought_manifest(&d, &m(), "good.json").unwrap(), BROUGHT.as_bytes());
+        assert_eq!(brought_manifest(&d, &m(), "good.json", check).unwrap(), BROUGHT.as_bytes());
         for bad in ["later.json", "missing.json", "../outside.json"] {
-            assert!(brought_manifest(&d, &m(), bad).is_err(), "{bad}");
+            assert!(brought_manifest(&d, &m(), bad, check).is_err(), "{bad}");
         }
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    const WITH_A_LIST: &str = r#"{"format":1,"start":{"program":["second"]},"config":[{"format":"ini","file":[],"new":{"Up":["W","Pad"]}}]}"#;
+
+    #[test]
+    fn only_the_file_of_a_plugins_program_may_have_a_list_in_new() {
+        let (d, app) = launcher("list-check");
+        let check = |kind: Option<&str>| manifest_check(&app, &Wanted { kind: kind.map(Into::into), ..Wanted::default() })(WITH_A_LIST.as_bytes());
+        let (game, program) = (check(None), check(Some("emulator")));
+        let _ = std::fs::remove_dir_all(d);
+        assert!(game.is_err());
+        assert_eq!(program, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_program_whose_file_has_a_list_starts_what_the_file_names() {
+        let (d, app) = launcher("list-start");
+        let zip = zip_of(&[("toolkit.exe", "one"), ("toolkit", "one"), ("second", "two")]);
+        let g = install_program(&app, site_with("toolkit", zip), WITH_A_LIST).await.unwrap();
+        let _ = std::fs::remove_dir_all(d);
+        assert_eq!(g.exe, Some("second".into()));
     }
 
     #[cfg(unix)]
@@ -2956,7 +3001,7 @@ mod tests {
         let (d, app) = launcher("update-added-game");
         let takes = r#"{"format":1,"start":{"program":["tool"]},"player_games":{"types":["iso"],"args":["{game}"]}}"#;
         let first = [VERSION_1, &[("games/readme.txt", "one")]].concat();
-        let old = install_with(&app, site_with("toolkit", zip_of(&first)), takes).await.unwrap();
+        let old = install_program(&app, site_with("toolkit", zip_of(&first)), takes).await.unwrap();
         let file = old.path.join("games/hopper.iso");
         std::fs::write(&file, "the game").unwrap();
         crate::add_player_games(&app, &old.id, &[crate::PickedGame { file: file.clone(), name: String::new() }]).unwrap();

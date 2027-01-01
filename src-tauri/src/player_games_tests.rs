@@ -18,7 +18,8 @@ fn launcher(name: &str) -> (App, PathBuf) {
         std::fs::write(d.join(file), file).unwrap();
     }
     let mut lib = Library::default();
-    lib.installed.insert("emu".into(), Installed { id: "emu".into(), name: "Emu".into(), path: d.join("emu"), ..Default::default() });
+    let by = plugin_games::AddedBy { kind: Some("emulator".into()), ..Default::default() };
+    lib.installed.insert("emu".into(), Installed { id: "emu".into(), name: "Emu".into(), path: d.join("emu"), added_by: Some(by), ..Default::default() });
     (app_in(&d, lib), d)
 }
 
@@ -137,7 +138,7 @@ fn the_played_games_id_goes_in_the_settings_file() {
     let (st, d) = launcher("config");
     add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap();
     let pick = game_of(&st, &games::full("emu", &added(&st)[0].id)).unwrap();
-    let mut p = profile::release_profile(&d.join("emu")).unwrap().profile;
+    let mut p = profile::installed_file(&pick.g).unwrap().profile;
     games::scope(&mut p, &pick.game, &pick.all);
     p.prepare(&d.join("emu"), None).unwrap();
     let text = std::fs::read_to_string(d.join("emu/recompdata/emu.ini")).unwrap();
@@ -147,8 +148,9 @@ fn the_played_games_id_goes_in_the_settings_file() {
 
 #[test]
 fn with_no_game_played_a_value_for_one_is_left_out() {
-    let (_st, d) = launcher("no-game");
-    let p = profile::release_profile(&d.join("emu")).unwrap().profile;
+    let (st, d) = launcher("no-game");
+    let g = st.lib.lock().unwrap().installed["emu"].clone();
+    let p = profile::installed_file(&g).unwrap().profile;
     p.prepare(&d.join("emu"), None).unwrap();
     let text = std::fs::read_to_string(d.join("emu/recompdata/emu.ini")).unwrap();
     let _ = std::fs::remove_dir_all(&d);
@@ -267,7 +269,7 @@ fn a_game_of_an_unknown_console_comes_last() {
 #[test]
 fn the_plugin_says_which_consoles_games_are_listed() {
     let (st, d) = scanned("look-consoles", &["psp/koi.iso", "ps2/marble.iso"]);
-    let by = plugin_games::AddedBy { consoles: vec!["psp".into()], ..Default::default() };
+    let by = plugin_games::AddedBy { kind: Some("emulator".into()), consoles: vec!["psp".into()], ..Default::default() };
     st.lib.lock().unwrap().installed.get_mut("emu").unwrap().added_by = Some(by);
     let list = look_for_games(&st, "emu", None).unwrap();
     let _ = std::fs::remove_dir_all(&d);

@@ -937,7 +937,7 @@ async fn reach(spots: &[Spot], g: &Installed) -> Res<()> {
 /// game's own release. One RecompLauncher keeps for the game (in the catalog, or built into the
 /// launcher) is ours, and the Saves tab says so: "Set by RecompLauncher".
 fn named_spots(profile_saves: Vec<String>, from_cat: Vec<String>, g: &Installed) -> Vec<Spot> {
-    let developers = crate::profile::release_profile(&g.path).is_some();
+    let developers = crate::profile::installed_file(g).is_some();
     if developers || profile_saves.is_empty() {
         return saves::spots(&profile_saves, &from_cat, g);
     }

@@ -83,6 +83,7 @@ pub mod ping;
 pub mod plugin_games;
 pub mod plugin_program;
 pub mod plugin_info;
+mod plugin_setup;
 pub mod plugins;
 pub mod push;
 pub mod prof;
@@ -2804,8 +2805,8 @@ fn support_for(g: Option<&Installed>, entry: &Value, proton: bool) -> Option<Val
         None => profile::find(Path::new(""), "", entry, build_os),
     };
     if let Some(g) = g {
-        if p.as_ref().map(|p| p.origin) != Some(profile::Origin::Folder) && profile::release_profile(&g.path).is_none() {
-            if let Some(problem) = profile::release_file_problem(&g.path) {
+        if p.as_ref().map(|p| p.origin) != Some(profile::Origin::Folder) && profile::installed_file(g).is_none() {
+            if let Some(problem) = profile::installed_file_problem(g) {
                 return Some(json!({ "problem": problem }));
             }
         }
@@ -8147,7 +8148,7 @@ fn installed_games(g: &Installed, entry: &Value) -> Vec<games::Game> {
 /// Play uses: a file Add Games takes is one Play knows how to hand over.
 fn games_and_takes(g: &Installed, entry: &Value) -> (Vec<games::Game>, Option<player_games::Takes>) {
     let used = profile::find_for(g, entry);
-    let takes = used.as_ref().and_then(|p| player_games::read(p.player_games.as_ref()?).ok());
+    let takes = used.as_ref().and_then(|p| p.player_games.clone());
     let own = used.and_then(|p| p.games).or_else(|| profile::catalog_games(g, entry));
     let mut all = games::of(own.as_ref(), entry);
     if let Some(takes) = &takes {
@@ -16963,32 +16964,25 @@ mod tests {
 
     #[test]
     #[cfg(not(target_os = "android"))]
-    fn add_games_works_from_our_file_when_the_release_has_none() {
-        let entry = with_ours(serde_json::json!({ "id": "game" }), plays("wad"));
-        assert_eq!(taken(&installed_at(std::path::Path::new("")), &entry), ["wad"]);
-    }
-
-    #[test]
-    #[cfg(not(target_os = "android"))]
-    fn add_games_works_from_the_catalogs_copy_of_the_projects_file() {
-        let entry = serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": plays("iso") });
-        assert_eq!(taken(&installed_at(std::path::Path::new("")), &entry), ["iso"]);
-    }
-
-    #[test]
-    #[cfg(not(target_os = "android"))]
-    fn add_games_follows_the_projects_own_file_over_ours() {
-        let dir = folder_with_file("own-player-games", plays("iso"));
-        let found = taken(&installed_at(&dir), &with_ours(serde_json::json!({ "id": "game" }), plays("wad")));
-        let _ = std::fs::remove_dir_all(dir);
-        assert_eq!(found, ["iso"]);
-    }
-
-    #[test]
-    #[cfg(not(target_os = "android"))]
-    fn an_older_installs_add_games_takes_nothing_from_a_newer_releases_file() {
-        let entry = serde_json::json!({ "id": "game", "tag": "v2", "launcher_from": "release", "launcher": plays("iso") });
+    fn our_file_gives_a_game_no_add_games() {
+        let entry = with_ours(serde_json::json!({ "id": "game" }), plays("iso"));
         assert!(taken(&installed_at(std::path::Path::new("")), &entry).is_empty());
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn the_catalogs_copy_of_the_projects_file_gives_a_game_no_add_games() {
+        let entry = serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": plays("iso") });
+        assert!(taken(&installed_at(std::path::Path::new("")), &entry).is_empty());
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn the_projects_own_file_gives_a_game_no_add_games() {
+        let dir = folder_with_file("own-player-games", plays("iso"));
+        let found = taken(&installed_at(&dir), &serde_json::json!({ "id": "game" }));
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(found.is_empty());
     }
 
     #[test]

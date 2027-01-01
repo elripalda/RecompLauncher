@@ -157,8 +157,7 @@ or from the header for Xbox 360 packages and PS3 update `.pkg` files.
 
 ## What Add Games lists
 
-A program with `player_games` (see [DEVELOPERS.md](DEVELOPERS.md#player_games-files-the-player-adds)) gets
-its games from the same scan. Its window lists:
+A plugin's program with [Add Games](PLUGINS.md#games-the-player-adds-to-your-program) gets its games from the same scan. Its window lists:
 
 - **What the table above says is found,** when the program opens that file type and plays that console
   (`consoles` in its [plugin](PLUGINS.md#a-program-your-plugin-brings)). A `.cue`, `.gdi` or `.m3u` it
