@@ -74,7 +74,18 @@ test('the open page draws its games again when they changed, and only then', () 
   redraw({ box: 'Set Up' });
   redraw({ box: 'ready' });
   assert.deepEqual(drawn, ['Set Up', 'columns', 'ready', 'columns']);
-  assert.match(fn('refreshGame'), /redrawGames\(a\);/);
+});
+
+test('a refresh of a pack\'s page draws the pack\'s games again', () => {
+  const pack = { id: 'p' }, drawn = [], el = { innerHTML: '', dataset: { gp: 'p' }, classList: { add: same } };
+  const page = {
+    S: { view: 'game', arg: 'p', tab: 'overview', library: {}, setup: {}, mods: { p: [] } }, window: {},
+    $: () => el, $$: () => [], byId: () => pack, redrawGames: (a) => drawn.push(a),
+    gameTabs: () => [], actions: same, gameTitle: same, pageNote: same, gameBody: same, morph: same,
+    reviveSoon: same, moveTabPill: same, paintLooks: same, fitTitles: same, layoutShelves: same, shineSupport: same,
+  };
+  new Function(...Object.keys(page), `${fn('refreshGame')}; refreshGame();`)(...Object.values(page));
+  assert.deepEqual(drawn, [pack]);
 });
 
 test('a pack on its way shows its download, never Install again; a soon or unbuilt pack keeps its old button', () => {
