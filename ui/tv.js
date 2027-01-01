@@ -709,7 +709,7 @@
     const pack = isPackPage(a);
     const pick = { act: 'pickgame', label: S.library[id] ? t('Installed · Choose a Game') : t('Choose a Game'), icon: 'grid', page: true, home: t('Choose a Game') };
     const cancel = { act: 'cancel', id: rid, label: t('Cancel the download'), words: t('Cancel'), icon: 'stop' };
-    const play = () => (pack ? pick : { act: 'play', label: isServer(byId(id) || { id }) ? t('Start Server') : t('Play'), icon: 'play', play: true });
+    const play = () => (pack ? pick : { act: 'play', label: isServer(byId(id) || { id }) ? t('Start Server') : playWord(id), icon: 'play', play: true });
     // A program that plays files of the player's: its page is where they're added.
     // The program of a plugin that has a newer one: its update, as on the desktop.
     const newer = typeof programNewer === 'function' ? programNewer(id) : null;
@@ -2609,7 +2609,7 @@
       devOf(a) ? btn('g-follow', 'follow', esc(follows().includes(devOf(a).slug) ? t('Following') : t('Follow')), { id, icon: follows().includes(devOf(a).slug) ? 'check' : 'user' }) : '',
       verGroup(a) ? btn('g-vers', 'versions', esc(tn(verGroup(a).list.length, '1 version', '{n} versions')), { id, icon: 'layers' }) : '',
       g ? btn('g-shots', 'shots', esc(t('Screenshots')), { id, icon: 'shot' }) : '',
-      g && (hasSettings(id) || looksHere()) ? btn('g-set', 'gsettings', esc(t('Game settings')), { id, icon: 'gear' }) : '',
+      g && (hasSettings(id) || looksHere()) ? btn('g-set', 'gsettings', esc(settingsWord(id)), { id, icon: 'gear' }) : '',
       g && modsOk ? btn('g-mods', 'mods', esc(t('Mods')), { id, icon: 'puzzle' }) : '',
       // Setup Options is in the X sheet: while its project has a new option, Options says so.
       btn('g-more', 'more', esc(t('Options')) + (g && canSetUpAgain(id) && newPrepOpts(su).length ? `<b class="tv-new">${esc(t('New option'))}</b>` : ''), { id, g: 'x' }),
@@ -3059,7 +3059,7 @@
       ...(byId(id) && !byId(id).custom && !(g && g.added) ? [window.isHidden(id) ? { label: t('Show in Catalog'), sub: t('It shows in the Catalog and on Home again'), icon: 'search', run: async () => { closeSheet(); await window.unhideGame(id); draw(true); } } : { label: t('Hide from Catalog'), sub: t('It won\'t show in the Catalog or on Home'), icon: 'stop', run: async () => { closeSheet(); await window.hideGame(id); draw(true); } }] : []),
       ...(g ? [
         { gap: true, label: t('Saves'), sub: t('Back them up, or restore an older one'), icon: 'save', run: () => go('gsaves', id) },
-        ...(hasSettings(id) || looksHere() ? [{ label: t('Game settings'), sub: t('Its own settings, and shaders'), icon: 'gear', run: () => go('gsettings', id) }] : []),
+        ...(hasSettings(id) || looksHere() ? [{ label: settingsWord(id), sub: t('Its own settings, and shaders'), icon: 'gear', run: () => go('gsettings', id) }] : []),
         { label: t('Screenshots'), icon: 'shot', run: async () => { await loadAllShots(); go('shots', id); } },
         ...(S.mods[id] && S.mods[id] !== 'loading' ? [{ label: t('Mods'), icon: 'puzzle', run: () => go('mods', id) }] : []),
         ...(S.running.has(id) ? [{ label: t('Close the game'), sub: t('Anything you haven\'t saved is lost'), icon: 'stop', run: () => invoke('stop', { id }) }] : []),
