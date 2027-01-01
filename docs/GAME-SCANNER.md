@@ -155,6 +155,25 @@ Whether a file is the game, an update or DLC, and which disc it is, is read from
 (`(Disc 2 of 3)`, `[UPD]`, `Title Update`, `DLC`, a Switch title ID ending in `800` for an update),
 or from the header for Xbox 360 packages and PS3 update `.pkg` files.
 
+## What Add Games lists
+
+A program with `player_games` (see [DEVELOPERS.md](DEVELOPERS.md#player_games-files-the-player-adds)) gets
+its games from the same scan. Its window lists:
+
+- **What the table above says is found,** when the program opens that file type and plays that console
+  (`consoles` in its [plugin](PLUGINS.md#a-program-your-plugin-brings)). A `.cue`, `.gdi` or `.m3u` it
+  can't open stands for the files in it that it can.
+- **Files the scan has no use for,** like a `.cso` or a small `.iso`, when an installed program opens their
+  type. They're kept in a list of their own (`other_files` in the Library's file), and a recomp never sees
+  them. Their console is the one their folder is named for. Without such a folder they say "Console
+  unknown" and come last. Left out are hidden files, a `.md` that is a text, and the folder of an update.
+
+The discs of a game are one row, named without the disc's number, and adding it adds disc 1. They belong
+together when they're in the same folder, for the same console, and their names differ only in `(Disc 1)`,
+`(Disk 2 of 4)` or `CD2`. A folder for each disc, named like that, counts too. When the names say nothing,
+the game ID and disc number on an Xbox 360 or GameCube disc do. Without disc 1, or with two files of one
+number, each file is a row of its own.
+
 ## Adding a format
 
 1. Add the file type or folder layout in `roms.rs` (`identify_by_type`, or `playstation_game` /

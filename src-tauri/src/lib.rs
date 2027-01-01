@@ -2649,12 +2649,22 @@ fn pc_check() -> manage::PcCheck {
 // ---------- your games (ROMs) ----------
 
 #[tauri::command]
-async fn scan_roms(st: State<'_, App>) -> Res<Vec<roms::RomFile>> {
-    let dirs = st.lib.lock().unwrap().settings.rom_dirs.clone();
-    let found = tokio::task::spawn_blocking(move || roms::scan(&dirs)).await.map_err(|e| Error::Msg(e.to_string()))?;
-    st.lib.lock().unwrap().roms = found.clone();
+async fn scan_roms(app: AppHandle) -> Res<Vec<roms::RomFile>> {
+    tokio::task::spawn_blocking(move || scan_folders(&app.state::<App>())).await.map_err(|e| Error::Msg(e.to_string()))
+}
+/// Looks through the player's ROM folders and keeps what's there. Gives the games a recomp can use:
+/// what only a program of theirs opens is for Add Games alone.
+fn scan_folders(st: &App) -> Vec<roms::RomFile> {
+    let (dirs, installed) = { let l = st.lib.lock().unwrap(); (l.settings.rom_dirs.clone(), l.installed.clone()) };
+    let programs: Vec<player_games::Takes> = installed.values().map(|g| takes_of(st, g)).filter(|t| !t.types.is_empty()).collect();
+    let place = |file: &Path| programs.iter().find(|t| t.opens(file)).map(|t| t.place(file));
+    let (found, others) = roms::scan_for(&dirs, &place);
+    let mut l = st.lib.lock().unwrap();
+    l.roms = found.clone();
+    l.other_files = others;
+    drop(l);
     st.save();
-    Ok(found)
+    found
 }
 
 #[tauri::command]
