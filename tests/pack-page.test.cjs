@@ -62,6 +62,21 @@ test('a pack that isn\'t installed keeps its games listed under the button, whic
   assert.match(fn('pageGame'), /\$\{includesBox\(a\)\}/);
 });
 
+// A game's setup that ends while the pack's page is open takes Set Up off its tile there.
+test('the open page draws its games again when they changed, and only then', () => {
+  const drawn = [], slot = {}, page = { $: () => slot, includesBox: (a) => a.box, tileSig: (html) => html };
+  page.morph = (el, html) => drawn.push(html);
+  // The fresh tiles get their columns again, or they change size.
+  page.evenGrids = () => drawn.push('columns');
+  page.fitTitles = () => {};
+  const redraw = new Function(...Object.keys(page), `${fn('redrawGames')}; return redrawGames;`)(...Object.values(page));
+  redraw({ box: 'Set Up' });
+  redraw({ box: 'Set Up' });
+  redraw({ box: 'ready' });
+  assert.deepEqual(drawn, ['Set Up', 'columns', 'ready', 'columns']);
+  assert.match(fn('refreshGame'), /redrawGames\(a\);/);
+});
+
 test('a pack on its way shows its download, never Install again; a soon or unbuilt pack keeps its old button', () => {
   assert.match(actionsFor('busy')({ id: 'p' }), /class="prog"/);
   assert.doesNotMatch(actionsFor('busy')({ id: 'p' }), /data-act="install"/);
