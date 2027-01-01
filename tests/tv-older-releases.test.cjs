@@ -41,6 +41,12 @@ test('the last stable release is there after ten nightlies', async () => {
   assert.ok(names(items).includes('v1.0'));
 });
 
+test('a game whose releases can\'t be installed says why instead of listing them', async () => {
+  const bp = bigPicture({ list: [rel('v1.0'), rel('v0.9')], info: { refused: 'Not listed.' } });
+  await bp.open();
+  assert.deepEqual([bp.sheets, bp.did], [[], ['Not listed.']]);
+});
+
 // The player goes somewhere else while the list is still being read.
 for (const [where, to] of [['another page', { view: 'home', arg: null }], ['another game', { arg: 'other' }], ['the desktop', { on: false }]]) {
   test(`the list stays away once the player went to ${where}`, async () => {

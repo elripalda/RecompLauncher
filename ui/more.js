@@ -109,7 +109,7 @@ async function loadBetas() {
   try { S.betas = (await invoke('betas')).betas || []; } catch (e) { return; }
   if (S.view === 'game') refreshGame();
 }
-const betaOf = (id) => (S.betas || []).find((b) => b.app === id && (b.systems || []).includes(S.os));
+const betaOf = (id) => (S.betas || []).find((b) => b.app === id && (b.systems || []).includes(S.os) && !(byId(id) || {}).off_store);
 // The build a beta plays: its tag, or the newest pre-release that has a file for this PC.
 async function betaTag(b) {
   if (b.channel === 'tag' && b.tag) return b.tag;

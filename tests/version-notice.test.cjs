@@ -19,7 +19,7 @@ const page = (installed, more = {}) => {
     startInstall: async (...a) => c.asked.push(['install', ...a]), betterGo: async (...a) => c.asked.push(['better', ...a]), saveUi: async (x) => c.asked.push(['save', JSON.stringify(x)]),
     verGroup: () => ({ name: 'Kart' }), pickWhy: () => '', recompName: (a) => a.name,
   });
-  const parts = [line(app, 'const versionNotice ='), line(app, 'const gameNotice ='), line(app, 'const updateOf ='), ...['crashNotice', 'betterNotice', 'noticeGo', 'pageNote', 'badVersion'].map((n) => fn(app, n)), fn(tv, 'gameNoteTV', '  '), fn(phone, 'noticeBox', '  ')];
+  const parts = [line(app, 'const versionNotice ='), line(app, 'const gameNotice ='), line(app, 'const updateOf ='), ...['offStoreNotice', 'crashNotice', 'betterNotice', 'noticeGo', 'pageNote', 'badVersion'].map((n) => fn(app, n)), fn(tv, 'gameNoteTV', '  '), fn(phone, 'noticeBox', '  ')];
   vm.runInContext(parts.join('\n'), c);
   return c;
 };

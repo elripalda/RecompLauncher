@@ -1055,17 +1055,21 @@
     if (!again && st !== 'installed') return '';
     // A game inside a recomp installs as the whole recomp.
     const f = S.recent.find((r) => r.id === parentId(a.id) && r.phase === 'error' && r.msg);
-    if (!f) return '';
+    // Nor can one the store took off be tried again: the page says why (noticeBox).
+    if (!f || a.off_store) return '';
     const btn = again ? `<span class="ph-row"><button type="button" class="ph-btn sec sm ph-press" data-act="${again}" data-id="${esc(a.id)}">${esc(t('Try Again'))}</button></span>` : '';
     return `<div class="ph-panel ph-note ph-copy failed" data-key="fail:${esc(a.id)}" role="alert"><span class="ib">${ic('x', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Didn\'t finish'))}</b><small dir="auto">${esc(f.msg)}</small>${btn}</span></div>`;
   }
-  // A better version of the game, or one that crashes for a lot of players (versionNotice in app.js).
+  // Why no update comes for a game the store took off, a better version of the game, or one that
+  // crashes for a lot of players (offStoreNotice and versionNotice in app.js).
   function noticeBox(a) {
-    const n = versionNotice(a);
+    const n = offStoreNotice(a) || versionNotice(a);
     if (!n) return '';
     const bad = n.kind === 'bad-ver';
     const btns = n.acts.map(([what, to, label]) => `<button type="button" class="ph-btn sec sm ph-press" data-act="notice" data-key="notice:${what}:${esc(a.id)}" data-id="${esc(a.id)}" data-what="${what}" data-to="${esc(to)}">${esc(label)}</button>`).join('');
-    return `<div class="ph-panel ph-note ph-copy${bad ? ' bad' : ''}" data-key="notice:${esc(a.id)}" role="note"><span class="ib">${ic(bad ? 'warn' : 'spark', 's')}</span><span class="ph-col ph-grow"><b>${esc(n.title)}</b><small dir="auto">${esc(n.text)}</small>${btns ? `<span class="ph-row">${btns}</span>` : ''}</span></div>`;
+    const icon = bad ? 'warn' : n.kind === 'off-store' ? 'notes' : 'spark';
+    const title = n.title ? `<b>${esc(n.title)}</b>` : '';
+    return `<div class="ph-panel ph-note ph-copy${bad ? ' bad' : ''}" data-key="notice:${esc(a.id)}" role="note"><span class="ib">${ic(icon, 's')}</span><span class="ph-col ph-grow">${title}<small dir="auto">${esc(n.text)}</small>${btns ? `<span class="ph-row">${btns}</span>` : ''}</span></div>`;
   }
   function statsHTML(a) {
     const stats = [

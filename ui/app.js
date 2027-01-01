@@ -1432,12 +1432,13 @@ function status(a) {
   if (a.soon) return 'soon';
   // Android: a game this phone can't run (too old an Android, another kind of processor) has no
   // version for it either. The core decides (catalog.rs android_needs); never set on a PC.
-  if (!forOS(a) || a.android_needs) return 'nobuild';
+  if (!forOS(a) || a.android_needs || a.off_store) return 'nobuild';
   return 'get';
 }
 // What a game without a version for this system says in place of Install: on Android, why this
 // phone can't run the one it has.
 function noBuildText(a) {
+  if (a && a.off_store) return t('No Longer in the Store');
   const n = a && a.android_needs;
   if (n && n.android) return tf('Needs Android {version} or Newer', { version: n.android });
   if (n && n.abi) return t('Not Made for This Phone');
@@ -1489,7 +1490,14 @@ function statePill(a) {
 // noticeGo runs its buttons ([what, a version or a recomp, its label]). Null when there's nothing.
 const versionNotice = (a) => betterNotice(a) || crashNotice(a);
 // The one note the desktop and Big Picture show there.
-const gameNotice = (a) => replacedNotice(a) || versionNotice(a) || heldNotice(a);
+const gameNotice = (a) => replacedNotice(a) || offStoreNotice(a) || versionNotice(a) || heldNotice(a);
+// Why no update comes for an installed game the store took off (off_store, which the core sets). It
+// goes on playing, but can't be installed again. Nothing to press, so no title either.
+function offStoreNotice(a) {
+  const g = S.library[a.id];
+  if (!g || g.local || !a.off_store) return null;
+  return { kind: 'off-store', title: '', text: t('This game is no longer in the store, so it gets no updates here.'), acts: [] };
+}
 // The site found the installed version (or the update on offer) crashing for a lot of players, with
 // the version to go back to when there is one.
 function crashNotice(a) {
@@ -1517,7 +1525,8 @@ function pageNote(a) {
   const n = gameNotice(a);
   if (!n) return stateNote(a);
   const btns = n.acts.map(([what, to, label]) => `<button type="button" class="btn sm${['better-go', 'move-listing'].includes(what) ? ' main' : ''}" data-act="${what}" data-id="${esc(a.id)}" data-to="${esc(to)}">${esc(label)}</button>`).join('');
-  return `<div class="gp-note ${n.kind}" role="note"><b>${esc(n.title)}</b><span dir="auto">${esc(n.text)}</span>${btns ? `<div class="note-acts">${btns}</div>` : ''}</div>`;
+  const title = n.title ? `<b>${esc(n.title)}</b>` : '';
+  return `<div class="gp-note ${n.kind}" role="note">${title}<span dir="auto">${esc(n.text)}</span>${btns ? `<div class="note-acts">${btns}</div>` : ''}</div>`;
 }
 function heldNotice(a) {
   const g = S.library[a.id], held = heldOf(a.id);
@@ -4393,8 +4402,9 @@ function updatesTab(a, inst) {
   }
   const latest = latestRel(a, r.list, inst);
   const on = relPickOn(id, r.list);
+  const info = (inst && (S.updInfo || {})[id]) || {};
   const drawers = shownRels(r.list, 10, inst && inst.tag, on).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('');
-  return `<div class="stack">${r.error ? card(t(r.error), '') : ''}${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
+  return `<div class="stack">${r.error ? card(t(r.error), '') : ''}${info.refused ? card(t(info.refused), '') : ''}${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
       <div class="card rels">${relChips(id, r.list, on)}${drawers}</div></div>`;
 }
 // The Manage tab: every setting of an installed game, in one place. The game's "…" menu leaves out
@@ -4411,10 +4421,10 @@ function manageTab(a) {
   const leave = inst.playerFile ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Its file and saves stay where they are.'))}</span></div><button type="button" class="btn danger" data-act="game-out" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
     : inst.local && !madeForPlugin(inst) ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Your folder stays exactly as it is.'))}</span></div><button type="button" class="btn danger" data-act="dev-remove" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
     : `<div class="set-row"><div class="k"><b>${esc(t('Uninstall'))}</b><span>${esc(staysInLibrary(id) ? t('It stays in your Library under Not Installed. You choose whether its folder goes too.') : t('Takes it out of your Library. You choose whether its folder goes too.'))}</span></div>${S.uninstalling.has(id) ? `<button type="button" class="btn danger" disabled>${esc(t('Uninstalling…'))}</button>` : `<button type="button" class="btn danger" data-act="uninstall" data-id="${esc(id)}"${canUninstall(id) ? '' : ' disabled'}>${esc(t('Uninstall'))}</button>`}</div>`;
-  return `<div class="stack">${inst.added_by || inst.playerFile ? '' : card(t('Updates'), manageUpdateRows(id, inst))}${card(t('Starting the Game'), manageStartRows(id, inst))}${card(t('Files and Saves'), manageFileRows(id, inst))}${shotsCard}<div class="card">${leave}</div></div>`;
+  return `<div class="stack">${inst.added_by || inst.playerFile ? '' : card(t('Updates'), manageUpdateRows(id, inst, a.off_store))}${card(t('Starting the Game'), manageStartRows(id, inst))}${card(t('Files and Saves'), manageFileRows(id, inst))}${shotsCard}<div class="card">${leave}</div></div>`;
 }
-// Which version it has, and how it gets the next one.
-function manageUpdateRows(id, inst) {
+// Which version it has, and how it gets the next one. `offStore`: the store took it off, so none comes.
+function manageUpdateRows(id, inst, offStore) {
   const project = `<div class="set-row"><div class="k"><b>${esc(t('Project association'))}</b><span>${esc(inst.local ? t('Untracked · no updates') : inst.repo)}</span></div><button type="button" class="btn" data-act="project-association" data-id="${esc(id)}">${esc(t('Change…'))}</button></div>`;
   if (inst.local) return [project];
   const other = hostName(inst.repo) !== 'GitHub';
@@ -4424,8 +4434,10 @@ function manageUpdateRows(id, inst) {
   const autoSub = autoUpdateAll() ? t('Settings → Updates turns this on for every game. Off here: this game waits for you.') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.');
   const rebuildSub = rebuildAll() ? t('On for every game in Settings. Off here: this game builds when you press Play.') : t('A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.');
   const change = twoBuilds(id) ? `<button type="button" class="btn" data-act="build" data-id="${esc(id)}">${esc(t('Change Build…'))}</button>` : '';
+  const version = `<div class="set-row"><div class="k"><b>${esc(t('Installed version'))}</b><span>${what}</span></div>${change}</div>`;
+  if (offStore) return [version, project];
   return [
-    `<div class="set-row"><div class="k"><b>${esc(t('Installed version'))}</b><span>${what}</span></div>${change}</div>`,
+    version,
     `<div class="set-row"><div class="k"><b>${esc(t('Update automatically'))}</b><span>${esc(autoSub)}</span></div><button type="button" class="switch" role="switch" aria-checked="${autoUpdates(id)}" aria-label="${esc(t('Update automatically'))}" data-act="auto-up" data-id="${esc(id)}"></button></div>`,
     ...(S.easy.has(id) && (S.setup[id] || {}).rebuilds ? [`<div class="set-row"><div class="k"><b>${esc(t('Build Again After Updates'))}</b><span>${esc(rebuildSub)}</span></div><button type="button" class="switch" role="switch" aria-checked="${buildsAfterUpdate(id)}" aria-label="${esc(t('Build Again After Updates'))}" data-act="rebuild-up" data-id="${esc(id)}"></button></div>`] : []),
     `<div class="set-row"><div class="k"><b>${esc(t('Pause Updates'))}</b><span>${esc(t('It stays on the version it has until you turn this off.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${held}" aria-label="${esc(t('Pause Updates'))}" data-act="hold-up" data-id="${esc(id)}"></button></div>`,
@@ -4479,6 +4491,8 @@ function relOffer(id, inst, list, x) {
   if (inst.tag === x.tag_name) return { why: 'have' };
   const info = (S.updInfo || {})[id];
   if (info === undefined) askUpdInfo(id);
+  // The store doesn't have the game anymore: no release of it installs, and the tab says so.
+  if (info && info.refused) return { why: 'refused' };
   if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return { why: 'nobuild' };
   if (relBusy(id)) return { why: 'busy' };
   // The update the page's own Update button installs.
@@ -7339,8 +7353,9 @@ function recentDownloads() {
   const cleared = (S.settings.ui || {}).dl_cleared || 0;
   return (S.dlHist || []).filter((h) => (h.when || 0) > cleared);
 }
-// The downloads that ended with an error and weren't started again since.
-const failedDownloads = () => S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
+// The downloads that ended with an error and weren't started again since. Not a game's the store took
+// off since: Try Again can't get it.
+const failedDownloads = () => S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error' && !(byId(r.id) || {}).off_store);
 // Try Again on one of them starts the same download: the folder, the version and the build the player
 // picked. An update is asked for as usual: a newer one may be on offer by now.
 async function downloadAgain(id) {
@@ -9896,7 +9911,7 @@ function gameMenu(id) {
     ...(!g && x ? [{ act: 'customize', id, label: t('Edit Name and Artwork…'), icon: 'shot' }] : []),
     ...(g ? ['-',
       { act: 'customize', id, label: t('Edit Name and Artwork…'), icon: 'shot' },
-      ...(x && x.custom ? [{ act: 'edit-info', id, label: t('Edit Game Info…'), icon: 'page' }] : []),
+      ...(x && x.custom && !x.off_store ? [{ act: 'edit-info', id, label: t('Edit Game Info…'), icon: 'page' }] : []),
       ...(canSetUpAgain(id) ? [{ act: 'setup', id, label: t('Setup Options…'), icon: 'disc', dot: newOpts }] : []),
       ...(takesGames(id) && !easyNotReady(id) ? [{ act: 'add-games', id, label: t('Add Games'), icon: 'plus' }] : []),
       ...(g.playerFile ? [{ act: 'game-file', id, label: t('Pick Its File Again'), icon: 'page' }] : []),
@@ -12280,7 +12295,7 @@ async function crashModal(p) {
   // Without one, the game's own last error, when the window has nothing else to say about it.
   const fatalLine = (fatalLines.pop() || (message === stoppedText ? ownError : '')).trim().slice(0, 300);
   const bad = badVersion(a, g.tag);
-  const goBack = !fix && !modName && (bad ? (bad.use || g.prev_tag) : updateBroke(g) ? g.prev_tag : '');
+  const goBack = !fix && !modName && !(a && a.off_store) && (bad ? (bad.use || g.prev_tag) : updateBroke(g) ? g.prev_tag : '');
   const m = modal(`<h2>${esc(tf('{name} closed unexpectedly', { name: g.name }))}</h2>
     ${fixSaid ? `<div class="known-fix" role="note"><b>${esc(t('Players Fixed This'))}</b><span dir="auto">${esc(fixSaid)}</span></div>` : ''}
     ${p.said && p.said !== fixSaid ? `<div class="known-fix" role="note"><b>${esc(t('What This Code Means'))}</b><span dir="auto">${esc(p.said)}</span></div>` : ''}
