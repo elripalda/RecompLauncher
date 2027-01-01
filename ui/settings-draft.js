@@ -129,12 +129,15 @@ function changeNow(c, was, now) {
   return at < 0 ? null : { ...c, choice: at };
 }
 
-// The game's settings were read again (readSetup in app.js): the changes go on top of them.
-async function layChanges(id, found) {
+// The game's settings were read again (readSetup in app.js): the changes go on top of them. `newer`:
+// whether a newer read started, which then lays them on its own rows.
+async function layChanges(id, found, newer) {
   const d = draftOf(id);
   if (!d) return;
-  const rows = found ? found.settings : [];
-  const now = d.list.map((c) => changeNow(c, d.rows, rows));
+  // The rows go with the changes at once: a newer read starts from both.
+  const was = d.rows;
+  d.rows = found ? found.settings : [];
+  const now = d.list.map((c) => changeNow(c, was, d.rows));
   const gone = d.list.filter((c, i) => !now[i]);
   d.list = now.filter(Boolean);
   let got, n;
@@ -142,9 +145,9 @@ async function layChanges(id, found) {
     n = d.asked;
     try { got = await invoke('game_settings_try', { id, changes: d.list }); } catch (e) { return fail(e); }
   } while (d.asked !== n);
-  sayGone(gone, d.rows);
+  sayGone(gone, was);
   // Saved or discarded while the core answered: these rows are the game's own again.
-  if (draftOf(id) !== d) return;
+  if (draftOf(id) !== d || newer()) return;
   keepAnswer(id, d, got);
   if (found) found.settings = got.settings;
 }

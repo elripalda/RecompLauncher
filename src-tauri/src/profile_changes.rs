@@ -4,7 +4,7 @@
 //! written, and `write_changes` writes all of them together.
 
 use super::{Bindings, File, Profile, Setting, WineFill};
-use crate::shortcuts::same_file;
+use crate::library::same_path;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -19,7 +19,7 @@ impl Profile {
 
     /// Two of a game's `config` entries can be the same file: both see the change.
     fn keep_unsaved(&mut self, install: &Path, f: File) {
-        let same: Vec<bool> = self.config.iter().map(|c| self.open_config(c, install).is_some_and(|o| same_file(&o.path, &f.path))).collect();
+        let same: Vec<bool> = self.config.iter().map(|c| self.open_config(c, install).is_some_and(|o| same_path(&o.path, &f.path))).collect();
         for (c, _) in self.config.iter_mut().zip(same).filter(|(_, same)| *same) {
             c.unsaved = Some(f.clone());
         }
@@ -124,7 +124,7 @@ impl Profile {
     pub fn write_changes(&self) -> Result<(), String> {
         let mut files: Vec<&File> = vec![];
         for f in self.config.iter().filter_map(|c| c.unsaved.as_ref()) {
-            if !files.iter().any(|o| same_file(&o.path, &f.path)) {
+            if !files.iter().any(|o| same_path(&o.path, &f.path)) {
                 files.push(f);
             }
         }
@@ -271,7 +271,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    #[cfg(windows)]
+    #[cfg(not(target_os = "linux"))]
     #[test]
     fn one_file_in_two_letter_cases_is_written_once() {
         let (d, _) = game("letter-case");

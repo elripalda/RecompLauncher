@@ -4750,7 +4750,7 @@ async function readSetup(id, quiet) {
   // A newer read started, or the copy changed meanwhile: whoever waits gets the newer answer.
   const newer = () => SETUP_READ_NO[id] !== n;
   // What the player changed and hasn't saved stays on the page.
-  if (!error && !newer() && draftOf(id)) await layChanges(id, found);
+  if (!error && !newer() && draftOf(id)) await layChanges(id, found, newer);
   if (newer()) return SETUP_READS[id] || loadSetup(id);
   S.setup[id] = found;
   if (error) SETUP_ERRORS[id] = error;

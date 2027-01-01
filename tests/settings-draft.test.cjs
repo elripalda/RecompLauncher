@@ -192,6 +192,24 @@ test('an older read of the settings doesn\'t take away a choice only the newer o
   assert.deepEqual(plain(l.c.changesOf('hopper')), [fps(3)]);
 });
 
+test('a read overtaken while the core looks at the changes leaves them to the newer one', async () => {
+  const l = await launcher().open();
+  await l.c.changeSetting('hopper', fps(2));
+  l.game.choices = ['30', '60', '90', '120'];
+  l.held = [];
+  const older = l.c.rereadSetup('hopper');
+  l.held.shift()();
+  await settle();
+  const late = l.held.shift();
+  l.held = null;
+  l.game.choices = ['30', '45', '60', '90', '120'];
+  await l.c.rereadSetup('hopper');
+  late();
+  await older;
+  assert.deepEqual(plain(l.c.changesOf('hopper')), [fps(4)]);
+  assert.deepEqual(l.said, []);
+});
+
 test('the game\'s settings read again keep the changes on top', async () => {
   const l = await launcher().open();
   await l.c.changeSetting('hopper', fps(2));
