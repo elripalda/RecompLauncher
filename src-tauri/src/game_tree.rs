@@ -12,9 +12,12 @@
 //! Linux and macOS: the game's program leads a process group of its own (`lead_own_group`), and
 //! every program it starts stays in that group, even after its parent has closed. On Linux the
 //! programs that made a session of their own (the sandbox Proton runs a game in can) are found too,
-//! through their parents.
+//! through their parents. The Windows programs Wine runs have neither its group nor its parents:
+//! those are found by the mark they carry (windows_programs).
 
 use crate::play_host::Game;
+#[cfg(target_os = "linux")]
+use crate::windows_programs::{self, Run};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -24,6 +27,9 @@ pub struct Tree {
     job: Option<job::Job>,
     #[cfg(unix)]
     group: Option<i32>,
+    /// A Windows game's mark.
+    #[cfg(target_os = "linux")]
+    windows: Option<Run>,
 }
 
 #[cfg(windows)]
@@ -49,6 +55,11 @@ impl Tree {
         self.job.as_ref().is_some_and(|j| job::running(j) > 0)
     }
 
+    /// Its job finds them all.
+    pub fn windows_program_left(&self) -> bool {
+        false
+    }
+
     /// Whether this running program is one the game started.
     pub fn holds(&self, pid: u32) -> bool {
         self.job.as_ref().is_some_and(|j| job::holds(j, pid))
@@ -61,7 +72,18 @@ impl Tree {
     /// `lead_own_group`. Without that, Close Game ends its first program only, as it did before.
     pub fn of(game: &Game, own_group: bool) -> Tree {
         let group = game.id().filter(|_| own_group).and_then(|pid| i32::try_from(pid).ok());
-        Tree { group }
+        Tree {
+            group,
+            #[cfg(target_os = "linux")]
+            windows: None,
+        }
+    }
+
+    /// The same, for a game that Proton or Wine runs: its Windows programs by the mark it was started
+    /// with.
+    #[cfg(target_os = "linux")]
+    pub fn with_windows_programs(self, windows: Option<Run>) -> Tree {
+        Tree { windows, ..self }
     }
 
     /// Whether Close Game can end what the game's program started.
@@ -71,8 +93,43 @@ impl Tree {
 
     /// Ends every program in it. How many were still running (macOS can't list them: 1 when any
     /// was).
+    #[cfg(not(target_os = "linux"))]
     pub fn end(&self) -> usize {
         self.group.map_or(0, group::end)
+    }
+
+    /// Ends every program in it, and waits a moment until its Windows programs are gone. How many
+    /// were still running.
+    #[cfg(target_os = "linux")]
+    pub fn end(&self) -> usize {
+        let group = self.group;
+        let windows = self.windows_outside_group();
+        let ended = group.map_or(0, group::end);
+        if let Some(run) = self.windows.clone() {
+            windows_programs::end(run, move || !group.is_some_and(group::any_left));
+        }
+        ended + windows
+    }
+
+    /// How many of its Windows programs only their mark leads to.
+    #[cfg(target_os = "linux")]
+    fn windows_outside_group(&self) -> usize {
+        let Some(run) = &self.windows else { return 0 };
+        let found = self.group.map(linux::members).unwrap_or_default();
+        windows_programs::programs(run).iter().filter(|(pid, _)| !found.contains(pid)).count()
+    }
+
+    /// Whether one of the game's Windows programs still runs, other than the helpers a game leaves
+    /// behind.
+    #[cfg(target_os = "linux")]
+    pub fn windows_program_left(&self) -> bool {
+        let Some(run) = &self.windows else { return false };
+        windows_programs::programs(run).iter().any(|(_, name)| !crate::leftover_helper(program_name(name)))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn windows_program_left(&self) -> bool {
+        false
     }
 
     /// Whether a program the game started still runs.
@@ -83,7 +140,9 @@ impl Tree {
     /// Whether this running program is one the game started. macOS can't list them.
     #[cfg(target_os = "linux")]
     pub fn holds(&self, pid: u32) -> bool {
-        self.group.is_some_and(|g| linux::members(g).iter().any(|p| u32::try_from(*p) == Ok(pid)))
+        let Ok(pid) = i32::try_from(pid) else { return false };
+        let by_mark = |run: &Run| windows_programs::programs(run).iter().any(|(p, _)| *p == pid);
+        self.group.is_some_and(|g| linux::members(g).contains(&pid)) || self.windows.as_ref().is_some_and(by_mark)
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -638,6 +697,44 @@ mod tests {
         tree.end();
         game.kill().await;
         until("the sleep ended", || !linux::processes().iter().any(|p| p.pid == sleep)).await;
+    }
+
+    /// A Windows game on Linux: what the launcher starts for it, and the mark its programs carry.
+    #[cfg(target_os = "linux")]
+    fn start_windows_game() -> (Game, Tree, Run) {
+        let (game, tree) = start("sleep 600");
+        let run = windows_programs::stand_in::new_run();
+        (game, tree.with_windows_programs(Some(run.clone())), run)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn close_game_ends_the_windows_program_wine_runs_for_it() {
+        let mut wine = windows_programs::stand_in::Wine::new("close");
+        let (_game, tree, run) = start_windows_game();
+        let program = wine.start_game(&run);
+        assert_eq!(tree.end(), 2, "what the launcher started, and the game");
+        assert!(wine.ended(program), "gone once Close Game is done");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn close_game_leaves_another_windows_game() {
+        let mut wine = windows_programs::stand_in::Wine::new("close-other");
+        let (_game, tree, _run) = start_windows_game();
+        let other = wine.start_game(&windows_programs::stand_in::new_run());
+        assert_eq!(tree.end(), 1);
+        assert!(!wine.ended(other));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn close_game_leaves_wines_own_programs() {
+        let mut wine = windows_programs::stand_in::Wine::new("close-wines");
+        let (_game, tree, run) = start_windows_game();
+        let services = wine.start(&run, r"C:\windows\system32\services.exe", "drive_c/windows", 600_000);
+        assert_eq!(tree.end(), 1);
+        assert!(!wine.ended(services));
     }
 
     #[cfg(all(unix, not(target_os = "linux")))]

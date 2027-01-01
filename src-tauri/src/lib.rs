@@ -5151,6 +5151,9 @@ fn start_game_with_monitor_context(
     if own_group {
         game_tree::lead_own_group(&mut cmd);
     }
+    // The Windows programs Proton or Wine runs for it are in no group of its own: they carry a mark.
+    #[cfg(target_os = "linux")]
+    let windows_run = proton::needed_for(&exe).then(|| windows_programs::mark(cmd.as_std_mut()));
     let spawned = spawn_game(&mut cmd, from.host.as_ref(), output_to.as_deref(), id);
     // A program that has to run as administrator (Windows says so, error 740): Windows asks the
     // player, then it starts.
@@ -5201,7 +5204,10 @@ fn start_game_with_monitor_context(
         }
     })?;
     // Everything it starts from here on, for Close Game.
-    let tree = Arc::new(game_tree::Tree::of(&child, own_group));
+    let tree = game_tree::Tree::of(&child, own_group);
+    #[cfg(target_os = "linux")]
+    let tree = tree.with_windows_programs(windows_run);
+    let tree = Arc::new(tree);
     if cfg!(windows) && !tree.followed() {
         trail::note(format!("Play {id}: Windows didn't put it in a job, so Close Game ends only its program"));
     }
