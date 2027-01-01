@@ -28,6 +28,10 @@ pub struct AddedBy {
     /// The plugin's `no_reports` for its program, kept here so it holds with the plugin off or gone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_reports: bool,
+    /// The consoles its program plays, as the plugin says: Add Games lists the games for these. Empty:
+    /// it doesn't say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub consoles: Vec<String>,
     /// The game's number on IGDB, as the plugin gave it, until the website has been asked about it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub igdb: Option<u32>,
@@ -56,16 +60,17 @@ pub(crate) fn add_download(st: &App, m: &Manifest, folder: &Path, name: &str, ig
         if let Some(by) = g.added_by.as_mut() {
             by.kind = kind;
         }
-        take_no_reports(g, m);
+        take_what_it_says(g, m);
     })
 }
 
-/// What the plugin says now about reports on its program. A version without a program for this system
-/// says nothing, so the one in the Library keeps what it has.
-fn take_no_reports(g: &mut Installed, m: &Manifest) {
+/// What the plugin says now about its program: its reports and its consoles. A version without a program
+/// for this system says nothing, so the one in the Library keeps what it has.
+fn take_what_it_says(g: &mut Installed, m: &Manifest) {
     let Some(program) = &m.program else { return };
     if let Some(by) = g.added_by.as_mut().filter(|by| by.kind.is_some()) {
         by.no_reports = program.no_reports;
+        by.consoles = program.consoles.clone();
     }
 }
 
@@ -74,12 +79,12 @@ fn take_no_reports(g: &mut Installed, m: &Manifest) {
 pub(crate) fn follow_plugin(st: &App, m: &Manifest) {
     let Some(before) = program_of(st, &m.id) else { return };
     let mut after = before.clone();
-    take_no_reports(&mut after, m);
+    take_what_it_says(&mut after, m);
     if after.added_by == before.added_by {
         return;
     }
     if let Some(g) = st.lib.lock().unwrap().installed.get_mut(&before.id) {
-        take_no_reports(g, m);
+        take_what_it_says(g, m);
     }
     st.save();
 }
@@ -91,7 +96,7 @@ pub(crate) fn program_of(st: &App, plugin: &str) -> Option<Installed> {
 }
 
 fn add_with(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool, igdb: Option<u32>, more: impl FnOnce(&mut Installed)) -> Res<Installed> {
-    let by = AddedBy { plugin: m.id.clone(), name: m.name.clone(), icon: keep_icon(&st.dir, m), folder: made.then(|| folder.to_path_buf()), kind: None, no_reports: false, igdb: igdb.filter(|n| *n > 0), info: None };
+    let by = AddedBy { plugin: m.id.clone(), name: m.name.clone(), icon: keep_icon(&st.dir, m), folder: made.then(|| folder.to_path_buf()), kind: None, no_reports: false, consoles: vec![], igdb: igdb.filter(|n| *n > 0), info: None };
     let name: String = name.trim().chars().take(80).collect();
     crate::devtools::add_folder_as(st, folder.to_string_lossy().to_string(), None, "own", |g| {
         g.added_by = Some(by);
@@ -150,7 +155,7 @@ pub(crate) async fn update(st: &App, m: &Manifest, id: &str, file: PathBuf, stag
         g.sha256 = sha256;
         g.exe = exe;
         g.updated_at = crate::now();
-        take_no_reports(g, m);
+        take_what_it_says(g, m);
         // It has no release to tell the new version by, so a setup step runs again on the next Play
         // as after any update.
         setup_state::set_up_for_other_system(g);

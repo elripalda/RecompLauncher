@@ -3133,6 +3133,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(d);
     }
 
+    #[tokio::test]
+    async fn an_updated_plugin_changes_the_consoles_of_its_program() {
+        let (d, app) = launcher("consoles-plugin-update");
+        let playing = |console: &str| Manifest { program: Some(Program { consoles: vec![console.into()], ..Program::default() }), ..m() };
+        let g = bring_from(&app, &playing("gc"), "Toolkit").await;
+        assert_eq!(g.added_by.unwrap().consoles, ["gc"]);
+        crate::plugin_games::follow_plugin(&app, &playing("wii"));
+        let saved = crate::library::Library::load(&d).installed[&g.id].added_by.clone().unwrap();
+        assert_eq!(saved.consoles, ["wii"]);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
     // From a name like this one the launcher guesses a game, "Tool Kit".
     #[tokio::test]
     async fn the_program_a_plugin_brings_is_not_based_on_a_game() {
