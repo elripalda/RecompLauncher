@@ -17,7 +17,11 @@ pub struct Folders {
     roots: Vec<String>,
     /// What all of them end with in the file, with its slash.
     end: String,
+    /// For one game of several: only with what that game asks for.
     profile: Profile,
+    /// Which one of several it is, and whether that's an edition.
+    sub: Option<String>,
+    edition: bool,
 }
 
 /// Where a Mac keeps what programs save: never a folder a Windows or Linux build uses.
@@ -26,9 +30,18 @@ const MAC_FOLDER: &str = "{home}/Library/Application Support";
 impl Folders {
     /// None for a game that doesn't say it has more than one.
     pub fn of(app_dir: &Path, id: &str, g: &Installed) -> Option<Self> {
-        let recomp = crate::games::split(id).map_or(id, |(recomp, _)| recomp);
-        let profile = crate::profile::find_for(g, &crate::cached_entry(app_dir, recomp))?;
-        Self::new(profile)
+        let (recomp, sub) = crate::games::split(id).map_or((id, None), |(recomp, sub)| (recomp, Some(sub)));
+        let entry = crate::cached_entry(app_dir, recomp);
+        let mut folders = Self::new(crate::profile::find_for(g, &entry)?)?;
+        if let Some(sub) = sub {
+            let all = crate::installed_games(g, &entry);
+            if let Some(game) = all.iter().find(|game| game.id == sub) {
+                crate::games::scope(&mut folders.profile, game, &all);
+            }
+            folders.edition = crate::games::is_edition(&all, sub);
+            folders.sub = Some(sub.into());
+        }
+        Some(folders)
     }
 
     fn new(profile: Profile) -> Option<Self> {
@@ -45,7 +58,7 @@ impl Folders {
         // The longest first: one of them can be inside another.
         roots.sort_by_key(|r| std::cmp::Reverse(r.len()));
         let end = paths[0][paths[0].len() - shared..].iter().map(|part| format!("/{part}")).collect();
-        Some(Self { roots, end, profile })
+        Some(Self { roots, end, profile, sub: None, edition: false })
     }
 
     /// The folder a place is in, and the rest of it.
@@ -94,9 +107,7 @@ impl Folders {
 
     /// Easy Setup is done. Before that, what an `if` tests can be something the setup still makes.
     fn set_up(&self, app_dir: &Path, g: &Installed) -> bool {
-        let Ok(rows) = crate::inputs::rows(&self.profile, g, app_dir) else { return false };
-        let facts = crate::setup_state::Facts { profile: &self.profile, game: g, rows: &rows, set_up: &g.set_up, cut: g.build_cut, own_program: false, skipped: false };
-        crate::setup_state::of(&facts).ready
+        crate::status_as_picked(app_dir, g, &self.profile, self.sub.as_deref(), self.edition).ready
     }
 
     /// The folder `folders.saves` picks for the game as it is now: the first whose `if` exists, else
@@ -147,6 +158,24 @@ mod tests {
     #[test]
     fn one_folder_on_every_system_has_nothing_to_line_up() {
         assert!(folders(json!([{"path": "{data}/saves"}])).is_none());
+    }
+
+    #[test]
+    fn one_game_of_several_is_set_up_by_its_own_files() {
+        let dir = std::env::temp_dir().join(format!("recomp-save-places-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let input = |id: &str| json!({"id": id, "label": id, "role": "game", "formats": [{"type": "file"}]});
+        let game = |id: &str| json!({"id": id, "name": id, "inputs": [id]});
+        let saves = json!([{"path": "{config}/game", "if": "{install}/game.exe"}, {"path": "{local}/game"}]);
+        let file = json!({"format": 1, "start": {"program": ["game"]}, "inputs": [input("a"), input("b")], "games": [game("a"), game("b")], "folders": {"saves": saves}});
+        std::fs::write(dir.join("recomplauncher.json"), file.to_string()).unwrap();
+        std::fs::write(dir.join("a.bin"), "a").unwrap();
+        let mut g = Installed { path: dir.clone(), ..Default::default() };
+        g.setup_inputs.insert("a".into(), dir.join("a.bin"));
+        let set_up = |id: &str| Folders::of(&dir, id, &g).unwrap().set_up(&dir, &g);
+        assert!(set_up("g--a"));
+        assert!(!set_up("g--b"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

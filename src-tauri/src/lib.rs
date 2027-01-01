@@ -8305,8 +8305,13 @@ fn game_status(st: &App, g: &Installed, p: &profile::Profile, sub: Option<&str>)
     } else {
         g
     };
-    let rows = inputs::rows(p, g, &st.dir).unwrap_or_default();
     let edition = sub.is_some_and(|s| games::is_edition(&games_of(st, &g.id, g), s));
+    status_as_picked(&st.dir, g, p, sub, edition)
+}
+
+/// `game_status` without reading an older launcher's setup first. `edition`: whether `sub` is one.
+fn status_as_picked(app_dir: &Path, g: &Installed, p: &profile::Profile, sub: Option<&str>, edition: bool) -> setup_state::Status {
+    let rows = inputs::rows(p, g, app_dir).unwrap_or_default();
     let (set_up, cut) = marks_of(g, sub, edition);
     let facts = setup_state::Facts { profile: p, game: g, rows: &rows, set_up, cut, own_program: false, skipped: false };
     setup_state::of(&facts)
