@@ -88,6 +88,11 @@ const isComing = (id) => !!(S.jobs[id] && S.jobs[id].plug && S.jobs[id].kind) &&
 const comingApp = (id) => ({ id, name: S.jobs[id].name, systems: [S.os], cover: '' });
 // The program a plugin brought, as it is in the Library.
 const programOf = (plugin) => Object.values(S.library).find((g) => g.added_by && g.added_by.kind && g.added_by.plugin === plugin && parentId(g.id) === g.id);
+// A program a plugin brought, like an emulator, is a tool: its button says Run and its settings aren't
+// a game's. The games added to it say what games do.
+const isProgram = (id) => !!((S.library[id] || {}).added_by || {}).kind && parentId(id) === id;
+const playWord = (id) => (isProgram(id) ? t('Run') : t('Play'));
+const settingsWord = (id) => (isProgram(id) ? t('Settings') : t('Game settings'));
 // The line under its tile. How much of it is there is the bar's to say: that moves without a redraw.
 const comingLine = (job) => (job.phase === 'download' ? t('Downloading…') : progLabel(job)[0]);
 function comingItems() {

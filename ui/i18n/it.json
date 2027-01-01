@@ -981,6 +981,8 @@
  "Places": "Posizioni",
  "Platformers": "Platform",
  "Play": "Gioca",
+ "Run": "Avvia",
+ "Run {name}": "Avvia {name}",
  "Play Windows recomps with Proton": "Gioca i recomp per Windows con Proton",
  "Play Without the Look": "Gioca senza lo Stile",
  "Play another version": "Gioca un'altra versione",

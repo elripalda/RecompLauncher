@@ -981,6 +981,8 @@
  "Places": "Місця",
  "Platformers": "Платформери",
  "Play": "Грати",
+ "Run": "Запустити",
+ "Run {name}": "Запустити {name}",
  "Play Windows recomps with Proton": "Грати в рекомпи для Windows через Proton",
  "Play Without the Look": "Грати без Стилю",
  "Play another version": "Грати в іншу версію",

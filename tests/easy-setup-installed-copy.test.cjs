@@ -51,7 +51,7 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
     onInstall: (f) => { installed = f; }, toast: (m) => did.toasts.push(m), setupModal: (id) => { did.opened.push(id); },
     render: () => {}, renewOwned: () => {}, refreshGame: () => {}, setClock: () => {}, libraryUnsaved: () => {}, loadNews: () => {}, loadDlHist: () => {}, byId: (id) => ({ id, name: id }),
     // What actions() and Big Picture's buttons ask about the game, apart from Easy Setup.
-    wantTag: () => '', wantCount: () => 0, isPackPage: () => false, isServer: () => false, otherInstalled: () => [], canSetUpAgain: () => false,
+    wantTag: () => '', wantCount: () => 0, isPackPage: () => false, isServer: () => false, playWord: () => 'Play', otherInstalled: () => [], canSetUpAgain: () => false,
     startingAttrs: () => '', playInside: (icon, word) => word, glyph: () => '',
     MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {}, modsFreeAgain: () => {},
   });

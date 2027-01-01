@@ -10,8 +10,8 @@ const hasSettings = app.match(/^const hasSettings = .*$/m)[0];
 // The tabs on an installed game's page, by their keys, for what game_setup answered.
 function tabs(setup, easy = []) {
   const S = { tab: 'overview', library: { g: { id: 'g' } }, setup: { g: setup }, easy: new Set(easy), mods: {} };
-  const run = new Function('S', 't', 'looksHere', 'BETA_MARK', 'window', `${hasSettings}; ${gameTabs}; return gameTabs;`);
-  return run(S, (x) => x, () => false, () => '', {})({ id: 'g', repo: 'dev/g' }).map(([key]) => key);
+  const run = new Function('S', 't', 'looksHere', 'BETA_MARK', 'settingsWord', 'window', `${hasSettings}; ${gameTabs}; return gameTabs;`);
+  return run(S, (x) => x, () => false, () => '', () => 'Game settings', {})({ id: 'g', repo: 'dev/g' }).map(([key]) => key);
 }
 const EMPTY = { needs: null, settings: [], actions: [] };
 
@@ -42,7 +42,7 @@ test('no tab for a game without a setup file', () => {
 // Big Picture: the conditions its Game settings button and its Options entry are drawn on.
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const button = tv.match(/^ *(.*) \? btn\('g-set', /m)[1];
-const entry = tv.match(/\.\.\.\((.*?) \? \[\{ label: t\('Game settings'\)/)[1];
+const entry = tv.match(/\.\.\.\((.*?) \? \[\{ label: settingsWord\(id\)/)[1];
 // Big Picture's Game settings page of a game with nothing to set, and this about its shaders.
 function settingsPage(looks, failed = false) {
   const src = tv.match(/^  function pageGameSettings\([^]*?^  }/m)[0];

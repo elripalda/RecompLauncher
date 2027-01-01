@@ -981,6 +981,8 @@
  "Places": "الأماكن",
  "Platformers": "منصات",
  "Play": "تشغيل",
+ "Run": "تشغيل",
+ "Run {name}": "تشغيل {name}",
  "Play Windows recomps with Proton": "العب إعادات تجميع Windows عبر Proton",
  "Play Without the Look": "العب بدون المظهر",
  "Play another version": "العب إصدارًا آخر",

@@ -758,7 +758,7 @@ fn pick_build(st: &App, entry: &Value, rel: &Release, id: &str, system: Option<&
     let os = match system {
         Some("linux") => "linux",
         Some("windows") => "windows",
-        _ => os_for(st, entry, id),
+        _ => download_os(st, entry, id, std::slice::from_ref(rel)),
     };
     let os_name = match os {
         "windows" => "Windows",
@@ -860,7 +860,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     let newest = catalog::latest_for(&rels, &have).ok_or_else(|| Error::Msg("This recomp hasn't put out a release yet.".into()))?;
     // A version the player picked (an older one, to go back to), or the newest. A newest release
     // with nothing for this system in it (only an updater's files, say): the newest one that has.
-    let os0 = os_for(st, &entry, id);
+    let os0 = download_os(st, &entry, id, &rels);
     let has_build = |r: &Release| can_install(Some(&entry), r, os0);
     // The release the store checked and let out (the list's "tag"): that one, unless the player
     // picked a version. When it has nothing for this system, no other takes its place.
@@ -1302,6 +1302,35 @@ fn os_for(st: &App, entry: &Value, id: &str) -> &'static str {
     first_build_os(here, l.settings.proton, entry)
 }
 
+/// Once the releases are known, a first install can tell when the store's version only has
+/// the Windows build. Use the same file for the scan before Install and the download itself.
+fn download_os(st: &App, entry: &Value, id: &str, rels: &[Release]) -> &'static str {
+    let os = os_for(st, entry, id);
+    if os != "linux" {
+        return os;
+    }
+    let first_with_proton = {
+        let l = st.lib.lock().unwrap();
+        l.settings.proton && !l.installed.contains_key(id)
+    };
+    if first_with_proton && windows_only_release(entry, rels) {
+        "windows"
+    } else {
+        os
+    }
+}
+
+/// A project can skip Linux for one release. Never take a different release, or switch
+/// systems for a backup (its list of files is already for just one system).
+fn windows_only_release(entry: &Value, rels: &[Release]) -> bool {
+    if catalog::backup_on(entry) || catalog_tag_for(entry, "linux") != catalog_tag(entry) {
+        return false;
+    }
+    let StorePick::Release(rel) = store_pick(entry, "windows", rels) else { return false };
+    let arch = assets::arch_now();
+    file_for(entry, &rel.assets, "linux", arch).is_none() && windows_game(entry, &rel.assets, arch).is_some()
+}
+
 /// The system of the build a first install gets here (see `os_for`).
 fn first_build_os(here: &'static str, proton: bool, entry: &Value) -> &'static str {
     if here == "linux" && proton && !runs_here(entry, "linux") && runs_here(entry, "windows") {
@@ -1367,11 +1396,13 @@ fn linux_and_windows(st: &App, entry: &Value, rel: &Release) -> Option<(assets::
 /// so the player would get nothing to play.
 fn both_builds(entry: &Value, files: &[assets::Asset], arch: &str) -> Option<(assets::Asset, assets::Asset)> {
     let linux = file_for(entry, files, "linux", arch)?;
-    let windows = file_for(entry, files, "windows", arch)?;
-    if install::is_installer_file(Path::new(&windows.name)) {
-        return None;
-    }
+    let windows = windows_game(entry, files, arch)?;
     (linux.name != windows.name).then_some((linux, windows))
+}
+
+fn windows_game(entry: &Value, files: &[assets::Asset], arch: &str) -> Option<assets::Asset> {
+    let windows = file_for(entry, files, "windows", arch)?;
+    (!install::is_installer_file(Path::new(&windows.name))).then_some(windows)
 }
 
 /// The files of a release whose names (or kinds) say they are for `os`.
@@ -11981,10 +12012,13 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
     let repo = str_of(&entry, "repo").to_string();
     let repo = if repo.is_empty() { st.lib.lock().unwrap().installed.get(&id).map(|g| g.repo.clone()).unwrap_or_default() } else { repo };
     let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, &repo, false).await?.data)?;
-    let os = os_for(&st, &entry, &id);
+    let available = |r: &Release| {
+        let os = download_os(&st, &entry, &id, std::slice::from_ref(r));
+        can_install(Some(&entry), r, os)
+    };
     Ok(rels
         .iter()
-        .filter(|r| !r.draft && can_install(Some(&entry), r, os))
+        .filter(|r| !r.draft && available(r))
         .take(15)
         .map(|r| Version {
             tag: r.tag_name.clone(),
@@ -20913,6 +20947,83 @@ mod tests {
         let files: Vec<Value> = files.iter().map(|n| json!({ "name": n, "browser_download_url": "" })).collect();
         let rel = serde_json::from_value(json!({ "tag_name": "v1", "assets": files })).unwrap();
         (json!({ "id": "game", "systems": ["windows", "linux"] }), rel)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_first_install_and_its_scan_use_proton_when_the_store_release_skips_linux() {
+        let (mut entry, rel) = windows_and_linux(&["Game-v1-windows.zip"]);
+        entry["tag"] = json!("v1");
+        entry["assets"] = json!({"linux": "Game-*-linux.tar.gz", "windows": "Game-*-windows.zip"});
+        let mut lib = Library::default();
+        lib.settings.proton = true;
+        let st = app_in(&std::env::temp_dir(), lib);
+        let rels = [rel];
+        let os = download_os(&st, &entry, "game", &rels);
+        assert!(matches!(store_pick(&entry, os, &rels), StorePick::Release(_)));
+        let got = pick_build(&st, &entry, &rels[0], "game", None).unwrap();
+        assert_eq!((got.os, got.asset.name.as_str()), ("windows", "Game-v1-windows.zip"));
+        assert_eq!(usual_file(&st, &entry, &rels[0], "game"), Some(got.asset));
+        assert!(pick_build(&st, &entry, &rels[0], "game", Some("linux")).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_missing_linux_file_keeps_linux_with_proton_off() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip"]);
+        entry["tag"] = json!("v1");
+        let mut lib = Library::default();
+        lib.settings.proton = false;
+        let st = app_in(&std::env::temp_dir(), lib);
+        assert!(pick_build(&st, &entry, &rel, "game", None).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_missing_linux_file_never_switches_an_installed_game_to_proton() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip"]);
+        entry["tag"] = json!("v1");
+        let mut lib = installed_file("Game-linux.tar.gz");
+        lib.settings.proton = true;
+        let st = app_in(&std::env::temp_dir(), lib);
+        assert!(pick_build(&st, &entry, &rel, "game", None).is_err());
+    }
+
+    #[test]
+    fn a_linux_build_in_the_store_release_still_comes_first() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip", "Game-linux.tar.gz"]);
+        entry["tag"] = json!("v1");
+        assert!(!windows_only_release(&entry, &[rel]));
+    }
+
+    #[test]
+    fn a_separate_linux_release_never_uses_the_windows_release() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip"]);
+        entry["tag"] = json!("v1");
+        entry["linux_tag"] = json!("v1-ports");
+        assert!(!windows_only_release(&entry, &[rel]));
+    }
+
+    #[test]
+    fn a_missing_store_release_does_not_make_a_different_one_a_proton_download() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip"]);
+        entry["tag"] = json!("v0");
+        assert!(!windows_only_release(&entry, &[rel]));
+    }
+
+    #[test]
+    fn a_backup_stays_on_the_system_it_was_asked_for() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip"]);
+        entry["tag"] = json!("v1");
+        entry["backup"] = json!(true);
+        assert!(!windows_only_release(&entry, &[rel]));
+    }
+
+    #[test]
+    fn a_windows_installer_is_no_proton_download() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows-Setup.exe"]);
+        entry["tag"] = json!("v1");
+        assert!(!windows_only_release(&entry, &[rel]));
     }
 
     #[test]

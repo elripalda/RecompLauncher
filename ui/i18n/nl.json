@@ -981,6 +981,8 @@
  "Places": "Locaties",
  "Platformers": "Platformers",
  "Play": "Spelen",
+ "Run": "Starten",
+ "Run {name}": "{name} starten",
  "Play Windows recomps with Proton": "Windows-recomps spelen met Proton",
  "Play Without the Look": "Spelen zonder de Look",
  "Play another version": "Andere versie spelen",

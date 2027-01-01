@@ -981,6 +981,8 @@
  "Places": "Места",
  "Platformers": "Платформеры",
  "Play": "Играть",
+ "Run": "Запустить",
+ "Run {name}": "Запустить {name}",
  "Play Windows recomps with Proton": "Играть в рекомпы для Windows через Proton",
  "Play Without the Look": "Играть без Стиля",
  "Play another version": "Играть в другую версию",
