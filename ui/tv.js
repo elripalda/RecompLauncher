@@ -2561,7 +2561,8 @@
     const n = gameNotice(a);
     if (!n) return '';
     const btns = n.acts.map(([what, to, label]) => `<button type="button" class="tv-btn" data-f data-key="g-n:${what}" data-tvact="notice" data-id="${esc(a.id)}" data-what="${what}" data-to="${esc(to)}"><span>${esc(label)}</span></button>`).join('');
-    return `<div class="tv-stnote ${n.kind}" role="note"><b>${esc(n.title)}</b><span dir="auto">${esc(n.text)}</span>${btns ? `<div class="tv-acts">${btns}</div>` : ''}</div>`;
+    const title = n.title ? `<b>${esc(n.title)}</b>` : '';
+    return `<div class="tv-stnote ${n.kind}" role="note">${title}<span dir="auto">${esc(n.text)}</span>${btns ? `<div class="tv-acts">${btns}</div>` : ''}</div>`;
   }
   function pageGame(id) {
     wantCounts();
@@ -2601,9 +2602,11 @@
     const itsFile = g ? haveFile(g) : relFile(a);
     const fileScan = !(g && g.local) && itsFile.tag && scanInfo(itsFile) ? scanTag(itsFile) : '';
     const play = gamePlaytime(a);
+    // Where it stands beside its version. A game the store took off has no newer one to compare with.
+    const upState = !g || a.off_store ? '' : g.pinned ? t('picked by you') : updateOf(id) ? tf('{v} is out', { v: updateOf(id) }) : heldOf(id) ? t('updates paused') : t('up to date');
     const rows = [
       ...checks.map((r) => [r.k, okMark(r.v)]),
-      ...(g && g.tag === 'own' ? [] : [[esc(t('Version')), esc(g ? `${g.tag || t('Not known')} · ${g.pinned ? t('picked by you') : updateOf(id) ? tf('{v} is out', { v: updateOf(id) }) : heldOf(id) ? t('updates paused') : t('up to date')}` : storeVersion(a) ? window.verText(storeVersion(a)) : '—')]]),
+      ...(g && g.tag === 'own' ? [] : [[esc(t('Version')), esc(g ? [g.tag || t('Not known'), upState].filter(Boolean).join(' · ') : storeVersion(a) ? window.verText(storeVersion(a)) : '—')]]),
       ...(fileScan ? [[esc(t('Safety')), fileScan]] : []),
       // An installed game shows the recomp's own numbers too, like one that isn't installed yet.
       ...(g && !g.local ? [[t('Latest release'), date(a.released)], [t('Size'), a.size]].filter(([, v]) => v).map(([k, v]) => [esc(k), esc(v)]) : []),
@@ -3032,6 +3035,7 @@
     const fresh = g && canSetUpAgain(id) ? newPrepOpts(S.setup[id]).length : 0;
     const setupItem = g && canSetUpAgain(id) ? [{ label: t('Setup Options'), sub: t('Your copy and its options'), tag: fresh ? t('New option') : '', icon: 'disc', run: () => { closeSheet(); setTimeout(() => tvSetup(id), 250); } }] : [];
     const offered = S.updates[id];
+    const getsUpdates = !!g && !g.local && !a.off_store;
     const items = [
       ...mainActs(a).filter((m, i) => m.act && !m.page && !(m.play && i === 0)).map((m) => actItem(a, m)),
       ...setupItem,
@@ -3059,10 +3063,10 @@
         ...(S.account && S.account.signedIn ? [{ label: cloudOn(g) ? t('Turn off cloud saves') : t('Turn on cloud saves'), sub: cloudOn(g) ? onThis(t('Its saves stay on this PC from now on'), t('Its saves stay on this device from now on')) : t('Its saves go to your account after you play'), icon: 'cloud', run: async () => { try { S.library[id] = await invoke('saves_cloud', { id, on: !cloudOn(g) }); toast(cloudOn(g) ? t('Cloud saves are off for it. What\'s in the cloud stays there.') : t('Cloud saves are on for it.')); } catch (e) { fail(e); } } }] : []),
         ...(window.tvBetaItem && window.tvBetaItem(id) ? [window.tvBetaItem(id)] : []),
         // The same switch as the game's Manage tab on the desktop, and the same skip list under Settings.
-        ...(!g.local && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
-        ...buildAgainItem(id),
-        ...(!g.local && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? (heldOf(id) ? tf('{v} is out', { v: heldOf(id) }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
-        { label: t('Other versions'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
+        ...(getsUpdates && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
+        ...(a.off_store ? [] : buildAgainItem(id)),
+        ...(getsUpdates && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? (heldOf(id) ? tf('{v} is out', { v: heldOf(id) }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
+        ...(a.off_store ? [] : [{ label: t('Other versions'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) }]),
         ...(twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
         ...folderItem(id),
         ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: onThis(t('Its play time on this PC starts again from zero'), t('Its play time on this device starts again from zero')), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
@@ -4029,6 +4033,8 @@
     // A newer release list that comes in meanwhile drops the answer: asked again, about that one.
     while (S.updInfo[id] == null && !left()) await askUpdInfo(id);
     if (left()) return;
+    // The store doesn't have the game anymore, so none of its releases installs.
+    if (S.updInfo[id].refused) return toast(t(S.updInfo[id].refused));
     const r = relsFor(a.repo);
     const list = r.list.filter((x) => relOffer(id, g, r.list, x).why !== 'nobuild');
     if (!list.length) return toast(r.error ? t(r.error) : onThis(t('No other versions for this PC.'), t('No other versions for this device.')), !!r.error);

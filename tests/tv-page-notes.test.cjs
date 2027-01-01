@@ -38,7 +38,7 @@ function launcher({ S = {}, a = {}, rows = [], apps = {}, group = null } = {}) {
   if (group) c.verGroup = () => group;
   vm.runInContext([
     ...['isMissing', 'checkRow', 'verKey', 'updateOf', 'heldOf', 'versionNotice', 'gameNotice'].map(line),
-    ...['status', 'poster', 'badVersion', 'crashNotice', 'heldNotice', 'replacedBy', 'replacedNotice', 'betterOf', 'betterNotice', 'noticeGo', 'pageNote', 'readyTodo', 'readyCard'].map(fn),
+    ...['status', 'poster', 'badVersion', 'offStoreNotice', 'crashNotice', 'heldNotice', 'replacedBy', 'replacedNotice', 'betterOf', 'betterNotice', 'noticeGo', 'pageNote', 'readyTodo', 'readyCard'].map(fn),
     ...['btn', 'STATE_WORDS', 'stateWord'].map(tvLine), cut(tv, /^  const stateBadge = [^]*?^  };/m), ...['gameNoteTV', 'noticeActTV', 'pageGame'].map(tvFn),
     `const bp = { poster: (() => { ${tvFn('poster')}; return poster; })() };`,
   ].join('\n'), c);

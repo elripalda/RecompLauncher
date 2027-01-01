@@ -79,6 +79,12 @@ test('a newer release that is not the update on offer also offers Update', () =>
   assert.match(c.relState(id, installed, three, three[0]), /class="btn sm" [^>]*>Update</);
 });
 
+test('a game the store doesn\'t have anymore offers none of its releases', () => {
+  const c = updatesTab(() => new Promise(() => {}));
+  c.S.updInfo[id] = { offered: null, checked: null, builds: [], refused: 'Not listed.' };
+  assert.doesNotMatch(c.relState(id, installed, three, three[0]), /<button|No build/);
+});
+
 test('the update on offer is the main Update button', () => {
   const c = updatesTab(() => new Promise(() => {}));
   c.S.updInfo[id] = { ...settled, offered: 'v0.1.12' };
