@@ -148,3 +148,24 @@ test('See All on a game\'s own list shows the player\'s progress', () => {
   assert.match(html, /<sum>/);
   assert.match(html, /No\. 1 got/);
 });
+
+// What the player is told after pressing Reset, by what the core answers.
+async function resetSays(answer) {
+  const c = screens({}), said = [];
+  let press;
+  Object.assign(c, { S: { library: {} }, A: { games: {} }, load: () => {}, invoke: async () => answer, toast: (text) => said.push(text), modal: (html, on) => { press = on; } });
+  vm.runInContext(from('achievements.js', 'resetGame'), c);
+  c.resetGame('hopper-pc');
+  await press({ dataset: { x: 'yes' } }, () => {});
+  return said;
+}
+
+test('a reset says so when a game\'s own file couldn\'t be found', async () => {
+  const said = await resetSays({ cleared: 3, file_unsure: true });
+  assert.equal(said.length, 1);
+  assert.match(said[0], /couldn't be found, so old achievements may come back/);
+});
+
+test('a reset that found every file just says it\'s done', async () => {
+  assert.deepEqual(await resetSays({ cleared: 3, file_unsure: false }), ['Achievements for Hopper PC were reset.']);
+});

@@ -3899,6 +3899,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "你在这款游戏的积分和精通也会一并移除。此操作无法撤销。",
  "Close the game first, then reset.": "请先关闭游戏，再重置。",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "无法连接网站，所以没有重置任何内容。请稍后再试。",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "已重置，但找不到游戏自己的成就文件，所以下次游玩时旧成就可能会重新出现。",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "已重置，但无法移动游戏自己的成就文件，所以游戏中仍会显示。请关闭正在使用它的程序后再重置一次。",
  "Achievements for {name} were reset.": "{name} 的成就已重置。",
  "Calling Card": "名片",

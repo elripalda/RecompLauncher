@@ -262,6 +262,7 @@
       if (r.error === 'running') toast(t('Close the game first, then reset.'), true);
       else if (r.error) toast(t('The website couldn\'t be reached, so nothing was reset. Try again in a moment.'), true);
       else if (r.file_error) toast(t('Reset done, but the game\'s own achievement file couldn\'t be moved, so the game still shows them. Close anything using it and reset again.'), true);
+      else if (r.file_unsure) toast(t('Reset done, but the game\'s own achievement file couldn\'t be found, so old achievements may come back the next time you play.'), true);
       else toast(tf('Achievements for {name} were reset.', { name }));
       load(id, true);
     }, t('Reset achievements'));

@@ -3898,6 +3898,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "このゲームのポイントとマスターも消えます。元に戻せません。",
  "Close the game first, then reset.": "先にゲームを閉じてから、リセットしてください。",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "サイトに接続できなかったため、何もリセットされていません。少し待ってからもう一度お試しください。",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "リセットしましたが、ゲーム自身の実績ファイルが見つからなかったため、次にプレイしたときに以前の実績が戻ることがあります。",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "リセットしましたが、ゲーム自身の実績ファイルを移動できなかったため、ゲーム内ではまだ表示されます。使用中のものを閉じて、もう一度リセットしてください。",
  "Achievements for {name} were reset.": "{name} の実績をリセットしました。",
  "Calling Card": "コーリングカード",

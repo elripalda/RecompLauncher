@@ -1690,6 +1690,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "Tes points et le Maîtrisé de ce jeu partent aussi. C'est irréversible.",
  "Close the game first, then reset.": "Ferme d'abord le jeu, puis réinitialise.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Le site n'a pas pu être joint, donc rien n'a été réinitialisé. Réessaie dans un instant.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Réinitialisation faite, mais le fichier de succès du jeu est introuvable, donc d'anciens succès pourraient revenir la prochaine fois que tu joueras.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Réinitialisation faite, mais le fichier de succès du jeu n'a pas pu être déplacé, donc le jeu les affiche encore. Ferme ce qui l'utilise et réinitialise à nouveau.",
  "Achievements for {name} were reset.": "Les succès de {name} ont été réinitialisés.",
  "Calling Card": "Carte de Visite",

@@ -3899,6 +3899,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "Ваші очки й «Опановано» для цієї гри теж зникнуть. Це не можна скасувати.",
  "Close the game first, then reset.": "Спершу закрийте гру, потім скиньте.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Не вдалося зв'язатися із сайтом, тож нічого не скинуто. Спробуйте ще раз трохи згодом.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Скинуто, але файл досягнень самої гри не знайдено, тож старі досягнення можуть повернутися, коли ви гратимете наступного разу.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Скинуто, але файл досягнень самої гри перемістити не вдалося, тож гра досі їх показує. Закрийте те, що його використовує, і скиньте знову.",
  "Achievements for {name} were reset.": "Досягнення {name} скинуто.",
  "Calling Card": "Візитівка",

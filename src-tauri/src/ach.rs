@@ -3398,6 +3398,22 @@ fn known_unlock_file(found: &str, install: &Path, title: Option<&str>) -> Option
     }
 }
 
+/// Whether an unlock file `known_unlock_file` didn't give may still be there: its folder can't be
+/// reached (a drive that's out), or several files are there and nothing says which is this game's.
+/// A file that's gone, as after an earlier reset, brings nothing back.
+fn unlock_file_unsure(found: &str, install: &Path, title: Option<&str>) -> bool {
+    let folder = expand(found, install);
+    let in_game = found.starts_with("{game}");
+    if in_game && install.as_os_str().is_empty() {
+        return false; // It went with the game when that was uninstalled.
+    }
+    let root = if in_game { install } else { &folder };
+    if !root.is_dir() {
+        return true;
+    }
+    title.is_none() && unlock_files_in(&folder).len() > 1
+}
+
 /// The games whose unlocks go by `game`: itself, the one asked about, and the others sharing it.
 fn sharing(shared: &BTreeMap<String, String>, game: &str, asked: &str) -> std::collections::BTreeSet<String> {
     let others = shared.iter().filter(|(_, with)| *with == game).map(|(id, _)| id.clone());
@@ -3450,6 +3466,7 @@ pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>)
     let together = with_store(&dir, |d| (sharing(&d.shared, &id, &asked), false));
     let mut set_aside = None;
     let mut file_error = false;
+    let mut file_unsure = false;
     for one in together {
         let install = match &install {
             Some(path) if one == asked => PathBuf::from(path),
@@ -3457,7 +3474,14 @@ pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>)
         };
         let recomp = recomp_id(&dir, &one);
         let (found, title) = with_store(&dir, |d| ((d.found.get(&recomp).cloned(), last_title(d, &id, &recomp)), false));
-        let Some(f) = found.and_then(|f| known_unlock_file(&f, &install, title.as_deref())) else { continue };
+        let Some(found) = found else { continue };
+        let Some(f) = known_unlock_file(&found, &install, title.as_deref()) else {
+            if unlock_file_unsure(&found, &install, title.as_deref()) {
+                file_unsure = true;
+                crate::trail::note(format!("Achievements {id}: reset couldn't tell which unlock file is {recomp}'s, or reach its folder {found}"));
+            }
+            continue;
+        };
         let to = set_aside_name(&f, now());
         match tokio::fs::rename(&f, &to).await {
             Ok(()) => set_aside = Some(unexpand(&to, &install)),
@@ -3471,7 +3495,7 @@ pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>)
     crate::trail::note(format!("Achievements {id}: reset by the player ({cleared} cleared on the account{})", if set_aside.is_some() { ", unlock file set aside" } else { "" }));
     let _ = app.emit("ach-changed", json!({"game": id}));
     let _ = app.emit("ach-profile", json!({}));
-    Ok(json!({"cleared": cleared, "set_aside": set_aside, "file_error": file_error}))
+    Ok(json!({"cleared": cleared, "set_aside": set_aside, "file_error": file_error, "file_unsure": file_unsure}))
 }
 
 /// Dev tools: the toast, to see it over a game. Async: the first toast makes its window, and a
@@ -4515,6 +4539,35 @@ mod tests {
         assert_eq!(known_unlock_file(&found, &base, None), None);
         assert_eq!(known_unlock_file(&found, &base, Some("584109FF")), Some(ach.join("584109FF.toml")));
         assert_eq!(known_unlock_file(&found, &base, Some("AAAAAAAA")), None);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_reset_is_unsure_of_a_file_in_a_folder_it_cant_reach() {
+        let gone = std::env::temp_dir().join(format!("rl-ach-no-drive-{}", std::process::id()));
+        assert!(unlock_file_unsure(&gone.to_string_lossy(), Path::new("/g"), Some("4D5307DB")));
+        assert!(unlock_file_unsure("{game}", &gone, Some("4D5307DB")));
+    }
+
+    #[test]
+    fn a_reset_is_unsure_which_of_several_files_is_the_games() {
+        let base = std::env::temp_dir().join(format!("rl-ach-unsure-{}", std::process::id()));
+        let ach = base.join("achievements");
+        std::fs::create_dir_all(&ach).unwrap();
+        std::fs::write(ach.join("4D5307DB.toml"), "").unwrap();
+        std::fs::write(ach.join("584109FF.toml"), "").unwrap();
+        assert!(unlock_file_unsure("{game}", &base, None));
+        // With its title id known, the others are other games': this one's is gone.
+        assert!(!unlock_file_unsure("{game}", &base, Some("AAAAAAAA")));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_reset_says_nothing_of_a_file_that_is_gone() {
+        let base = std::env::temp_dir().join(format!("rl-ach-gone-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        assert!(!unlock_file_unsure("{game}", &base, None));
+        assert!(!unlock_file_unsure("{game}", Path::new(""), None));
         std::fs::remove_dir_all(&base).unwrap();
     }
 

@@ -3898,6 +3898,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "Twoje punkty i Opanowanie tej gry też znikają. Tego nie można cofnąć.",
  "Close the game first, then reset.": "Najpierw zamknij grę, potem zresetuj.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Nie udało się połączyć ze stroną, więc nic nie zostało zresetowane. Spróbuj ponownie za chwilę.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Zresetowano, ale nie znaleziono własnego pliku osiągnięć gry, więc stare osiągnięcia mogą wrócić przy następnej grze.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Zresetowano, ale nie udało się przenieść własnego pliku osiągnięć gry, więc gra nadal je pokazuje. Zamknij to, co go używa, i zresetuj ponownie.",
  "Achievements for {name} were reset.": "Osiągnięcia gry {name} zostały zresetowane.",
  "Calling Card": "Wizytówka",

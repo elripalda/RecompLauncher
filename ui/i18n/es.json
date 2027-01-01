@@ -3898,6 +3898,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "Tus puntos y el Dominado de este juego también se van. No se puede deshacer.",
  "Close the game first, then reset.": "Cierra el juego primero y luego restablece.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "No se pudo conectar con la web, así que no se restableció nada. Inténtalo de nuevo en un momento.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Restablecido, pero no se encontró el archivo de logros del propio juego, así que los logros anteriores podrían volver la próxima vez que juegues.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Restablecido, pero no se pudo mover el archivo de logros del propio juego, así que el juego aún los muestra. Cierra lo que lo esté usando y vuelve a restablecer.",
  "Achievements for {name} were reset.": "Se restablecieron los logros de {name}.",
  "Calling Card": "Tarjeta de Presentación",

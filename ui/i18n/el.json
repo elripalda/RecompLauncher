@@ -2250,6 +2250,7 @@
  "Reset This Game's Unlocks": "Επαναφορά ξεκλειδωμάτων αυτού του παιχνιδιού",
  "Reset achievements": "Επαναφορά επιτευγμάτων",
  "Reset achievements for {name}?": "Επαναφορά επιτευγμάτων για {name};",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Η επαναφορά έγινε, αλλά το αρχείο επιτευγμάτων του ίδιου του παιχνιδιού δεν βρέθηκε, οπότε παλιά επιτεύγματα μπορεί να επιστρέψουν την επόμενη φορά που θα παίξεις.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Η επαναφορά έγινε, αλλά το αρχείο επιτευγμάτων του ίδιου του παιχνιδιού δεν μπόρεσε να μετακινηθεί, οπότε το παιχνίδι τα δείχνει ακόμα. Κλείσε ό,τι το χρησιμοποιεί και κάνε ξανά επαναφορά.",
  "Reset play time for {name}?": "Επαναφορά χρόνου παιχνιδιού για {name};",
  "Reset settings": "Επαναφορά ρυθμίσεων",

@@ -3898,6 +3898,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "คะแนนและ Mastered ของเกมนี้จะหายไปด้วย ย้อนกลับไม่ได้",
  "Close the game first, then reset.": "ปิดเกมก่อน แล้วค่อยรีเซ็ต",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "ติดต่อเว็บไซต์ไม่ได้ จึงยังไม่ได้รีเซ็ตอะไร ลองอีกครั้งในอีกสักครู่",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "รีเซ็ตแล้ว แต่ไม่พบไฟล์ความสำเร็จของตัวเกม ความสำเร็จเก่าจึงอาจกลับมาเมื่อคุณเล่นครั้งถัดไป",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "รีเซ็ตแล้ว แต่ย้ายไฟล์ความสำเร็จของตัวเกมไม่ได้ เกมจึงยังแสดงอยู่ ปิดสิ่งที่ใช้ไฟล์นั้นแล้วรีเซ็ตอีกครั้ง",
  "Achievements for {name} were reset.": "รีเซ็ตความสำเร็จของ {name} แล้ว",
  "Calling Card": "นามบัตร",

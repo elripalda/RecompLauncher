@@ -4023,6 +4023,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "Điểm và Thành thạo của trò chơi này cũng mất. Không thể hoàn tác.",
  "Close the game first, then reset.": "Hãy đóng trò chơi trước, rồi đặt lại.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Không kết nối được trang web nên chưa đặt lại gì. Hãy thử lại sau giây lát.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Đã đặt lại, nhưng không tìm thấy tệp thành tựu riêng của trò chơi, nên các thành tựu cũ có thể quay lại vào lần chơi tới.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Đã đặt lại, nhưng không di chuyển được tệp thành tựu riêng của trò chơi, nên trò chơi vẫn hiện chúng. Hãy đóng thứ đang dùng tệp đó rồi đặt lại lần nữa.",
  "Achievements for {name} were reset.": "Đã đặt lại thành tựu của {name}.",
  "Calling Card": "Danh Thiếp",

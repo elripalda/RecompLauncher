@@ -2309,6 +2309,7 @@
  "Reset This Game's Unlocks": "Нулирай постиженията в тази игра",
  "Reset achievements": "Нулирай постиженията",
  "Reset achievements for {name}?": "Да се нулират ли постиженията в {name}?",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Нулирането приключи, но файлът с постижения на играта не беше намерен и старите постижения може да се върнат при следващото ти играене.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Нулирането приключи, но файлът с постижения на играта не можа да се премести и тя още ги показва. Затвори програмите, които го използват, и нулирай отново.",
  "Reset play time for {name}?": "Да се нулира ли времето в {name}?",
  "Reset settings": "Нулирай настройките",

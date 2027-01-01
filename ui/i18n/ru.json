@@ -3899,6 +3899,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "Ваши очки и «Освоено» для этой игры тоже пропадут. Это нельзя отменить.",
  "Close the game first, then reset.": "Сначала закройте игру, затем сбросьте.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Не удалось связаться с сайтом, поэтому ничего не сброшено. Попробуйте ещё раз чуть позже.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Сброшено, но файл достижений самой игры не найден, поэтому старые достижения могут вернуться при следующем запуске игры.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Сброшено, но файл достижений самой игры переместить не удалось, поэтому игра всё ещё их показывает. Закройте то, что его использует, и сбросьте снова.",
  "Achievements for {name} were reset.": "Достижения {name} сброшены.",
  "Calling Card": "Визитка",
