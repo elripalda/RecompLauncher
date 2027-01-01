@@ -80,10 +80,24 @@ test('an answer with the reviews that comes after Sign Out is dropped', async ()
 
 test('switching accounts clears cached playtime and refreshes library state', async () => {
   const w = signedIn();
+  const renders = [];
+  w.S.view = 'library';
+  w.c.render = (force) => renders.push(force);
   w.c.switchTo('b');
   await settle();
   assert.equal(w.S.account.user.uid, 'b');
   assert.equal(w.S.cloudPlay, null);
   assert.equal(w.S.savesAll, null);
   assert.equal(w.refreshed(), 1);
+  assert.deepEqual(renders, [true]);
+});
+
+test('signing out redraws Home even after cached playtime is cleared', async () => {
+  const w = signedIn();
+  const renders = [];
+  w.S.view = 'home';
+  w.c.render = (force) => renders.push(force);
+  await w.c.signOut();
+  await settle();
+  assert.deepEqual(renders, [true]);
 });

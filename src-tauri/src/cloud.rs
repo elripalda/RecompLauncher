@@ -136,6 +136,11 @@ pub fn signed_in(dir: &Path) -> bool {
 /// The id used for an account signed in without one (account_uid).
 const NO_UID: &str = "signed-in-without-id";
 
+/// The account's id for playtime and save scoping (`NO_UID` when the website gave no id).
+fn uid_of_account(a: &Account) -> String {
+    if a.user.uid.is_empty() { NO_UID.into() } else { a.user.uid.clone() }
+}
+
 /// The signed-in account's id, empty when nobody is. For the save notes (saves::state), which
 /// are read often: it reads account.json only, never the sealed token.
 pub(crate) fn account_uid(dir: &Path) -> String {
@@ -148,10 +153,7 @@ pub(crate) fn account_uid(dir: &Path) -> String {
     }
     // Signed in, but the website gave no id: still somebody, so what this account syncs sticks.
     // Its notes start fresh once an id comes, which is the safe first-sync path.
-    if a.user.uid.is_empty() {
-        return NO_UID.into();
-    }
-    a.user.uid
+    uid_of_account(&a)
 }
 
 /// Tests sign in by writing account.json as it is kept off Windows (a plain token). Only
@@ -482,8 +484,10 @@ fn sync_account_play(st: &App, uid: &str) -> String {
 #[tauri::command]
 pub async fn playtime_push(app: AppHandle, games: Option<Vec<String>>) -> Res<bool> {
     let st = app.state::<App>();
+    // Read token and account id together so a concurrent sign-in can't pair one account's
+    // token with another account's playtime.
     let Some(a) = load(&st.dir) else { return Ok(false) };
-    let uid = account_uid(&st.dir);
+    let uid = uid_of_account(&a);
     let legacy = play_id(&st.dir);
     let since = crate::library::now().saturating_sub(crate::library::PLAY_RECENT_SECS);
     let (entries, pc, changed) = {
@@ -531,7 +535,9 @@ pub async fn playtime_reset(app: AppHandle, id: String) -> Res<Value> {
     if crate::is_running(&st, &id) {
         return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
-    let uid = account_uid(&st.dir);
+    // Single account-file read so reset and cloud play-clear use the same account id and token.
+    let account = load(&st.dir);
+    let uid = account.as_ref().map(uid_of_account).unwrap_or_default();
     let legacy = play_id(&st.dir);
     let (ids, pc) = {
         let mut l = st.lib.lock().unwrap();
@@ -540,7 +546,7 @@ pub async fn playtime_reset(app: AppHandle, id: String) -> Res<Value> {
         (ids, l.active_play_id.clone())
     };
     st.save();
-    let Some(a) = load(&st.dir) else { return Ok(json!({ "account": null })) };
+    let Some(a) = account else { return Ok(json!({ "account": null })) };
     let url = format!("{}?a=play-clear", api());
     let body = json!({ "pc": pc, "games": ids });
     let req = st.http.post(&url).json(&body).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
