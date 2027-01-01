@@ -273,13 +273,12 @@ fn in_plain_folder(st: &App, id: &str) -> Res<Installed> {
     Ok(g)
 }
 
-/// Long work that blocks (a game's one-time unpack, gigabytes) where it may be on one of the async
-/// runtime's workers: Play runs there, and so do the sync commands marked async (setup_copy,
-/// setup_inputs_run, and Android's uninstall, which waits for the player's answer). The runtime
-/// moves its other tasks to another thread while it waits, so downloads and the window's calls
-/// keep going. Off a multi-threaded runtime (a plain thread, a test) it just runs, since
-/// block_in_place would panic on a single-threaded one.
-#[cfg(any(target_os = "linux", target_os = "android"))]
+/// Long work that blocks (a game's one-time unpack, gigabytes, or its Flatpak going in) where it may
+/// be on one of the async runtime's workers: Play runs there, and so do the sync commands marked
+/// async (setup_copy, setup_inputs_run, and Android's uninstall, which waits for the player's
+/// answer). The runtime moves its other tasks to another thread while it waits, so downloads and the
+/// window's calls keep going. Off a multi-threaded runtime (a plain thread, a test) it just runs,
+/// since block_in_place would panic on a single-threaded one.
 fn block_here<T>(work: impl FnOnce() -> T) -> T {
     use tokio::runtime::{Handle, RuntimeFlavor};
     let multi = Handle::try_current().is_ok_and(|h| h.runtime_flavor() == RuntimeFlavor::MultiThread);
@@ -4451,7 +4450,7 @@ fn cancelled_file(dir: &Path, id: &str) -> PathBuf {
 const FLATPAK_GOES_IN: &str = "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.";
 const FLATPAK_VERSION_GOES_IN: &str = "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.";
 
-/// The version of its bundle that didn't take the installed one's place (Flatpak::ready).
+/// Which bundle didn't take the installed one's place (Flatpak::ready).
 fn flatpak_left_file(dir: &Path, id: &str) -> PathBuf {
     dir.join("flatpak-left").join(library::folder_name(id))
 }
@@ -4974,7 +4973,7 @@ fn start_game_with_monitor_context(
                 trail::note(format!("Play {id}: installing its Flatpak ({})", bundle.name));
                 let _ = app.emit("note", if had_one { FLATPAK_VERSION_GOES_IN } else { FLATPAK_GOES_IN });
             };
-            if let Err(e) = pc.ready(&bundle, &flatpak_left_file(&st.dir, id), installing) {
+            if let Err(e) = block_here(|| pc.ready(&bundle, &flatpak_left_file(&st.dir, id), installing)) {
                 trail::note(format!("Play {id}: its Flatpak didn't install: {}", e.said));
                 return Err(Error::Msg(if e.had_one { format!("FLATPAK_KEPT|{}", e.said) } else { format!("Flatpak couldn't install it: {}", e.said) }));
             }

@@ -180,20 +180,19 @@ impl Flatpak {
     /// Makes the bundle's version the one that starts. Nothing to do, and no network asked, when it
     /// is already. `installing` is told when it isn't, with whether another version is there.
     ///
-    /// `left` keeps the version of a bundle that didn't take the installed one's place, so it isn't
-    /// tried again at every Play: what's installed starts, as for a bundle whose version can't be
-    /// read. Another version, or none installed any more, is tried.
+    /// A bundle that didn't take the installed one's place isn't tried again at every Play: `left`
+    /// keeps which one it was (see left_note), and what's installed starts, as for a bundle whose
+    /// version can't be read.
     pub fn ready(&self, b: &Bundle, left: &Path, installing: impl Fn(bool)) -> Result<(), NotInstalled> {
         let has = self.version(&b.name);
-        let wanted = b.version.as_ref().filter(|v| std::fs::read_to_string(left).ok().as_ref() != Some(*v));
-        if has.is_some() && (wanted.is_none() || wanted == has.as_ref()) {
+        if has.is_some() && (b.version.is_none() || b.version == has || self.was_left(b, left)) {
             return Ok(());
         }
         let had_one = has.is_some() || !self.branches(&b.id).is_empty();
         installing(had_one);
         if let Err(said) = self.install(&b.file) {
-            if !self.only_from_its_remote(&b.name) {
-                return Err(NotInstalled { said, had_one });
+            if !self.refused(&b.name, &said) {
+                return Err(NotInstalled { said: said.chars().take(200).collect(), had_one });
             }
             crate::trail::note(format!("Flatpak: {} came from a remote whose signature Flatpak checks, so the bundle can't replace it ({said}); the installed one starts", b.name));
         }
@@ -201,11 +200,22 @@ impl Flatpak {
             let _ = std::fs::remove_file(left);
             return Ok(());
         }
-        if let Some(v) = &b.version {
+        if let Some(note) = self.left_note(b) {
             let _ = left.parent().map(std::fs::create_dir_all);
-            let _ = std::fs::write(left, v);
+            let _ = std::fs::write(left, note);
         }
         Ok(())
+    }
+
+    /// The version of a bundle that was left out, and of this user's own copy that stayed (empty:
+    /// none). When either is another one, or the copy is gone, the bundle is tried again.
+    fn left_note(&self, b: &Bundle) -> Option<String> {
+        let stayed = self.answer(&["info", "--user", "--show-commit", &b.name]).unwrap_or_default();
+        b.version.as_ref().map(|left_out| format!("{left_out}\n{stayed}"))
+    }
+
+    fn was_left(&self, b: &Bundle, left: &Path) -> bool {
+        std::fs::read_to_string(left).is_ok_and(|note| self.left_note(b) == Some(note))
     }
 
     /// Installs the bundle for this user, over another version of it, with what it needs from its
@@ -218,14 +228,18 @@ impl Flatpak {
         }
         let stderr = String::from_utf8_lossy(&out.stderr);
         let last = stderr.lines().rev().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
-        let said: String = last.trim_start_matches("error: ").trim_start_matches("Error: ").chars().take(200).collect();
-        Err(if said.is_empty() { format!("it stopped with code {}", out.status.code().unwrap_or(-1)) } else { said })
+        let said = last.trim_start_matches("error: ").trim_start_matches("Error: ");
+        Err(if said.is_empty() { format!("it stopped with code {}", out.status.code().unwrap_or(-1)) } else { said.to_string() })
     }
 
-    /// The player installed it from a remote whose signature Flatpak checks (Flathub, say): Flatpak
-    /// then takes other versions of it from there only, never from a bundle. The remote it makes for
-    /// a bundle isn't on its list.
-    fn only_from_its_remote(&self, name: &str) -> bool {
+    /// The bundle can't replace the app because the player installed that from a remote whose
+    /// signature Flatpak checks (Flathub, say): Flatpak then takes other versions of it from there
+    /// only. Any other failure there is one like everywhere else. Its words for this one are never
+    /// translated. The remote it makes for a bundle isn't on its list.
+    fn refused(&self, name: &str, said: &str) -> bool {
+        if !said.contains("GPG") {
+            return false;
+        }
         let Some(origin) = self.answer(&["info", "--user", "--show-origin", name]) else { return false };
         let remotes = self.answer(&["remotes", "--user", "--columns=name,options"]).unwrap_or_default();
         remotes.lines().map(|l| l.split_once('\t').unwrap_or((l, ""))).any(|(remote, options)| remote == origin && !options.contains("no-gpg-verify"))
@@ -371,6 +385,10 @@ org.freedesktop.Flatpak=talk
         assert_eq!(Bundle::read(&d.join("b.flatpak")).unwrap().version, None);
     }
 
+    /// What Flatpak 1.18 says when a bundle would replace an app from a remote whose signature it checks.
+    #[cfg(unix)]
+    const REFUSED: &str = "Error: Failed to install bundle io.example.Harbor: GPG verification enabled, but no signatures found (use gpg-verify=false in remote config to disable)";
+
     /// A stand-in for the PC's `flatpak`. It writes down what it's asked in `calls`; `user` is the
     /// version installed for this user, `system` the one for the whole system, `gives` what an
     /// install puts in (no such file: it fails, saying what `says` holds).
@@ -380,7 +398,7 @@ cd "$(dirname "$0")"
 echo "$*" >> calls
 case "$1 $2" in
   "info --show-commit") cat user 2>/dev/null || cat system 2>/dev/null ;;
-  "info --user") [ -f user ] && cat origin ;;
+  "info --user") case "$3" in --show-origin) [ -f user ] && cat origin ;; *) cat user 2>/dev/null ;; esac ;;
   "remotes --user") printf 'shop\t\nopen-shop\tno-gpg-verify\n' ;;
   "list --user") cat branches 2>/dev/null; true ;;
   "install --user") if [ -f gives ]; then cp gives user; else cat says >&2; exit 1; fi ;;
@@ -493,6 +511,7 @@ esac
         let pc = StandIn::new("shop");
         pc.set("user", &version_of("version 1"));
         pc.set("origin", "shop");
+        pc.set("says", REFUSED);
         let b = bundle(&pc.0, "version 2");
         assert!(pc.play(&b).1.is_ok());
         assert!(pc.play(&b).1.is_ok());
@@ -526,12 +545,41 @@ esac
         let pc = StandIn::new("odd-gone");
         pc.set("user", &version_of("version 1"));
         pc.set("origin", "shop");
+        pc.set("says", REFUSED);
         let b = bundle(&pc.0, "version 2");
         assert!(pc.play(&b).1.is_ok());
         std::fs::remove_file(pc.0.join("user")).unwrap();
         pc.set("gives", &version_of("version 2"));
         assert!(pc.play(&b).1.is_ok());
         assert!(!pc.0.join("left/harbor").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn another_failure_with_a_signed_remote_stops_play_and_is_tried_again() {
+        let pc = StandIn::new("shop-offline");
+        pc.set("user", &version_of("version 1"));
+        pc.set("origin", "shop");
+        let b = bundle(&pc.0, "version 2");
+        assert!(pc.play(&b).1.is_err());
+        assert!(pc.play(&b).1.is_err());
+        assert_eq!(pc.installs(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_version_left_out_goes_in_once_only_the_system_wide_one_is_left() {
+        let pc = StandIn::new("system-left");
+        pc.set("system", &version_of("version 1"));
+        pc.set("user", &version_of("version 1"));
+        pc.set("origin", "shop");
+        pc.set("says", REFUSED);
+        let b = bundle(&pc.0, "version 2");
+        assert!(pc.play(&b).1.is_ok());
+        std::fs::remove_file(pc.0.join("user")).unwrap();
+        pc.set("gives", &version_of("version 2"));
+        assert!(pc.play(&b).1.is_ok());
+        assert_eq!(pc.installs(), 2);
     }
 
     #[cfg(unix)]
