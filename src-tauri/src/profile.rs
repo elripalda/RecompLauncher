@@ -92,9 +92,6 @@ pub struct Profile {
     /// games::of, which leaves out what doesn't fit instead of failing the whole file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<Value>,
-    /// What a program that plays the player's own files takes (see player_games.rs), as written.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub player_games: Option<Value>,
     /// Whose this profile is (see Origin), worked out by `find`, never read from a file.
     #[serde(skip)]
     pub origin: Origin,
@@ -450,13 +447,10 @@ impl Extra {
     /// folder's contents the same way. What's already there stays. Answers what it put there, so a
     /// file its setup step then refuses can be taken out again (unplace).
     pub fn place(&self, install: &Path, from: &Path) -> std::io::Result<Vec<PathBuf>> {
-        all_or_none(|placed| self.place_each(install, from, placed))
-    }
-
-    fn place_each(&self, install: &Path, from: &Path, placed: &mut Vec<PathBuf>) -> std::io::Result<()> {
-        let Some(dir) = self.dir(install) else { return Ok(()) };
+        let mut placed = Vec::new();
+        let Some(dir) = self.dir(install) else { return Ok(placed) };
         if dir == from {
-            return Ok(());
+            return Ok(placed);
         }
         std::fs::create_dir_all(&dir)?;
         let items: Vec<PathBuf> = if from.is_dir() { std::fs::read_dir(from)?.flatten().map(|e| e.path()).collect() } else { vec![from.to_path_buf()] };
@@ -485,19 +479,8 @@ impl Extra {
             }
             placed.push(to);
         }
-        Ok(())
+        Ok(placed)
     }
-}
-
-/// Files put in the game's folder, or none of them when one fails: one left there would be taken
-/// for the game's own the next time.
-fn all_or_none(put: impl FnOnce(&mut Vec<PathBuf>) -> std::io::Result<()>) -> std::io::Result<Vec<PathBuf>> {
-    let mut placed = Vec::new();
-    let done = put(&mut placed);
-    if done.is_err() {
-        unplace(&placed);
-    }
-    done.map(|()| placed)
 }
 
 /// Takes out what `Extra::place` put in the game's folder: its links and the files it linked or
@@ -655,35 +638,10 @@ pub struct Config {
     pub always: BTreeMap<String, String>,
     /// Set when the file is new.
     #[serde(default)]
-    pub new: BTreeMap<String, Lines>,
+    pub new: BTreeMap<String, String>,
     /// The file with changes that aren't saved yet (profile_changes.rs), never read from a manifest.
     #[serde(skip)]
     unsaved: Option<File>,
-}
-
-/// What `new` sets a key to: one value, or a list for an INI key the game reads more than once,
-/// with a line for each.
-#[derive(Debug, Clone, Serialize, Default)]
-pub struct Lines(pub Vec<String>);
-
-/// Read by hand so a value of the wrong type is still reported as "should be text".
-impl<'de> Deserialize<'de> for Lines {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct Read;
-        impl<'de> serde::de::Visitor<'de> for Read {
-            type Value = Lines;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a string")
-            }
-            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Lines, E> {
-                Ok(Lines(vec![v.to_string()]))
-            }
-            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, seq: A) -> Result<Lines, A::Error> {
-                Vec::deserialize(serde::de::value::SeqAccessDeserializer::new(seq)).map(Lines)
-            }
-        }
-        d.deserialize_any(Read)
-    }
 }
 
 /// A line break in an INI key or value would write a line of its own into the file.
@@ -2108,19 +2066,6 @@ impl File {
         self.lines.push(format!("{k}{eq}{value}"));
     }
 
-    /// One more line for an INI key that has one already, under its last.
-    fn add(&mut self, key: &str, value: &str) {
-        if breaks_line(key) || breaks_line(value) {
-            return;
-        }
-        let (sec, k) = self.split(key);
-        let re = key_line(&self.format, k);
-        let Some((a, b)) = self.range(sec) else { return };
-        let Some(last) = (a..b).rev().find(|i| re.is_match(&self.lines[*i])) else { return };
-        let eq = self.eq_style();
-        self.lines.insert(last + 1, format!("{k}{eq}{value}"));
-    }
-
     /// How the file writes `=`: `key=value` or `key = value`, so a new line reads like the rest
     /// (some games don't trim the spaces). With no key to copy, INI gets `key=value` (every
     /// reader takes it) and TOML its usual `key = value`.
@@ -2334,15 +2279,13 @@ impl Profile {
         let value = |v: &str| value_with(v, &self.input_paths);
         let mut f = self.file_now(c, install)?;
         let mut set = false;
-        // A value for one of the player's games is left out when none of them is played.
-        let set_now = |v: &str| !v.contains(crate::player_games::GAME_ID);
-        for (k, v) in c.ensure.iter().filter(|(_, v)| set_now(v)) {
+        for (k, v) in &c.ensure {
             if let (true, Some(v)) = (f.get(k).is_none_or(|x| x.is_empty()), value(v)) {
                 f.set(k, &v);
                 set = true;
             }
         }
-        for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
+        for (k, v) in &c.always {
             // Its file was picked once and isn't any more: the path of then goes too. Another value
             // is one the player chose in the game itself, and stays.
             let Some(v) = value(v) else {
@@ -2356,13 +2299,10 @@ impl Profile {
             f.set(k, &v);
             set = true;
         }
-        // Only an INI file may have a key twice.
-        let new = c.new.iter().filter(|(_, lines)| !f.existed && (c.format == "ini" || lines.0.len() == 1));
-        for (k, lines) in new.collect::<Vec<_>>() {
-            for (i, v) in lines.0.iter().filter(|v| set_now(v)).filter_map(|v| value(v)).enumerate() {
-                if i == 0 { f.set(k, &v) } else { f.add(k, &v) }
-                set = true;
-            }
+        let new = c.new.iter().filter(|_| !f.existed).filter_map(|(k, v)| Some((k, value(v)?)));
+        for (k, v) in new.collect::<Vec<_>>() {
+            f.set(k, &v);
+            set = true;
         }
         if let (false, Some(g)) = (c.game_path.is_empty(), game) {
             f.set(&c.game_path, &path_value(&c.format, g));
@@ -2374,25 +2314,12 @@ impl Profile {
         set.then_some(f)
     }
 
-    /// Fills in the id of the player's game about to be played in the settings files' values.
-    pub fn set_game_id(&mut self, id: &str) {
-        for c in &mut self.config {
-            for v in c.ensure.values_mut().chain(c.always.values_mut()).chain(c.new.values_mut().flat_map(|l| &mut l.0)) {
-                *v = v.replace(crate::player_games::GAME_ID, id);
-            }
-        }
-    }
-
     /// The program and its arguments, with the settings that go on the command line.
     /// `start.env`, filled in; names that aren't allowed are left out.
     /// Puts the player's copy where the recomp reads it (`game.into`), before a start. A folder's
     /// files and folders go in as links (junctions on Windows), a disc image as a hard link, or a
-    /// copy when it's on another drive. What's already there stays. Answers what it put there.
-    pub fn place(&self, install: &Path, game: Option<&Path>) -> std::io::Result<Vec<PathBuf>> {
-        all_or_none(|placed| self.place_each(install, game, placed))
-    }
-
-    fn place_each(&self, install: &Path, game: Option<&Path>, placed: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    /// copy when it's on another drive. What's already there stays.
+    pub fn place(&self, install: &Path, game: Option<&Path>) -> std::io::Result<()> {
         let (Some(g), Some(copy)) = (self.main_copy(), game) else { return Ok(()) };
         let into = g.into.trim().trim_matches(['/', '\\']);
         if into.is_empty() || into.contains("..") {
@@ -2444,10 +2371,11 @@ impl Profile {
             }
             if from.is_dir() {
                 link_dir(&from, &to)?;
-            } else if !place_z64(&from, &to)? && std::fs::hard_link(&from, &to).is_err() {
+            } else if place_z64(&from, &to)? {
+                continue;
+            } else if std::fs::hard_link(&from, &to).is_err() {
                 copy_checked(&from, &to)?;
             }
-            placed.push(to);
         }
         Ok(())
     }
@@ -4173,39 +4101,9 @@ mod tests {
     }
 
     #[test]
-    fn a_list_in_new_is_a_line_for_each_entry() {
-        let text = made_new("config-lines", "ini", serde_json::json!({ "Pad/Down": "S", "Pad/Up": ["Key/W", "Pad/Up", "Key/Z"], "Pad/X": "1" }));
-        assert_eq!(text, "[Pad]\nDown=S\nUp=Key/W\nUp=Pad/Up\nUp=Key/Z\nX=1\n");
-    }
-
-    #[test]
-    fn a_list_in_new_is_only_for_ini_files() {
-        assert_eq!(made_new("config-lines-toml", "toml", serde_json::json!({ "a": ["1", "2"], "b": "3" })), "b = 3\n");
-    }
-
-    #[test]
     fn an_ini_value_with_a_line_break_is_left_out() {
-        let new = serde_json::json!({ "a": "1\nb=2", "c": ["3", "4\rd=5"], "e\nf": "6" });
+        let new = serde_json::json!({ "a": "1\nb=2", "c": "3", "d": "4\rd=5", "e\nf": "6" });
         assert_eq!(made_new("config-break", "ini", new), "c=3\n");
-    }
-
-    #[test]
-    fn a_line_break_in_the_key_of_a_second_line_is_left_out() {
-        let mut f = File { path: PathBuf::new(), format: "ini".into(), lines: vec!["[S]".into(), "a=1".into()], json: Default::default(), existed: false };
-        f.add("S/a\n", "2");
-        assert_eq!(f.lines, ["[S]", "a=1"]);
-    }
-
-    #[test]
-    fn a_list_in_new_leaves_out_a_file_that_is_not_picked() {
-        let new = serde_json::json!({ "Discs/Path": ["{input:disc1}", "a.iso", "b.iso"] });
-        assert_eq!(made_new("config-lines-input", "ini", new), "[Discs]\nPath=a.iso\nPath=b.iso\n");
-    }
-
-    #[test]
-    fn a_number_in_new_is_still_said_to_need_text() {
-        let said = super::check_release_file(br#"{"format":1,"config":[{"format":"ini","file":[],"new":{"vsync":1}}]}"#).unwrap_err();
-        assert!(said.contains("new") && said.contains("should be text"), "{said}");
     }
 
     #[cfg(unix)]
@@ -4238,23 +4136,17 @@ mod tests {
     }
 
     #[test]
-    fn a_settings_file_gets_a_picked_file_and_the_id_of_the_players_game() {
-        let dir = tmp("config-inputs-game-id");
+    fn a_settings_file_gets_a_picked_file_and_loses_it_when_it_isnt_picked() {
+        let dir = tmp("config-inputs-json");
         let mut p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"format":"json","file":[{"path":"{install}/config.json"}],
-            "always":{"bios":"{input:bios}","slot":"saves/{game_id}"}}]}"#).unwrap();
+            "always":{"bios":"{input:bios}","slot":"saves/one"}}]}"#).unwrap();
         p.input_paths.insert("bios".into(), PathBuf::from("bios.bin"));
         let settings = || serde_json::from_slice::<Value>(&std::fs::read(dir.join("config.json")).unwrap()).unwrap();
-        // None of the player's games is played: the value for one stays out.
         p.prepare(&dir, None).unwrap();
-        assert_eq!(settings(), serde_json::json!({ "bios": "bios.bin" }));
-        let mut of_a_game = p.clone();
-        of_a_game.set_game_id("gabc01");
-        of_a_game.prepare(&dir, None).unwrap();
-        assert_eq!(settings(), serde_json::json!({ "bios": "bios.bin", "slot": "saves/gabc01" }));
-        // Played without a game again: that value stays, the file no longer picked goes.
+        assert_eq!(settings(), serde_json::json!({ "bios": "bios.bin", "slot": "saves/one" }));
         p.input_written = std::mem::take(&mut p.input_paths);
         p.prepare(&dir, None).unwrap();
-        assert_eq!(settings(), serde_json::json!({ "slot": "saves/gabc01" }));
+        assert_eq!(settings(), serde_json::json!({ "slot": "saves/one" }));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4301,19 +4193,6 @@ mod tests {
         assert!(super::same_file_value(r#""D:\\bios\\a.bin""#, "D:/bios/a.bin"));
         assert!(super::same_file_value(r"D:\bios\a.bin", "D:/bios/a.bin"));
         assert!(!super::same_file_value(r"D:\bios\b.bin", "D:/bios/a.bin"));
-    }
-
-    #[test]
-    fn a_failed_placing_leaves_nothing_behind() {
-        let dir = tmp("place-fails");
-        std::fs::write(dir.join("one"), "1").unwrap();
-        let placed = super::all_or_none(|put| {
-            put.push(dir.join("one"));
-            Err(std::io::Error::other("no room"))
-        });
-        let left = dir.join("one").exists();
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(placed.is_err() && !left);
     }
 
     #[test]

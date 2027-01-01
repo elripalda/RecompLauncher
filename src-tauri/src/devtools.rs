@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 const FILE: &str = "recomplauncher.json";
-const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "player_games", "achievements", "leaderboards", "system", "retroachievements"];
+const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "achievements", "leaderboards", "system", "retroachievements"];
 /// Written by manifests from before, and ignored: what a release's own manifest describes is the
 /// release, so it never has to tell an older launcher what to leave out.
 const IGNORED_KEYS: &[&str] = &["requires", "min"];
@@ -389,12 +389,6 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                                 "These are skipped. Check the spelling against the developer guide.",
                             ));
                         }
-                        if let Some(v) = o.get("player_games") {
-                            match crate::player_games::read(v) {
-                                Err(why) => items.push(err("\"player_games\" can't be used as it is", why)),
-                                Ok(takes) => items.push(ok(format!("Plays the player's own files: {}", takes.types.join(", ")))),
-                            }
-                        }
                         // Several games in one recomp: each with its own tile, time and achievements.
                         if let Some(list) = o.get("games") {
                             match crate::games::check(list) {
@@ -572,27 +566,17 @@ fn check_item(field: &str, copy: &profile::GameCopy) -> Item {
     ok("Checks the player's copy and finds it in their folders")
 }
 
-/// Values the launcher leaves out of a settings file: a line break in an INI file, a list in
-/// another kind of file or with nothing in it.
+/// Values the launcher leaves out of a settings file: a line break in an INI file.
 fn bad_values(p: &profile::Profile, c: &profile::Config) -> Vec<Item> {
     let mut items = vec![];
-    for (key, lines) in &c.new {
-        if lines.0.is_empty() {
-            items.push(err(format!("Settings file \"{}\": \"{key}\" has an empty list", c.id), "Give a value, or leave the key out."));
-        }
-        if lines.0.len() > 1 && c.format != "ini" {
-            items.push(err(format!("Settings file \"{}\": \"{key}\" has a list", c.id), "Only an \"ini\" file can have a key more than once. Give one value."));
-        }
-    }
     if c.format != "ini" {
         return items;
     }
     let choices = p.settings.iter().filter(|s| s.target == c.id).flat_map(|s| &s.choices).flat_map(|ch| &ch.set);
-    let single = c.ensure.iter().chain(&c.always).chain(choices);
-    let listed = c.new.iter().flat_map(|(k, lines)| lines.0.iter().map(move |v| (k, v)));
-    let broken: BTreeSet<&String> = single.chain(listed).filter(|(k, v)| profile::breaks_line(k) || profile::breaks_line(v)).map(|(k, _)| k).collect();
+    let values = c.ensure.iter().chain(&c.always).chain(&c.new).chain(choices);
+    let broken: BTreeSet<&String> = values.filter(|(k, v)| profile::breaks_line(k) || profile::breaks_line(v)).map(|(k, _)| k).collect();
     for key in broken {
-        items.push(err(format!("Settings file \"{}\": {key:?} has a line break", c.id), "It's left out of the file. For a key more than once, give a list in \"new\"."));
+        items.push(err(format!("Settings file \"{}\": {key:?} has a line break", c.id), "It's left out of the file."));
     }
     items
 }
@@ -1690,26 +1674,8 @@ mod tests {
     }
 
     #[test]
-    fn a_list_in_a_new_ini_file_is_fine() {
-        let said = said_of_values(serde_json::json!({ "format": 1, "config": [{ "format": "ini", "file": [], "new": { "a": ["1", "2"], "b": "3" } }] }));
-        assert!(said.is_empty(), "{said:?}");
-    }
-
-    #[test]
-    fn a_list_in_a_toml_file_is_an_error() {
-        let said = said_of_values(serde_json::json!({ "format": 1, "config": [{ "format": "toml", "file": [], "new": { "a": ["1", "2"] } }] }));
-        assert_eq!(said, ["Settings file \"main\": \"a\" has a list"]);
-    }
-
-    #[test]
-    fn an_empty_list_is_an_error() {
-        let said = said_of_values(serde_json::json!({ "format": 1, "config": [{ "format": "ini", "file": [], "new": { "a": [] } }] }));
-        assert_eq!(said, ["Settings file \"main\": \"a\" has an empty list"]);
-    }
-
-    #[test]
     fn a_line_break_in_an_ini_value_is_an_error() {
-        let said = said_of_values(serde_json::json!({ "format": 1, "config": [{ "format": "ini", "file": [], "always": { "a": "1\nb=2" }, "new": { "c": ["3", "4\nd=5"] } }] }));
+        let said = said_of_values(serde_json::json!({ "format": 1, "config": [{ "format": "ini", "file": [], "always": { "a": "1\nb=2" }, "new": { "c": "4\nd=5" } }] }));
         assert_eq!(said, ["Settings file \"main\": \"a\" has a line break", "Settings file \"main\": \"c\" has a line break"]);
     }
 

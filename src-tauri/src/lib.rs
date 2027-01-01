@@ -73,7 +73,6 @@ pub mod mobile;
 use mobile::*;
 #[cfg(target_os = "linux")]
 pub mod plain;
-pub mod player_games;
 #[cfg(target_os = "linux")]
 mod webkit_pads;
 mod repick;
@@ -91,10 +90,6 @@ pub mod secret;
 pub mod setup_state;
 #[cfg(test)]
 mod setup_window_tests;
-#[cfg(test)]
-mod player_games_tests;
-#[cfg(test)]
-mod program_setup_tests;
 #[cfg(test)]
 mod play_program_tests;
 pub mod sysenv;
@@ -1176,7 +1171,6 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         // Each of its games' own time and setup (a recomp that carries several) stays through updates.
         games: prev.as_ref().map(|p| p.games.clone()).unwrap_or_default(),
         editions: prev.as_ref().map(|p| p.editions.clone()).unwrap_or_default(),
-        player_games: vec![],
         runtime_off: prev.as_ref().map(|p| p.runtime_off.clone()).unwrap_or_default(),
         prepare_opts: prev.as_ref().map(|p| p.prepare_opts.clone()).unwrap_or_default(),
         from_backup,
@@ -1190,7 +1184,6 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         input_staged: prev.as_ref().map(|p| p.input_staged.clone()).unwrap_or_default(),
         input_stamps: prev.as_ref().map(|p| p.input_stamps.clone()).unwrap_or_default(),
         input_written: prev.as_ref().map(|p| p.input_written.clone()).unwrap_or_default(),
-        input_placed: prev.as_ref().map(|p| p.input_placed.clone()).unwrap_or_default(),
         proton,
         picks: prev.as_ref().map(|p| p.picks.clone()).unwrap_or_default(),
         screen_fit: prev.as_ref().map(|p| p.screen_fit.clone()).unwrap_or_default(),
@@ -1243,9 +1236,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         if prev.is_none() && fresh_install_skips(&mut l.settings.ui, id) {
             rec.mode = library::SetupMode::Own;
         }
-        // Read now, not when the download began: the player may have changed both since.
         rec.mods_auto = l.installed.get(id).is_some_and(|g| g.mods_auto);
-        rec.player_games = l.installed.get(id).map(|g| g.player_games.clone()).unwrap_or_default();
         l.put(id, rec);
         l.settings.asked_location = true;
     }
@@ -2131,9 +2122,6 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
                 }
             }
         }
-        // A game the player added stays where it is (a .cue or .m3u needs the files beside it), so
-        // the folder stays with it.
-        let ok = ok && !holds_players_game(&g);
         if ok && !keep_failed {
             let prof = profile_of(st, &id, &g);
             for (input, c) in &g.setup_inputs {
@@ -2280,12 +2268,6 @@ fn same_file(p: &Path) -> PathBuf {
 fn players_own_inside(p: Option<&profile::Profile>, g: &Installed, input: &str, pick: &Path) -> bool {
     let there = (pick.is_file() || pick.is_dir()) && !pick.is_symlink();
     there && library::inside(&same_file(pick), &same_file(&g.path)) && !unpacked_by_launcher(p, g, input, pick)
-}
-
-/// Whether the file of a game the player added (player_games.rs) is inside the program's own folder.
-fn holds_players_game(g: &Installed) -> bool {
-    let folder = same_file(&g.path);
-    g.player_games.iter().any(|x| x.file.is_file() && library::inside(&same_file(&x.file), &folder))
 }
 
 /// A folder the launcher unpacked a disc image to (unpack_picked). Without the game's profile it
@@ -2653,21 +2635,12 @@ fn pc_check() -> manage::PcCheck {
 // ---------- your games (ROMs) ----------
 
 #[tauri::command]
-async fn scan_roms(app: AppHandle) -> Res<Vec<roms::RomFile>> {
-    tokio::task::spawn_blocking(move || scan_folders(&app.state::<App>())).await.map_err(|e| Error::Msg(e.to_string()))
-}
-/// Looks through the player's ROM folders and keeps what's there. Gives the games a recomp can use:
-/// what only a program of theirs opens is for Add Games alone.
-fn scan_folders(st: &App) -> Vec<roms::RomFile> {
-    let (dirs, installed) = { let l = st.lib.lock().unwrap(); (l.settings.rom_dirs.clone(), l.installed.clone()) };
-    let programs: Vec<player_games::Takes> = installed.values().map(|g| takes_of(st, g)).filter(|t| !t.types.is_empty()).collect();
-    let (found, others) = roms::scan_for(&dirs, &|file| programs.iter().any(|t| t.opens(file)));
-    let mut l = st.lib.lock().unwrap();
-    l.roms = found.clone();
-    l.other_files = others;
-    drop(l);
+async fn scan_roms(st: State<'_, App>) -> Res<Vec<roms::RomFile>> {
+    let dirs = st.lib.lock().unwrap().settings.rom_dirs.clone();
+    let found = tokio::task::spawn_blocking(move || roms::scan(&dirs)).await.map_err(|e| Error::Msg(e.to_string()))?;
+    st.lib.lock().unwrap().roms = found.clone();
     st.save();
-    found
+    Ok(found)
 }
 
 #[tauri::command]
@@ -2812,19 +2785,11 @@ fn support_for(g: Option<&Installed>, entry: &Value, proton: bool) -> Option<Val
     // Only ours' mods parts set nothing up: Launcher Support says what it says with no profile.
     let p = p.filter(|p| p.origin.sets_up())?;
     let mut answer = support_answer(&p);
-    answer["easy"] = json!(has_easy_setup(&p, g));
     let own_build = profile::catalog_file(entry, build_os).filter(|f| g.is_none() && !f.only_for.is_empty());
     if let Some(f) = own_build {
         answer["file"] = f.file.clone();
     }
     Some(answer)
-}
-
-/// Whether the launcher sets it up. A program that a plugin brings takes files too, like its own
-/// console's BIOS, but never a game: Profile::easy_setup, which the website shares, is about games.
-fn has_easy_setup(p: &profile::Profile, g: Option<&Installed>) -> bool {
-    let takes_files = || p.start.is_some() && p.inputs.iter().any(|i| i.picked());
-    p.easy_setup() || (g.is_some_and(Installed::is_program) && takes_files())
 }
 
 /// What a game's profile sets up, and whose each part is. `from`: "folder" or "release" (the
@@ -4834,8 +4799,7 @@ fn start_game_with_monitor_context(
             let copy = inputs::main_path(p, &g);
             p.prepare(&g.path, copy.as_deref()).map_err(|e| Error::Msg(format!("Couldn't write its settings: {e}")))?;
             note_written(&st, id, p);
-            let put = p.place(&g.path, copy.as_deref()).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
-            note_placed(&st, id, p, &p.main_input().map(|i| (i.id.clone(), put)).into_iter().collect());
+            p.place(&g.path, copy.as_deref()).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
             // Everything the game reads has to be there now; if not, the copy picked isn't the
             // right folder (the files are one level down, or it's a different disc): pick again.
             let mut missing = p.missing_after_place(&g.path);
@@ -4851,8 +4815,7 @@ fn start_game_with_monitor_context(
                         x.setup_inputs.insert(main.id.clone(), inner.clone());
                     }
                     st.save();
-                    let put = p.place(&g.path, Some(inner.as_path())).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
-                    note_placed(&st, id, p, &[(main.id.clone(), put)].into());
+                    p.place(&g.path, Some(inner.as_path())).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
                     missing = p.missing_after_place(&g.path);
                 }
             }
@@ -4862,7 +4825,7 @@ fn start_game_with_monitor_context(
                 return Err(Error::Msg(format!("NEED_COPY|{}|{}", main.label, missing.join(", "))));
             }
             // Its other files that go in a folder of its own (its update, say): put there too.
-            note_placed(&st, id, p, &place_others(p, &g)?);
+            place_others(p, &g)?;
             game_env = p.env_vars(&g.path, copy.as_deref());
             // Its program under another name than the profile's (a Linux build): the one the game
             // starts with, still given the copy and the rest of the profile's command line.
@@ -4912,9 +4875,6 @@ fn start_game_with_monitor_context(
     };
     // The game picked in a recomp that carries several: its options come after the recomp's own.
     if let Some(pk) = pick.as_ref().filter(|_| !picked_once) {
-        if let Some(gone) = pk.game.file.as_ref().filter(|f| !f.exists()) {
-            return Err(Error::Msg(format!("NEED_FILE|{}", gone.display())));
-        }
         args.extend(picked_game_args(&pk.game, &g, prof.as_ref(), &exe, own_road));
     }
     // The player's launch options: their arguments go last, their variables are set after everyone
@@ -4984,12 +4944,8 @@ fn start_game_with_monitor_context(
         trail::note(format!("Play {id}: its own menu picks the game, so the session is the release's, and every game's saves are copied after it"));
     }
     let save_ids = match pick.as_ref() {
-        Some(p) => session_saves(id, &p.all, Some(&p.game), any_save_may_change(&p.all, &p.game, own_road)),
-        // Opened by itself, a program may play any of the games the player added to it.
-        None => {
-            let all = games_of(&st, id, &g);
-            session_saves(id, &all, None, games::has_players(&all))
-        }
+        Some(p) => session_saves(id, &p.all, Some(&p.game), menu),
+        None => session_saves(id, &[], None, false),
     };
     // The same program already open outside the launcher (started by hand, or still closing):
     // a second copy fights the first over its files (a first-run build fails to link, saves clash).
@@ -5810,8 +5766,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
     // the install.
     let pick = game_of(st, &id);
     let rid = pick.as_ref().map(|p| p.recomp.clone()).unwrap_or_else(|| id.clone());
-    // A game the player added has no setup of its own: its program's counts for all of them.
-    let sub = pick.as_ref().filter(|p| p.game.file.is_none()).map(|p| p.game.id.clone());
+    let sub = pick.as_ref().map(|p| p.game.id.clone());
     if setup_busy(&id) || setup_busy(&rid) || st.running.lock().unwrap().contains_key(&rid) {
         return Err("Close the game or stop setup first.".into());
     }
@@ -5959,7 +5914,6 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     st.save();
     placed?;
     let others_placed = place_others(p, g).map_err(|e| e.to_string())?;
-    note_placed(&st, job.rid, p, &others_placed);
     // 4. The recomp's own setup step, with every file it names.
     let copy = if job.from_kept { None } else { inputs::main_path(p, g) };
     if let Some(pr) = &p.prepare {
@@ -6262,13 +6216,8 @@ fn place_others(p: &profile::Profile, g: &Installed) -> Res<BTreeMap<String, Vec
     for i in others {
         let Some(path) = inputs::picked(i, g) else { continue };
         let what = if i.role == "update" { "the update".to_string() } else { i.label.clone() };
-        match i.as_extra().place(&g.path, &path) {
-            Ok(put) => placed.insert(i.id.clone(), put),
-            Err(e) => {
-                placed.values().for_each(|put| profile::unplace(put));
-                return Err(Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")));
-            }
-        };
+        let put = i.as_extra().place(&g.path, &path).map_err(|e| Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")))?;
+        placed.insert(i.id.clone(), put);
     }
     Ok(placed)
 }
@@ -6279,20 +6228,6 @@ fn note_written(st: &App, rid: &str, p: &profile::Profile) {
     let Some(x) = l.installed.get_mut(rid).filter(|x| x.input_written != p.input_paths) else { return };
     x.input_written = p.input_paths.clone();
     drop(l);
-    st.save();
-}
-
-/// Keeps which picked files were put in the game's folder, by input, so none goes into a save copy.
-fn note_placed(st: &App, rid: &str, p: &profile::Profile, placed: &BTreeMap<String, Vec<PathBuf>>) {
-    if placed.is_empty() {
-        return;
-    }
-    if let Some(x) = st.lib.lock().unwrap().installed.get_mut(rid) {
-        let of_input = |id: &String| p.inputs.iter().find(|i| i.id == *id);
-        for (i, put) in placed.iter().filter_map(|(id, put)| Some((of_input(id)?, put))) {
-            inputs::note_placed(x, i, put);
-        }
-    }
     st.save();
 }
 
@@ -8118,179 +8053,15 @@ fn remove_github(st: State<'_, App>, id: String) -> Res<()> {
     Ok(())
 }
 
-/// A recomp's games (games.rs): the list in the profile Play uses (its developer's file, or ours
-/// where that has none), else the catalog entry's, where fewer than two is none. Then the ones the player
-/// added (player_games.rs).
+/// A recomp's games (games.rs): its developer's list (the file in its release, or the catalog's
+/// copy of it), else the catalog entry's. Fewer than two: none.
 pub(crate) fn games_of(st: &App, id: &str, g: &Installed) -> Vec<games::Game> {
     installed_games(g, &cached_entry(&st.dir, id))
 }
 
 fn installed_games(g: &Installed, entry: &Value) -> Vec<games::Game> {
-    games_and_takes(g, entry).0
-}
-
-/// An install's games, and what it takes of the player's own files (None: nothing), from the profile
-/// Play uses: a file Add Games takes is one Play knows how to hand over.
-fn games_and_takes(g: &Installed, entry: &Value) -> (Vec<games::Game>, Option<player_games::Takes>) {
-    let used = profile::find_for(g, entry);
-    let takes = used.as_ref().and_then(|p| player_games::read(p.player_games.as_ref()?).ok());
-    let own = used.and_then(|p| p.games).or_else(|| profile::catalog_games(g, entry));
-    let mut all = games::of(own.as_ref(), entry);
-    if let Some(takes) = &takes {
-        all.extend(player_games::as_games(takes, &g.player_games, &all));
-    }
-    (all, takes)
-}
-
-/// One change to the player's games at a time: reading a disc's ID takes a while, and the library
-/// isn't locked for it.
-static PLAYER_GAMES: Mutex<()> = Mutex::new(());
-
-/// A file the player picked to add, with the name they gave it (empty: the file's own title).
-#[derive(serde::Deserialize)]
-struct PickedGame {
-    file: PathBuf,
-    #[serde(default)]
-    name: String,
-}
-
-/// Adds the player's files to a program that plays them. Nothing is moved or copied. All of them or
-/// none, with why. Gives how many are new.
-#[tauri::command(async)]
-fn player_games_add(st: State<'_, App>, id: String, games: Vec<PickedGame>) -> Res<usize> {
-    add_player_games(&st, &id, &games)
-}
-fn add_player_games(st: &App, id: &str, picked: &[PickedGame]) -> Res<usize> {
-    let _one = PLAYER_GAMES.lock().unwrap();
-    let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let takes = takes_of(st, &g);
-    for p in picked {
-        usable_file(st, &g, &p.file)?;
-    }
-    let own: Vec<games::Game> = games_of(st, id, &g).into_iter().filter(|x| x.file.is_none()).collect();
-    let mut list = g.player_games.clone();
-    let new = picked.iter().filter(|p| player_games::add(&mut list, &own, &takes, &p.file, &p.name)).count();
-    keep_player_games(st, id, list)?;
-    Ok(new)
-}
-
-/// What a program takes of the player's files. Nothing when its file doesn't say.
-fn takes_of(st: &App, g: &Installed) -> player_games::Takes {
-    games_and_takes(g, &cached_entry(&st.dir, &g.id)).1.unwrap_or_default()
-}
-
-/// A file the player may add, as the window lists it.
-#[derive(serde::Serialize)]
-struct FoundGame {
-    file: PathBuf,
-    /// Its file's name, or its folder's when the file is called the same in every game.
-    place: String,
-    name: String,
-    /// "" when nothing says.
-    console: String,
-    /// It's in the Library already.
-    have: bool,
-    /// What its discs are called, when there are several.
-    discs: Vec<String>,
-}
-
-/// The games in the player's ROM folders for a program that plays files of theirs, as the last scan
-/// left them, or the one file they picked (`path`). By name, the ones of an unknown console last. Adds
-/// nothing.
-#[tauri::command(async)]
-fn player_games_look(st: State<'_, App>, id: String, path: Option<PathBuf>) -> Res<Vec<FoundGame>> {
-    look_for_games(&st, &id, path)
-}
-fn look_for_games(st: &App, id: &str, path: Option<PathBuf>) -> Res<Vec<FoundGame>> {
-    let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let takes = takes_of(st, &g);
-    let games = if let Some(file) = path {
-        usable_file(st, &g, &file)?;
-        vec![player_games::picked(&takes, file)]
-    } else {
-        let (found, others) = { let l = st.lib.lock().unwrap(); (l.roms.clone(), l.other_files.clone()) };
-        let consoles = g.added_by.as_ref().map(|by| by.consoles.clone()).unwrap_or_default();
-        player_games::in_folders(&takes, &consoles, &found, &others)
-    };
-    let in_library: Vec<PathBuf> = g.player_games.iter().map(|x| player_games::real_file(&x.file)).collect();
-    let row = |x: player_games::Listed| {
-        let real = player_games::real_file(&x.file);
-        let have = in_library.iter().position(|y| library::same_path(y, &real)).map(|i| &g.player_games[i]);
-        let (name, console) = have.map_or((x.name, x.console), |y| (y.name.clone(), y.console.clone()));
-        FoundGame { place: player_games::name_of(&takes.place(&x.file)), file: x.file, name, console, have: have.is_some(), discs: x.discs }
-    };
-    let mut out: Vec<FoundGame> = games.into_iter().map(row).collect();
-    out.sort_by_cached_key(|x| (x.console.is_empty(), x.name.to_lowercase(), x.file.clone()));
-    Ok(out)
-}
-
-/// Whether a program takes this file of the player's, or why not.
-fn usable_file(st: &App, g: &Installed, file: &Path) -> Res<()> {
-    if !file.is_file() {
-        return Err(file_gone(file));
-    }
-    if !takes_of(st, g).opens(file) {
-        let name = file.file_name().unwrap_or_default().to_string_lossy();
-        return Err(Error::Msg(format!("{} can't open this kind of file: {name}", g.name)));
-    }
-    Ok(())
-}
-
-fn file_gone(file: &Path) -> Error {
-    Error::Msg(format!("Couldn't find {}. Connect the drive it's on, or pick the file again.", file.display()))
-}
-
-fn keep_player_games(st: &App, id: &str, list: Vec<player_games::PlayerGame>) -> Res<()> {
-    let mut l = st.lib.lock().unwrap();
-    let g = l.installed.get_mut(id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    g.player_games = list;
-    drop(l);
-    st.save();
-    Ok(())
-}
-
-/// One of the player's games, by its full id, when nothing is playing or setting it up.
-fn player_game(st: &App, id: &str) -> Res<GamePick> {
-    let pick = game_of(st, id).filter(|p| p.game.file.is_some()).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    if setup_busy(&pick.recomp) || st.running.lock().unwrap().contains_key(&pick.recomp) {
-        return Err(Error::Msg("Close the game or stop setup first.".into()));
-    }
-    Ok(pick)
-}
-
-/// Another place for a game the player added: they moved its file.
-#[tauri::command(async)]
-fn player_game_file(st: State<'_, App>, id: String, file: PathBuf) -> Res<()> {
-    move_player_game(&st, &id, file)
-}
-fn move_player_game(st: &App, id: &str, file: PathBuf) -> Res<()> {
-    let _one = PLAYER_GAMES.lock().unwrap();
-    let p = player_game(st, id)?;
-    usable_file(st, &p.g, &file)?;
-    let mut list = p.g.player_games.clone();
-    let real = player_games::real_file(&file);
-    if list.iter().any(|g| g.id != p.game.id && library::same_path(&player_games::real_file(&g.file), &real)) {
-        return Err(Error::Msg("That file is another game in your Library.".into()));
-    }
-    list.iter_mut().filter(|g| g.id == p.game.id).for_each(|g| g.file = file.clone());
-    keep_player_games(st, &p.recomp, list)
-}
-
-/// Takes a game the player added out of the Library. Its file stays, and so do its saves and play
-/// time: added again, it goes on where it was.
-#[tauri::command(async)]
-fn player_game_remove(st: State<'_, App>, id: String) -> Res<()> {
-    remove_player_game(&st, &id)
-}
-fn remove_player_game(st: &App, id: &str) -> Res<()> {
-    let _one = PLAYER_GAMES.lock().unwrap();
-    let p = player_game(st, id)?;
-    let list = p.g.player_games.iter().filter(|g| g.id != p.game.id).cloned().collect();
-    keep_player_games(st, &p.recomp, list)?;
-    let made = st.lib.lock().unwrap().shortcuts.remove(id).unwrap_or_default();
-    st.save();
-    shortcuts::remove_made(&made, false);
-    Ok(())
+    let own = profile::release_profile(&g.path).and_then(|r| r.profile.games).or_else(|| profile::catalog_games(g, entry));
+    games::of(own.as_ref(), entry)
 }
 
 /// One game of a recomp that carries several, by its full id (cogbox--gow2): the recomp's id, its
@@ -8434,8 +8205,6 @@ struct GameSet {
     /// The player sets it up (Easy Setup skipped, or a program they picked): Play sends no game's
     /// options, and every game is picked in the recomp's own menu.
     own: bool,
-    /// The file types the player can add as games. Empty: it takes none.
-    takes: Vec<String>,
 }
 
 #[tauri::command(async)]
@@ -8447,11 +8216,10 @@ fn game_sets(st: &App) -> std::collections::BTreeMap<String, GameSet> {
     list.into_iter().filter_map(|(id, g)| Some((id.clone(), game_set(st, &id, &g)?))).collect()
 }
 
-/// One installed recomp's games, or None when it carries one and the player can't add any.
+/// One installed recomp's games, or None when it carries one.
 fn game_set(st: &App, id: &str, g: &Installed) -> Option<GameSet> {
-    let (all, takes) = games_and_takes(g, &cached_entry(&st.dir, id));
-    let takes = takes.map(|t| t.types).unwrap_or_default();
-    if all.is_empty() && takes.is_empty() {
+    let all = games_of(st, id, g);
+    if all.is_empty() {
         return None;
     }
     // Set up by the player, Play asks for nothing (see start_game_with_monitor_context), so no
@@ -8473,7 +8241,7 @@ fn game_set(st: &App, id: &str, g: &Installed) -> Option<GameSet> {
         })
         .collect();
     let editions = all.iter().filter(|x| x.edition_of.is_empty()).filter_map(|x| Some((x.id.clone(), edition_shown(g, &all, &x.id)?))).collect();
-    Some(GameSet { games: all, ready, editions, own, takes })
+    Some(GameSet { games: all, ready, editions, own })
 }
 
 /// The edition the player plays of the game whose first entry is `lead`: see games::shown_edition.
@@ -8769,8 +8537,6 @@ struct SetupAction {
 
 #[derive(Serialize)]
 struct Setup {
-    /// A program that a plugin brings, like an emulator: its files are its own, none is a game.
-    program: bool,
     /// Every file it asks for but the main one (that one is `needs`, `kind` and `copy`, the big
     /// box): its update, discs, DLC, keys.
     inputs: Vec<inputs::Row>,
@@ -8927,8 +8693,7 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
         return None;
     }
     let used_elsewhere = others.iter().filter(|o| o.id != g.id).any(|o| o.setup_inputs.values().chain(o.unpacked_from.values()).chain(std::iter::once(&o.path)).any(|x| ours(x)));
-    let played = others.iter().flat_map(|o| &o.player_games).any(|x| ours(&x.file));
-    if used_elsewhere || played {
+    if used_elsewhere {
         return None;
     }
     let file_size = |f: &PathBuf| std::fs::metadata(f).ok().filter(|m| m.is_file()).map(|m| m.len());
@@ -8956,21 +8721,17 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         games::scope(&mut p, &pk.game, &pk.all);
     }
     let p = p;
-    let program = kept.is_program();
-    // The big box is for the player's copy of a game, which a program has none of.
-    let main = p.main_input().filter(|_| !program).cloned();
+    let main = p.main_input().cloned();
     let picks_waiting = g.setup_inputs != kept.setup_inputs;
     // Picked in the window and not set up yet: its Set Up keeps them.
     let status = if picks_waiting { setup_state::picked_not_set_up() } else { easy_status(&st, &id, &g, &p, sub.as_deref()) };
-    let status = if sub.is_some() && program { setup_state::of_added_game(status) } else { status };
-    let copy = inputs::main_path(&p, &g).filter(|_| !program);
+    let copy = inputs::main_path(&p, &g);
     let system = system_needs(&whole, &g);
     // The copy in the window's box asks for the files its format names, before Set Up keeps it.
     let rows = inputs::rows(&p, &with_window_copy(&id, &p, g.clone()), &st.dir).unwrap_or_default();
     let roms = st.lib.lock().unwrap().roms.clone();
     let found = found_discs(&roms, &p, &g, &cleared_in_window(&id));
     Some(Setup {
-        program,
         found,
         inputs: rows.into_iter().filter(|r| main.as_ref().map_or(true, |m| m.id != r.id)).collect(),
         inputs_error: inputs::validate(&p).err(),
@@ -9746,13 +9507,10 @@ fn stop_game(st: &App, id: &str) {
 
 /// What the launcher started for a game last time, for reports: the program, its options and how the
 /// game was set up. Kept on disk, so a report sent later still has it. The player's home folder is
-/// written as %USERPROFILE%, and a file they added as a game or picked for a plugin's program isn't named.
+/// written as %USERPROFILE%.
 fn note_run(st: &App, id: &str, g: &Installed, exe: &Path, args: &[String], cwd: &Path, prof: Option<&profile::Profile>, look: bool) {
     let home = dirs::home_dir().map(|h| h.to_string_lossy().to_string()).unwrap_or_default();
-    let hide = |s: String| {
-        let s = without_files_of(st, g, &s);
-        if home.len() > 3 { s.replace(&home, "%USERPROFILE%") } else { s }
-    };
+    let hide = |s: String| if home.len() > 3 { s.replace(&home, "%USERPROFILE%") } else { s };
     let quote = |a: &String| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() };
     let mut l: Vec<String> = vec![];
     l.push(format!("Started: {}", hide(exe.display().to_string())));
@@ -9819,33 +9577,8 @@ fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, Str
 
 fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     let p = recent_log_path(st, id, since)?;
-    let tail = without_player_files(st, id, &last_lines(&p, LOG_LINES_READ));
+    let tail = last_lines(&p, LOG_LINES_READ);
     Some((p.to_string_lossy().into(), tail))
-}
-
-/// A text on its way out of this PC (a log, its name), without the files the player added as games
-/// or picked for a plugin's program.
-pub(crate) fn without_player_files(st: &App, id: &str, text: &str) -> String {
-    let g = st.lib.lock().unwrap().installed.get(id).cloned().unwrap_or_default();
-    without_files_of(st, &g, text)
-}
-
-fn without_files_of(st: &App, g: &Installed, text: &str) -> String {
-    let text = player_games::hide_files(text, &player_places(st, g));
-    if !g.is_program() {
-        return text;
-    }
-    let picked: Vec<PathBuf> = g.setup_inputs.values().cloned().collect();
-    player_games::hide_setup_files(&text, &picked)
-}
-
-/// Where the games the player added are, as a text on its way out has to hide them.
-fn player_places(st: &App, g: &Installed) -> Vec<PathBuf> {
-    if g.player_games.is_empty() {
-        return vec![];
-    }
-    let takes = takes_of(st, g);
-    g.player_games.iter().map(|x| takes.private_path(&x.file)).collect()
 }
 
 /// A log's last lines, without the colour codes a game prints for a terminal, which come out as junk
@@ -10543,7 +10276,7 @@ fn picked_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, profile
 /// the game's page and Play can't disagree (picking the program turns it off, in the UI).
 fn player_program(st: &App, id: &str, g: &Installed) -> Option<PathBuf> {
     let (exe, p) = picked_program(st, id, g)?;
-    let easy_on = has_easy_setup(&p, Some(g)) && !player_sets_up(&st, id);
+    let easy_on = p.easy_setup() && !player_sets_up(&st, id);
     (!easy_on).then_some(exe)
 }
 
@@ -10576,9 +10309,8 @@ fn own_road(st: &App, id: &str, g: &Installed) -> Option<Option<PathBuf>> {
 /// What Play adds for the game picked in a recomp that carries several: its options, filled in as
 /// start.args are. On the player's own road (Easy Setup skipped, or a program they picked) none of
 /// them, as no start.args go either: the recomp's own launcher opens and the player picks the game.
-/// A game the player added always gets its own: without its file its tile would open nothing.
 fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Profile>, exe: &Path, own_road: bool) -> Vec<String> {
-    if own_road && game.file.is_none() {
+    if own_road {
         return vec![];
     }
     let no_files = BTreeMap::new();
@@ -10586,7 +10318,7 @@ fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Pr
     // A Windows program under Proton is given its files as Windows paths, as start.args are.
     let wine = proton::needed_for(exe);
     // {game} in its options is the player's copy, as in start.args.
-    let copy = game.file.clone().or_else(|| prof.and_then(|p| p.handed(inputs::main_path(p, g).as_deref())));
+    let copy = prof.and_then(|p| p.handed(inputs::main_path(p, g).as_deref()));
     let mut args = vec![];
     games::add_args(&mut args, game, g, copy.as_deref(), paths, wine);
     args
@@ -10595,29 +10327,22 @@ fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Pr
 /// A start where the release's own menu picks the game: one game of a pack whose Play adds none of
 /// its options (the player's own road, or an entry without `args`), the rule the tiles' "Pick the
 /// game in its menu" follows. The launcher can't see which game is played then, so the session is
-/// the release's, not the pressed tile's. A game the player added is always started by its file.
+/// the release's, not the pressed tile's.
 fn picked_in_menu(all: &[games::Game], game: &games::Game, own_road: bool) -> bool {
-    game.file.is_none() && games::is_pack(all) && (own_road || game.args.is_empty())
-}
-
-/// Whether a session may change other games' saves than the pressed one's: it was picked in the
-/// release's menu, or it's an added game on the player's own road. Nothing is written into the
-/// program's settings there, so it may still save where the game played before it does.
-fn any_save_may_change(all: &[games::Game], game: &games::Game, own_road: bool) -> bool {
-    picked_in_menu(all, game, own_road) || (own_road && game.file.is_some())
+    games::is_pack(all) && (own_road || game.args.is_empty())
 }
 
 /// Whose saves a session can change, by save id: a game of several with saves of its own has its
 /// own (its full id), any other the recomp's. A start in the release's menu may play any game of
 /// the pack, so it's every game's: copies are made only of saves that changed, so the games not
-/// played get nothing new. No `game`: the release started by itself.
+/// played get nothing new.
 fn session_saves(recomp: &str, all: &[games::Game], game: Option<&games::Game>, menu: bool) -> Vec<String> {
     let save_id = |x: &games::Game| if x.has_own_saves() { games::full(recomp, &x.id) } else { recomp.to_string() };
-    let started = game.map_or_else(|| recomp.to_string(), save_id);
+    let Some(game) = game else { return vec![recomp.to_string()] };
     if !menu {
-        return vec![started];
+        return vec![save_id(game)];
     }
-    let mut ids: Vec<String> = if game.is_none() { vec![started] } else { vec![] };
+    let mut ids: Vec<String> = vec![];
     for x in all {
         let id = save_id(x);
         if !ids.contains(&id) {
@@ -10642,7 +10367,7 @@ pub(crate) async fn pull_pack_saves(app: &AppHandle, id: &str) {
         let st = app.state::<App>();
         let Some(p) = game_of(&st, id) else { return };
         let own = own_road(&st, &p.recomp, &p.g).is_some();
-        if !any_save_may_change(&p.all, &p.game, own) {
+        if !picked_in_menu(&p.all, &p.game, own) {
             return;
         }
         let pressed = session_saves(&p.recomp, &p.all, Some(&p.game), false);
@@ -12793,13 +12518,6 @@ fn log_source(game: Option<&str>) -> [(String, String); 2] {
     }
 }
 
-/// The logs in a report's form, their names too, without the files the player added as games.
-fn hide_in_logs(st: &App, id: &str, form: &mut [(String, String)]) {
-    for (_, text) in form.iter_mut().filter(|(field, _)| field == "name[]" || field == "text[]") {
-        *text = without_player_files(st, id, text);
-    }
-}
-
 /// Send a crash (the game's log and a note) to RecompLauncher's inbox on recomplauncher.com.
 #[tauri::command]
 async fn send_report(st: State<'_, App>, id: String, message: String, log: Option<String>, kind: Option<String>) -> Res<String> {
@@ -12847,7 +12565,6 @@ async fn send_report(st: State<'_, App>, id: String, message: String, log: Optio
             }
         }
     }
-    hide_in_logs(&st, &id, &mut form);
     // What the launcher started, and how the game was set up.
     if let Some(run) = last_run(&st.dir, &id) {
         form.push(("name[]".into(), "launcher-details.txt".into()));
@@ -13057,7 +12774,6 @@ async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, me
                 form.push(("text[]".into(), last_lines(&p, LOG_LINES_SENT)));
             }
         }
-        hide_in_logs(st, id, &mut form);
     }
     hide_name_in_files(&mut form);
     Ok(form)
@@ -13081,9 +12797,7 @@ struct ReportedGame {
 fn reported_game(st: &App, id: &str) -> Option<ReportedGame> {
     let recomp = recomp_of(st, id);
     let install = st.lib.lock().unwrap().installed.get(&recomp).cloned()?;
-    // One the player added goes by its program's name: its own is often its file's.
-    let listed = game_of(st, id).filter(|p| p.game.file.is_none());
-    let name = listed.map(|p| p.game.name).unwrap_or_else(|| install.name.clone());
+    let name = game_of(st, id).map(|p| p.game.name).unwrap_or_else(|| install.name.clone());
     Some(ReportedGame { id: id.to_string(), name, install })
 }
 
@@ -15451,7 +15165,7 @@ pub fn run() {
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, clipboard_text, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, no_name::hide_name, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
-            recomp_games, link_project, player_games_look, player_games_add, player_game_file, player_game_remove, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
+            recomp_games, link_project, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
             convert_plan,
@@ -16933,56 +16647,6 @@ mod tests {
         assert!(super::installed_games(&older, &entry)[0].saves.is_empty());
         let current = crate::library::Installed { tag: "v2".into(), ..older };
         assert_eq!(ids(&current), ["one", "two", "three"]);
-    }
-
-    // The kinds of file Add Games takes for an install.
-    #[cfg(not(target_os = "android"))]
-    fn taken(g: &crate::library::Installed, entry: &serde_json::Value) -> Vec<String> {
-        super::games_and_takes(g, entry).1.map(|t| t.types).unwrap_or_default()
-    }
-
-    // A setup file for a program that opens the player's files of this kind.
-    #[cfg(not(target_os = "android"))]
-    fn plays(kind: &str) -> serde_json::Value {
-        serde_json::json!({ "format": 1, "start": { "program": ["emu"] }, "player_games": { "types": [kind], "args": ["{game}"] } })
-    }
-
-    #[test]
-    #[cfg(not(target_os = "android"))]
-    fn add_games_works_from_our_file_when_the_release_has_none() {
-        let entry = with_ours(serde_json::json!({ "id": "game" }), plays("wad"));
-        assert_eq!(taken(&installed_at(std::path::Path::new("")), &entry), ["wad"]);
-    }
-
-    #[test]
-    #[cfg(not(target_os = "android"))]
-    fn add_games_works_from_the_catalogs_copy_of_the_projects_file() {
-        let entry = serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": plays("iso") });
-        assert_eq!(taken(&installed_at(std::path::Path::new("")), &entry), ["iso"]);
-    }
-
-    #[test]
-    #[cfg(not(target_os = "android"))]
-    fn add_games_follows_the_projects_own_file_over_ours() {
-        let dir = folder_with_file("own-player-games", plays("iso"));
-        let found = taken(&installed_at(&dir), &with_ours(serde_json::json!({ "id": "game" }), plays("wad")));
-        let _ = std::fs::remove_dir_all(dir);
-        assert_eq!(found, ["iso"]);
-    }
-
-    #[test]
-    #[cfg(not(target_os = "android"))]
-    fn an_older_installs_add_games_takes_nothing_from_a_newer_releases_file() {
-        let entry = serde_json::json!({ "id": "game", "tag": "v2", "launcher_from": "release", "launcher": plays("iso") });
-        assert!(taken(&installed_at(std::path::Path::new("")), &entry).is_empty());
-    }
-
-    #[test]
-    #[cfg(not(target_os = "android"))]
-    fn our_files_games_show_when_the_release_has_none() {
-        let ours = serde_json::json!({ "format": 1, "start": { "program": ["emu"] }, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] });
-        let games = super::installed_games(&installed_at(std::path::Path::new("")), &with_ours(serde_json::json!({ "id": "game" }), ours));
-        assert_eq!(games.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["one", "two"]);
     }
 
     #[test]
@@ -23329,10 +22993,6 @@ mod beta54_tests {
         let mut other = Installed { id: "skyracer".into(), path: d.join("games/skyracer"), ..Default::default() };
         other.setup_inputs.insert("game".into(), iso.clone());
         assert!(spare_copy(&g, &p, &[g.clone(), other]).is_none());
-        // So does a program the player added it to as a game.
-        let added = player_games::PlayerGame { id: "hopper".into(), name: "Hopper".into(), file: iso.clone(), console: String::new() };
-        let player = Installed { id: "emu".into(), path: d.join("games/emu"), player_games: vec![added], ..Default::default() };
-        assert!(spare_copy(&g, &p, &[g.clone(), player]).is_none());
         // Not unpacked (its files aren't in the game's folder): the game still reads the image.
         std::fs::remove_file(install.join("data/default.xex")).unwrap();
         assert!(spare_copy(&g, &p, std::slice::from_ref(&g)).is_none());

@@ -19,7 +19,7 @@ use serde::Serialize;
 /// file isn't, or the files are picked and Easy Setup hasn't set them up yet; detail: what to
 /// pick, when it's one), "rebuild" (a new release, or its build isn't all there; detail "kept": the
 /// copy's gone, and the step runs again from what it kept, prepare.keeps_copy), "build_missing"
-/// (detail: the folder that's gone), "program" (a game the player added, and its program isn't set up).
+/// (detail: the folder that's gone).
 ///
 /// `changed`: it's built again because a new release was installed since it was built. Play then
 /// says it's finishing the update, not setting the game up from the start.
@@ -64,11 +64,6 @@ fn needs(reason: &'static str, detail: impl Into<String>) -> Status {
 /// Files picked in an Easy Setup window and not set up yet: its Set Up keeps them.
 pub fn picked_not_set_up() -> Status {
     needs("files", "")
-}
-
-/// A game the player added to a program has no setup of its own: the page sends it to the program's.
-pub fn of_added_game(program: Status) -> Status {
-    if program.ready { program } else { needs("program", "") }
 }
 
 /// A build needed because a new release was installed since the last one.
@@ -255,16 +250,6 @@ mod tests {
         let g = set_up(&d);
         assert_eq!(status(&built_from_copy(), &g), ready("ready"));
         let _ = fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn an_added_game_plays_once_its_program_is_set_up() {
-        assert!(of_added_game(ready("ready")).ready);
-    }
-
-    #[test]
-    fn an_added_game_points_to_its_programs_setup() {
-        assert_eq!(of_added_game(needs("copy", "BIOS")), needs("program", ""));
     }
 
     #[test]

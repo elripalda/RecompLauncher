@@ -2952,22 +2952,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_update_leaves_a_game_the_player_added_from_the_programs_folder() {
-        let (d, app) = launcher("update-added-game");
-        let takes = r#"{"format":1,"start":{"program":["tool"]},"player_games":{"types":["iso"],"args":["{game}"]}}"#;
-        let first = [VERSION_1, &[("games/readme.txt", "one")]].concat();
-        let old = install_with(&app, site_with("toolkit", zip_of(&first)), takes).await.unwrap();
-        let file = old.path.join("games/hopper.iso");
-        std::fs::write(&file, "the game").unwrap();
-        crate::add_player_games(&app, &old.id, &[crate::PickedGame { file: file.clone(), name: String::new() }]).unwrap();
-        let new = update_with(&app, &m(), &old.id, zip_of(VERSION_2), Some(takes)).await.unwrap();
-        assert_eq!(says(&new, "games/readme.txt"), None, "the old version's file beside it goes");
-        assert_eq!(says(&new, "games/hopper.iso").as_deref(), Some("the game"));
-        assert_eq!(new.player_games[0].file, file);
-        let _ = std::fs::remove_dir_all(d);
-    }
-
-    #[tokio::test]
     async fn a_file_the_first_version_brought_in_the_data_folder_stays_too() {
         let (d, app) = launcher("update-data-shipped");
         let first = [VERSION_1, &[("recompdata/config.ini", "shipped")]].concat();
@@ -3130,18 +3114,6 @@ mod tests {
         let old = bring_from(&app, &with_no_reports(false), "Toolkit").await;
         let new = update_with(&app, &with_no_reports(true), &old.id, zip_of(VERSION_2), None).await.unwrap();
         assert!(new.no_reports() && saved_no_reports(&d, &new.id));
-        let _ = std::fs::remove_dir_all(d);
-    }
-
-    #[tokio::test]
-    async fn an_updated_plugin_changes_the_consoles_of_its_program() {
-        let (d, app) = launcher("consoles-plugin-update");
-        let playing = |console: &str| Manifest { program: Some(Program { consoles: vec![console.into()], ..Program::default() }), ..m() };
-        let g = bring_from(&app, &playing("gc"), "Toolkit").await;
-        assert_eq!(g.added_by.unwrap().consoles, ["gc"]);
-        crate::plugin_games::follow_plugin(&app, &playing("wii"));
-        let saved = crate::library::Library::load(&d).installed[&g.id].added_by.clone().unwrap();
-        assert_eq!(saved.consoles, ["wii"]);
         let _ = std::fs::remove_dir_all(d);
     }
 

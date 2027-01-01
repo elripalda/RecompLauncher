@@ -1559,14 +1559,14 @@ pub(crate) fn save_ids(st: &App, g: &Installed) -> Vec<String> {
 /// What the release of a pack says of its games' saves on its own page: "all" when every game keeps
 /// its own, so the release has no folder to pick, "some" when only some do. "" for anything else: no
 /// game keeps its own, one game of the pack, one game in several editions (its page goes by the
-/// edition played), or a program with games the player added. Not on a phone: its save places are
+/// edition played). Not on a phone: its save places are
 /// the Android build's (spots_of).
 fn games_with_saves(st: &App, id: &str, g: &Installed) -> &'static str {
     if cfg!(target_os = "android") || id != g.id {
         return "";
     }
     let all = crate::games_of(st, id, g);
-    if !crate::games::is_pack(&all) || crate::games::has_players(&all) {
+    if !crate::games::is_pack(&all) {
         return "";
     }
     match all.iter().filter(|x| x.has_own_saves()).count() {

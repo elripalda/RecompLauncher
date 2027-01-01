@@ -51,11 +51,8 @@ a closed allowlist. Switch `prod.keys` and `title.keys` stopped being shared (ma
 decision, 2026-12-02): they're a file input per game. The schema no longer accepts
 `switch.prod-keys` and `switch.title-keys` ([older files](#keys-only-for-xcinsp-never-inferred-from-the-extension)).
 The launcher has no emulator profiles of its own: a plugin can bring an emulator with its
-`recomplauncher.json` ([PLUGINS.md](PLUGINS.md#a-program-your-plugin-brings)). Such an emulator may ask
-for the files it needs in Easy Setup, a BIOS, firmware or keys included (maintainer's decision,
-2026-12-31). The player picks each one. The launcher never looks for them, links to them, names a place
-to get them, or puts them in a backup, a cloud save, a log or a report.
-
+`recomplauncher.json` ([PLUGINS.md](PLUGINS.md#a-program-your-plugin-brings)), and an emulator that
+needs a BIOS asks the player for it itself.
 Switch 2 key compatibility and provider/cloud sync are out of scope. Adding any
 shared type, or any other automatic download, requires a separate explicit user/maintainer
 decision; research notes are not authorization to implement their other findings.
@@ -463,9 +460,7 @@ Switch keys a launcher before 2026-12-02 copied into `shared-keys/switch.prod-ke
 A file named `prod.keys`, `title.keys` or `common.key` in a game's folder is never save data,
 whoever put it there.
 
-Managed inputs are excluded from save/cloud snapshots and update backups, and so are files that
-`into` put in the game's folder, except the game and its discs (role `game` or `disc`): a folder of
-those can hold a save the game goes on writing to. Key contents never
+Managed inputs are excluded from save/cloud snapshots and update backups; key contents never
 appear in launcher diagnostics. Inputs delivered by path stay outside game saves. Game-side
 code runs as the user and can read any path it receives: this feature is file management, not an
 application sandbox or trust certification.
