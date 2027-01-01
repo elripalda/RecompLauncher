@@ -193,6 +193,40 @@ test('a game of a release whose file lists no games goes by the line in start', 
   assert.match(rowOf(html, 'Straight to Game'), /sup-p/);
 });
 
+// A pack where only the first game says where it saves.
+const SOME_SAVES = { ...FOLDER, saves: '', saves_games: { one: 'p', two: '' } };
+const savesRow = (entry, core) => rowOf(render(entry, core, null, true), 'Cloud Saves');
+const gamePage = (sub) => ({ id: 'game--' + sub, parent: 'game', sub });
+
+test('a game of a pack has Cloud Saves when it names its own saves', () => {
+  assert.match(savesRow(gamePage('one'), SOME_SAVES), /sup-p/);
+});
+
+test("a game of a pack never shows another game's saves", () => {
+  assert.match(savesRow(gamePage('two'), SOME_SAVES), /sup-no/);
+  assert.match(savesRow(gamePage('unlisted'), SOME_SAVES), /sup-no/);
+});
+
+test("a pack's own page goes by the core's answer for all of its games' saves", () => {
+  assert.match(savesRow({}, SOME_SAVES), /sup-no/);
+  assert.match(savesRow({}, { ...SOME_SAVES, saves: 'p', saves_games: { one: 'p', two: 'p' } }), /sup-p/);
+});
+
+test('a pack whose games all name their saves is Full Support on every page', () => {
+  const core = { ...FOLDER, opens_games: { one: 'p', two: 'p' }, saves_games: { one: 'p', two: 'p' } };
+  for (const entry of [{}, gamePage('one'), gamePage('two')]) assert.match(render(entry, core, null, true), /sup-full/);
+});
+
+test('a game in editions goes by the saves of the edition played', () => {
+  assert.match(savesRow({ _edition: 'one' }, SOME_SAVES), /sup-p/);
+  assert.match(savesRow({ _edition: 'two' }, SOME_SAVES), /sup-no/);
+});
+
+test('a save folder the catalog names is every game\'s that names none', () => {
+  const entry = { ...gamePage('two'), saves: ['{install}/save'] };
+  assert.match(savesRow(entry, SOME_SAVES), /img\/mark\.svg/);
+});
+
 test('every row can be focused and reads its name and its tooltip', () => {
   const rows = rowsOf(render({}, FOLDER, null, true));
   for (const row of rows) assert.match(row, /tabindex="0"/);

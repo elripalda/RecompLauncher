@@ -1993,7 +1993,7 @@ const SUP_KEYS = {
   easy_setup: '`game` and `start`',
   opens: '`"opens": "game"` next to `program` in `start`, or on each entry of `games` if you have that list. It says what players see after pressing Play, and `"game"` is only right when the game then starts without another press (a window that only shows progress first is fine)',
   settings: '`config` and `settings`',
-  saves: '`saves`',
+  saves: '`saves`, or `saves` on each entry of `games` when your games don\'t share one place',
 };
 // The issue's text, in English for the developer: the one ask, then the links that do the work.
 function supportIssue(ask) {
@@ -2048,17 +2048,21 @@ function supportSource(a, core, sup) {
 // catalog names itself are RecompLauncher's too. `opens` can also be 'launcher': Play opens the
 // project's own launcher first, which counts as missing.
 function supportStates(a, core) {
-  const of = (k) => (core && (core[k] === 'p' || core[k] === 'l') ? core[k] : '');
+  const credit = (v) => (v === 'p' || v === 'l' ? v : '');
+  const of = (k) => credit(core && core[k]);
   const named = (v) => Array.isArray(v) && v.length > 0;
-  const or = (k, oursToo) => of(k) || (oursToo ? 'l' : '');
   // One game of a pack goes by its own line, the release's page by the core's answer for them all.
   const games = core && a.parent ? core.opens_games : null;
   const opens = games ? games[a.sub] : core && core.opens;
+  // Saves are each game's own: a game's page goes by its line, and so does a release that is one game
+  // in editions once one is played.
+  const played = a.parent ? a.sub : a._edition;
+  const saves = played && core && core.saves_games ? core.saves_games[played] : core && core.saves;
   return {
     easy_setup: of('easy_setup'),
     opens: ['p', 'l', 'launcher'].includes(opens) ? opens : '',
     settings: of('settings'),
-    saves: or('saves', named(a.saves)),
+    saves: credit(saves) || (named(a.saves) ? 'l' : ''),
   };
 }
 // Launcher Support, a box on Overview under Before You Play: what RecompLauncher can do for this

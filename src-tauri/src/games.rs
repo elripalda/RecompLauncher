@@ -206,6 +206,12 @@ pub fn lead(g: &Game) -> &str {
     if g.edition_of.is_empty() { &g.id } else { &g.edition_of }
 }
 
+/// The games nobody has named a save place for: no saves of their own, in a release that has none to
+/// share (`shared`, its own "saves").
+pub fn without_saves<'a>(all: &'a [Game], shared: &[String]) -> Vec<&'a Game> {
+    all.iter().filter(|g| !g.has_own_saves() && shared.is_empty()).collect()
+}
+
 /// The entries of one game's group, in the list's order: the lead, then its editions.
 pub fn group<'a>(all: &'a [Game], lead_id: &str) -> Vec<&'a Game> {
     all.iter().filter(|g| lead(g) == lead_id).collect()

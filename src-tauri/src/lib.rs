@@ -2834,8 +2834,9 @@ fn has_easy_setup(p: &profile::Profile, g: Option<&Installed>) -> bool {
 /// `tag`: shown as an Easy Setup game, which needs the project's own file or our profile turned
 /// on by hand, never an older one of ours. Each feature: "p" the project's file, "l" ours (our
 /// profile, or a part ours fills in that the project's file leaves out), "" nobody. `opens` can
-/// also be "launcher": Play opens the project's own launcher window first. With a `games` list it's
-/// the answer for the release's own page, and `opens_games` has each game's by its id.
+/// also be "launcher": Play opens the project's own launcher window first. With a `games` list `opens`
+/// and `saves` are the answer for the release's own page, and `opens_games` and `saves_games` have each
+/// game's by its id.
 fn support_answer(p: &profile::Profile) -> Value {
     use profile::Origin;
     let from = match p.origin {
@@ -2864,6 +2865,19 @@ fn support_answer(p: &profile::Profile) -> Value {
         let lines: Vec<_> = all.iter().map(|g| g.opens).collect();
         opens(profile::Opens::of_all(&lines), "games")
     };
+    // A game goes by its own saves or the release's, never by another game's (Game::has_own_saves).
+    let release_saves = who("saves", !p.saves.is_empty());
+    let saves_of = |g: &games::Game| if g.has_own_saves() { who("games", true) } else { release_saves };
+    // The release's page has them only when every game does, and they're ours when any part is.
+    let saves = if all.is_empty() {
+        release_saves
+    } else if !games::without_saves(&all, &p.saves).is_empty() {
+        ""
+    } else if all.iter().any(|g| saves_of(g) == "l") {
+        "l"
+    } else {
+        "p"
+    };
     let mut answer = json!({
         "from": from,
         "easy": easy,
@@ -2871,12 +2885,14 @@ fn support_answer(p: &profile::Profile) -> Value {
         "ours": p.ours_parts,
         "easy_setup": who("start", easy),
         "settings": who("settings", !p.settings.is_empty()),
-        "saves": who("saves", !p.saves.is_empty()),
+        "saves": saves,
         "opens": own_page,
     });
     if !all.is_empty() {
         let by_id: HashMap<&str, &str> = all.iter().map(|g| (g.id.as_str(), opens(games::opens(&all, games::lead(g)), "games"))).collect();
         answer["opens_games"] = json!(by_id);
+        let saves_by_id: HashMap<&str, &str> = all.iter().map(|g| (g.id.as_str(), saves_of(g))).collect();
+        answer["saves_games"] = json!(saves_by_id);
     }
     answer
 }
@@ -16700,6 +16716,90 @@ mod tests {
         let found = super::support_for(None, &entry, false).unwrap();
         assert_eq!(found["opens"], "l");
         assert_eq!(found["opens_games"], serde_json::json!({ "one": "l", "two": "l" }));
+    }
+
+    // A project's own file with these release-wide `saves` and these `games`.
+    fn file_with_saves(saves: serde_json::Value, games: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"] }, "saves": saves, "games": games })
+    }
+
+    // The core's answer for that file, before the game is installed.
+    fn answer_for_saves(saves: serde_json::Value, games: serde_json::Value) -> serde_json::Value {
+        let entry = serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": file_with_saves(saves, games) });
+        super::support_for(None, &entry, false).unwrap()
+    }
+
+    // Two games of one pack, each with saves of its own ([] for none).
+    fn two_that_save(one: serde_json::Value, two: serde_json::Value) -> serde_json::Value {
+        serde_json::json!([{ "id": "one", "name": "One", "saves": one }, { "id": "two", "name": "Two", "saves": two }])
+    }
+
+    #[test]
+    fn a_pack_whose_games_each_name_their_saves_has_cloud_saves() {
+        let found = answer_for_saves(serde_json::json!([]), two_that_save(serde_json::json!(["{data}/one"]), serde_json::json!(["{data}/two"])));
+        assert_eq!(found["saves"], "p");
+        assert_eq!(found["saves_games"], serde_json::json!({ "one": "p", "two": "p" }));
+    }
+
+    #[test]
+    fn an_installed_pack_whose_games_each_name_their_saves_has_cloud_saves() {
+        let games = two_that_save(serde_json::json!(["{data}/one"]), serde_json::json!(["{data}/two"]));
+        let dir = folder_with_file("pack-saves", file_with_saves(serde_json::json!([]), games));
+        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null, false).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(found["saves"], "p");
+        assert_eq!(found["saves_games"], serde_json::json!({ "one": "p", "two": "p" }));
+    }
+
+    #[test]
+    fn a_pack_where_only_one_game_names_its_saves_has_them_for_that_game_alone() {
+        let found = answer_for_saves(serde_json::json!([]), two_that_save(serde_json::json!(["{data}/one"]), serde_json::json!([])));
+        assert_eq!(found["saves"], "");
+        assert_eq!(found["saves_games"], serde_json::json!({ "one": "p", "two": "" }));
+    }
+
+    #[test]
+    fn a_packs_release_wide_saves_are_every_games() {
+        let found = answer_for_saves(serde_json::json!(["{data}/saves"]), two_that_save(serde_json::json!([]), serde_json::json!([])));
+        assert_eq!(found["saves"], "p");
+        assert_eq!(found["saves_games"], serde_json::json!({ "one": "p", "two": "p" }));
+    }
+
+    #[test]
+    fn a_game_without_its_own_saves_has_the_releases() {
+        let found = answer_for_saves(serde_json::json!(["{data}/saves"]), two_that_save(serde_json::json!(["{data}/one"]), serde_json::json!([])));
+        assert_eq!(found["saves"], "p");
+        assert_eq!(found["saves_games"], serde_json::json!({ "one": "p", "two": "p" }));
+    }
+
+    #[test]
+    fn a_single_games_saves_are_the_releases() {
+        let none = serde_json::Value::Null;
+        let found = answer_for_saves(serde_json::json!(["{data}/saves"]), none.clone());
+        assert_eq!(found["saves"], "p");
+        assert!(found.get("saves_games").is_none());
+        assert_eq!(answer_for_saves(serde_json::json!([]), none)["saves"], "");
+    }
+
+    #[test]
+    fn an_edition_goes_by_its_own_saves() {
+        let found = answer_for_saves(serde_json::json!([]), serde_json::json!([
+            { "id": "switch", "name": "Game", "console": "switch", "saves": ["{data}/switch"] },
+            { "id": "ps4", "name": "Game", "console": "ps4", "edition_of": "switch" }
+        ]));
+        assert_eq!(found["saves"], "");
+        assert_eq!(found["saves_games"], serde_json::json!({ "switch": "p", "ps4": "" }));
+    }
+
+    #[test]
+    fn a_packs_saves_are_ours_when_our_profile_names_a_part_of_them() {
+        let games = two_that_save(serde_json::json!(["{data}/one"]), serde_json::json!([]));
+        let theirs = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"] }, "games": games });
+        let ours = serde_json::json!({ "format": 1, "saves": ["{data}/saves"] });
+        let entry = with_ours(serde_json::json!({ "id": "game", "launcher_from": "release", "launcher": theirs }), ours);
+        let found = super::support_for(None, &entry, false).unwrap();
+        assert_eq!(found["saves"], "l");
+        assert_eq!(found["saves_games"], serde_json::json!({ "one": "p", "two": "l" }));
     }
 
     // An installed game in `dir`, at release v1 (the catalog entries below are at v1 too).
