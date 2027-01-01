@@ -3048,6 +3048,7 @@ body.light .ach-type.t-win{color:#9a6b00}body.light .ach-type.t-progression{colo
 .ach-lb-top li:first-child{border-top:0}
 .ach-lb-top li>span{color:var(--dim);font-weight:800;text-align:center}
 .ach-lb-top li b{font-variant-numeric:tabular-nums}
+.ach-lb-top li small{grid-column:2/-1;margin-top:-8px;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ach-lb-top li.you{background:rgba(52,242,232,.07);border-radius:8px}
 .ach-lb-name{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .ach-lb-name:hover{color:var(--cyan)}

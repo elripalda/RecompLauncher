@@ -3898,6 +3898,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "Os teus pontos e o Dominado deste jogo também saem. Não é possível desfazer.",
  "Close the game first, then reset.": "Fecha o jogo primeiro e depois repõe.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Não foi possível contactar o site, por isso nada foi reposto. Tenta de novo daqui a pouco.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Reposto, mas o ficheiro de conquistas do próprio jogo não foi encontrado, por isso conquistas antigas podem voltar da próxima vez que jogares.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Reposto, mas não foi possível mover o ficheiro de conquistas do próprio jogo, por isso o jogo ainda as mostra. Fecha o que o estiver a usar e repõe de novo.",
  "Achievements for {name} were reset.": "As conquistas de {name} foram repostas.",
  "Calling Card": "Cartão de Visita",
@@ -4543,5 +4544,7 @@
  "Needs {need}": "Precisa de {need}",
  "{need} is recommended": "Recomendado: {need}",
  "Can't check {need}": "Não é possível verificar {need}",
- "Meets {need}": "Cumpre {need}"
+ "Meets {need}": "Cumpre {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Partilhadas com {name}: o que desbloqueias numa conta nas duas.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Já existe uma lista de conquistas para este título. O programador poderá adicionar suporte para que possam ser desbloqueadas com este recomp."
 }

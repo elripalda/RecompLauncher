@@ -90,12 +90,14 @@ test('without an entry there is no best', () => {
 
 test('Big Picture takes the best from there too', () => {
   const board = { id: 7, title: 'Fastest Lap' };
+  const top = BOARD.top.map((r) => (r.username === 'Bo' ? { ...r, recomp: 'hopper-pc', version: '1.2' } : r));
   const parts = { shown: [1], main: [1], bonus: [], has: () => true, got: 1, canHide: false, hideGot: false, need: [], of: 1 };
-  const d = { list: { leaderboards: [board] } }, web = { leaderboards: [{ id: 7, ...BOARD }] };
-  const c = vm.createContext({ ...words, S: { account: { user: { username: 'Ada' } } }, achBar: () => '', android: () => false });
-  vm.runInContext([line(ach, 'topOf', '  '), line(ach, 'nameIn', '  '), fn(ach, 'myBest', '  '), fn(tv, 'achGameTV', '  ')].join('\n'), c);
-  c.window = { achTV: { game: () => d, partsOf: () => parts, standing: () => ({}), topOf: vm.runInContext('topOf', c), nameIn: vm.runInContext('nameIn', c), myBest: c.myBest, fmtValue: String, A: { web: { hopper: web } } } };
+  const d = { list: { leaderboards: [board] } }, web = { leaderboards: [{ id: 7, ...BOARD, top }] };
+  const c = vm.createContext({ ...words, S: { account: { user: { username: 'Ada' } } }, achBar: () => '', android: () => false, byId: () => ({ name: 'Hopper PC' }), recompName: (a) => a.name, verText: (v) => 'v' + v });
+  vm.runInContext([line(ach, 'topOf', '  '), line(ach, 'nameIn', '  '), fn(ach, 'myBest', '  '), fn(ach, 'madeIn', '  '), fn(tv, 'achGameTV', '  ')].join('\n'), c);
+  c.window = { achTV: { game: () => d, partsOf: () => parts, standing: () => ({}), topOf: vm.runInContext('topOf', c), nameIn: vm.runInContext('nameIn', c), myBest: c.myBest, madeIn: c.madeIn, sharedLine: () => '', fmtValue: String, A: { web: { hopper: web } } } };
   assert.match(c.achGameTV('hopper'), /Your Best<\/span><em>70<\/em>/);
+  assert.match(c.achGameTV('hopper'), /<b>Bo<\/b><em>90<\/em><small>Hopper PC v1\.2<\/small>/, 'and says where each result was made');
 });
 
 // Big Picture's question about sharing: what it asks, and what Save sends.

@@ -304,7 +304,7 @@ test('every command about one game\'s achievements is sent that game, by the id 
   for (const { body, cmd, key } of aboutOne) {
     const sent = vm.runInContext(`gameArgs('${cmd}', { ${key}: 'cogbox--gow1' }).${key}`, c);
     assert.equal(sent, 'cogbox--gow1', cmd);
-    assert.match(body, /achievements_id\(/, `${cmd} knows a copy of a listed game`);
+    assert.match(body, /(achievements|running)_id\(/, `${cmd} knows a copy of a listed game`);
   }
 });
 

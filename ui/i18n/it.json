@@ -3898,6 +3898,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "Anche i tuoi punti e il Padroneggiato di questo gioco se ne vanno. Non si può annullare.",
  "Close the game first, then reset.": "Chiudi prima il gioco, poi azzera.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Il sito non è raggiungibile, quindi non è stato azzerato nulla. Riprova tra poco.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Azzerato, ma il file degli obiettivi del gioco non è stato trovato, quindi i vecchi obiettivi potrebbero tornare la prossima volta che giochi.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Azzerato, ma non è stato possibile spostare il file degli obiettivi del gioco, quindi il gioco li mostra ancora. Chiudi ciò che lo sta usando e azzera di nuovo.",
  "Achievements for {name} were reset.": "Gli obiettivi di {name} sono stati azzerati.",
  "Calling Card": "Biglietto da Visita",
@@ -4543,5 +4544,7 @@
  "Needs {need}": "Richiede {need}",
  "{need} is recommended": "Consigliato: {need}",
  "Can't check {need}": "Impossibile verificare {need}",
- "Meets {need}": "Soddisfa {need}"
+ "Meets {need}": "Soddisfa {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Condivisi con {name}: ciò che sblocchi in uno vale in entrambi.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Esiste già un elenco di obiettivi per questo titolo. Lo sviluppatore potrebbe aggiungere il supporto per sbloccarli con questo recomp."
 }

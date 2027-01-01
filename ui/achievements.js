@@ -27,7 +27,7 @@
   async function load(id, fresh) {
     try { A.games[id] = await invoke('ach_game', { id, fresh: !!fresh }); } catch (e) { A.games[id] = { allowed: false }; }
     if (A.games[id] && A.games[id].allowed === false) A.allowed = false;
-    if (onTab(id)) refreshGame();
+    if (onTab(id) || offeredOnTab(id)) refreshGame();
     if (window.tvRefresh) window.tvRefresh();
   }
   // The player's level, boards and games, asked again (refresh.js).
@@ -111,6 +111,47 @@
     if (!kept && !row) return null;
     return { rank: row && row.rank, ...(kept || { value: row.value }) };
   }
+  // The recomp and version a leaderboard result was made in: recomps of one game can share a board.
+  // '' while the website doesn't say.
+  function madeIn(r) {
+    const recomp = r.recomp ? byId(r.recomp) : null;
+    return [recomp && recompName(recomp), r.version && verText(r.version)].filter(Boolean).join(' ');
+  }
+  // The pages a core event about a game's achievements is for: its own, and those of the recomps
+  // sharing them, as the event names the game they're shared with.
+  function pagesFor(game) {
+    const sharing = Object.keys(A.games).filter((id) => A.games[id] && A.games[id].goes_by === game);
+    return uniq([idOnPage(game), ...sharing]);
+  }
+  // Says whose achievements these are when they're another recomp's.
+  function sharedLine(d) {
+    if (!d.shared) return '';
+    const other = byId(d.goes_by);
+    const name = other ? recompName(other) : d.shared_name || d.goes_by;
+    return tf('Shared with {name}: an unlock in one counts in both.', { name });
+  }
+  // A game without a list shows the one another recomp of the same game has (the core's `offer`):
+  // whether that game's achievements are on the page this way, and the line that says so.
+  const offeredOnTab = (id) => S.view === 'game' && S.tab === 'ach' && ((A.games[S.arg] || {}).offer || {}).id === id;
+  const offerLine = () => t('There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.');
+  // That list without the player's own progress, which they made in the other recomp.
+  const asOffered = (d) => ({ ...d, unlocks: [], unlocked: [], progress: {}, broken: {}, mastered: false, mine: { rarity: (d.mine || {}).rarity } });
+  function offerCount(d) {
+    const { main } = partsOf(d);
+    const pts = main.reduce((sum, x) => sum + (Number(x.points) || 0), 0);
+    return tf('{n} achievements · {pts} pts', { n: fmtN(main.length), pts: fmtN(pts) });
+  }
+  function offerCards(d) {
+    const { id, name } = d.offer;
+    if (A.games[id] === undefined) { A.games[id] = null; load(id, true); }
+    const theirs = A.games[id];
+    if (theirs) theirs.id = id;
+    const d2 = theirs ? asOffered(theirs) : null;
+    const { shown, main, bonus } = partsOf(d2 || {});
+    const rows = (list) => `<div class="card ach-list">${list.map((x) => row(x, d2, true)).join('')}</div>`;
+    return `<div class="card"><p style="margin:0">${esc(offerLine())}</p>${shown.length ? `<p class="muted" style="margin:6px 0 0">${esc(offerCount(d2))}</p>` : ''}<div style="margin-top:12px"><button type="button" class="btn sm" data-act="open" data-id="${esc(id)}">${esc(tf('Open {name}', { name }))}</button></div></div>
+      ${main.length ? rows(main) : ''}${bonus.length ? `<section class="ach-sec"><div class="ach-sec-h"><h3>${esc(t('Bonus'))}</h3></div>${rows(bonus)}</section>` : ''}`;
+  }
   // One leaderboard: its title, the player's best and the top 10.
   function lbCard(game, b, kept) {
     const web = ((A.web[game] || {}).leaderboards || []).find((x) => String(x.id) === String(b.id)) || {};
@@ -120,14 +161,15 @@
     const mineBest = myBest(kept, web);
     const best = mineBest ? `<b>${esc(fmtValue(mineBest.value, fmt))}</b>${mineBest.rank ? `<em>#${esc(String(mineBest.rank))}</em>` : ''}${mineBest.ranked === false ? `<small>${esc(t('Casual'))}</small>` : ''}` : `<span class="muted">${esc(t('No entry yet'))}</span>`;
     const rows = top.length
-      ? `<ol class="ach-lb-top">${top.map((r, i) => `<li class="${nameIn(r) === me ? 'you' : ''}"><span>${esc(String(r.rank || i + 1))}</span><button type="button" class="ach-lb-name" data-player="${esc(nameIn(r))}">${esc(nameIn(r))}</button><b>${esc(r.display || fmtValue(r.value, fmt))}</b></li>`).join('')}</ol>`
+      ? `<ol class="ach-lb-top">${top.map((r, i) => `<li class="${nameIn(r) === me ? 'you' : ''}"><span>${esc(String(r.rank || i + 1))}</span><button type="button" class="ach-lb-name" data-player="${esc(nameIn(r))}">${esc(nameIn(r))}</button><b>${esc(r.display || fmtValue(r.value, fmt))}</b>${madeIn(r) ? `<small>${esc(madeIn(r))}</small>` : ''}</li>`).join('')}</ol>`
       : `<p class="muted ach-lb-none">${esc(A.web[game] ? t('Nobody has an entry yet.') : t('Loading…'))}</p>`;
     return `<div class="card ach-lb"><div class="ach-lb-h"><b>${esc(b.title || web.title || t('Leaderboard'))}</b>${b.description || web.description ? `<span>${esc(b.description || web.description)}</span>` : ''}</div><div class="ach-lb-me"><span>${esc(t('Your Best'))}</span>${best}</div>${rows}</div>`;
   }
   // Even rows: two per row, a last odd one full width (the CSS does that part).
   const lbGrid = (cards) => `<div class="ach-lbs">${cards.join('')}</div>`;
 
-  function row(a, d) {
+  // `offered`: a row of a list this recomp doesn't have (offerCards), with nothing to unlock or report.
+  function row(a, d, offered = false) {
     const id = Number(a.id);
     const mine = d.mine || {};
     const u = (d.unlocks || []).find((x) => x.id === id);
@@ -139,7 +181,7 @@
     const ranked = u ? (u.ranked != null ? u.ranked : !u.casual) : fromSite;
     const tag = got
       ? `<span class="tag ${ranked ? 'ok' : ''}" title="${esc(u ? why(u.server_reason || u.reason) : '')}">${esc(ranked ? t('Ranked') : t('Casual'))}</span>`
-      : `<span class="tag">${esc(t('Locked'))}</span>`;
+      : offered ? '' : `<span class="tag">${esc(t('Locked'))}</span>`;
     const type = TYPES[String(a.type || '').toLowerCase()] ? String(a.type).toLowerCase() : '';
     const typeTag = type ? `<span class="ach-type t-${type}">${type === 'missable' ? WARN : ''}${esc(t(TYPES[type]))}</span>` : '';
     const rare = rarityOf(mine, id);
@@ -149,7 +191,7 @@
     const when = u ? `<span class="ach-when">${esc(date(u.at * 1000))}${u.casual && !u.ranked ? ' · ' + esc(why(u.server_reason || u.reason)) : ''}</span>` : '';
     const miss = type === 'missable' && !got ? `<span class="ach-miss">${WARN}${esc(t('Can be missed. Read the description before playing on.'))}</span>` : '';
     const meta = [rare ? `<span class="ach-rare">${esc(rare)}</span>` : '', repTag].filter(Boolean).join('');
-    return `<div class="ach-row${got ? ' got' : ''}">${achIcon(a.icon, 40, !got) || STAR(got)}<div class="ach-k"><div class="ach-t"><b>${esc(a.title || tf('Achievement {n}', { n: id }))}</b>${typeTag}</div><span>${esc(a.description || '')}</span>${miss}${bar}${when}${broken ? `<span class="ach-broken">${esc(tf('This rule can\'t be checked in this version: {why}', { why: broken }))}</span>` : ''}${meta ? `<div class="ach-meta">${meta}</div>` : ''}</div><div class="ach-side"><span class="ach-pts">${pts ? esc(tf('{n} pts', { n: pts })) : ''}</span>${tag}<button type="button" class="ach-flag" data-ach="report" data-id="${esc(d.id)}" data-aid="${id}" title="${esc(t('Report a Problem'))}" aria-label="${esc(t('Report a Problem'))}">${FLAG}</button></div></div>`;
+    return `<div class="ach-row${got ? ' got' : ''}">${achIcon(a.icon, 40, !got) || STAR(got)}<div class="ach-k"><div class="ach-t"><b>${esc(a.title || tf('Achievement {n}', { n: id }))}</b>${typeTag}</div><span>${esc(a.description || '')}</span>${miss}${bar}${when}${broken ? `<span class="ach-broken">${esc(tf('This rule can\'t be checked in this version: {why}', { why: broken }))}</span>` : ''}${meta ? `<div class="ach-meta">${meta}</div>` : ''}</div><div class="ach-side"><span class="ach-pts">${pts ? esc(tf('{n} pts', { n: pts })) : ''}</span>${tag}${offered ? '' : `<button type="button" class="ach-flag" data-ach="report" data-id="${esc(d.id)}" data-aid="${id}" title="${esc(t('Report a Problem'))}" aria-label="${esc(t('Report a Problem'))}">${FLAG}</button>`}</div></div>`;
   }
 
   function logLines(id) {
@@ -220,6 +262,7 @@
       if (r.error === 'running') toast(t('Close the game first, then reset.'), true);
       else if (r.error) toast(t('The website couldn\'t be reached, so nothing was reset. Try again in a moment.'), true);
       else if (r.file_error) toast(t('Reset done, but the game\'s own achievement file couldn\'t be moved, so the game still shows them. Close anything using it and reset again.'), true);
+      else if (r.file_unsure) toast(t('Reset done, but the game\'s own achievement file couldn\'t be found, so old achievements may come back the next time you play.'), true);
       else toast(tf('Achievements for {name} were reset.', { name }));
       load(id, true);
     }, t('Reset achievements'));
@@ -274,15 +317,16 @@
     const status = [testing, d.paused ? tf('Its list is paused for this version: {why}.', { why: d.paused }) : d.live ? live : ''].filter(Boolean).join(' ');
     const banner = mastered || beaten ? `<div class="ach-banner ${mastered ? 'gold' : 'silver'}">${STAR(true)}<div><b>${esc(mastered ? t('Mastered') : t('Beaten'))}</b><span>${esc(mastered ? t('Every achievement in this game is yours.') : t('You\'ve beaten this game. Mastered is every achievement.'))}</span></div></div>` : '';
     const players = Number(mine.players) || 0;
-    const head = `<div class="card ach-head">${banner}<div class="ach-sum"><div><span class="ach-big">${esc(tf('{n} of {total}', { n: got, total: of }))}</span><span class="muted">${esc([d.total ? tf('{n} of {total} points', { n: d.points, total: d.total }) : t('Achievements'), players ? tn(players, '1 player', '{n} players') : ''].filter(Boolean).join(' · '))}</span></div><button type="button" class="btn sm" data-act="url" data-url="${esc(WEB_A + '/' + encodeURIComponent(id))}">${esc(t('View on the Web'))}</button></div>
+    const head = `<div class="card ach-head">${banner}<div class="ach-sum"><div><span class="ach-big">${esc(tf('{n} of {total}', { n: got, total: of }))}</span><span class="muted">${esc([d.total ? tf('{n} of {total} points', { n: d.points, total: d.total }) : t('Achievements'), players ? tn(players, '1 player', '{n} players') : ''].filter(Boolean).join(' · '))}</span></div><button type="button" class="btn sm" data-act="url" data-url="${esc(WEB_A + '/' + encodeURIComponent(d.goes_by || id))}">${esc(t('View on the Web'))}</button></div>
       <div class="ach-bar big${mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
       ${status ? `<p class="muted" style="margin:12px 0 0">${esc(status)}</p>` : ''}
+      ${sharedLine(d) ? `<p class="muted" style="margin:12px 0 0">${esc(sharedLine(d))}</p>` : ''}
       ${waitingRow(id, d)}
       ${canHide ? `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Hide Unlocked'))}</b><span>${esc(t('Show only the achievements you still need.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${hideGot}" aria-label="${esc(t('Hide Unlocked'))}" data-ach="hide-got" data-id="${esc(id)}"></button></div>` : ''}
       <div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Sound'))}</b><span>${esc(t('A short chime with each toast over the game.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.sound}" aria-label="${esc(t('Unlock Sound'))}" data-ach="sound" data-id="${esc(id)}"></button></div>${resetRow(id, d)}</div>`;
     let body = shown.length
       ? (need.length || !main.length ? `<div class="card ach-list">${need.map((x) => row(x, d)).join('')}</div>` : `<div class="card"><p class="muted" style="margin:0">${esc(t('You have every achievement here. Turn off Hide Unlocked to see them.'))}</p></div>`)
-      : `<div class="card"><p style="margin:0">${esc(t('No achievements for this game yet.'))}</p><p class="muted" style="margin:6px 0 0">${esc(t('A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.'))}</p></div>`;
+      : d.offer ? offerCards(d) : `<div class="card"><p style="margin:0">${esc(t('No achievements for this game yet.'))}</p><p class="muted" style="margin:6px 0 0">${esc(t('A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.'))}</p></div>`;
     if (bonus.length) body += `<section class="ach-sec"><div class="ach-sec-h"><h3>${esc(t('Bonus'))}</h3><span class="muted">${esc(tf('{n} of {total}', { n: bonus.filter(has).length, total: bonus.length }))}</span></div><p class="muted ach-sec-p">${esc(t('Bonus achievements don\'t count for Beaten or Mastered.'))}</p><div class="card ach-list">${bonus.map((x) => row(x, d)).join('')}</div></section>`;
     if (boards.length) body += `<section class="ach-sec"><div class="ach-sec-h"><h3>${esc(t('Leaderboards'))}</h3></div>${lbGrid(boards.map((b) => lbCard(id, b, (mine.boards || []).find((x) => String(x.id) === String(b.id)))))}</section>`;
     // An Xbox 360 recomp whose disc the launcher hasn't found yet (it looks while the game runs):
@@ -294,7 +338,9 @@
     const folder = a.origin === 'x360' && d.missing_file
       ? `<div class="card"><p style="margin:0">${esc(A.folderMsg[id] || t('RecompLauncher can\'t find this game\'s unlocks yet. If you\'ve unlocked something, show it the game\'s save folder.'))}</p><div class="ach-acts" style="margin-top:12px"><button type="button" class="btn" data-ach="unlock-folder" data-id="${esc(id)}">${esc(t('Show Me the Folder'))}</button></div></div>`
       : '';
-    return `<div class="stack">${head}${folder}${disc}${body}${d.dev || (typeof devOn === 'function' && devOn()) ? devTools(id, d) : ''}</div>`;
+    // Another recomp's list is only shown: this one has no count or settings of its own yet.
+    const offered = !shown.length && d.offer;
+    return `<div class="stack">${offered ? '' : head}${folder}${disc}${body}${d.dev || (typeof devOn === 'function' && devOn()) ? devTools(id, d) : ''}</div>`;
   };
 
   // Report a problem with one achievement: what's wrong, and an optional note.
@@ -1140,8 +1186,8 @@ Your account's Terms and Privacy still apply.`;
   setInterval(() => { if (S.view === 'achievements' && !document.hidden) loadStatus(false); }, 4 * 60 * 1000);
 
   T.event.listen('ach-access', ({ payload }) => { A.allowed = !!(payload && payload.allowed); if (S.view === 'game') refreshGame(); loadStatus(false); });
-  T.event.listen('ach-changed', ({ payload }) => { const id = payload && idOnPage(payload.game); if (id && (A.games[id] || onTab(id))) load(id); });
-  T.event.listen('ach-log', ({ payload }) => { const id = payload && idOnPage(payload.game); if (!id || !onTab(id)) return; clearTimeout(logTimer); logTimer = setTimeout(() => loadLog(id), 250); });
+  T.event.listen('ach-changed', ({ payload }) => { if (!payload) return; for (const id of pagesFor(payload.game)) if (A.games[id] || onTab(id)) load(id); });
+  T.event.listen('ach-log', ({ payload }) => { const id = payload && pagesFor(payload.game).find(onTab); if (!id) return; clearTimeout(logTimer); logTimer = setTimeout(() => loadLog(id), 250); });
   T.event.listen('account', () => setTimeout(() => { A.profile = null; A.form = null; loadStatus(true); }, 800));
   T.event.listen('game', ({ payload }) => { const id = payload && payload.id; if (id && A.allowed) setTimeout(() => load(id), payload.state === 'running' ? 1500 : 300); });
 
@@ -1284,6 +1330,12 @@ Your account's Terms and Privacy still apply.`;
     topOf,
     nameIn,
     myBest,
+    madeIn,
+    pagesFor,
+    sharedLine,
+    offerLine,
+    offerCount,
+    asOffered,
     // One game's count for the line under its cover in Cover Flow, from what's here already (asks for nothing).
     count(id) { if (!A.allowed) return null; const g = games().find((x) => x.id === id); return g && g.achievements ? { got: g.unlocked || 0, total: g.achievements } : null; },
     game(id) { if (!A.allowed) return null; if (A.games[id] === undefined) { A.games[id] = null; load(id, true); } const d = A.games[id]; if (d) { d.id = id; const b = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : []; if (b.length && A.web[id] === undefined) { A.web[id] = null; loadWeb(id); } } return d; },

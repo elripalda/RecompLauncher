@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 const FILE: &str = "recomplauncher.json";
-const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "achievements", "leaderboards", "system", "retroachievements"];
+const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "achievements", "leaderboards", "achievements_of", "system", "retroachievements"];
 /// Written by manifests from before, and ignored: what a release's own manifest describes is the
 /// release, so it never has to tell an older launcher what to leave out.
 const IGNORED_KEYS: &[&str] = &["requires", "min"];
@@ -408,7 +408,9 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                                 }
                             }
                         }
-                        items.extend(achievement_items(&v, &listing_of(&crate::cached_catalog(&st), &g, &v)));
+                        let listing = listing_of(&crate::cached_catalog(&st), &g, &v);
+                        items.extend(achievement_items(&v, &listing));
+                        items.extend(list_to_share(&v, &listing, &g.game, &crate::ach::kept_games(&st.dir)));
                     } else {
                         error = "The file has to be one JSON object, in { }.".into();
                     }
@@ -469,14 +471,18 @@ fn listing_of(cat: &Value, g: &Installed, file: &Value) -> Value {
     own.or_else(copied).cloned().unwrap_or(Value::Null)
 }
 
+/// The key that shares another game's achievements, in place of the lists.
+const SHARED: &str = "achievements_of";
+
 /// The file's achievement lists with their leaderboards: the one at the top, or each game's own in a file with "games".
 fn achievement_items(file: &Value, listing: &Value) -> Vec<Item> {
     let origin = listing.get("origin").and_then(Value::as_str).unwrap_or("");
-    let keys_in = |at: &Value| -> Vec<String> { crate::ach_section::KEYS.iter().filter(|k| at.get(k).is_some()).map(|k| format!("\"{k}\"")).collect() };
+    let own = listing.get("id").and_then(Value::as_str).unwrap_or("");
+    let keys_in = |at: &Value| -> Vec<String> { crate::ach_section::KEYS.iter().chain([&SHARED]).filter(|k| at.get(k).is_some()).map(|k| format!("\"{k}\"")).collect() };
     let top = keys_in(file);
     let own_games = file.get("games").filter(|list| !crate::games::parse(list).is_empty());
     let Some(raw_games) = own_games else {
-        return if top.is_empty() { vec![] } else { achievement_list_items(file, origin, "") };
+        return if top.is_empty() { vec![] } else { achievement_list_items(file, origin, "", own) };
     };
     let mut items = vec![];
     if !top.is_empty() {
@@ -487,7 +493,7 @@ fn achievement_items(file: &Value, listing: &Value) -> Vec<Item> {
         let raw = raw_games.as_array().into_iter().flatten().find(|x| x["id"] == g.id.as_str());
         let Some(raw) = raw.filter(|x| !keys_in(x).is_empty()) else { continue };
         let console = if !g.console.is_empty() { &g.console } else if !g.title_id.is_empty() { "x360" } else { origin };
-        items.extend(achievement_list_items(raw, console, &format!(" for {}", g.name)));
+        items.extend(achievement_list_items(raw, console, &format!(" for {}", g.name), &format!("{own}--{}", g.id)));
         if crate::picked_in_menu(&all, g, false) {
             items.push(warn(format!("Achievements for {} can't unlock", g.name), "Without \"args\" Play opens your own menu, and the launcher can't tell which game is played there."));
         }
@@ -495,9 +501,41 @@ fn achievement_items(file: &Value, listing: &Value) -> Vec<Item> {
     items
 }
 
+/// A file without achievements, for a game another recomp has a list for: the line that shares it.
+/// `game` is the game the build is of, when neither the file nor its listing says.
+fn list_to_share(file: &Value, listing: &Value, game: &str, games: &Value) -> Option<Item> {
+    let says = [SHARED, "games"].iter().chain(&crate::ach_section::KEYS).any(|k| file.get(k).is_some());
+    let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let id = text(listing, "id");
+    if says || crate::ach::has_list(games, &id) {
+        return None;
+    }
+    let game = [text(file, "game"), text(listing, "game"), game.to_string()].into_iter().find(|g| !g.is_empty())?;
+    let found = crate::ach::lists_for_same_game(games, &id, &game, &text(listing, "origin"));
+    let first = found.first()?;
+    let count = first.get("achievements").and_then(Value::as_u64).unwrap_or(0);
+    let mut item = ok(format!("{} has achievements for this game already: {count}", text(first, "name")));
+    item.detail = format!("Your players can earn the same ones. Agree on it with that project, send its events from your code, and add \"{SHARED}\": \"{}\" to this file.", text(first, "id"));
+    Some(item)
+}
+
+/// `named`: what `at` says after "achievements_of". `own`: the id of the game that says it.
+fn shared_item(at: &Value, named: &Value, whose: &str, own: &str) -> Item {
+    let Some(game) = crate::ach::shares(named.as_str().unwrap_or_default(), own) else {
+        return err(format!("\"{SHARED}\"{whose} doesn't name another game"), "Write the game's id as it is in its link: recomplauncher.com/game/<id>.");
+    };
+    if crate::ach_section::KEYS.iter().any(|k| at.get(k).is_some()) {
+        return err(format!("\"{SHARED}\"{whose} is beside lists of its own"), format!("It shares {game}'s achievements and leaderboards, so its own count for nothing. Take one of the two out."));
+    }
+    ok(format!("Achievements{whose}: shared with {game}"))
+}
+
 /// `at`: the file, or the entry of "games" the lists are in.
-fn achievement_list_items(at: &Value, console: &str, whose: &str) -> Vec<Item> {
+fn achievement_list_items(at: &Value, console: &str, whose: &str, own: &str) -> Vec<Item> {
     const SHOWN: usize = 10;
+    if let Some(named) = at.get(SHARED) {
+        return vec![shared_item(at, named, whose, own)];
+    }
     let found = crate::ach_section::check(at, console);
     let mut items = vec![];
     if found.wrong.is_empty() {
@@ -1718,7 +1756,7 @@ mod tests {
         }
         let games = &props["games"]["items"];
         assert_eq!(games["required"], serde_json::json!(["id", "name"]));
-        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of", "opens", "achievements", "leaderboards"] {
+        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of", "opens", "achievements", "leaderboards", "achievements_of"] {
             assert!(games["properties"].get(f).is_some(), "games[].{f}");
         }
         // Text, not a closed list: a word added later must not make a file invalid on the website.
@@ -1770,6 +1808,66 @@ mod tests {
             "ok: Achievements for Hopper: 1, leaderboards: 1",
             "err: \"achievements\" for Hopper 2 can't be used as it is",
         ]);
+    }
+
+    #[test]
+    fn a_game_cant_share_its_own_achievements() {
+        let file = serde_json::json!({ "achievements_of": "hopper-pc" });
+        let listing = serde_json::json!({ "id": "hopper-pc" });
+        assert_eq!(said(&achievement_items(&file, &listing)), ["err: \"achievements_of\" doesn't name another game"]);
+    }
+
+    fn hopper_lists() -> Value {
+        serde_json::json!([{ "id": "hopper-recomp", "name": "Hopper Recomp", "game": "Hopper", "source": "events", "achievements": 12 }])
+    }
+
+    #[test]
+    fn a_file_without_achievements_hears_of_the_same_games_list() {
+        let item = list_to_share(&serde_json::json!({ "game": "Hopper" }), &Value::Null, "", &hopper_lists()).unwrap();
+        assert_eq!(item.text, "Hopper Recomp has achievements for this game already: 12");
+        assert!(item.detail.contains("\"achievements_of\": \"hopper-recomp\""));
+    }
+
+    #[test]
+    fn a_file_with_achievements_isnt_told_of_others() {
+        let own = serde_json::json!({ "game": "Hopper", "achievements": one_achievement(1) });
+        let shared = serde_json::json!({ "game": "Hopper", "achievements_of": "hopper-recomp" });
+        assert!(list_to_share(&own, &Value::Null, "", &hopper_lists()).is_none());
+        assert!(list_to_share(&shared, &Value::Null, "", &hopper_lists()).is_none());
+    }
+
+    #[test]
+    fn a_game_with_a_list_on_the_website_isnt_told_of_others() {
+        let mut games = hopper_lists();
+        games.as_array_mut().unwrap().push(serde_json::json!({ "id": "hopper-pc", "game": "Hopper", "source": "events" }));
+        assert!(list_to_share(&serde_json::json!({}), &serde_json::json!({ "id": "hopper-pc", "game": "Hopper" }), "", &games).is_none());
+    }
+
+    #[test]
+    fn shared_achievements_name_their_game() {
+        let file = serde_json::json!({ "achievements_of": "hopper-recomp" });
+        assert_eq!(said(&achievement_items(&file, &Value::Null)), ["ok: Achievements: shared with hopper-recomp"]);
+    }
+
+    #[test]
+    fn shared_achievements_need_a_games_id() {
+        let file = serde_json::json!({ "achievements_of": "https://recomplauncher.com/game/hopper" });
+        assert_eq!(said(&achievement_items(&file, &Value::Null)), ["err: \"achievements_of\" doesn't name another game"]);
+    }
+
+    #[test]
+    fn shared_achievements_and_a_list_dont_go_together() {
+        let file = serde_json::json!({ "achievements_of": "hopper-recomp", "achievements": one_achievement(1) });
+        assert_eq!(said(&achievement_items(&file, &Value::Null)), ["err: \"achievements_of\" is beside lists of its own"]);
+    }
+
+    #[test]
+    fn a_game_of_a_pack_can_share_achievements() {
+        let file = serde_json::json!({ "games": [
+            { "id": "one", "name": "Hopper", "args": ["--one"], "achievements_of": "hopper-recomp" },
+            { "id": "two", "name": "Hopper 2", "args": ["--two"] },
+        ] });
+        assert_eq!(said(&achievement_items(&file, &Value::Null)), ["ok: Achievements for Hopper: shared with hopper-recomp"]);
     }
 
     #[test]

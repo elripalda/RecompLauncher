@@ -3898,6 +3898,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "이 게임의 포인트와 마스터도 함께 사라집니다. 되돌릴 수 없습니다.",
  "Close the game first, then reset.": "먼저 게임을 닫은 다음 초기화하세요.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "웹사이트에 연결할 수 없어 아무것도 초기화되지 않았습니다. 잠시 후 다시 시도하세요.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "초기화했지만 게임 자체의 도전 과제 파일을 찾지 못해 다음에 플레이할 때 이전 도전 과제가 다시 나타날 수 있습니다.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "초기화했지만 게임 자체의 도전 과제 파일을 옮기지 못해 게임에서는 아직 보입니다. 파일을 사용 중인 프로그램을 닫고 다시 초기화하세요.",
  "Achievements for {name} were reset.": "{name}의 도전 과제를 초기화했습니다.",
  "Calling Card": "콜링 카드",
@@ -4543,5 +4544,7 @@
  "Needs {need}": "{need} 필요",
  "{need} is recommended": "{need} 권장",
  "Can't check {need}": "{need} 확인 불가",
- "Meets {need}": "{need} 충족"
+ "Meets {need}": "{need} 충족",
+ "Shared with {name}: an unlock in one counts in both.": "{name}와(과) 공유: 한쪽에서 달성하면 양쪽 모두에 반영됩니다.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "이 타이틀에는 이미 업적 목록이 있습니다. 개발자가 지원을 추가하면 이 리컴프에서도 달성할 수 있습니다."
 }

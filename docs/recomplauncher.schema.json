@@ -841,9 +841,21 @@
           "leaderboards": {
             "$ref": "#/definitions/leaderboards",
             "description": "This game's own leaderboards, beside its achievements."
+          },
+          "achievements_of": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,100}$",
+            "description": "The id of another game on recomplauncher.com whose achievements and leaderboards this one shares, as in its link: recomplauncher.com/game/<id>. For recomps of the same game: an unlock in one counts in all of them, and results go on the same leaderboards with the recomp and version they were made in. This one has to send that game's event names and numbers. Name the game that has the list, not one that shares it. Not together with achievements or leaderboards."
           }
         },
         "dependencies": {
+          "achievements_of": {
+            "not": {
+              "required": [
+                "achievements"
+              ]
+            }
+          },
           "leaderboards": [
             "achievements"
           ]
@@ -1062,6 +1074,11 @@
       "$ref": "#/definitions/leaderboards",
       "description": "Your game's own leaderboards, for a score or a time, live with the release they ship in. They need achievements in the same place. Only what a leaderboard is: players' results and ranks are never in the file. See Achievements in docs/DEVELOPERS.md."
     },
+    "achievements_of": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,100}$",
+      "description": "The id of another game on recomplauncher.com whose achievements and leaderboards your game shares, as in its link: recomplauncher.com/game/<id>. For recomps of the same game: an unlock in one counts in all of them, and results go on the same leaderboards with the recomp and version they were made in. Your game has to send that game's event names and numbers. Name the game that has the list, not one that shares it. Not together with achievements or leaderboards."
+    },
     "retroachievements": {
       "type": "boolean",
       "description": "The game signs in to RetroAchievements itself, in casual mode, through the RetroAchievements part of the Recomp Achievements library (github.com/elripalda/RecompAchievements). Its page on recomplauncher.com then shows a small \"Works with RetroAchievements (casual)\" note. Only set it when the release really does this. RetroAchievements progress is never shown in RecompLauncher.",
@@ -1069,6 +1086,13 @@
     }
   },
   "dependencies": {
+    "achievements_of": {
+      "not": {
+        "required": [
+          "achievements"
+        ]
+      }
+    },
     "leaderboards": [
       "achievements"
     ]

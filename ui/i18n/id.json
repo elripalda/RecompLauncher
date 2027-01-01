@@ -3898,6 +3898,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "Poin dan Mastered-mu untuk game ini juga hilang. Ini tidak bisa dibatalkan.",
  "Close the game first, then reset.": "Tutup game dulu, lalu atur ulang.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Situs tidak bisa dihubungi, jadi tidak ada yang diatur ulang. Coba lagi sebentar lagi.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Sudah diatur ulang, tapi file pencapaian milik game tidak ditemukan, jadi pencapaian lama mungkin muncul lagi saat kamu bermain berikutnya.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Sudah diatur ulang, tapi file pencapaian milik game tidak bisa dipindahkan, jadi game masih menampilkannya. Tutup yang sedang memakainya lalu atur ulang lagi.",
  "Achievements for {name} were reset.": "Pencapaian untuk {name} sudah diatur ulang.",
  "Calling Card": "Kartu Nama",
@@ -4543,5 +4544,7 @@
  "Needs {need}": "Perlu {need}",
  "{need} is recommended": "{need} disarankan",
  "Can't check {need}": "Tidak dapat memeriksa {need}",
- "Meets {need}": "Memenuhi {need}"
+ "Meets {need}": "Memenuhi {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Dibagi dengan {name}: yang terbuka di satu versi dihitung di keduanya.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Sudah ada daftar pencapaian untuk judul ini. Pengembang dapat menambahkan dukungan agar pencapaian itu bisa dibuka dengan recomp ini."
 }

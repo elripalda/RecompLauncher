@@ -352,10 +352,11 @@ pub fn open(app: &AppHandle, st: &App, id: &str) -> Res<()> {
     let pkg = package_of(st, id)?;
     // Recomp Achievements: the game's channel, passed in the intent that opens it (a game that's
     // still running and connected keeps the one it has).
-    let session = crate::ach::channel_of(id).or_else(|| ach_start(app, st, id));
+    let ach_id = crate::shared_achievements(st, id).unwrap_or_else(|| id.to_string());
+    let session = crate::ach::channel_of(&ach_id, id).or_else(|| ach_start(app, st, id, &ach_id));
     if let Err(e) = call::<Value>("open", json!({ "pkg": pkg, "session": session })) {
-        if session.is_some() && crate::ach::channel_of(id).is_none() {
-            crate::ach::abort(app, id);
+        if session.is_some() && crate::ach::channel_of(&ach_id, id).is_none() {
+            crate::ach::abort(app, &ach_id);
         }
         return Err(e);
     }
@@ -375,12 +376,12 @@ pub fn open(app: &AppHandle, st: &App, id: &str) -> Res<()> {
 }
 
 /// A new achievements session for the game, as on a PC (`ach::start`), or None when they're off
-/// for this account.
-fn ach_start(app: &AppHandle, st: &App, id: &str) -> Option<String> {
+/// for this account. `ach_id` is the id its achievements go by.
+fn ach_start(app: &AppHandle, st: &App, id: &str, ach_id: &str) -> Option<String> {
     let g = st.lib.lock().unwrap().installed.get(id).cloned()?;
     let cat = list_on_disk(st);
     let origin = catalog::app(&cat, id).map(|e| str_of(e, "origin").to_string()).unwrap_or_default();
-    crate::ach::start(app, crate::ach::Start { id, play_id: id, name: &g.name, version: &g.tag, install: &g.path, origin: &origin, prof: None, catalog_folder: None, title: None, roots: vec![] })
+    crate::ach::start(app, crate::ach::Start { id: ach_id, recomp: id, play_id: id, name: &g.name, version: &g.tag, install: &g.path, origin: &origin, prof: None, catalog_folder: None, title: None, roots: vec![] })
 }
 
 /// Whether the launcher may install apps; with `ask`, Android's page to allow it opens when not.

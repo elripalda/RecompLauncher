@@ -1246,6 +1246,7 @@ body.light .tv-ach-ok{color:#8a6400}
 .tv-ach-board li span{color:var(--tvdim,#8f9cb0);font-weight:800;text-align:center}
 .tv-ach-board li b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tv-ach-board li em{font-style:normal;font-weight:700}
+.tv-ach-board li small{grid-column:2/-1;margin-top:-10px;color:var(--tvdim,#8f9cb0);font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tv-ach-board li.you{background:rgba(52,242,232,.1);border-radius:10px}
 .tv-ach-board .none{margin:0;font-size:18px;color:var(--tvdim,#8f9cb0)}
 body.light .tv-ach-banner.gold,body.light .tv-ach-row .ty.win{color:#8a6400}body.light .tv-ach-banner.silver{color:#4b5563}body.light .tv-ach-banner.gold svg{fill:#c99a2e}body.light .tv-ach-banner.silver svg{fill:#8d99aa}

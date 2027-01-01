@@ -42,6 +42,10 @@ pub struct Game {
     /// first entry of the group, which has none itself. Only from the developer's file.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub edition_of: String,
+    /// The game whose achievements and leaderboards this one shares, as `Profile::achievements_of`.
+    /// Only from the developer's file.
+    #[serde(default, deserialize_with = "crate::profile::text_lenient", skip_serializing_if = "String::is_empty")]
+    pub achievements_of: String,
     /// What Play opens for this game, as `start.opens`. Only from the developer's file.
     #[serde(default, deserialize_with = "crate::profile::opens_lenient", skip_serializing_if = "Option::is_none")]
     pub opens: Option<crate::profile::Opens>,
@@ -274,8 +278,11 @@ pub fn of(own: Option<&Value>, entry: &Value) -> Vec<Game> {
     let mut cat = entry.get("games").map(parse).unwrap_or_default();
     let mut mine = own.map(parse).unwrap_or_default();
     if mine.is_empty() {
-        // Editions come only from the developer's file.
-        cat.iter_mut().for_each(|g| g.edition_of.clear());
+        // Editions and shared achievements come only from the developer's file.
+        for g in &mut cat {
+            g.edition_of.clear();
+            g.achievements_of.clear();
+        }
         return cat;
     }
     // (Before the catalog's consoles come in: an edition's console is the developer's.)
@@ -912,6 +919,19 @@ mod tests {
 
     /// The four shapes a list takes: one game, a pack, one game in editions, a pack with a game in
     /// editions. Only the third is one game.
+    #[test]
+    fn a_wrong_achievements_of_keeps_the_game() {
+        let list = parse(&json!([{ "id": "one", "name": "One", "achievements_of": 7 }, { "id": "two", "name": "Two", "achievements_of": "two-recomp" }]));
+        let said: Vec<&str> = list.iter().map(|g| g.achievements_of.as_str()).collect();
+        assert_eq!(said, ["", "two-recomp"]);
+    }
+
+    #[test]
+    fn whose_achievements_a_game_shares_never_comes_from_the_catalog() {
+        let entry = json!({ "games": [{ "id": "one", "name": "One", "achievements_of": "x" }, { "id": "two", "name": "Two" }] });
+        assert!(of(None, &entry).iter().all(|g| g.achievements_of.is_empty()));
+    }
+
     #[test]
     fn a_list_is_one_game_only_when_every_entry_is_an_edition_of_it() {
         let list = |v: Value| of(Some(&v), &Value::Null);

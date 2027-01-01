@@ -21,7 +21,8 @@ function pages(d) {
     ${line(ach, 'isBonus')}
     ${fn(ach, 'partsOf')}
     ${ach.includes('function standing(') ? fn(ach, 'standing') : 'const standing = undefined;'}
-    const window = { achTV: { A, game: () => d, partsOf, standing, isBonus, rarityOf: () => '' } };
+    ${fn(ach, 'sharedLine')}
+    const window = { achTV: { A, game: () => d, partsOf, standing, sharedLine, isBonus, rarityOf: () => '' } };
     ${line(tv, 'achBar')}
     ${fn(tv, 'achGameTV')}
     const achAT = () => window.achTV;

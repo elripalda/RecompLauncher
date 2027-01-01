@@ -3898,6 +3898,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "Deine Punkte und Gemeistert für dieses Spiel gehen ebenfalls. Das kann nicht rückgängig gemacht werden.",
  "Close the game first, then reset.": "Schließe zuerst das Spiel und setze dann zurück.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Die Website war nicht erreichbar, daher wurde nichts zurückgesetzt. Versuche es gleich noch einmal.",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "Zurückgesetzt, aber die eigene Erfolgsdatei des Spiels wurde nicht gefunden, daher können alte Erfolge beim nächsten Spielen zurückkommen.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Zurückgesetzt, aber die eigene Erfolgsdatei des Spiels konnte nicht verschoben werden, daher zeigt das Spiel sie noch. Schließe, was sie verwendet, und setze erneut zurück.",
  "Achievements for {name} were reset.": "Die Erfolge für {name} wurden zurückgesetzt.",
  "Calling Card": "Visitenkarte",
@@ -4543,5 +4544,7 @@
  "Needs {need}": "Benötigt {need}",
  "{need} is recommended": "{need} empfohlen",
  "Can't check {need}": "{need} nicht prüfbar",
- "Meets {need}": "Erfüllt {need}"
+ "Meets {need}": "Erfüllt {need}",
+ "Shared with {name}: an unlock in one counts in both.": "Geteilt mit {name}: Was du in einem freischaltest, zählt in beiden.",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "Für diesen Titel gibt es bereits eine Erfolgsliste. Der Entwickler kann Unterstützung hinzufügen, damit sie sich mit diesem Recomp freischalten lassen."
 }

@@ -25,12 +25,12 @@ test('a connection without the key is closed before anything it sends is read', 
 });
 
 test('a phone session ends when its game disconnects, or if it never connects', () => {
-  assert.match(ach, /if live\(\|m\| m\.get\(&game\)\.is_some_and\(\|l\| l\.ever && !l\.connected\)\) \{\r?\n\s*end\(&app, &game\);/);
+  assert.match(ach, /live\(\|m\| m\.get\(&game\)\.filter\(\|l\| l\.ever && !l\.connected\)[^\n]*\{\r?\n\s*end\(&app, &game, &channel\);/);
   assert.match(ach, /l\.session == sid && !l\.ever[^]*?abort\(&a, &game\)/);
 });
 
 test('opening a game passes its channel, and a running game keeps the one it has', () => {
-  assert.match(android, /let session = crate::ach::channel_of\(id\)\.or_else\(\|\| ach_start\(app, st, id\)\);/);
+  assert.match(android, /let session = crate::ach::channel_of\(&ach_id, id\)\.or_else\(\|\| ach_start\(app, st, id, &ach_id\)\);/);
   assert.match(android, /call::<Value>\("open", json!\(\{ "pkg": pkg, "session": session \}\)\)/);
   assert.match(plugin, /args\.session\?\.let \{ i\.putExtra\("RL_SESSION", it\) \}/);
   assert.match(plugin, /i\.putExtra\("RECOMPLAUNCHER", "1"\)/);

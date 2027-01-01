@@ -3899,6 +3899,7 @@
  "Your points and Mastered for this game go too. This can't be undone.": "你在這款遊戲的點數和精通也會一併移除。此操作無法復原。",
  "Close the game first, then reset.": "請先關閉遊戲，再重設。",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "無法連線到網站，所以沒有重設任何內容。請稍後再試。",
+ "Reset done, but the game's own achievement file couldn't be found, so old achievements may come back the next time you play.": "已重設，但找不到遊戲本身的成就檔案，所以下次遊玩時舊成就可能會重新出現。",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "已重設，但無法移動遊戲本身的成就檔案，所以遊戲中仍會顯示。請關閉正在使用它的程式後再重設一次。",
  "Achievements for {name} were reset.": "{name} 的成就已重設。",
  "Calling Card": "名片",
@@ -4543,5 +4544,7 @@
  "Needs {need}": "需要 {need}",
  "{need} is recommended": "建議 {need}",
  "Can't check {need}": "無法檢查 {need}",
- "Meets {need}": "符合 {need}"
+ "Meets {need}": "符合 {need}",
+ "Shared with {name}: an unlock in one counts in both.": "與 {name} 共用：在其中一個解鎖，兩個都算。",
+ "There is an existing list of achievements for this title. The developer may add support so they can be unlocked with this recomp.": "這款遊戲已有現成的成就清單。開發者可能會加入支援，以便在此重編譯版中解鎖。"
 }
