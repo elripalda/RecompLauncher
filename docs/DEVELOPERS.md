@@ -1139,8 +1139,9 @@ than 0.95 Beta 2 show each edition as a game of its own.
 
 ### `player_games`: files the player adds
 
-For a program that plays files of the player's own, like an emulator. The player adds their files with
-Add Games on its page, and each one becomes a game with its own tile, play time and saves. Your program keeps its own tile
+For a program that plays files of the player's own, like an emulator. Add Games on its page lists the
+games in the player's ROM folders that your program opens. The player ticks the ones they want, or picks a
+file by hand, and each one becomes a game with its own tile, play time and saves. Your program keeps its own tile
 beside them. The launcher never moves, copies or deletes the player's files.
 
 ```json
@@ -1155,6 +1156,8 @@ beside them. The launcher never moves, copies or deletes the player's files.
 - `types`: the file types your program opens. For games that are a folder, give the whole name of the
   file inside that starts one: `["iso", "eboot.bin"]` takes every `.iso` and only the `.bin` files called
   `eboot.bin`, in any letter case. Such a game goes by its folder, and `{game}` is still the file.
+  A game on several discs is one game in the list, and `{game}` is its first disc: your program should
+  ask for the next one itself. With `m3u` in `types` it gets the list of discs when the player has one.
 - `args`: added after `start.args` when one of these games is played. One of them has to hold
   `{game}`, the player's file, or `{game_id}`, for a program that starts its installed games by their
   ID: `["--run", "{game_id}"]`. When your program is opened by itself, none of them are added.
@@ -1163,6 +1166,9 @@ beside them. The launcher never moves, copies or deletes the player's files.
 - `saves`: where each game keeps its own saves, as [`saves`](#saves) but with `{game_id}` in the path.
   A slash at the end means the same there. Without `saves` here, the games share your program's
   `saves`.
+
+A plugin that brings your program can say which consoles it plays
+([`consoles`](PLUGINS.md#a-program-your-plugin-brings)), and the list then has only the games for these.
 
 `{game_id}` is 1 to 16 of `a-z` and `0-9`: the ID on the disc or cartridge when the launcher can read
 it, else one made from the file's name. It's the same on every PC and when the player adds the game

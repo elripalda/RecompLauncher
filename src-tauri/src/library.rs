@@ -637,6 +637,9 @@ pub struct Library {
     /// What the last ROM scan found.
     #[serde(default)]
     pub roms: Vec<crate::roms::RomFile>,
+    /// What it found besides, for Add Games alone: files only a program of the player's opens.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_files: Vec<crate::roms::RomFile>,
     /// Catalog ids already seen, so a new recomp can be told apart.
     #[serde(default)]
     pub seen_apps: Vec<String>,

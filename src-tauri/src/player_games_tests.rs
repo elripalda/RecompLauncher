@@ -232,29 +232,115 @@ async fn a_problem_report_about_an_added_game_doesnt_name_the_players_file() {
     assert!(!sent.contains("one.iso"), "{sent}");
 }
 
-#[test]
-fn a_folder_gives_the_files_the_program_opens_by_name() {
-    let (st, d) = launcher("look");
-    std::fs::create_dir_all(d.join("more")).unwrap();
-    std::fs::write(d.join("more/five.iso"), "five").unwrap();
-    let found = look_for_games(&st, "emu", d.clone()).unwrap();
-    let _ = std::fs::remove_dir_all(&d);
-    assert_eq!(found.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["five", "one", "two"]);
+/// The launcher with more files beside the two, all in the player's ROM folder and looked through.
+fn scanned(name: &str, files: &[&str]) -> (App, PathBuf) {
+    let (st, d) = launcher(name);
+    for file in files {
+        std::fs::create_dir_all(d.join(file).parent().unwrap()).unwrap();
+        std::fs::write(d.join(file), file).unwrap();
+    }
+    st.lib.lock().unwrap().settings.rom_dirs = vec![d.clone()];
+    scan_folders(&st);
+    (st, d)
+}
+
+fn names(list: &[FoundGame]) -> Vec<&str> {
+    list.iter().map(|x| x.name.as_str()).collect()
 }
 
 #[test]
-fn a_game_thats_in_the_library_is_marked_in_the_folders_list() {
-    let (st, d) = launcher("look-have");
-    add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap();
-    let found = look_for_games(&st, "emu", d.clone()).unwrap();
+fn the_players_rom_folders_give_the_games_by_name() {
+    let (st, d) = scanned("look", &["more/five.iso"]);
+    let list = look_for_games(&st, "emu", None).unwrap();
     let _ = std::fs::remove_dir_all(&d);
-    assert_eq!(found.iter().map(|x| x.have).collect::<Vec<_>>(), [true, false]);
+    assert_eq!(names(&list), ["five", "one", "two"]);
+}
+
+#[test]
+fn a_game_of_an_unknown_console_comes_last() {
+    let (st, d) = scanned("look-unknown", &["psp/zebra.iso"]);
+    let list = look_for_games(&st, "emu", None).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(names(&list), ["zebra", "one", "two"]);
+}
+
+#[test]
+fn the_plugin_says_which_consoles_games_are_listed() {
+    let (st, d) = scanned("look-consoles", &["psp/koi.iso", "ps2/marble.iso"]);
+    let by = plugin_games::AddedBy { consoles: vec!["psp".into()], ..Default::default() };
+    st.lib.lock().unwrap().installed.get_mut("emu").unwrap().added_by = Some(by);
+    let list = look_for_games(&st, "emu", None).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(names(&list), ["koi", "one", "two"]);
+}
+
+#[test]
+fn a_game_thats_in_the_library_is_marked_in_the_list() {
+    let (st, d) = scanned("look-have", &[]);
+    add_player_games(&st, "emu", &[picked(d.join("one.iso"))]).unwrap();
+    let list = look_for_games(&st, "emu", None).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(list.iter().map(|x| x.have).collect::<Vec<_>>(), [true, false]);
+}
+
+#[test]
+fn a_game_on_several_discs_is_one_tile_without_the_discs_number() {
+    let (st, d) = scanned("look-discs", &["koi (Disc 1).iso", "koi (Disc 2).iso"]);
+    let list = look_for_games(&st, "emu", None).unwrap();
+    let koi = &list[0];
+    add_player_games(&st, "emu", &[PickedGame { file: koi.file.clone(), name: koi.name.clone() }]).unwrap();
+    let again = look_for_games(&st, "emu", None).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(names(&list), ["koi", "one", "two"]);
+    assert_eq!((added(&st)[0].name.as_str(), added(&st)[0].file.clone()), ("koi", d.join("koi (Disc 1).iso")));
+    assert!(again[0].have);
+}
+
+#[test]
+fn disc_2_picked_by_hand_is_disc_2() {
+    let (st, d) = scanned("pick-disc", &["koi (Disc 1).iso", "koi (Disc 2).iso"]);
+    let list = look_for_games(&st, "emu", Some(d.join("koi (Disc 2).iso"))).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!((names(&list), list[0].file.clone()), (vec!["koi (Disc 2)"], d.join("koi (Disc 2).iso")));
+}
+
+/// A store game with the fields every entry in the catalog has.
+fn store_game() -> Value {
+    json!({
+        "id": "one-recomp", "name": "One Recomp", "game": "one", "origin": "", "order": 10, "genre": "other",
+        "repo": "someone/one-recomp", "author": "someone", "dev": "someone", "credits": "", "license": "MIT",
+        "version": "1.0.0", "tag": "v1.0.0", "released": "2026-12-01", "released_at": "2026-12-01T10:00:00Z",
+        "added": "2026-11-10T23:41:07Z", "first": "2026-11-09", "releases": 3, "size": "20 MB",
+        "blurb": "One on PC", "description": "", "needs": "Your own copy of One", "features": [], "tags": [], "media": [],
+        "support": { "sdk": "none" }, "downloads": 1, "stars": 1, "issues": 0, "icon": "", "cover": "", "hero": "", "logo": "",
+        "systems": ["windows"], "assets": { "windows": "one-*.zip" },
+    })
+}
+
+#[test]
+fn a_recomp_never_gets_a_file_that_only_add_games_lists() {
+    let (st, d) = scanned("recomps", &[]);
+    let found = scan_folders(&st);
+    let _ = std::fs::remove_dir_all(&d);
+    let l = st.lib.lock().unwrap();
+    assert_eq!((found.len(), l.roms.len(), l.other_files.len()), (0, 0, 2));
+    let cat = json!({ "apps": [store_game()] });
+    let any = |_: &Value, _: &roms::RomFile| true;
+    assert!(roms::match_catalog(&cat, &l.roms, &any).is_empty());
+    // It would be taken for that game's copy otherwise.
+    assert!(!roms::match_catalog(&cat, &l.other_files, &any).is_empty());
+}
+
+#[test]
+fn a_library_from_before_the_second_list_still_opens() {
+    let old: Library = serde_json::from_value(json!({ "roms": [] })).unwrap();
+    assert!(old.other_files.is_empty());
 }
 
 #[test]
 fn looking_at_one_file_the_program_cant_open_says_so() {
     let (st, d) = launcher("look-type");
-    let said = why(look_for_games(&st, "emu", d.join("notes.txt")));
+    let said = why(look_for_games(&st, "emu", Some(d.join("notes.txt"))));
     let _ = std::fs::remove_dir_all(&d);
     assert_eq!(said, "Emu can't open this kind of file: notes.txt");
 }

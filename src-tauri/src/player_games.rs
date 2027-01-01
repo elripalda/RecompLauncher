@@ -5,8 +5,10 @@
 
 use crate::games::{id_ok, Game};
 use crate::library::same_path;
+use crate::roms::{self, RomFile};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Stands for a game's id, so each game can have a save place of its own.
@@ -42,9 +44,16 @@ impl Takes {
         self.types.iter().any(|t| t.contains('.') && name.eq_ignore_ascii_case(t))
     }
 
+    /// The file in an extracted game's folder that starts it: the other way round from `place`.
+    fn program_in(&self, folder: &Path) -> Option<PathBuf> {
+        let inside = |name: &String| ["", "USRDIR/", "PS3_GAME/USRDIR/"].map(|at| format!("{at}{name}"));
+        let names = self.types.iter().filter(|t| t.contains('.')).flat_map(inside);
+        names.filter_map(|at| roms::game_path(folder, &at)).find(|file| file.is_file())
+    }
+
     /// What a game goes by: its file, or its folder when the file is called the same in every game.
     pub fn place(&self, file: &Path) -> PathBuf {
-        let folder = Some(file).filter(|f| self.names(f)).and_then(crate::roms::game_folder);
+        let folder = Some(file).filter(|f| self.names(f)).and_then(roms::game_folder);
         folder.unwrap_or_else(|| file.to_path_buf())
     }
 
@@ -141,18 +150,19 @@ pub fn name_of(place: &Path) -> String {
 /// The game and console at a game's place (Takes::place), as far as its files say. The game is
 /// called like its file or folder otherwise.
 pub fn known_as(place: &Path, file: &Path) -> (String, String) {
-    let folder = place.is_dir();
     // The scan passes over small disc images, which are rarely games. The player picked this one.
     let size = std::fs::metadata(place).map(|m| m.len()).unwrap_or(0).max(PAST_SCAN_MINIMUM);
     // Some program files say the console of the folder they're in, others (a .bin) look like a disc.
-    let by_program = || crate::roms::identify(file, size).filter(|f| f.path == place);
-    let found = if folder { crate::roms::identify_extracted(place).or_else(by_program) } else { crate::roms::identify(place, size) };
-    let title = found.as_ref().map(|f| f.title.clone()).filter(|t| !t.trim().is_empty());
-    // A folder's name has no type to leave out: "Game 1.5".
-    let stem = if folder { name_of(place) } else { place.file_stem().unwrap_or_default().to_string_lossy().to_string() };
-    // "playstation" is either of two consoles: then none is named.
-    let console = found.map(|f| f.system).filter(|s| s != "playstation").unwrap_or_default();
-    (title.unwrap_or(stem), console)
+    let by_program = || roms::identify(file, size).filter(|f| f.path == place);
+    let found = if place.is_dir() { roms::identify_extracted(place).or_else(by_program) } else { roms::identify(place, size) };
+    called(&found.unwrap_or_else(|| roms::by_name_only(place, size)))
+}
+
+/// What the window says of a found game: its name, and its console when that's one console
+/// ("playstation" is either of two).
+fn called(rom: &RomFile) -> (String, String) {
+    let title = if rom.title.trim().is_empty() { roms::by_name_only(&rom.path, 0).title } else { rom.title.clone() };
+    (title, crate::consoles::console(&rom.system).map(|c| c.id.to_string()).unwrap_or_default())
 }
 
 /// Where a file really is, for one that's a link to another. The path as it is when it isn't there.
@@ -160,37 +170,144 @@ pub fn real_file(file: &Path) -> PathBuf {
     std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf())
 }
 
-/// The files of a folder, and of those in it, that the program opens. Hidden folders are left out,
-/// and so are those in it that can't be read: a drive has some of the system's own. The program files
-/// of an update or DLC kept beside its game are left out too.
-pub fn files_in(folder: &Path, takes: &Takes) -> std::io::Result<Vec<PathBuf>> {
-    std::fs::read_dir(folder)?;
-    let mut out = vec![];
-    let mut been = std::collections::HashSet::new();
-    let mut pending = vec![folder.to_path_buf()];
-    let game = |file: &Path| takes.opens(file) && !(takes.names(file) && crate::roms::is_update(&takes.place(file)));
-    while let Some(dir) = pending.pop() {
-        // A link back up would go round forever.
-        if !been.insert(real_file(&dir)) {
+/// A game for the window's list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listed {
+    /// What the program gets: disc 1 of a game on several.
+    pub file: PathBuf,
+    pub name: String,
+    /// "" when nothing says.
+    pub console: String,
+    /// What its discs are called, in order. Empty for a game on one disc.
+    pub discs: Vec<String>,
+}
+
+/// One file the player picked.
+pub fn picked(takes: &Takes, file: PathBuf) -> Listed {
+    let (name, console) = known_as(&takes.place(&file), &file);
+    Listed { file, name, console, discs: vec![] }
+}
+
+/// The games in the player's ROM folders that the program opens, from the last scan. A game on several
+/// discs is there once. `consoles`: the ones it plays, empty when that isn't known. `others`: the
+/// second list of roms::scan_for.
+pub fn in_folders(takes: &Takes, consoles: &[String], found: &[RomFile], others: &[RomFile]) -> Vec<Listed> {
+    // A recomp of an arcade game takes any file, so `fits` says yes to every console for "arcade".
+    let not_arcade = |rom: &RomFile, c: &str| c == "arcade" && !matches!(rom.system.as_str(), "" | "arcade");
+    let plays = |rom: &&RomFile| consoles.is_empty() || consoles.iter().any(|c| roms::fits(rom, c) && !not_arcade(rom, c));
+    // Each program has its own place for a file: one knows "eboot.bin" by its folder, another opens any .bin.
+    let here = |rom: &RomFile| roms::by_name_only(&takes.place(&rom.path), rom.size);
+    let others: Vec<RomFile> = others.iter().filter(|rom| takes.opens(&rom.path)).map(here).collect();
+    // The program opens its type, so one that doesn't say its console is shown.
+    let others = others.iter().filter(|rom| rom.system.is_empty() || plays(rom));
+    let mut been = HashSet::new();
+    let games = found.iter().filter(plays).chain(others).flat_map(|rom| listed(takes, rom));
+    join_discs(takes, games.filter(|g| been.insert(real_file(&g.file))).collect())
+}
+
+/// What the program opens of one found game. More than one only for an .m3u it can't open itself.
+fn listed(takes: &Takes, rom: &RomFile) -> Vec<Listed> {
+    let (name, console) = called(rom);
+    if rom.path.is_dir() {
+        // An update kept beside its game has a program file too.
+        let file = takes.program_in(&rom.path).filter(|_| !roms::is_update(&rom.path));
+        return file.map(|file| Listed { file, name, console, discs: vec![] }).into_iter().collect();
+    }
+    let files = roms::opened_of(&rom.path, &|file| takes.opens(file));
+    let one = files.len() == 1;
+    let name_of_one = |file: &Path| if one { name.clone() } else { roms::by_name_only(file, 0).title };
+    files.into_iter().map(|file| Listed { name: name_of_one(&file), console: console.clone(), discs: listed_discs(&file), file }).collect()
+}
+
+/// The discs an .m3u lists, when there are several.
+fn listed_discs(file: &Path) -> Vec<String> {
+    let is_list = file.extension().is_some_and(|e| e.eq_ignore_ascii_case("m3u"));
+    let discs = if is_list { roms::listed_in(file) } else { vec![] };
+    if discs.len() > 1 { discs.iter().map(|d| name_of(d)).collect() } else { vec![] }
+}
+
+/// What the discs of a game have in common: the folder, the game, the console.
+type Set = (PathBuf, String, String);
+
+/// One disc of a game on several.
+struct Disc {
+    number: u32,
+    set: Set,
+    /// The game's name, without the disc's number.
+    game: String,
+    /// What this disc is called.
+    called: String,
+}
+
+/// Puts the discs of a game together as its disc 1: the program asks for the next one itself. Files
+/// that aren't clearly one set stay as they are.
+fn join_discs(takes: &Takes, games: Vec<Listed>) -> Vec<Listed> {
+    let discs = discs_of(takes, &games);
+    let mut sets: BTreeMap<&Set, Vec<(&Disc, usize)>> = BTreeMap::new();
+    for (i, disc) in discs.iter().enumerate() {
+        let Some(disc) = disc else { continue };
+        sets.entry(&disc.set).or_default().push((disc, i));
+    }
+    let mut out: Vec<Option<Listed>> = games.into_iter().map(Some).collect();
+    for mut set in sets.into_values() {
+        set.sort_by_key(|(disc, _)| disc.number);
+        // Two files with one number are two copies, and without disc 1 there's nothing to start with.
+        let each_once = set.windows(2).all(|two| two[0].0.number < two[1].0.number);
+        if set.len() < 2 || !each_once || set[0].0.number != 1 {
             continue;
         }
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
-        for path in entries.flatten().map(|e| e.path()) {
-            let hidden = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
-            if path.is_dir() && !hidden {
-                pending.push(path);
-            } else if path.is_file() && !hidden && game(&path) && been.insert(real_file(&path)) {
-                out.push(path);
-            }
+        for (_, later) in &set[1..] {
+            out[*later] = None;
         }
+        let (first, at) = set[0];
+        let Some(game) = &mut out[at] else { continue };
+        game.name = first.game.clone();
+        game.discs = set.iter().map(|(disc, _)| disc.called.clone()).collect();
     }
-    Ok(out)
+    out.into_iter().flatten().collect()
+}
+
+/// Which disc each of these is, if one: as its name says, else as the disc itself does (Xbox 360 and
+/// GameCube). Reading a disc takes a moment, so it's left out for the only such file of its folder.
+fn discs_of(takes: &Takes, games: &[Listed]) -> Vec<Option<Disc>> {
+    let places: Vec<PathBuf> = games.iter().map(|g| takes.place(&g.file)).collect();
+    let named: Vec<Option<Disc>> = games.iter().zip(&places).map(|(g, place)| disc_by_name(place, &g.console)).collect();
+    let asks = |i: &usize| named[*i].is_none() && roms::DISC_NUMBERED.contains(&games[*i].console.as_str());
+    let folder = |i: usize| (places[i].parent(), games[i].console.as_str());
+    let mut beside: HashMap<_, usize> = HashMap::new();
+    (0..games.len()).filter(asks).for_each(|i| *beside.entry(folder(i)).or_default() += 1);
+    let read = |i: usize| if asks(&i) && beside[&folder(i)] > 1 { disc_by_itself(&places[i], &games[i]) } else { None };
+    let read: Vec<Option<Disc>> = (0..games.len()).map(read).collect();
+    named.into_iter().zip(read).map(|(named, read)| named.or(read)).collect()
+}
+
+/// "Game (Disc 1).iso", or a folder for each disc: "Game (Disc 1)/game.cue".
+fn disc_by_name(place: &Path, console: &str) -> Option<Disc> {
+    let folder = place.parent()?;
+    let (file, above) = (roms::by_name_only(place, 0).title, name_of(folder));
+    let (in_file, in_folder) = (roms::disc_in_name(&file), roms::disc_in_name(&above));
+    let number = in_file.as_ref().or(in_folder.as_ref())?.0;
+    let called = if in_file.is_some() { name_of(place) } else { format!("{above}/{}", name_of(place)) };
+    // "Disc 1.iso" is called like its folder, and "Game/Disc 1/game.iso" like the one above that.
+    let by_file = in_file.as_ref().map(|(_, rest)| rest.clone());
+    let above = in_folder.map_or(above, |(_, rest)| rest);
+    let names = [by_file, Some(above.clone()), folder.parent().map(name_of)];
+    let game = names.into_iter().flatten().find(|name| !name.is_empty())?;
+    // "Game (Disc 1)" says enough, whatever the file in it is called. "Disc 1" alone can hold any game.
+    let by_folder = in_file.is_none() && !above.is_empty();
+    let file = if by_folder { String::new() } else { in_file.map_or(file, |(_, rest)| rest).to_lowercase() };
+    Some(Disc { number, set: (folder.with_file_name(above), file, console.into()), game, called })
+}
+
+fn disc_by_itself(place: &Path, game: &Listed) -> Option<Disc> {
+    let (id, number) = roms::set_disc(place, |_| true)?;
+    Some(Disc { number, set: (place.parent()?.into(), id, game.console.clone()), game: game.name.clone(), called: name_of(place) })
 }
 
 /// The ID on the disc or cartridge as a game's id. The same on every PC and after adding the game
 /// again, so its saves and play time are found.
 fn disc_id(file: &Path) -> Option<String> {
-    let mut id = crate::roms::id_key(&crate::roms::copy_id(file)?).to_ascii_lowercase();
+    let mut id = roms::id_key(&roms::copy_id(file)?).to_ascii_lowercase();
     id.truncate(16);
     Some(id).filter(|id| id_ok(id))
 }
@@ -475,20 +592,200 @@ mod tests {
         assert!(!added);
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_folder_with_a_file_and_a_link_to_it_has_one_game() {
-        let d = folder("link-in");
-        std::fs::write(d.join("one.iso"), b"nothing").unwrap();
-        std::os::unix::fs::symlink(d.join("one.iso"), d.join("alias.iso")).unwrap();
-        let found = files_in(&d, &takes()).unwrap();
+    /// What the window lists for a program after a scan of this folder, which goes away with it.
+    fn scanned(d: PathBuf, takes: &Takes, consoles: &[&str]) -> Vec<Listed> {
+        let (found, others) = roms::scan_for(std::slice::from_ref(&d), &|file| takes.opens(file));
+        let consoles: Vec<String> = consoles.iter().map(|c| c.to_string()).collect();
+        let list = in_folders(takes, &consoles, &found, &others);
         let _ = std::fs::remove_dir_all(&d);
-        assert_eq!(found.len(), 1);
+        list
+    }
+
+    /// A folder with files that say nothing.
+    fn with_files(name: &str, files: &[&str]) -> PathBuf {
+        let d = folder(name);
+        for file in files {
+            std::fs::create_dir_all(d.join(file).parent().unwrap()).unwrap();
+            std::fs::write(d.join(file), b"nothing").unwrap();
+        }
+        d
+    }
+
+    fn names(list: &[Listed]) -> Vec<&str> {
+        let mut names: Vec<&str> = list.iter().map(|g| g.name.as_str()).collect();
+        names.sort_unstable();
+        names
     }
 
     #[test]
-    fn a_folder_that_cant_be_read_says_so() {
-        assert!(files_in(Path::new("/not/here"), &takes()).is_err());
+    fn a_game_on_several_discs_is_one_game_that_starts_with_disc_1() {
+        let d = with_files("set", &["Koi Pond (Disc 2).iso", "Koi Pond (Disc 1).iso", "Koi Pond (Disc 3).iso"]);
+        let list = scanned(d.clone(), &takes(), &[]);
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0].name.as_str(), &list[0].file), ("Koi Pond", &d.join("Koi Pond (Disc 1).iso")));
+        assert_eq!(list[0].discs, ["Koi Pond (Disc 1).iso", "Koi Pond (Disc 2).iso", "Koi Pond (Disc 3).iso"]);
+    }
+
+    #[test]
+    fn without_disc_1_each_disc_is_a_game_with_its_own_name() {
+        let list = scanned(with_files("no-first", &["Koi Pond (Disc 2).iso", "Koi Pond (Disc 3).iso"]), &takes(), &[]);
+        assert_eq!(names(&list), ["Koi Pond (Disc 2)", "Koi Pond (Disc 3)"]);
+    }
+
+    #[test]
+    fn two_files_of_one_disc_number_join_nothing() {
+        let list = scanned(with_files("twice", &["Koi Pond (Disc 1).iso", "Koi Pond [Disk 1].iso", "Koi Pond (Disc 2).iso"]), &takes(), &[]);
+        assert_eq!(names(&list), ["Koi Pond (Disc 1)", "Koi Pond (Disc 2)", "Koi Pond [Disk 1]"]);
+    }
+
+    #[test]
+    fn two_regions_of_a_game_stay_two_games() {
+        let list = scanned(with_files("regions", &["Koi Pond (USA) (Disc 1).iso", "Koi Pond (USA) (Disc 2).iso", "Koi Pond (Europe).iso"]), &takes(), &[]);
+        assert_eq!(names(&list), ["Koi Pond (Europe)", "Koi Pond (USA)"]);
+    }
+
+    #[test]
+    fn discs_in_two_folders_are_not_one_set() {
+        let list = scanned(with_files("apart", &["a/Koi Pond (Disc 1).iso", "b/Koi Pond (Disc 2).iso"]), &takes(), &[]);
+        assert_eq!(names(&list), ["Koi Pond (Disc 1)", "Koi Pond (Disc 2)"]);
+    }
+
+    #[test]
+    fn a_folder_for_each_disc_is_one_game_too() {
+        let list = scanned(with_files("folders", &["Koi Pond (Disc 1)/image.iso", "Koi Pond (Disc 2)/image.iso"]), &takes(), &[]);
+        assert_eq!(names(&list), ["Koi Pond"]);
+        assert_eq!(list[0].discs, ["Koi Pond (Disc 1)/image.iso", "Koi Pond (Disc 2)/image.iso"]);
+    }
+
+    #[test]
+    fn the_folders_of_the_discs_count_whatever_the_files_are_called() {
+        let list = scanned(with_files("folders-other", &["Koi Pond (Disc 1)/first.iso", "Koi Pond (Disc 2)/second.iso"]), &takes(), &[]);
+        assert_eq!(names(&list), ["Koi Pond"]);
+    }
+
+    #[test]
+    fn two_games_in_folders_called_only_disc_1_and_disc_2_stay_two() {
+        let list = scanned(with_files("folders-bare", &["Disc 1/Koi Pond.iso", "Disc 2/Marble.iso"]), &takes(), &[]);
+        assert_eq!(list.len(), 2);
+    }
+
+    #[test]
+    fn discs_named_only_by_their_number_go_by_the_folder_above() {
+        let files = ["Koi Pond/Disc 1.iso", "Koi Pond/Disc 2.iso", "Marble/Disc 1/image.iso", "Marble/Disc 2/image.iso"];
+        assert_eq!(names(&scanned(with_files("numbers", &files), &takes(), &[])), ["Koi Pond", "Marble"]);
+    }
+
+    fn rom(path: PathBuf, system: &str) -> RomFile {
+        RomFile { system: system.into(), ..roms::by_name_only(&path, 0) }
+    }
+
+    fn x360_disc(file: PathBuf, title: u32, number: u8) -> RomFile {
+        std::fs::write(&file, roms::tests::x360_iso(&roms::tests::xex_disc_of(title, number, 2))).unwrap();
+        rom(file, "x360")
+    }
+
+    #[test]
+    fn discs_whose_names_say_nothing_say_it_themselves() {
+        let d = folder("silent");
+        let found = [x360_disc(d.join("b.iso"), 0x4D53_07FA, 2), x360_disc(d.join("a.iso"), 0x4D53_07FA, 1), x360_disc(d.join("c.iso"), 0x4541_07EC, 2)];
+        let list = in_folders(&takes(), &[], &found, &[]);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(names(&list), ["a", "c"]);
+        assert_eq!(list.iter().find(|g| g.name == "a").unwrap().discs, ["a.iso", "b.iso"]);
+    }
+
+    #[test]
+    fn games_on_one_disc_each_are_never_a_set() {
+        let d = folder("singles");
+        disc(&d.join("a.iso"), "GABC01");
+        disc(&d.join("b.iso"), "GXYZ01");
+        let list = in_folders(&takes(), &[], &[rom(d.join("a.iso"), "gc"), rom(d.join("b.iso"), "gc")], &[]);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(names(&list), ["a", "b"]);
+    }
+
+    fn takes_types(types: &[&str]) -> Takes {
+        read(&json!({ "types": types, "args": ["{game}"] })).unwrap()
+    }
+
+    /// An .m3u with two discs, each a .cue with its .bin.
+    fn with_list(name: &str) -> PathBuf {
+        let d = with_files(name, &["Koi Pond (Disc 1).bin", "Koi Pond (Disc 2).bin"]);
+        for disc in ["Koi Pond (Disc 1)", "Koi Pond (Disc 2)"] {
+            std::fs::write(d.join(format!("{disc}.cue")), format!("FILE \"{disc}.bin\" BINARY\n  TRACK 01 MODE2/2352\n")).unwrap();
+        }
+        std::fs::write(d.join("Koi Pond.m3u"), "Koi Pond (Disc 1).cue\nKoi Pond (Disc 2).cue\n").unwrap();
+        d
+    }
+
+    #[test]
+    fn a_list_of_discs_the_program_opens_is_what_it_gets() {
+        let d = with_list("list");
+        let list = scanned(d.clone(), &takes_types(&["m3u", "cue", "bin"]), &[]);
+        assert_eq!(list.iter().map(|g| &g.file).collect::<Vec<_>>(), [&d.join("Koi Pond.m3u")]);
+        assert_eq!(list[0].discs, ["Koi Pond (Disc 1).cue", "Koi Pond (Disc 2).cue"]);
+    }
+
+    #[test]
+    fn of_a_list_the_program_cant_open_it_gets_the_discs() {
+        for kind in ["cue", "bin"] {
+            let d = with_list(&format!("no-list-{kind}"));
+            let list = scanned(d.clone(), &takes_types(&[kind]), &[]);
+            assert_eq!(names(&list), ["Koi Pond"]);
+            assert_eq!((&list[0].file, list[0].discs.len()), (&d.join(format!("Koi Pond (Disc 1).{kind}")), 2));
+        }
+    }
+
+    #[test]
+    fn a_file_type_the_scan_has_no_use_for_is_listed() {
+        let list = scanned(with_files("other-type", &["Koi Pond.cso", "psp/Marble.cso", "notes.txt"]), &takes_types(&["cso"]), &["psp"]);
+        assert_eq!(names(&list), ["Koi Pond", "Marble"]);
+        assert_eq!(list.iter().map(|g| (g.name.as_str(), g.console.as_str())).collect::<BTreeMap<_, _>>(), BTreeMap::from([("Koi Pond", ""), ("Marble", "psp")]));
+    }
+
+    #[test]
+    fn a_game_for_another_console_is_not_listed() {
+        let list = scanned(with_files("consoles", &["ps2/Koi Pond.iso", "psp/Marble.iso", "Sky Racer.iso"]), &takes(), &["psp"]);
+        assert_eq!(names(&list), ["Marble", "Sky Racer"]);
+    }
+
+    #[test]
+    fn a_program_for_arcade_games_gets_no_game_for_another_console() {
+        let roms = [rom("Koi Pond.zip".into(), "gba"), rom("Marble.zip".into(), "arcade"), rom("Sky Racer.zip".into(), "")];
+        let list = in_folders(&takes_types(&["zip"]), &["arcade".into()], &roms, &[]);
+        assert_eq!(names(&list), ["Marble", "Sky Racer"]);
+    }
+
+    #[test]
+    fn another_program_doesnt_change_what_a_program_lists() {
+        let d = with_files("two-programs", &["Koi Pond/game.cso"]);
+        let (by_folder, any) = (takes_types(&["game.cso"]), takes_types(&["cso"]));
+        let (found, others) = roms::scan_for(std::slice::from_ref(&d), &|file| by_folder.opens(file) || any.opens(file));
+        let list = |takes: &Takes| in_folders(takes, &[], &found, &others).into_iter().map(|g| (g.name, g.file)).collect::<Vec<_>>();
+        let (first, second) = (list(&by_folder), list(&any));
+        let _ = std::fs::remove_dir_all(&d);
+        let file = d.join("Koi Pond/game.cso");
+        assert_eq!((first, second), (vec![("Koi Pond".to_string(), file.clone())], vec![("game".to_string(), file)]));
+    }
+
+    #[test]
+    fn a_program_that_names_no_console_gets_every_file_it_opens() {
+        let list = scanned(with_files("no-consoles", &["ps2/Koi Pond.iso", "psp/Marble.iso"]), &takes(), &[]);
+        assert_eq!(names(&list), ["Koi Pond", "Marble"]);
+    }
+
+    #[test]
+    fn what_is_no_game_for_sure_is_not_listed() {
+        let list = scanned(with_files("leftovers", &["README.md", "._Koi Pond.iso", "Koi Pond.iso"]), &takes_types(&["md", "iso"]), &[]);
+        assert_eq!(names(&list), ["Koi Pond"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_with_a_file_and_a_link_to_it_has_one_game() {
+        let d = with_files("link-in", &["one.iso"]);
+        std::os::unix::fs::symlink(d.join("one.iso"), d.join("alias.iso")).unwrap();
+        assert_eq!(scanned(d, &takes(), &[]).len(), 1);
     }
 
     #[test]
@@ -514,13 +811,23 @@ mod tests {
     }
 
     #[test]
+    fn extracted_games_are_listed_with_the_file_that_starts_them() {
+        let d = with_files("extracted", &["Sky Racer/eboot.bin", "Marble/PS3_GAME/USRDIR/eboot.bin", "Tide/default.xex"]);
+        roms::tests::vita_folder(&d.join("PCSE00001"), "Koi Pond", "PCSE00001", "gd");
+        let list = scanned(d.clone(), &takes_types(&["eboot.bin", "default.xex"]), &[]);
+        let mut files: Vec<(&str, &Path)> = list.iter().map(|g| (g.name.as_str(), g.file.strip_prefix(&d).unwrap())).collect();
+        files.sort_unstable();
+        let want = [("Koi Pond", "PCSE00001/eboot.bin"), ("Marble", "Marble/PS3_GAME/USRDIR/eboot.bin"), ("Sky Racer", "Sky Racer/eboot.bin"), ("Tide", "Tide/default.xex")];
+        assert_eq!(files, want.map(|(name, file)| (name, Path::new(file))));
+    }
+
+    #[test]
     fn a_ps_vita_update_beside_its_game_is_left_out() {
         let d = folder("vita-update");
-        crate::roms::tests::vita_folder(&d.join("app/PCSE00001"), "Koi Pond", "PCSE00001", "gd");
-        crate::roms::tests::vita_folder(&d.join("patch/PCSE00001"), "Koi Pond", "PCSE00001", "gp");
-        let files = files_in(&d, &by_name()).unwrap();
-        let _ = std::fs::remove_dir_all(&d);
-        assert_eq!(files, [d.join("app/PCSE00001/eboot.bin")]);
+        roms::tests::vita_folder(&d.join("app/PCSE00001"), "Koi Pond", "PCSE00001", "gd");
+        roms::tests::vita_folder(&d.join("patch/PCSE00001"), "Koi Pond", "PCSE00001", "gp");
+        let list = scanned(d.clone(), &by_name(), &[]);
+        assert_eq!(list.iter().map(|g| &g.file).collect::<Vec<_>>(), [&d.join("app/PCSE00001/eboot.bin")]);
     }
 
     #[test]
@@ -604,9 +911,8 @@ mod tests {
         crate::roms::tests::ps4_folder(&d.join("CUSA00001-UPDATE"), "Marble Harbor", "CUSA00001");
         let update = crate::roms::tests::sfo_of(&[("CATEGORY", "gp"), ("TITLE", "Marble Harbor"), ("TITLE_ID", "CUSA00001")]);
         std::fs::write(d.join("CUSA00001-UPDATE/sce_sys/param.sfo"), update).unwrap();
-        let found = files_in(&d, &by_name()).unwrap();
-        let _ = std::fs::remove_dir_all(&d);
-        assert_eq!(found, [d.join("CUSA00001/eboot.bin")]);
+        let list = scanned(d.clone(), &by_name(), &[]);
+        assert_eq!(list.iter().map(|g| &g.file).collect::<Vec<_>>(), [&d.join("CUSA00001/eboot.bin")]);
     }
 
     #[cfg(unix)]

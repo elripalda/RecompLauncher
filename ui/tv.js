@@ -3394,31 +3394,43 @@
     };
     open();
   });
-  // A list to tick, for player-games.js: Add on top, then Select All, then the rows. Each press
-  // ticks and the sheet stays open. Answers true when Add is pressed.
-  window.tvTicks = (title, rows, line) => new Promise((res) => {
-    let yes = false;
+  // The games to add to a program, for player-games.js: Add on top, then Pick a File and Select All,
+  // then the rows. Each press ticks and the sheet stays open. Says what was pressed, as foundWindow.
+  window.tvGameList = (title, list) => new Promise((res) => {
+    let how = null;
     const mark = (on) => (on ? 'ticked' : 'unticked');
+    const press = (x) => () => { how = x; closeSheet(); };
+    const file = { label: t('Pick a File'), icon: 'page', run: press('file') };
     const items = () => {
-      const n = tickedOf(rows).length;
-      const all = allTicked(rows);
+      if (listEmpty(list)) return [{ label: t('Add a folder'), icon: 'folder', run: press('folder') }, file];
+      if (!list.rows.length) return [file];
+      const n = tickedOf(list.rows).length, all = allTicked(list.rows);
       return [
-        { label: n ? addWords(n) : t('Add'), icon: 'plus', off: !n, run: () => { yes = true; closeSheet(); } },
-        { label: t('Select All'), icon: mark(all), run: () => { tickAll(rows, !all); again(); } },
-        ...rows.map((f, i) => ({ gap: !i, raw: true, label: f.name, sub: line(f), icon: mark(f.on), off: f.have, run: () => { f.on = !f.on; again(); } })),
+        { label: n ? addWords(n) : t('Add'), icon: 'plus', off: !n, run: press('add') },
+        file,
+        { label: t('Select All'), icon: mark(all), run: () => { tickAll(list.rows, !all); list.draw(); } },
+        ...list.rows.map((f, i) => ({ gap: !i, raw: true, file: f.file, label: f.name, sub: foundLine(f), icon: mark(f.on), off: f.have, run: () => { f.on = !f.on; list.draw(); } })),
       ];
     };
-    const head = `<h3>${esc(title)}</h3>`;
+    const head = () => `<h3>${esc(title)}</h3><p class="tv-sh-p">${esc(listSays(list))}</p>`;
+    sheet(title, items(), 'sreq', head());
+    let started = false;
+    const mine = Object.assign(TV.sheet, { keep: true, asks: true, onClose: () => setTimeout(() => res(how), 0), gone: () => res(null) });
     // The same sheet drawn again, where it was scrolled to and on the same row.
-    const again = () => {
-      const el = topSheet(), box = $('.tv-sheet-in', el), top = box.scrollTop, at = $('.f', el)?.dataset.sheet;
-      TV.sheet.items = items();
-      el.innerHTML = sheetHTML(TV.sheet.items, head);
+    list.draw = () => {
+      if (TV.sheet !== mine) return;
+      const el = topSheet(), top = $('.tv-sheet-in', el).scrollTop, was = mine.items[$('.f', el)?.dataset.sheet] || {};
+      mine.items = items();
+      el.innerHTML = sheetHTML(mine.items, head());
       $('.tv-sheet-in', el).scrollTop = top;
-      focus($(`[data-sheet="${at || 1}"]`, el), true);
+      const same = (x) => !x.off && x.file === was.file && (x.file || x.label === was.label);
+      // It starts on the first game, as soon as there is one.
+      const game = (x) => !x.off && x.file;
+      const at = [started ? same : game, same, (x) => !x.off].map((is) => mine.items.findIndex(is)).find((i) => i >= 0);
+      focus($(`[data-sheet="${at}"]`, el), true);
+      started = list.rows.length > 0;
     };
-    sheet(title, items(), 'sreq', head);
-    Object.assign(TV.sheet, { keep: true, asks: true, onClose: () => setTimeout(() => res(yes), 0), gone: () => res(false) });
+    list.draw();
   });
   // An added game left the Library while its page was open: its program's page takes its place.
   window.tvLeaveGame = (id, to) => {

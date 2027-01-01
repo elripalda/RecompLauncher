@@ -108,11 +108,10 @@ mod emus;
 pub mod roms;
 pub mod phone_copies;
 mod kept_apk;
+mod save_places;
 pub mod saves;
 mod scans;
 mod ask_turn;
-#[cfg(target_os = "linux")]
-mod setup_stop;
 pub mod setup_temp;
 pub mod shortcuts;
 mod no_name;
@@ -141,6 +140,8 @@ mod proven_folder_tests;
 pub mod usage;
 pub mod webview_crash;
 mod webview_end;
+#[cfg(target_os = "linux")]
+mod windows_programs;
 mod wrong_info;
 pub mod win;
 pub mod autostart;
@@ -2653,12 +2654,21 @@ fn pc_check() -> manage::PcCheck {
 // ---------- your games (ROMs) ----------
 
 #[tauri::command]
-async fn scan_roms(st: State<'_, App>) -> Res<Vec<roms::RomFile>> {
-    let dirs = st.lib.lock().unwrap().settings.rom_dirs.clone();
-    let found = tokio::task::spawn_blocking(move || roms::scan(&dirs)).await.map_err(|e| Error::Msg(e.to_string()))?;
-    st.lib.lock().unwrap().roms = found.clone();
+async fn scan_roms(app: AppHandle) -> Res<Vec<roms::RomFile>> {
+    tokio::task::spawn_blocking(move || scan_folders(&app.state::<App>())).await.map_err(|e| Error::Msg(e.to_string()))
+}
+/// Looks through the player's ROM folders and keeps what's there. Gives the games a recomp can use:
+/// what only a program of theirs opens is for Add Games alone.
+fn scan_folders(st: &App) -> Vec<roms::RomFile> {
+    let (dirs, installed) = { let l = st.lib.lock().unwrap(); (l.settings.rom_dirs.clone(), l.installed.clone()) };
+    let programs: Vec<player_games::Takes> = installed.values().map(|g| takes_of(st, g)).filter(|t| !t.types.is_empty()).collect();
+    let (found, others) = roms::scan_for(&dirs, &|file| programs.iter().any(|t| t.opens(file)));
+    let mut l = st.lib.lock().unwrap();
+    l.roms = found.clone();
+    l.other_files = others;
+    drop(l);
     st.save();
-    Ok(found)
+    found
 }
 
 #[tauri::command]
@@ -5167,6 +5177,9 @@ fn start_game_with_monitor_context(
     if own_group {
         game_tree::lead_own_group(&mut cmd);
     }
+    // The Windows programs Proton or Wine runs for it are in no group of its own: they carry a mark.
+    #[cfg(target_os = "linux")]
+    let windows_run = proton::needed_for(&exe).then(|| windows_programs::mark(cmd.as_std_mut()));
     let spawned = spawn_game(&mut cmd, from.host.as_ref(), output_to.as_deref(), id);
     // A program that has to run as administrator (Windows says so, error 740): Windows asks the
     // player, then it starts.
@@ -5217,7 +5230,10 @@ fn start_game_with_monitor_context(
         }
     })?;
     // Everything it starts from here on, for Close Game.
-    let tree = Arc::new(game_tree::Tree::of(&child, own_group));
+    let tree = game_tree::Tree::of(&child, own_group);
+    #[cfg(target_os = "linux")]
+    let tree = tree.with_windows_programs(windows_run);
+    let tree = Arc::new(tree);
     if cfg!(windows) && !tree.followed() {
         trail::note(format!("Play {id}: Windows didn't put it in a job, so Close Game ends only its program"));
     }
@@ -7347,9 +7363,9 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     // The last build's `done` files as they are now: only ones written again count as this run's.
     let done_before = DoneBefore::note(pr, install);
     #[cfg(target_os = "linux")]
-    let run_mark = wine.then(|| setup_stop::mark(&mut c));
+    let run_mark = wine.then(|| windows_programs::mark(&mut c));
     #[cfg(target_os = "linux")]
-    let started = if wine { setup_stop::start(c) } else { spawn_just_written(&mut c) };
+    let started = if wine { windows_programs::start(c) } else { spawn_just_written(&mut c) };
     #[cfg(not(target_os = "linux"))]
     let started = spawn_just_written(&mut c);
     // The system's own words, for the log: for a block by Windows the window gets only its code.
@@ -7435,11 +7451,11 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     let cpu_time = || job.as_ref().map(win_job::cpu_time).unwrap_or(0);
     // Whatever the step started, ended: its job on Windows (which reaches processes whose parent
     // has already ended), its group elsewhere, and the step itself when it still runs. A Windows
-    // step on Linux: its own programs only (setup_stop).
+    // step on Linux: its own programs only (windows_programs).
     let end_step = |mut child: std::process::Child| {
         #[cfg(target_os = "linux")]
         if let Some(mark) = run_mark.clone() {
-            return setup_stop::end(mark, child);
+            return windows_programs::end_step(mark, child);
         }
         #[cfg(windows)]
         if let Some(j) = job.as_ref() {
@@ -7515,7 +7531,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 // Cancelled in that wait: a Windows program out of the step's group may still build.
                 #[cfg(target_os = "linux")]
                 if let (Err(_), Some(mark)) = (&appeared, run_mark.clone()) {
-                    setup_stop::end(mark, child);
+                    windows_programs::end_step(mark, child);
                 }
                 let appeared = appeared?;
                 if appeared {
@@ -8168,36 +8184,41 @@ struct FoundGame {
     /// Its file's name, or its folder's when the file is called the same in every game.
     place: String,
     name: String,
+    /// "" when nothing says.
     console: String,
     /// It's in the Library already.
     have: bool,
+    /// What its discs are called, when there are several.
+    discs: Vec<String>,
 }
 
-/// What a file or a folder the player picked holds for a program that plays files of theirs, by
-/// name. Adds nothing.
+/// The games in the player's ROM folders for a program that plays files of theirs, as the last scan
+/// left them, or the one file they picked (`path`). By name, the ones of an unknown console last. Adds
+/// nothing.
 #[tauri::command(async)]
-fn player_games_look(st: State<'_, App>, id: String, path: PathBuf) -> Res<Vec<FoundGame>> {
+fn player_games_look(st: State<'_, App>, id: String, path: Option<PathBuf>) -> Res<Vec<FoundGame>> {
     look_for_games(&st, &id, path)
 }
-fn look_for_games(st: &App, id: &str, path: PathBuf) -> Res<Vec<FoundGame>> {
+fn look_for_games(st: &App, id: &str, path: Option<PathBuf>) -> Res<Vec<FoundGame>> {
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let takes = takes_of(st, &g);
-    let files = if path.is_dir() {
-        player_games::files_in(&path, &takes)?
+    let games = if let Some(file) = path {
+        usable_file(st, &g, &file)?;
+        vec![player_games::picked(&takes, file)]
     } else {
-        usable_file(st, &g, &path)?;
-        vec![path]
+        let (found, others) = { let l = st.lib.lock().unwrap(); (l.roms.clone(), l.other_files.clone()) };
+        let consoles = g.added_by.as_ref().map(|by| by.consoles.clone()).unwrap_or_default();
+        player_games::in_folders(&takes, &consoles, &found, &others)
     };
     let in_library: Vec<PathBuf> = g.player_games.iter().map(|x| player_games::real_file(&x.file)).collect();
-    let found = |file: PathBuf| {
-        let real = player_games::real_file(&file);
-        let have = in_library.iter().position(|x| library::same_path(x, &real)).map(|i| &g.player_games[i]);
-        let place = takes.place(&file);
-        let (name, console) = have.map_or_else(|| player_games::known_as(&place, &file), |x| (x.name.clone(), x.console.clone()));
-        FoundGame { name, console, have: have.is_some(), place: player_games::name_of(&place), file }
+    let row = |x: player_games::Listed| {
+        let real = player_games::real_file(&x.file);
+        let have = in_library.iter().position(|y| library::same_path(y, &real)).map(|i| &g.player_games[i]);
+        let (name, console) = have.map_or((x.name, x.console), |y| (y.name.clone(), y.console.clone()));
+        FoundGame { place: player_games::name_of(&takes.place(&x.file)), file: x.file, name, console, have: have.is_some(), discs: x.discs }
     };
-    let mut out: Vec<FoundGame> = files.into_iter().map(found).collect();
-    out.sort_by_cached_key(|x| (x.name.to_lowercase(), x.file.clone()));
+    let mut out: Vec<FoundGame> = games.into_iter().map(row).collect();
+    out.sort_by_cached_key(|x| (x.console.is_empty(), x.name.to_lowercase(), x.file.clone()));
     Ok(out)
 }
 
@@ -8334,8 +8355,13 @@ fn game_status(st: &App, g: &Installed, p: &profile::Profile, sub: Option<&str>)
     } else {
         g
     };
-    let rows = inputs::rows(p, g, &st.dir).unwrap_or_default();
     let edition = sub.is_some_and(|s| games::is_edition(&games_of(st, &g.id, g), s));
+    status_as_picked(&st.dir, g, p, sub, edition)
+}
+
+/// `game_status` without reading an older launcher's setup first. `edition`: whether `sub` is one.
+fn status_as_picked(app_dir: &Path, g: &Installed, p: &profile::Profile, sub: Option<&str>, edition: bool) -> setup_state::Status {
+    let rows = inputs::rows(p, g, app_dir).unwrap_or_default();
     let (set_up, cut) = marks_of(g, sub, edition);
     let facts = setup_state::Facts { profile: p, game: g, rows: &rows, set_up, cut, own_program: false, skipped: false };
     setup_state::of(&facts)

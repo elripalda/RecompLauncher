@@ -588,11 +588,13 @@ function sponsWatch() {
 }
 // A folder with ROMs or game backups, picked by the player (with a controller in Big Picture), then
 // looked through for games that have a recomp.
-async function addRomFolder() {
+const addRomFolder = async () => (await pickRomFolder()) && scanRoms();
+// True when they picked one.
+async function pickRomFolder() {
   const p = await pickFile({ title: t('A folder with your ROMs or game backups'), directory: true }).catch(fail);
-  if (!p) return;
+  if (!p) return false;
   await saveSettings({ rom_dirs: uniq([...(S.settings.rom_dirs || []), typeof p === 'string' ? p : p.path]) });
-  return scanRoms();
+  return true;
 }
 // Which folder gets the console folders: the ROM folders listed in Settings, each with whether it
 // can take them (the core says: empty, or holding only console folders made before), and a way to
