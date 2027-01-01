@@ -1031,9 +1031,10 @@ pub fn kept_exe(exe: Option<PathBuf>, game: &Path, os: &str, dropped: &[PathBuf]
 }
 
 /// Keep the selected program through an update, following release renames and moves. Run before
-/// the update's files go in. Also returns the old release's AppImage a differently named new one
-/// replaces, for the update to take away.
-pub fn updated_exe(id: &str, target: &Path, exe: Option<PathBuf>, files: &[PathBuf], kept: bool) -> (Option<PathBuf>, Option<PathBuf>) {
+/// the update's files go in. Also returns the old release's AppImage or Flatpak a differently named
+/// new one replaces, for the update to take away. `brought`: what the old release brought, the
+/// player left as it was, and `files` no longer has.
+pub fn updated_exe(id: &str, target: &Path, exe: Option<PathBuf>, files: &[PathBuf], brought: &[PathBuf], kept: bool) -> (Option<PathBuf>, Option<PathBuf>) {
     let Some(old) = exe.clone() else { return (None, None) };
     // A player's program outside the install belongs to them. Neither a release's AppImage nor
     // a file with the same name replaces it, including paths through parent folders or links.
@@ -1056,6 +1057,13 @@ pub fn updated_exe(id: &str, target: &Path, exe: Option<PathBuf>, files: &[PathB
     // plays from a plain folder): its AppRun starts the game now, and the old AppImage goes.
     if let Some(start) = is_appimage.then(|| unpacked_start(files, &old)).flatten() {
         return (Some(start), Some(old));
+    }
+    // A Flatpak bundle named for its version. Left behind, Play would go on starting the old one.
+    if crate::flatpak::is_bundle(&old) && brought.contains(&old) {
+        let new: Vec<&PathBuf> = files.iter().filter(|f| crate::flatpak::is_bundle(f)).collect();
+        if let [only] = new.as_slice() {
+            return (Some((*only).clone()), Some(old));
+        }
     }
     // The program the player picked isn't one of the new release's files (it was moved inside the
     // release, say): the new release's file of the same name, so Play starts the update.
@@ -1645,9 +1653,9 @@ const QUICK_WORDS: [&str; 3] = ["play", "quick", "direct"];
 
 /// The version of find_exe's rules. Raise it when they pick better, and installs picked by older
 /// rules get looked at again on their next Play (repick::look_again).
-pub const EXE_RULES: u8 = 24;
+pub const EXE_RULES: u8 = 25;
 /// Rules newer than these only find programs these missed (23: a Linux one with a dot in its name,
-/// 24: one named for the game, where the recomp and its repo have another name).
+/// 24: one named for the game, where the recomp and its repo have another name, 25: a Flatpak).
 /// A game these found a program for keeps it, so one that works is never traded for a new find.
 /// Raise it too when newer rules choose better between the programs that were already found.
 pub const RULES_THAT_CHOOSE: u8 = 22;
@@ -1766,11 +1774,26 @@ pub fn find_game_exe(dir: &Path, os: &str, names: &[&str]) -> Option<PathBuf> {
         Programs::Given(p) => return p.filter(|e| !looks_like_tool(e, names)),
         Programs::Weighed(list) => list,
     };
+    if list.is_empty() {
+        return only_a_flatpak(dir, os);
+    }
     let top = best(&list).filter(|c| !c.tool)?;
     if only_a_guess(&list, top) {
         return None;
     }
     Some(top.rel.clone())
+}
+
+/// The Flatpak bundle of a folder with nothing else this system can start. With two there's no
+/// telling which is the game.
+fn only_a_flatpak(dir: &Path, os: &str) -> Option<PathBuf> {
+    if os != "linux" || !program_files(dir, os).is_empty() {
+        return None;
+    }
+    match crate::flatpak::bundles_in(dir).as_slice() {
+        [only] => only.file_name().map(PathBuf::from),
+        _ => None,
+    }
 }
 
 /// Whether the program find_game_exe would start is only a guess, so it says None for it.
@@ -2361,6 +2384,47 @@ mod tests {
         assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Engine")));
     }
 
+    #[test]
+    fn a_flatpak_that_is_all_there_is_is_the_program() {
+        let d = tmp("flatpak-alone");
+        fs::write(d.join("harbor.flatpak"), b"flatpak").unwrap();
+        fs::write(d.join("README.txt"), b"read me").unwrap();
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("harbor.flatpak")));
+    }
+
+    #[test]
+    fn a_flatpak_is_never_the_program_on_windows_or_a_mac() {
+        let d = tmp("flatpak-elsewhere");
+        fs::write(d.join("harbor.flatpak"), b"flatpak").unwrap();
+        assert_eq!(find_game_exe(&d, "windows", &["Harbor"]), None);
+        assert_eq!(find_game_exe(&d, "macos", &["Harbor"]), None);
+    }
+
+    #[test]
+    fn an_appimage_goes_ahead_of_a_flatpak() {
+        let d = tmp("flatpak-appimage");
+        fs::write(d.join("harbor.flatpak"), b"flatpak").unwrap();
+        fs::write(d.join("Harbor.AppImage"), b"appimage").unwrap();
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Harbor.AppImage")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_native_program_goes_ahead_of_a_flatpak() {
+        let d = tmp("flatpak-native");
+        fs::write(d.join("harbor.flatpak"), b"flatpak").unwrap();
+        runnable(&d.join("Engine"), &elf(2, None, 200));
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Engine")));
+    }
+
+    #[test]
+    fn two_flatpaks_are_the_players_to_pick_from() {
+        let d = tmp("flatpak-two");
+        fs::write(d.join("harbor.flatpak"), b"flatpak").unwrap();
+        fs::write(d.join("editor.flatpak"), b"flatpak").unwrap();
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), None);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_program_with_a_dot_still_needs_its_run_permission() {
@@ -2458,7 +2522,7 @@ mod tests {
         fs::write(&old, b"player's separate program").unwrap();
         fs::write(target.join("Game-v2.AppImage"), b"new release").unwrap();
 
-        let (got, _) = updated_exe("game", &target, Some(old.clone()), &paths(&["Game-v2.AppImage"]), true);
+        let (got, _) = updated_exe("game", &target, Some(old.clone()), &paths(&["Game-v2.AppImage"]), &[], true);
 
         assert_eq!(fs::read(&old).unwrap(), b"player's separate program");
         assert_eq!(got, Some(old));
@@ -2474,7 +2538,7 @@ mod tests {
         fs::write(&old, b"player's separate program").unwrap();
         fs::write(target.join("bin/Game.exe"), b"new release").unwrap();
 
-        let (got, _) = updated_exe("game", &target, Some(old.clone()), &paths(&["bin/Game.exe"]), true);
+        let (got, _) = updated_exe("game", &target, Some(old.clone()), &paths(&["bin/Game.exe"]), &[], true);
 
         assert_eq!(got, Some(old.clone()));
         assert_eq!(fs::read(old).unwrap(), b"player's separate program");
@@ -2490,7 +2554,7 @@ mod tests {
         fs::write(target.join("Game-v2.AppImage"), b"new release").unwrap();
         let old = PathBuf::from("../My Game.AppImage");
 
-        let (got, _) = updated_exe("game", &target, Some(old.clone()), &paths(&["Game-v2.AppImage"]), true);
+        let (got, _) = updated_exe("game", &target, Some(old.clone()), &paths(&["Game-v2.AppImage"]), &[], true);
 
         assert_eq!(fs::read(d.join("My Game.AppImage")).unwrap(), b"player's separate program");
         assert_eq!(got, Some(old));
@@ -2510,7 +2574,7 @@ mod tests {
         std::os::unix::fs::symlink(&external, target.join("linked")).unwrap();
         let old = PathBuf::from("linked/Game.AppImage");
 
-        let (got, _) = updated_exe("game", &target, Some(old.clone()), &paths(&["Game-v2.AppImage"]), true);
+        let (got, _) = updated_exe("game", &target, Some(old.clone()), &paths(&["Game-v2.AppImage"]), &[], true);
 
         assert_eq!(fs::read(external.join("Game.AppImage")).unwrap(), b"player's separate program");
         assert_eq!(got, Some(old));
@@ -2523,7 +2587,7 @@ mod tests {
         fs::write(target.join("Game-v1.AppImage"), b"old release").unwrap();
         fs::write(target.join("Game-v2.AppImage"), b"new release").unwrap();
 
-        let (got, replaced) = updated_exe("game", &target, Some("Game-v1.AppImage".into()), &paths(&["Game-v2.AppImage"]), true);
+        let (got, replaced) = updated_exe("game", &target, Some("Game-v1.AppImage".into()), &paths(&["Game-v2.AppImage"]), &[], true);
 
         assert_eq!(got, Some("Game-v2.AppImage".into()));
         assert_eq!(replaced, Some("Game-v1.AppImage".into()));
@@ -2537,7 +2601,7 @@ mod tests {
         fs::write(target.join("Game-v1.AppImage"), b"old release").unwrap();
         fs::write(target.join("Game-v2.AppImage"), b"new release").unwrap();
 
-        let (got, _) = updated_exe("game", &target, Some("Game-v1.AppImage".into()), &paths(&["._Game-v2.AppImage", "Game-v2.AppImage"]), true);
+        let (got, _) = updated_exe("game", &target, Some("Game-v1.AppImage".into()), &paths(&["._Game-v2.AppImage", "Game-v2.AppImage"]), &[], true);
 
         assert_eq!(got, Some("Game-v2.AppImage".into()));
         fs::remove_dir_all(target).unwrap();
@@ -2550,7 +2614,7 @@ mod tests {
         fs::write(target.join("Game.exe"), b"old release").unwrap();
         fs::write(target.join("bin/Game.exe"), b"new release").unwrap();
 
-        let (got, _) = updated_exe("game", &target, Some("Game.exe".into()), &paths(&["bin/Game.exe"]), true);
+        let (got, _) = updated_exe("game", &target, Some("Game.exe".into()), &paths(&["bin/Game.exe"]), &[], true);
 
         assert_eq!(got, Some("bin/Game.exe".into()));
         assert_eq!(fs::read(target.join("bin/Game.exe")).unwrap(), b"new release");
@@ -3433,7 +3497,7 @@ mod tests {
         assert!(!staged.files.iter().any(|f| f.to_string_lossy().ends_with(".AppImage")));
         let target = tmp("stage-appimage-update-target");
         fs::write(target.join("Game-v1-x86_64.AppImage"), b"\x7fELF old release").unwrap();
-        let (got, replaced) = updated_exe("game", &target, Some("Game-v1-x86_64.AppImage".into()), &staged.files, true);
+        let (got, replaced) = updated_exe("game", &target, Some("Game-v1-x86_64.AppImage".into()), &staged.files, &[], true);
         assert_eq!(got, Some("AppRun".into()));
         assert_eq!(replaced, Some("Game-v1-x86_64.AppImage".into()));
     }
@@ -3452,7 +3516,7 @@ mod tests {
     fn an_update_from_an_old_appimage_install_starts_its_apprun() {
         let target = tmp("update-unpacked");
         fs::write(target.join("Game-v1.AppImage"), b"old release").unwrap();
-        let (got, replaced) = updated_exe("game", &target, Some("Game-v1.AppImage".into()), &paths(&["AppRun", "usr/bin/game"]), true);
+        let (got, replaced) = updated_exe("game", &target, Some("Game-v1.AppImage".into()), &paths(&["AppRun", "usr/bin/game"]), &[], true);
         assert_eq!(got, Some("AppRun".into()));
         assert_eq!(replaced, Some("Game-v1.AppImage".into()));
     }

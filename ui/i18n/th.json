@@ -2163,6 +2163,8 @@
  "This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.": "บิลด์นี้มาในรูปแบบ Flatpak และพีซีเครื่องนี้ไม่มี Flatpak ติดตั้ง Flatpak จากศูนย์ซอฟต์แวร์ของระบบ",
  "This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.": "ไฟล์ Flatpak นี้ไม่ได้ระบุว่ามีแอปอะไรอยู่ข้างใน จึงติดตั้งไม่ได้ แจ้งนักพัฒนาของเกม",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "กำลังติดตั้ง Flatpak ของเกมเป็นครั้งแรก อาจใช้เวลาสองสามนาที เกมจะเริ่มเมื่อติดตั้งเสร็จ",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "กำลังติดตั้ง Flatpak ของรุ่นนี้ อาจใช้เวลาสองสามนาที เกมจะเริ่มเมื่อติดตั้งเสร็จ",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "ติดตั้ง Flatpak ของรุ่นนี้ไม่ได้ เกมจึงไม่เริ่ม รุ่นที่คุณมีก่อนหน้านี้ยังติดตั้งอยู่ กดเล่นอีกครั้งเมื่อออนไลน์ หรือกลับไปใช้รุ่นนั้นในแท็บอัปเดตของเกม Flatpak แจ้งว่า: {error}",
  "That's inside the launcher's own folder. Pick a folder of yours, on any drive.": "โฟลเดอร์นั้นอยู่ในโฟลเดอร์ของตัวเปิดเกมเอง เลือกโฟลเดอร์ของคุณเองในไดรฟ์ใดก็ได้",
  "The launcher can't write to that folder. Pick another one.": "ตัวเปิดเกมเขียนลงโฟลเดอร์นั้นไม่ได้ เลือกโฟลเดอร์อื่น",
  "Backup Folder": "โฟลเดอร์ข้อมูลสำรอง",

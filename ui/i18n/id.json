@@ -2163,6 +2163,8 @@
  "This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.": "Build ini berupa Flatpak, dan Flatpak tidak ada di PC ini. Pasang Flatpak dari pusat perangkat lunak sistemmu.",
  "This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.": "File Flatpak ini tidak menyebutkan aplikasi apa isinya, jadi tidak bisa dipasang. Beri tahu pengembangnya.",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "Memasang Flatpak-nya untuk pertama kali. Ini bisa makan waktu beberapa menit; game dimulai setelah selesai.",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "Memasang Flatpak versi ini. Ini bisa makan waktu beberapa menit; game dimulai setelah selesai.",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "Flatpak versi ini tidak bisa dipasang, jadi game tidak dimulai. Versi yang kamu punya sebelumnya masih terpasang. Tekan Main lagi saat kamu online, atau kembali ke versi itu di tab Pembaruan milik game. Kata Flatpak: {error}",
  "That's inside the launcher's own folder. Pick a folder of yours, on any drive.": "Itu ada di dalam folder milik launcher sendiri. Pilih folder milikmu, di drive mana pun.",
  "The launcher can't write to that folder. Pick another one.": "Launcher tidak bisa menulis ke folder itu. Pilih folder lain.",
  "Backup Folder": "Folder cadangan",

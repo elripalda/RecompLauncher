@@ -2163,6 +2163,8 @@
  "This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.": "이 빌드는 Flatpak으로 제공되는데, 이 PC에는 Flatpak이 없습니다. 시스템의 소프트웨어 센터에서 Flatpak을 설치하세요.",
  "This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.": "이 Flatpak 파일에는 어떤 앱이 들어 있는지 나와 있지 않아 설치할 수 없습니다. 개발자에게 알려 주세요.",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "이 게임의 Flatpak을 처음 설치하는 중입니다. 몇 분 걸릴 수 있으며, 끝나면 게임이 시작됩니다.",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "이 버전의 Flatpak을 설치하는 중입니다. 몇 분 걸릴 수 있으며, 끝나면 게임이 시작됩니다.",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "이 버전의 Flatpak을 설치하지 못해 게임이 시작되지 않았습니다. 이전에 쓰던 버전은 그대로 설치되어 있습니다. 온라인일 때 플레이를 다시 누르거나, 게임의 업데이트 탭에서 이전 버전으로 되돌리세요. Flatpak 메시지: {error}",
  "That's inside the launcher's own folder. Pick a folder of yours, on any drive.": "그곳은 런처 자체 폴더 안입니다. 어느 드라이브든 내 폴더를 고르세요.",
  "The launcher can't write to that folder. Pick another one.": "런처가 그 폴더에 쓸 수 없습니다. 다른 폴더를 고르세요.",
  "Backup Folder": "백업 폴더",

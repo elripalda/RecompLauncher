@@ -1180,6 +1180,8 @@
  "Installing": "Εγκατάσταση",
  "Installing and updates": "Εγκατάσταση και ενημερώσεις",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "Εγκαθίσταται το Flatpak του για πρώτη φορά. Μπορεί να πάρει μερικά λεπτά· το παιχνίδι ξεκινά όταν τελειώσει.",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "Εγκαθίσταται το Flatpak αυτής της έκδοσης. Μπορεί να πάρει μερικά λεπτά· το παιχνίδι ξεκινά όταν τελειώσει.",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "Το Flatpak αυτής της έκδοσης δεν μπόρεσε να εγκατασταθεί, γι' αυτό το παιχνίδι δεν ξεκίνησε. Η έκδοση που είχες πριν είναι ακόμα εγκατεστημένη. Πάτα ξανά Παίξε όταν έχεις σύνδεση, ή γύρνα σε αυτήν από την καρτέλα «Ενημερώσεις» του παιχνιδιού. Το Flatpak λέει: {error}",
  "Installing {name}": "Εγκατάσταση του {name}",
  "Installing {name}. Sent from recomplauncher.com.": "Εγκατάσταση του {name}. Στάλθηκε από το recomplauncher.com.",
  "Installing {version}": "Εγκατάσταση του {version}",

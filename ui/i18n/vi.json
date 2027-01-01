@@ -2163,6 +2163,8 @@
  "This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.": "Bản dựng này ở dạng Flatpak, nhưng PC này chưa có Flatpak. Hãy cài Flatpak từ trung tâm phần mềm của hệ thống.",
  "This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.": "Tệp Flatpak này không cho biết nó chứa ứng dụng nào, nên không thể cài đặt. Hãy báo cho nhà phát triển.",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "Đang cài Flatpak của trò chơi lần đầu. Việc này có thể mất vài phút; trò chơi sẽ khởi động khi xong.",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "Đang cài Flatpak của phiên bản này. Việc này có thể mất vài phút; trò chơi sẽ khởi động khi xong.",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "Không cài được Flatpak của phiên bản này nên trò chơi chưa khởi động. Phiên bản bạn có trước đó vẫn còn được cài. Nhấn Chơi lần nữa khi có mạng, hoặc quay về phiên bản đó trong thẻ Cập nhật của trò chơi. Flatpak báo: {error}",
  "That's inside the launcher's own folder. Pick a folder of yours, on any drive.": "Thư mục đó nằm bên trong thư mục riêng của trình khởi chạy. Hãy chọn một thư mục của bạn, trên ổ đĩa nào cũng được.",
  "The launcher can't write to that folder. Pick another one.": "Trình khởi chạy không ghi được vào thư mục đó. Hãy chọn thư mục khác.",
  "Backup Folder": "Thư mục sao lưu",

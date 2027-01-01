@@ -2163,6 +2163,8 @@
  "This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.": "يأتي هذا الإصدار بصيغة Flatpak، وFlatpak غير موجود على هذا الكمبيوتر. ثبّت Flatpak من مركز البرامج في نظامك.",
  "This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.": "لا يذكر ملف Flatpak هذا التطبيق الذي يحتويه، لذا لا يمكن تثبيته. أخبر مطوّره.",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "جارٍ تثبيت Flatpak الخاص بها لأول مرة. قد يستغرق ذلك بضع دقائق، وتبدأ اللعبة عند الانتهاء.",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "جارٍ تثبيت Flatpak الخاص بهذا الإصدار. قد يستغرق ذلك بضع دقائق، وتبدأ اللعبة عند الانتهاء.",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "تعذّر تثبيت Flatpak الخاص بهذا الإصدار، لذلك لم تبدأ اللعبة. الإصدار الذي كان لديك من قبل لا يزال مثبّتًا. اضغط على «تشغيل» مجددًا عندما تكون متصلاً بالإنترنت، أو عُد إليه من تبويب «التحديثات» الخاص باللعبة. يقول Flatpak: {error}",
  "That's inside the launcher's own folder. Pick a folder of yours, on any drive.": "هذا المجلد داخل مجلد المشغّل نفسه. اختر مجلدًا من مجلداتك، على أي محرك أقراص.",
  "The launcher can't write to that folder. Pick another one.": "لا يمكن للمشغّل الكتابة في هذا المجلد. اختر مجلدًا آخر.",
  "Backup Folder": "مجلد النسخ الاحتياطية",

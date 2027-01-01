@@ -2163,6 +2163,8 @@
  "This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.": "这个构建以 Flatpak 形式提供，而这台电脑上没有 Flatpak。请从系统的软件中心安装 Flatpak。",
  "This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.": "这个 Flatpak 文件没有说明它包含哪个应用，所以无法安装。请告诉它的开发者。",
  "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.": "正在首次安装这款游戏的 Flatpak。可能需要几分钟，装好后游戏就会启动。",
+ "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.": "正在安装这个版本的 Flatpak。可能需要几分钟，装好后游戏就会启动。",
+ "This version's Flatpak couldn't be installed, so the game didn't start. The version you had before is still installed. Press Play again when you're online, or go back to it in the game's Updates tab. Flatpak says: {error}": "这个版本的 Flatpak 没能装上，所以游戏没有启动。你之前的版本仍然装着。联网后再按一次“开始游戏”，或在游戏的“更新”标签页回到那个版本。Flatpak 提示：{error}",
  "That's inside the launcher's own folder. Pick a folder of yours, on any drive.": "该文件夹位于启动器自己的文件夹内。请选择你自己的文件夹，放在任何驱动器上都可以。",
  "The launcher can't write to that folder. Pick another one.": "启动器无法写入该文件夹。请另选一个。",
  "Backup Folder": "备份文件夹",
