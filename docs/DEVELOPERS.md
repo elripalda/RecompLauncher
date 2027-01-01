@@ -100,7 +100,10 @@ through us, and every release you publish reaches players the next time the laun
   or keys. Don't ship only a small launcher that downloads the game after that: the launcher checks
   and updates the file in your release, and can't do that for files your program fetches itself. Only
   files you may not ship yourself, like NVIDIA's DLSS files, can be downloaded when they're needed: see
-  [Vendor SDKs the build needs](#vendor-sdks-the-build-needs).
+  [Vendor SDKs the build needs](#vendor-sdks-the-build-needs). A big optional extra that doesn't fit
+  in the release (GitHub allows less than 2 GB per file), like an HD texture pack, can be a tick in
+  the setup step too. The game must be complete without it: see
+  [Big optional extras](#big-optional-extras).
 - **On Linux, one AppImage.** Build it portably, so it runs on older systems too: in a GitHub
   Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK. The launcher unpacks it and
   plays the game from a plain folder (see [AppImages](#appimages)), so it has to run from wherever
@@ -1816,7 +1819,9 @@ setup screen asks for both. Don't download it in the step: players bring their o
 [SETUP-INPUTS.md](SETUP-INPUTS.md) has the rest: several discs, optional DLC, and `{input:<id>}` in
 `start.args` and `start.env` too.
 
-#### `prepare.options`: ticks for a vendor's SDK
+#### `prepare.options`: ticks on the setup screen
+
+Ticks are for two things: a vendor's SDK, and [big optional extras](#big-optional-extras).
 
 Some builds need a vendor's SDK at build time, like NVIDIA's DLSS SDK: it's not open source, you
 can't ship it, and the shared `nvidia.dlss` input (a file the game loads) isn't enough because the
@@ -1875,6 +1880,39 @@ when it's on its `args` are added after the step's own:
   Again, beside Play, gets a New mark, and the next time they press Play they're asked once to turn
   it on (the setup runs again with the copy they set up with) or play as it is. Their answer is
   kept, so make the step cheap to run again: reuse what the last run made.
+
+##### Big optional extras
+
+An extra that doesn't fit in your release, like an HD texture pack, can be a tick too. Never the game
+itself: it must be complete without the extra.
+
+```json
+"options": [
+  {
+    "id": "hd_textures",
+    "label": "HD textures",
+    "note": "4.1 GB to download, 5.4 GB on the drive.",
+    "default": false,
+    "args": ["--fetch-hd-textures"]
+  }
+]
+```
+
+- Set `"default": false`: without it (and without a `license`) the tick starts on. Put the size in
+  the `note`.
+- Finish the game first, then download, so a failed download doesn't leave the game unbuilt. If it
+  fails, exit with a code other than 0 and print the reason last: say that the game is built, and
+  that the player can try again, or turn the extra off and set up again. Until a run exits with 0,
+  Play doesn't start the game: it runs your step again.
+- Name the version and its checksums in your release, not "latest", so what players get changes only
+  with a release of yours.
+- Keep it, and a download cut short, under `{data}`, so updates leave it alone and it goes on where
+  it stopped. The step's temp folder is emptied after every run.
+- The step runs again after every update: with the extra in place, don't download anything or go
+  online.
+- With the tick off, remove what your step downloaded, and nothing the player put there.
+- Check for room yourself: the launcher only makes sure of 1 GB. Print `progress` lines all the
+  time: a step that prints nothing for an hour is stopped.
 
 #### Vendor SDKs the build needs
 
