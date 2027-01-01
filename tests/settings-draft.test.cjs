@@ -166,6 +166,32 @@ test('a row changed while Save writes the others still waits', async () => {
   assert.deepEqual(plain(l.c.changesOf('hopper')), [volume(80)]);
 });
 
+test('an answer from before Save doesn\'t take away a change made after it', async () => {
+  const l = await launcher().open();
+  await l.c.changeSetting('hopper', fps(2));
+  l.held = [];
+  const putBack = l.c.changeSetting('hopper', fps(0)), late = l.held.shift();
+  l.held = null;
+  await l.c.saveGameSettings('hopper');
+  await l.c.changeSetting('hopper', fps(1));
+  late();
+  await putBack;
+  assert.deepEqual(plain(l.c.changesOf('hopper')), [fps(1)]);
+});
+
+test('an older read of the settings doesn\'t take away a choice only the newer one has', async () => {
+  const l = await launcher().open();
+  l.held = [];
+  const older = l.c.rereadSetup('hopper'), late = l.held.shift();
+  l.held = null;
+  l.game.choices = ['30', '60', '120', '240'];
+  await l.c.rereadSetup('hopper');
+  await l.c.changeSetting('hopper', fps(3));
+  late();
+  await older;
+  assert.deepEqual(plain(l.c.changesOf('hopper')), [fps(3)]);
+});
+
 test('the game\'s settings read again keep the changes on top', async () => {
   const l = await launcher().open();
   await l.c.changeSetting('hopper', fps(2));
@@ -225,6 +251,40 @@ test('the core hears which games have unsaved settings, and when none do', async
   assert.deepEqual(told, [['hopper'], []]);
 });
 
+test('the core hears of a change before it has looked at it', async () => {
+  const l = await launcher().open();
+  l.held = [];
+  l.c.changeSetting('hopper', fps(2));
+  assert.deepEqual(plain(l.sent[0]), ['settings_unsaved', { ids: ['hopper'] }]);
+});
+
+test('the core hears that a refused change is gone', async () => {
+  const l = await launcher().open();
+  l.refuse = { cmd: 'game_settings_try', why: 'No such key.' };
+  await l.c.changeSetting('hopper', jump('?'));
+  const told = l.sent.filter(([cmd]) => cmd === 'settings_unsaved').map(([, args]) => plain(args.ids));
+  assert.deepEqual(told, [['hopper'], []]);
+});
+
+// Changes the volume while the first save is on its way, and lets the core answer until `work` is done.
+async function changedMeanwhile(l, work) {
+  l.held = [];
+  const done = work();
+  await settle();
+  const later = l.c.changeSetting('hopper', volume(80));
+  while (l.held.length) { l.held.shift()(); await settle(); }
+  await later;
+  return done;
+}
+
+test('closing saves a row changed while the others are saved too', async () => {
+  const l = await launcher().open();
+  await l.c.changeSetting('hopper', fps(2));
+  assert.equal(await changedMeanwhile(l, () => l.c.saveAllGameSettings()), true);
+  assert.equal(l.game.saved.volume, 80);
+  assert.equal(l.count(), 0);
+});
+
 test('before closing, every game\'s changes are saved', async () => {
   const l = await launcher().open();
   await l.c.changeSetting('hopper', fps(2));
@@ -275,6 +335,14 @@ test('Play saves the changes first, then starts the game', async () => {
   assert.deepEqual(l.commands().filter((cmd) => /^(set_game_settings|play)$/.test(cmd)), ['set_game_settings', 'play']);
 });
 
+test('Play saves a row changed while the others are saved too', async () => {
+  const l = await launcher().open();
+  await l.c.changeSetting('hopper', fps(2));
+  await changedMeanwhile(l, () => press(l));
+  assert.equal(l.game.saved.volume, 80);
+  assert.equal(l.commands().filter((cmd) => /^(set_game_settings|play)$/.test(cmd)).pop(), 'play');
+});
+
 test('Play with a save that fails starts nothing and says why', async () => {
   const l = await launcher().open();
   await l.c.changeSetting('hopper', fps(2));
@@ -294,11 +362,11 @@ test('Play leaves another game\'s changes where they are', async () => {
 });
 
 // Big Picture's bar with the hints, on one of its pages.
-function footer(l, view) {
+function footer(l, view, over) {
   const parts = ['hints', 'settingsBar'].map((name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0]);
   Object.assign(l.c, { TV: { view, arg: 'hopper' }, GAMEVIEWS: ['game', 'shots', 'mods', 'gsettings', 'gsaves'], glyph: () => '' });
   vm.runInContext(parts.join('\n'), l.c);
-  return l.c.hints([['B', 'Back']]);
+  return l.c.hints([['B', 'Back']], over);
 }
 
 test('Big Picture has Discard and Save on each page of the game', async () => {
@@ -312,4 +380,10 @@ test('Big Picture has no Save bar on other pages', async () => {
   const l = await launcher({ inTV: true }).open();
   await l.c.changeSetting('hopper', fps(2));
   assert.doesNotMatch(footer(l, 'library'), /set-save/);
+});
+
+test('Big Picture\'s file browser over a game\'s page has no Save bar', async () => {
+  const l = await launcher({ inTV: true }).open();
+  await l.c.changeSetting('hopper', fps(2));
+  assert.doesNotMatch(footer(l, 'gsettings', true), /set-save/);
 });

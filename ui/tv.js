@@ -803,10 +803,11 @@
   const gameBar = () => `<header class="tv-bar"><button type="button" class="tv-back" data-f data-key="back" data-tvact="back">${glyph('b', 'tv-keyg')}<span>${esc(t('Back'))}</span></button><span></span>
     <div class="tv-status"><span class="tv-clock" id="tv-clock">${clock()}</span></div></header>`;
 
-  function hints(list) {
+  // `over`: of something that lies over the page (the file browser) and has its own buttons.
+  function hints(list, over) {
     const g = (k) => k.toLowerCase().split('+').map((n) => glyph(n)).join('<em>+</em>');
     const quick = S.running.size > 0 ? `<span class="end">${glyph('view')}${esc(t('Hold for the quick menu'))}</span>` : '';
-    return `<footer class="tv-hints">${list.map(([k, l]) => `<span>${g(k)}${esc(l)}</span>`).join('')}${settingsBar() || quick}</footer>`;
+    return `<footer class="tv-hints">${list.map(([k, l]) => `<span>${g(k)}${esc(l)}</span>`).join('')}${(!over && settingsBar()) || quick}</footer>`;
   }
   // The settings of this game that aren't saved yet, on each of its pages: Discard, and Save (Y).
   function settingsBar() {
@@ -3595,7 +3596,7 @@
     const keep = TB.path === TB.drawn ? [$('.tb-side', el), $('.tb-list', el)].map((x) => (x ? x.scrollTop : 0)) : null;
     TB.drawn = TB.path;
     el.innerHTML = `<div class="tb-in"><aside class="tb-side">${side}</aside><section class="tb-main"><div class="tb-head"><h2>${esc(o.title || t('Choose'))}</h2><p class="${TB.busy ? 'tb-busy' : ''}">${esc(TB.busy || TB.path)}</p></div>${useHere}${refresh}<div class="tb-list">${list}${cut}</div></section></div>${menu}
-      ${hints(M ? [['A', t('Select')], ['B', t('Back')]] : [['A', t('Open')], ['B', L.parent ? t('Up a folder') : t('Back')]].concat(o.directory ? [['X', t('Use this folder')]] : [], [['Y', t('Options')]]))}`;
+      ${hints(M ? [['A', t('Select')], ['B', t('Back')]] : [['A', t('Open')], ['B', L.parent ? t('Up a folder') : t('Back')]].concat(o.directory ? [['X', t('Use this folder')]] : [], [['Y', t('Options')]]), true)}`;
     TV.sheet = {
       items, keep: true, browse: true, prev: TB.prevKey,
       back: () => { if (TB.menu) { tbMenuClose(); return true; } if (TB.list && TB.list.parent) tbGo(TB.list.parent); else tbClose(null); return true; },

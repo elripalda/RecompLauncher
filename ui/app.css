@@ -814,6 +814,8 @@ button.prog.su-prog:focus-visible,.prog.su-prog:focus-visible{outline:2px solid 
 body:has(.scrim) .setbar{opacity:.22;pointer-events:none}
 .setbar b{font-size:14px;margin-inline-end:10px;white-space:nowrap}
 .setbar .btn{min-width:84px}
+.setbar .glyph{display:none;width:20px;height:20px}
+body.pad-nav .setbar .glyph{display:block}
 body.light .setbar{box-shadow:0 12px 40px rgba(14,22,38,.18)}
 .set-new{display:inline-block;width:7px;height:7px;margin-inline-start:8px;border-radius:50%;background:var(--cyan);vertical-align:2px}
 .isl:hover{background:rgba(34,39,50,.96)}

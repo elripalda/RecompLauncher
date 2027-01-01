@@ -67,16 +67,20 @@ async function changeSetting(id, change) {
   const replaced = (c) => changeKey(c) === key || (change.kind === 'defaults' && c.setting === change.setting);
   d.list = d.list.filter((c) => !replaced(c)).concat(change);
   const n = ++d.asked;
+  // Closing the launcher asks from now on, also while the core still looks at the change.
+  tellUnsaved();
   showLook(id);
   forgetSharedPages(id);
+  // Changed again, saved or discarded while the core looked: its answer is about what was.
+  const old = () => d.asked !== n || draftOf(id) !== d;
   let got;
   try {
     got = await invoke('game_settings_try', { id, changes: d.list });
   } catch (e) {
-    if (d.asked === n) await takeBack(id, d, e);
+    if (!old()) await takeBack(id, d, e);
     return;
   }
-  if (d.asked !== n) return;
+  if (old()) return;
   keepAnswer(id, d, got);
   const su = S.setup[id];
   if (su && su !== 'loading') su.settings = got.settings;
@@ -87,6 +91,7 @@ async function changeSetting(id, change) {
 async function takeBack(id, d, why) {
   d.list = d.shown;
   if (!d.list.length) DRAFTS.delete(parentId(id));
+  tellUnsaved();
   fail(why);
   await rereadSettings(id);
 }
@@ -207,9 +212,15 @@ function noteLook(id, changes) {
     }
   }
 }
+// Before something that can't wait for Save (Play): a row changed while the others are written is
+// saved too. False when that failed.
+async function saveEveryChange(id) {
+  while (draftOf(id)) if (!(await saveGameSettings(id, true))) return false;
+  return true;
+}
 // Every game's, before the launcher closes. False when one of them couldn't be saved.
 async function saveAllGameSettings() {
-  for (const id of [...DRAFTS.keys()]) if (!(await saveGameSettings(id, true))) return false;
+  while (DRAFTS.size) if (!(await saveEveryChange([...DRAFTS.keys()][0]))) return false;
   return true;
 }
 
@@ -241,5 +252,5 @@ function paintSettingsBar() {
   el.hidden = false;
   morph(el, `<b>${esc(changesText(id))}</b>
     <button type="button" class="btn sm" data-act="set-discard" data-id="${esc(id)}"${off}>${esc(t('Discard'))}</button>
-    <button type="button" class="btn main sm" data-act="set-save" data-id="${esc(id)}"${off}>${esc(saving ? t('Saving…') : t('Save'))}</button>`);
+    <button type="button" class="btn main sm" data-act="set-save" data-id="${esc(id)}"${off}>${padGlyph('y')}${esc(saving ? t('Saving…') : t('Save'))}</button>`);
 }

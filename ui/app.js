@@ -4737,10 +4737,11 @@ async function readSetup(id, quiet) {
   if (!quiet) S.setup[id] = 'loading';
   let found = null, error = null;
   try { found = await invoke('game_setup', { id }); } catch (e) { error = e; }
-  // What the player changed and hasn't saved stays on the page.
-  if (!error && draftOf(id)) await layChanges(id, found);
   // A newer read started, or the copy changed meanwhile: whoever waits gets the newer answer.
-  if (SETUP_READ_NO[id] !== n) return SETUP_READS[id] || loadSetup(id);
+  const newer = () => SETUP_READ_NO[id] !== n;
+  // What the player changed and hasn't saved stays on the page.
+  if (!error && !newer() && draftOf(id)) await layChanges(id, found);
+  if (newer()) return SETUP_READS[id] || loadSetup(id);
   S.setup[id] = found;
   if (error) SETUP_ERRORS[id] = error;
   else delete SETUP_ERRORS[id];
@@ -7986,12 +7987,12 @@ function morphNode(o, n) {
   const shown = o.tagName === 'IMG' && o.classList.contains('ld') && o.getAttribute('src') === n.getAttribute('src');
   // The same picture softened as a backdrop (heroSoft) stays softened.
   const soft = shown && o.classList.contains('soft');
+  // The controller's highlight stays on through a redraw (the phone has two of its own).
+  const lit = ['pad-focus', 'ph-padon', 'ph-bpon'].filter((c) => o.classList.contains(c));
   for (const a of Array.from(o.attributes)) {
     // Inline styles the layout code sets after a draw (grid columns, title sizes) stay until it sets them again.
     if (!n.hasAttribute(a.name) && a.name !== 'style') o.removeAttribute(a.name);
   }
-  // The controller's highlight stays on through a redraw (the phone has two of its own).
-  const lit = ['pad-focus', 'ph-padon', 'ph-bpon'].filter((c) => o.classList.contains(c));
   for (const a of Array.from(n.attributes)) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
   for (const c of lit) if (!o.classList.contains(c)) o.classList.add(c);
   if (shown && !o.classList.contains('ld')) o.classList.add('ld');
@@ -10543,7 +10544,7 @@ async function playGame2(id, program, built) {
   const other = [...S.running].find((x) => x !== id && parentId(x) !== parentId(id) && !subOf(x));
   const go2 = async (replace) => {
     // It starts with the settings on screen, or not at all: why it can't save them is said.
-    if (!(await saveGameSettings(id, true))) return;
+    if (!(await saveEveryChange(id))) return;
     try {
       await invoke('play', { id, replace, bigPicture: document.body.classList.contains('tv-on'), program: program || null });
       // Android doesn't say when the game closes: the launcher coming back is the end (more.js).
@@ -13596,8 +13597,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) setT
 
 // ---------- a controller on the desktop view ----------
 // The D-pad or stick moves a highlight between what's on screen, A presses it, B goes back (or
-// closes what's open), X opens a game's menu, LB and RB switch pages, and left and right change a
-// list or a slider. Holding Menu still opens Big Picture mode. The mouse takes over when it moves.
+// closes what's open), X opens a game's menu, Y saves a game's changed settings, LB and RB switch
+// pages, and left and right change a list or a slider. Holding Menu still opens Big Picture mode.
+// The mouse takes over when it moves.
 const PAD = { el: null };
 const PAD_ITEMS = 'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 function padLayer() {
@@ -13606,8 +13608,11 @@ function padLayer() {
   if (m) return m;
   return [...document.querySelectorAll('.scrim, .oob')].pop() || $('#app') || document.body;
 }
+// The bar of a game's unsaved settings floats over the page, so it's a part of it here.
+const padBar = (el) => !!el && !!el.closest('#setbar');
 function padTargets(root) {
-  return [...root.querySelectorAll(PAD_ITEMS)].filter((el) => {
+  const bar = root.id === 'app' ? $$('#setbar button:not([disabled])') : [];
+  return [...root.querySelectorAll(PAD_ITEMS), ...bar].filter((el) => {
     // Never the window's own buttons (Close would close the launcher). Not the quick buttons on a
     // cover either (the cover itself is the one to pick), nor a list hidden behind its own button.
     if (/^w-/.test(el.id) || el.closest('[inert], [hidden], #tv, .qpw, [aria-hidden="true"]') || el.matches('.sel-hidden')) return false;
@@ -13644,6 +13649,7 @@ new MutationObserver(() => {
 const padSig = (el) => [el.tagName, el.id, el.dataset.act, el.dataset.id, el.dataset.f, el.dataset.k, el.dataset.go, el.getAttribute('aria-label')].join('|');
 function padFocus(el) {
   if (!el) return;
+  if (padBar(el) && PAD.el && !padBar(PAD.el)) PAD.row = PAD.el;
   if (PAD.el && PAD.el !== el) PAD.el.classList.remove('pad-focus');
   PAD.el = el;
   PAD.sig = padSig(el);
@@ -13683,12 +13689,12 @@ function padReveal(el, behavior) {
   }
 }
 function padCurrent(root, list) {
-  if (PAD.el && PAD.el.isConnected && root.contains(PAD.el) && list.includes(PAD.el)) return PAD.el;
+  if (PAD.el && PAD.el.isConnected && list.includes(PAD.el)) return PAD.el;
   // Drawn anew under the highlight (a list refreshed): the same control in its new place.
   const twin = PAD.el && !PAD.el.isConnected && PAD.sig && list.find((el) => padSig(el) === PAD.sig);
   if (twin) { padMark(twin); return twin; }
   const a = document.activeElement;
-  return a && a !== document.body && root.contains(a) && list.includes(a) ? a : null;
+  return a && a !== document.body && list.includes(a) ? a : null;
 }
 // The closest control that way: one in line (the same row or column) before one off to the side.
 function padMove(dir) {
@@ -13716,9 +13722,9 @@ function padMove(dir) {
   // First only what's wholly past its edge that way; when nothing is (things that overlap), what's
   // well over that way. Never something beside it in the same column (the sidebar's logo isn't
   // "left" of its buttons).
-  const pick = (strict) => {
+  const pick = (strict, among) => {
     let best = null, bestScore = Infinity;
-    for (const el of list) {
+    for (const el of among) {
       if (el === cur || el.contains(cur) || cur.contains(el)) continue;
       const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
       let gap, overlap, cross;
@@ -13741,7 +13747,12 @@ function padMove(dir) {
     }
     return best;
   };
-  const best = pick(true) || pick(false);
+  // The bar lies over the page's rows. So it comes after the last of them, and Up goes back.
+  const inBar = padBar(cur), onPage = (el) => $('#main').contains(el);
+  if (inBar && dir === 'up' && list.includes(PAD.row)) return padFocus(PAD.row);
+  const save = dir === 'down' && !inBar && onPage(cur) && list.find((el) => el.dataset.act === 'set-save');
+  const among = list.filter(save ? onPage : (el) => padBar(el) === (inBar && side));
+  const best = pick(true, among) || pick(false, among) || save;
   if (best) padFocus(best);
 }
 // After a press that changes the page (or opens or closes a list or a dialog), the highlight
@@ -13752,11 +13763,13 @@ function padAfter() {
   const look = () => {
     if (!document.body.classList.contains('pad-nav')) return;
     const root = padLayer(), list = padTargets(root);
-    if (PAD.el && PAD.el.isConnected && root.contains(PAD.el) && list.includes(PAD.el)) {
+    if (PAD.el && PAD.el.isConnected && list.includes(PAD.el)) {
       // Still there: only a page that's still on its way in gets another look.
       if (++tries < 8) setTimeout(look, 70);
       return;
     }
+    // Saved or discarded: the bar is gone, and the row the player came from isn't.
+    if (padBar(PAD.el) && list.includes(PAD.row)) return padFocus(PAD.row);
     const a = document.activeElement;
     if (a && a !== document.body && list.includes(a)) return padFocus(a);
     if (PAD.from && PAD.from.isConnected && list.includes(PAD.from) && root.id === 'app') return padFocus(PAD.from);
@@ -13803,6 +13816,11 @@ window.deskPad = (b) => {
     const next = navs[(i < 0 ? 0 : i + (b === 'rb' ? 1 : -1) + navs.length) % navs.length];
     if (next) { next.click(); padAfter(); }
     return true;
+  }
+  if (b === 'y' && root.id === 'app') {
+    // Save, as in Big Picture: the bar comes after the last row, and a page can be long.
+    const save = list.find((el) => el.dataset.act === 'set-save');
+    if (save) { save.click(); return true; }
   }
   if (b === 'x' && cur) {
     // Like A: a game the mouse clicked keeps focus, and X shouldn't open its menu before a direction.

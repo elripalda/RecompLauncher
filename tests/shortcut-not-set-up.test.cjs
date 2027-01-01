@@ -26,7 +26,7 @@ async function shortcutTo(id, answer, { updateDue = false, startsFor = 0 } = {})
     forgetSetup: () => {},
     loadSetup: async () => {},
     updateBuildDue: () => updateDue,
-    saveGameSettings: async () => true,
+    saveEveryChange: async () => true,
     finishUpdate: async (x) => { did.push(['finish the update', x]); },
     setupModal: note('easy setup'),
     fail: note('fail'),
