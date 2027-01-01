@@ -153,7 +153,8 @@ pub async fn download(mut r: reqwest::Response, file: &File, to: &Path, progress
 /// Unpack a downloaded mod (a zip, 7z or rar) into `to`. One that unpacks to more than a mod ever
 /// needs is refused rather than filling the disk.
 pub fn extract(archive: &Path, to: &Path) -> Result<(), Error> {
-    install::extract(archive, to, &mut Room::for_a_mod()).map_err(install::couldnt_unpack)
+    let unpack = || install::extract(archive, to, &mut Room::for_a_mod()).map_err(install::couldnt_unpack);
+    crate::trail::timed("Unpack a mod", &|| false, unpack)
 }
 
 /// The files under a folder. Links are left alone, so a link back up can't loop.

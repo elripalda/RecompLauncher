@@ -5969,7 +5969,8 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
         let handed = p.handed(copy.as_deref());
         let report = |pct, t| emit(SetupEv { step: "extras".into(), pct, text: t, ..Default::default() });
         let out = setup_output_file(job.dir, job.id);
-        let done = run_prepare(&pr, &g.path, handed.as_deref(), &extra, &report, stopped, &writing, out.as_ref());
+        let step = || run_prepare(&pr, &g.path, handed.as_deref(), &extra, &report, stopped, &writing, out.as_ref());
+        let done = trail::timed(&format!("Setup {}: setup step", g.id), stopped, step);
         // Built from what it kept and that didn't work: the player's copy builds it.
         // A file the step said is wrong is asked for again; anything else built from what it kept
         // asks for the copy.
@@ -6216,7 +6217,8 @@ fn unpack_picked(i: &inputs::Input, g: &mut Installed, was_cut: bool, emit: &dyn
     let again = was_cut && pick == unpack_folder(i, &g.path);
     let image = if again { g.unpacked_from.get(&i.id).cloned() } else { Some(pick) };
     let Some(image) = image.filter(|x| x.is_file()) else { return Ok(()) };
-    let dest = unpack_disc(i, &image, &g.path, emit, stopped, writing)?;
+    let what = format!("Setup {}: unpack the disc ({})", g.id, i.id);
+    let dest = trail::timed(&what, stopped, || unpack_disc(i, &image, &g.path, emit, stopped, writing))?;
     g.setup_inputs.insert(i.id.clone(), dest);
     g.unpacked_from.insert(i.id.clone(), image);
     Ok(())
@@ -23573,6 +23575,42 @@ mod beta54_tests {
         };
         assert!(unpack_picked(&i, &mut window, false, &|_| {}, &second_file, &|| {}).is_err());
         (i, g, install.join("data"))
+    }
+
+    /// What a setup that unpacks the disc `make` writes said in the trail, without the seconds.
+    fn trail_of_a_disc(name: &str, make: impl Fn(&Path), stopped: bool) -> Vec<String> {
+        let d = tmp(name);
+        make(&d.join("a.iso"));
+        let mut g = Installed { id: "sf3".into(), path: d.join("game"), ..Default::default() };
+        g.setup_inputs.insert("game".into(), d.join("a.iso"));
+        let _ = unpack_picked(&disc_into("data"), &mut g, false, &|_| {}, &|| stopped, &|| {});
+        let _ = std::fs::remove_dir_all(&d);
+        trail::said_without_secs()
+    }
+
+    #[test]
+    fn an_unpacked_disc_is_in_the_trail() {
+        let said = trail_of_a_disc("traildisc", extract::tests::xiso, false);
+        assert_eq!(said, ["Setup sf3: unpack the disc (game): started", "Setup sf3: unpack the disc (game): done"]);
+    }
+
+    #[test]
+    fn a_disc_that_cant_be_read_is_in_the_trail_as_not_finished() {
+        let said = trail_of_a_disc("trailbad", |iso| std::fs::write(iso, b"not a disc").unwrap(), false);
+        assert_eq!(said, ["Setup sf3: unpack the disc (game): started", "Setup sf3: unpack the disc (game): didn't finish"]);
+    }
+
+    #[test]
+    fn a_disc_the_player_stops_is_in_the_trail_as_stopped() {
+        let said = trail_of_a_disc("trailstop", extract::tests::xiso, true);
+        assert_eq!(said, ["Setup sf3: unpack the disc (game): started", "Setup sf3: unpack the disc (game): stopped"]);
+    }
+
+    #[test]
+    fn a_setup_with_no_disc_to_unpack_says_nothing_of_one() {
+        let mut g = Installed { id: "sf3".into(), ..Default::default() };
+        unpack_picked(&disc_into("data"), &mut g, false, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        assert!(trail::said().is_empty());
     }
 
     #[test]
