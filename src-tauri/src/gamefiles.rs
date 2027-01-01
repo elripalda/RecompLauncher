@@ -536,11 +536,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// The real thing: a child process that has a file open in a game folder (and one mapped on
-    /// Windows and Linux, the way ReXGlue maps a disc image) is found from its pid.
+    /// Find a running game by an open file. On Windows, also check the mapped view,
+    /// the way ReXGlue maps a disc image.
     #[test]
     fn finds_what_a_running_process_has_open() {
-        let d = temp("proc");
+        let d = temp("player's game");
         let game = d.join("Game Folder");
         std::fs::create_dir_all(game.join("media")).unwrap();
         std::fs::write(game.join("default.xex"), b"XEX2").unwrap();
@@ -548,19 +548,41 @@ mod tests {
         std::fs::write(&held, vec![7u8; 1 << 16]).unwrap();
         #[cfg(windows)]
         let mut child = {
-            // PowerShell keeps the file open (and mapped) until it's stopped.
-            let script = format!(
-                "$f=[System.IO.File]::Open('{}','Open','Read','Read'); $m=[System.IO.MemoryMappedFiles.MemoryMappedFile]::CreateFromFile($f,$null,0,'Read',$null,'None',$true); $v=$m.CreateViewAccessor(0,0,'Read'); Start-Sleep -Seconds 60",
-                held.display()
-            );
-            std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).spawn().unwrap()
+            // Keep both the open file and its mapped view alive until the test stops PowerShell.
+            let script = r#"
+                $ErrorActionPreference = 'Stop'
+                $f = [IO.File]::Open($env:RL_HELD_FILE, 'Open', 'Read', 'Read')
+                $m = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateFromFile($f, [NullString]::Value, 0, 'Read', $null, 'None', $true)
+                $v = $m.CreateViewAccessor(0, 0, 'Read')
+                Start-Sleep -Seconds 60
+            "#;
+            std::process::Command::new("powershell")
+                .env("RL_HELD_FILE", &held)
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .spawn().unwrap()
         };
         #[cfg(not(windows))]
-        let mut child = std::process::Command::new("sh").arg("-c").arg(format!("exec 3<'{}'; sleep 60", held.display())).spawn().unwrap();
+        let mut child = std::process::Command::new("sleep")
+            .arg("60")
+            .stdin(std::fs::File::open(&held).unwrap())
+            .spawn().unwrap();
         let mut found = vec![];
+        #[cfg(windows)]
+        let mut mapped = false;
         // PowerShell can take over 20 seconds to start on a busy build PC.
         for _ in 0..110 {
             std::thread::sleep(std::time::Duration::from_millis(500));
+            if child.try_wait().unwrap().is_some() {
+                break;
+            }
+            // The open handle alone can find the game even if creating the view failed.
+            #[cfg(windows)]
+            {
+                mapped = mapped_files(child.id()).iter().any(|p| p.ends_with("Game Folder/media/held.bin"));
+                if !mapped {
+                    continue;
+                }
+            }
             found = from_process(child.id());
             // By its name: on a Mac the temp folder is a link, and the open file has its real path.
             if found.iter().any(|p| p.ends_with("Game Folder")) {
@@ -570,6 +592,8 @@ mod tests {
         let _ = child.kill();
         let _ = child.wait();
         let _ = std::fs::remove_dir_all(&d);
+        #[cfg(windows)]
+        assert!(mapped, "PowerShell did not map held.bin");
         assert!(found.iter().any(|p| p.ends_with("Game Folder")), "{found:?}");
     }
 }

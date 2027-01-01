@@ -11,6 +11,7 @@ const account = read('account.js'), closing = read('closing.js'), tv = read('tv.
 
 const SETUP = { kind: 'setup', id: 'zelda', pct: 80 };
 const GAME = { kind: 'game', id: 'zelda', pct: null };
+const SETTINGS = { kind: 'settings', id: 'zelda', pct: null };
 const settle = () => new Promise((done) => setTimeout(done, 5));
 
 // A page with just enough to ask on: `open` is what's on it (a selector's class each), `desk` and
@@ -89,6 +90,37 @@ test('Keep Running in the Tray, Close Anyway and Cancel each do what they say', 
   assert.deepEqual(await sentBy('b0'), [['closing_tray']]);
   assert.deepEqual(await sentBy('b1'), [['closing_close']]);
   assert.deepEqual(await sentBy('b2'), []);
+});
+
+// The answer to a question about unsaved settings, and what the core heard after it.
+async function answered(button, saved) {
+  const p = page();
+  p.context.saveAllGameSettings = async () => saved;
+  p.closing({ n: 1, tray: false, work: [SETTINGS] });
+  p.click(button);
+  await settle();
+  return p.sent.slice(1);
+}
+
+test('unsaved settings are named, with a button that saves them', () => {
+  const p = page();
+  p.closing({ n: 1, tray: false, work: [SETTINGS] });
+  assert.match(p.desk[0], /The settings you changed for Zelda aren't saved\./);
+  assert.match(p.desk[0], /Save and Close.*Close Anyway.*Cancel/s);
+});
+
+test('no Save button when nothing is unsaved', () => {
+  const p = page();
+  p.closing({ n: 1, tray: true, work: [GAME] });
+  assert.doesNotMatch(p.desk[0], /Save and Close/);
+});
+
+test('Save and Close closes once the settings are saved', async () => {
+  assert.deepEqual(await answered('b0', true), [['closing_close']]);
+});
+
+test('Save and Close stays open when they can\'t be saved', async () => {
+  assert.deepEqual(await answered('b0', false), []);
 });
 
 test('without a tray there is no button for it', () => {

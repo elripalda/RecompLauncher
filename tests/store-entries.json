@@ -1,0 +1,959 @@
+[
+ {
+  "id": "reg2",
+  "name": "reG2 - Grand Theft Auto 2 Definitive Edition (GTA 2)",
+  "game": "Grand Theft Auto 2",
+  "origin": "pc",
+  "order": 2591,
+  "repo": "reG2-project/reG2",
+  "version": "0.10.1",
+  "released": "2026-12-20",
+  "size": "9 MB",
+  "released_at": "2026-12-20T20:52:07Z",
+  "downloads": 22789,
+  "stars": 535,
+  "blurb": "The definitive way to play GTA 2 (Grand Theft Auto 2): native, faithful, smooth and with modern multiplayer.",
+  "description": "reG2 is the definitive edition of GTA2 (Grand Theft Auto 2): the original 1999 game, rebuilt from its decompiled source, running natively on Windows, Linux, macOS, Android, the Nintendo 3DS and in your browser.\n\nIt plays like the original: the game logic is the same code, at its original 30 steps per second. Around it, reG2 polishes everything you touch: smooth frames at your screen's refresh rate, widescreen up to 32:9, a real options menu, full gamepad support, saves that don't punish you, modern online multiplayer, and extras like new lighting, day and night, twin stick controls and more, each one optional and tuned to feel like it was always part of the game.\n\nYou need your own copy of GTA2 for PC. The free 2004 release works.",
+  "credits": "Built on gta2_re, the matching decompilation of GTA2 by the CriminalRETeam and its contributors. GTA2 by DMA Design, published by Rockstar Games",
+  "author": "reG2-project",
+  "icon": "https://recompstore.com/media/pc-reg2-icon-7c4dcdff.png",
+  "cover": "https://recompstore.com/media/pc-reg2-cover-437045ab.jpg",
+  "hero": "https://recompstore.com/media/pc-reg2-hero_web-1a77dc6a.jpg",
+  "logo": "https://recompstore.com/media/pc-reg2-logo-cc49c7f6.png",
+  "systems": [
+   "windows",
+   "linux",
+   "macos",
+   "android"
+  ],
+  "assets": {
+   "windows": "reG2-windows-x64.zip",
+   "linux": "reG2-linux-x86_64.AppImage",
+   "macos": "reG2-macos-universal.zip",
+   "android": "reG2-android-universal.apk"
+  },
+  "tags": [
+   "Widescreen",
+   "High FPS",
+   "Controller",
+   "Online"
+  ],
+  "added": "2026-11-30T17:24:11Z",
+  "features": [],
+  "license": "",
+  "genre": "action",
+  "media": [
+   {
+    "type": "link",
+    "url": "https://reg2-project.github.io/reG2/",
+    "host": "reg2-project.github.io"
+   }
+  ],
+  "issues": 114,
+  "releases": 16,
+  "first": "2026-11-12",
+  "dev": "parigi-n",
+  "grid": "https://recompstore.com/media/pc-reg2-grid-15a8ed6b.jpg",
+  "project_hero_4k": "https://recompstore.com/media/pc-reg2-hero-cdc98c6f.jpg",
+  "android_package": "io.github.reG2_project.reG2",
+  "android_version_code": 1001,
+  "android_version": "0.10.1",
+  "android_min_sdk": 26,
+  "android_abis": [
+   "arm64-v8a",
+   "armeabi-v7a"
+  ],
+  "android_sig": "a4647b5ffcde2de10900e1ee2354247ee6a73642f5eee87655642eef127ba278",
+  "android_tag": "v0.10.1",
+  "android_size": "19 MB",
+  "project_hero": "https://recompstore.com/media/pc-reg2-hero_web-cdc98c6f.jpg",
+  "project_logo": "https://recompstore.com/media/pc-reg2-logo-aeb6b97c.png",
+  "project_icon": "https://recompstore.com/media/pc-reg2-icon-c37946d0.png",
+  "developer_avatar": "https://recompstore.com/media/pc-reg2-dev-icon-ea474d13.png",
+  "players": 119,
+  "report_url": "https://github.com/reG2-project/reG2/issues",
+  "handheld": {
+   "ok": true,
+   "devices": [
+    "Steam Deck"
+   ],
+   "n": 3
+  },
+  "tag": "v0.10.1",
+  "files": {
+   "linux": {
+    "name": "reG2-linux-x86_64.AppImage",
+    "sha256": "c49f311745e50551ed728a57531998d7e60a64d7b6b393fccb4f7d6c066a1e71",
+    "scan": "green"
+   },
+   "windows": {
+    "name": "reG2-windows-x64.zip",
+    "sha256": "9bba5607522dd49b6099f5faeccf8557f096ecd63e6b2ff90e27fe63166dc081",
+    "scan": "green"
+   },
+   "android": {
+    "name": "reG2-android-universal.apk",
+    "sha256": "6841ce8622f28c1489156167d58c935c5c08c774a981b51e217fc92bc4c913b6",
+    "scan": "green"
+   }
+  },
+  "ai": {
+   "uses": [
+    "code"
+   ],
+   "by": "store"
+  },
+  "about": {
+   "igdb": 819,
+   "url": "https://www.igdb.com/games/grand-theft-auto-2",
+   "name": "Grand Theft Auto 2",
+   "released": "1999-10-22",
+   "developer": "DMA Design",
+   "publisher": "Take-Two Interactive, Rockstar Games",
+   "genres": [
+    "Shooter",
+    "Racing"
+   ],
+   "modes": [
+    "Single player",
+    "Multiplayer"
+   ],
+   "platforms": [
+    "PC (Microsoft Windows)",
+    "Dreamcast"
+   ],
+   "series": "Grand Theft Auto",
+   "rating": 74,
+   "summary": "Grand Theft Auto 2 is an open world action-adventure video game. It is the sequel to Grand Theft Auto, part of the Grand Theft Auto series. The open world design lets players freely roam Anywhere City, the setting of the game."
+  },
+  "needs": "Your own copy of Grand Theft Auto 2",
+  "launcher": {
+   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+   "format": 1,
+   "name": "reG2",
+   "repo": "reG2-project/reG2",
+   "inputs": [
+    {
+     "id": "game",
+     "label": "GTA2 for Windows: the free installer (GTA2INSTALLER.exe), its installed folder, the CD or its .iso, or a .zip of it.",
+     "formats": [
+      {
+       "type": "folder"
+      },
+      {
+       "type": "file",
+       "extensions": [
+        "exe",
+        "iso",
+        "zip"
+       ]
+      }
+     ]
+    }
+   ],
+   "start": {
+    "program": [
+     "reg2.exe",
+     "reG2.app",
+     "reG2-linux-x86_64.AppImage",
+     "reg2"
+    ],
+    "env": {
+     "GTA2_LOG_FILE": "{data}/reG2.log"
+    }
+   },
+   "prepare": {
+    "program": [
+     "reg2.exe",
+     "reG2.app",
+     "reG2-linux-x86_64.AppImage",
+     "reg2"
+    ],
+    "args": [
+     "--prepare",
+     "--game={input:game}"
+    ],
+    "label": "GTA2's game files, copied from your copy",
+    "done": [
+     "{data}/data"
+    ],
+    "keeps_copy": true
+   },
+   "system": {
+    "windows": {
+     "version": "10"
+    },
+    "linux": {
+     "glibc": "2.29"
+    },
+    "macos": {
+     "version": "11"
+    }
+   },
+   "saves": [
+    "{data}/player"
+   ],
+   "config": [
+    {
+     "id": "main",
+     "format": "ini",
+     "file": [
+      {
+       "path": "{data}/gta2_registry.ini"
+      }
+     ]
+    }
+   ],
+   "folders": {
+    "game": [
+     {
+      "path": "{data}"
+     }
+    ],
+    "saves": [
+     {
+      "path": "{data}/player"
+     }
+    ],
+    "logs": [
+     {
+      "path": "{data}"
+     }
+    ]
+   },
+   "looks": {
+    "graphics": "opengl"
+   },
+   "settings": [
+    {
+     "id": "display",
+     "label": "Display",
+     "group": "Screen",
+     "help": "Full screen uses your desktop's resolution; the game's DISPLAY MODE option picks another. Alt+Enter switches in the game.",
+     "choices": [
+      {
+       "label": "Full screen",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/start_mode": "dword:00000001"
+       }
+      },
+      {
+       "label": "Window",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/start_mode": "dword:00000000"
+       }
+      }
+     ],
+     "defaults": {
+      "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/start_mode": "dword:00000001"
+     }
+    },
+    {
+     "id": "frame_rate",
+     "label": "Frame rate",
+     "group": "Screen",
+     "help": "The game always runs its 30 steps a second, as the original: higher rates draw smooth frames in between.",
+     "choices": [
+      {
+       "label": "30 (original)",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_max_fps": "dword:0000001e"
+       }
+      },
+      {
+       "label": "60",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_max_fps": "dword:0000003c"
+       }
+      },
+      {
+       "label": "120",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_max_fps": "dword:00000078"
+       }
+      },
+      {
+       "label": "144",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_max_fps": "dword:00000090"
+       }
+      },
+      {
+       "label": "240",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_max_fps": "dword:000000f0"
+       }
+      },
+      {
+       "label": "Unlimited",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_max_fps": "dword:00000000"
+       }
+      }
+     ],
+     "defaults": {
+      "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_max_fps": "dword:0000003c"
+     }
+    },
+    {
+     "id": "vsync",
+     "label": "V-Sync",
+     "group": "Screen",
+     "help": "Waits for your screen's refresh: no tearing. With Unlimited, a frame for each refresh.",
+     "choices": [
+      {
+       "label": "On",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_vsync": "dword:00000001"
+       }
+      },
+      {
+       "label": "Off",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_vsync": "dword:00000000"
+       }
+      }
+     ],
+     "defaults": {
+      "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_vsync": "dword:00000001"
+     }
+    },
+    {
+     "id": "show_fps",
+     "label": "Show FPS",
+     "group": "Screen",
+     "help": "The frames drawn per second, in a corner of the screen.",
+     "choices": [
+      {
+       "label": "Off",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_show_fps": "dword:00000000"
+       }
+      },
+      {
+       "label": "On",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_show_fps": "dword:00000001"
+       }
+      }
+     ],
+     "defaults": {
+      "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_show_fps": "dword:00000000"
+     }
+    },
+    {
+     "id": "lighting",
+     "label": "Lighting",
+     "group": "Game",
+     "help": "Noon: broad daylight, without lights. Dusk: the original's evening light, street lights on. Day and night cycle: day, dusk, night and dawn go by as you play.",
+     "choices": [
+      {
+       "label": "Noon",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/lighting": "dword:00000000"
+       }
+      },
+      {
+       "label": "Dusk (original)",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/lighting": "dword:00000001"
+       }
+      },
+      {
+       "label": "Day and night cycle",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/lighting": "dword:00000002"
+       }
+      }
+     ],
+     "defaults": {
+      "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/lighting": "dword:00000001"
+     }
+    },
+    {
+     "id": "controls",
+     "label": "Controls",
+     "group": "Game",
+     "help": "On foot. Classic: the original's tank controls. Twin stick: walk, and aim with the mouse or right stick.",
+     "choices": [
+      {
+       "label": "Classic",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_controls": "dword:00000000"
+       }
+      },
+      {
+       "label": "Twin stick",
+       "set": {
+        "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_controls": "dword:00000001"
+       }
+      }
+     ],
+     "defaults": {
+      "HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen/port_controls": "dword:00000000"
+     }
+    }
+   ],
+   "actions": [
+    {
+     "id": "saves",
+     "label": "Saves",
+     "help": "Your church saves, autosaves and high scores.",
+     "open": "saves"
+    }
+   ]
+  },
+  "launcher_from": "release",
+  "support": {
+   "sdk": "release",
+   "easy_setup": "dev",
+   "settings": "dev",
+   "prepare": "dev",
+   "saves": "dev",
+   "looks": "dev",
+   "actions": "dev"
+  },
+  "title": "grand-theft-auto-2"
+ },
+ {
+  "id": "ghclassic",
+  "name": "GHClassic",
+  "game": "Guitar Hero II",
+  "origin": "ps2",
+  "order": 195,
+  "repo": "noahbaxter/GHClassic",
+  "version": "0.10",
+  "released": "2026-12-31",
+  "size": "38 MB",
+  "released_at": "2026-12-31T12:14:40Z",
+  "downloads": 13331,
+  "stars": 80,
+  "blurb": "Guitar Hero, Guitar Hero II and Rocks the 80s in one native PC port, from the PS2 and Xbox 360 versions.",
+  "description": "",
+  "credits": "",
+  "author": "noahbaxter",
+  "icon": "https://recompstore.com/media/pc-ghclassic-icon-13114871.png",
+  "cover": "https://recompstore.com/media/pc-ghclassic-cover-a074f7ff.jpg",
+  "hero": "https://recompstore.com/media/pc-ghclassic-hero_web-a0671754.jpg",
+  "logo": "https://recompstore.com/media/pc-ghclassic-logo-3ace363b.png",
+  "systems": [
+   "windows",
+   "linux",
+   "macos"
+  ],
+  "assets": {
+   "windows": "GHClassic-windows-x64-*.zip",
+   "linux": "GHClassic-linux-x64-*.zip",
+   "macos": "GHClassic-macos-arm64-*.dmg"
+  },
+  "tags": [
+   "High FPS",
+   "Controller"
+  ],
+  "added": "2026-10-27T20:30:23Z",
+  "features": [
+   "Local multiplayer",
+   "Any resolution",
+   "Uncapped frame rate",
+   "MSAA, TAA and mipmaps",
+   "Guitar, gamepad and keyboard detection"
+  ],
+  "license": "GPL-3.0",
+  "genre": "other",
+  "media": [],
+  "issues": 6,
+  "releases": 12,
+  "first": "2026-10-09",
+  "dev": "noahbaxter",
+  "grid": "https://recompstore.com/media/pc-ghclassic-grid-fb7bf4cb.jpg",
+  "developer_avatar": "https://recompstore.com/media/pc-ghclassic-icon-7d1022b5.png",
+  "players": 456,
+  "handheld": {
+   "ok": true,
+   "devices": [
+    "Steam Deck"
+   ],
+   "n": 4
+  },
+  "tag": "v0.10",
+  "files": {
+   "linux": {
+    "name": "GHClassic-linux-x64-v0.10.zip",
+    "sha256": "53a37078678d47e32562f99ba954dc9bdfde314b8ded85f2fb868c4eb8be05fd",
+    "scan": "green"
+   },
+   "macos": {
+    "name": "GHClassic-macos-arm64-v0.10.dmg",
+    "sha256": "df3fc9a178ae332dd1e63b83932b07892b3ddc022296ef8c087c83904f6c183d",
+    "scan": "green"
+   },
+   "windows": {
+    "name": "GHClassic-windows-x64-v0.10.zip",
+    "sha256": "4a21aa70d4cb9fe15ef7c02c8499ca2d8a843cb27c57e0bc4119179852820fdf",
+    "scan": "green"
+   }
+  },
+  "ai": {
+   "uses": [
+    "code"
+   ],
+   "by": "store"
+  },
+  "games": [
+   {
+    "id": "gh2",
+    "name": "Guitar Hero II",
+    "inputs": [
+     "dlc2"
+    ],
+    "about": {
+     "igdb": 2670,
+     "url": "https://www.igdb.com/games/guitar-hero-ii",
+     "name": "Guitar Hero II",
+     "released": "2006-11-07",
+     "developer": "Harmonix Music Systems",
+     "publisher": "Activision, RedOctane",
+     "genres": [
+      "Music"
+     ],
+     "modes": [
+      "Single player",
+      "Multiplayer",
+      "Co-operative",
+      "Split screen"
+     ],
+     "platforms": [
+      "Xbox 360",
+      "PlayStation 2"
+     ],
+     "rating": 86,
+     "summary": "Unleash your inner rock star! Unlock new songs and venues to become the ultimate rock star in Career mode, jump right in and play any song you've unlocked in Quickplay, or play with or against friends in Multiplayer, all right from your living room!"
+    },
+    "cover": "https://recompstore.com/media/pc-ghclassic-gh2-cover-e2a22e8e.jpg",
+    "hero": "https://recompstore.com/media/pc-ghclassic-gh2-hero_web-e59d53a6.jpg",
+    "logo": "https://recompstore.com/media/pc-ghclassic-gh2-logo-3e6bb49c.png",
+    "grid": "https://recompstore.com/media/pc-ghclassic-gh2-grid-fa7112ca.jpg"
+   },
+   {
+    "id": "gh1",
+    "name": "Guitar Hero",
+    "inputs": [
+     "dlc1"
+    ],
+    "about": {
+     "igdb": 1285,
+     "url": "https://www.igdb.com/games/guitar-hero",
+     "name": "Guitar Hero",
+     "released": "2005-11-08",
+     "developer": "Harmonix Music Systems",
+     "publisher": "RedOctane",
+     "genres": [
+      "Music"
+     ],
+     "modes": [
+      "Single player",
+      "Multiplayer",
+      "Co-operative"
+     ],
+     "platforms": [
+      "PlayStation 2"
+     ],
+     "rating": 86,
+     "summary": "Guitar Hero is a 2005 music rhythm video game developed by Harmonix and published by RedOctane for the PlayStation 2. It is the first entry in the Guitar Hero series. Guitar Hero was released in November 2005 in North America, April 2006 in Europe and June 2006 in Australia. The game's development was a result of collaboration between RedOctane and Harmonix to bring a Guitar Freaks-like game to United States. The game features a guitar-shaped controller (resembling a miniature Gibson SG) that the player uses to simulate playing rock music."
+    },
+    "icon": "https://recompstore.com/media/pc-ghclassic-gh1-icon-af3fc6d8.png",
+    "cover": "https://recompstore.com/media/pc-ghclassic-gh1-cover-8da823fd.jpg",
+    "hero": "https://recompstore.com/media/pc-ghclassic-gh1-hero_web-37cb5574.jpg",
+    "logo": "https://recompstore.com/media/pc-ghclassic-gh1-logo-29363f56.png",
+    "grid": "https://recompstore.com/media/pc-ghclassic-gh1-grid-54fb2532.jpg"
+   },
+   {
+    "id": "gh80s",
+    "name": "Guitar Hero Encore: Rocks the 80s",
+    "inputs": [
+     "dlc3"
+    ],
+    "about": {
+     "igdb": 2676,
+     "url": "https://www.igdb.com/games/guitar-hero-encore-rocks-the-80s--1",
+     "name": "Guitar Hero Encore: Rocks the 80s",
+     "released": "2007-07-24",
+     "developer": "Harmonix Music Systems",
+     "publisher": "Activision",
+     "genres": [
+      "Music",
+      "Simulator"
+     ],
+     "modes": [
+      "Single player",
+      "Co-operative",
+      "Split screen"
+     ],
+     "platforms": [
+      "PlayStation 2"
+     ],
+     "rating": 71,
+     "summary": "Guitar Hero Encore: Rocks the 80s (titled Guitar Hero: Rocks the 80s in Europe) is a music rhythm game and the third installment in the popular Guitar Hero series. It was released in July 2007 in North America and Europe, and in August 2007 in Australia. Players use a guitar-shaped controller (purchased separately) to simulate playing rock music by hitting notes as they scroll towards the player. Rocks the 80s is an incremental title in the Guitar Hero series, rather than a full sequel. No changes in gameplay from Guitar Hero II have been introduced to this game."
+    },
+    "icon": "https://recompstore.com/media/pc-ghclassic-gh80s-icon-1e453d91.png",
+    "cover": "https://recompstore.com/media/pc-ghclassic-gh80s-cover-7d8876b3.jpg",
+    "hero": "https://recompstore.com/media/pc-ghclassic-gh80s-hero_web-61c69236.jpg",
+    "logo": "https://recompstore.com/media/pc-ghclassic-gh80s-logo-3e2db44a.png",
+    "grid": "https://recompstore.com/media/pc-ghclassic-gh80s-grid-14361dcb.jpg"
+   }
+  ],
+  "needs": "Your own copies of its games",
+  "launcher": {
+   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+   "format": 1,
+   "name": "Guitar Hero Classic",
+   "repo": "noahbaxter/GHClassic",
+   "inputs": [
+    {
+     "id": "game",
+     "label": "Your Guitar Hero II PS2 disc image, USA (SLUS-21447) or Europe (SLES-54442), .iso or .chd",
+     "formats": [
+      {
+       "type": "file",
+       "extensions": [
+        "iso",
+        "chd",
+        "bin"
+       ]
+      }
+     ],
+     "into": "PUT_DISC_HERE"
+    },
+    {
+     "id": "dlc1",
+     "label": "Your Guitar Hero PS2 disc image, any region, .iso or .chd",
+     "role": "dlc",
+     "optional": true,
+     "formats": [
+      {
+       "type": "file",
+       "extensions": [
+        "iso",
+        "chd",
+        "bin"
+       ]
+      }
+     ],
+     "into": "PUT_DISC_HERE"
+    },
+    {
+     "id": "dlc2",
+     "label": "Your Guitar Hero II Xbox 360 disc image, any region, .iso",
+     "role": "dlc",
+     "optional": true,
+     "formats": [
+      {
+       "type": "file",
+       "extensions": [
+        "iso"
+       ]
+      }
+     ],
+     "into": "PUT_DISC_HERE"
+    },
+    {
+     "id": "dlc3",
+     "label": "Your Guitar Hero Encore: Rocks the 80s PS2 disc image, any region, .iso or .chd",
+     "role": "dlc",
+     "optional": true,
+     "formats": [
+      {
+       "type": "file",
+       "extensions": [
+        "iso",
+        "chd",
+        "bin"
+       ]
+      }
+     ],
+     "into": "PUT_DISC_HERE"
+    }
+   ],
+   "games": [
+    {
+     "id": "gh2",
+     "name": "Guitar Hero II",
+     "inputs": [
+      "dlc2"
+     ]
+    },
+    {
+     "id": "gh1",
+     "name": "Guitar Hero",
+     "inputs": [
+      "dlc1"
+     ]
+    },
+    {
+     "id": "gh80s",
+     "name": "Guitar Hero Encore: Rocks the 80s",
+     "inputs": [
+      "dlc3"
+     ]
+    }
+   ],
+   "start": {
+    "program": [
+     "GHClassic.exe",
+     "GHClassic"
+    ]
+   },
+   "config": [
+    {
+     "format": "ini",
+     "file": [
+      {
+       "path": "{install}/settings.ini"
+      }
+     ],
+     "always": {
+      "system/check_updates": "false"
+     }
+    }
+   ],
+   "folders": {
+    "saves": [
+     {
+      "path": "{install}"
+     }
+    ],
+    "logs": [
+     {
+      "path": "{install}"
+     }
+    ]
+   },
+   "saves": [
+    "{install}/save.bin",
+    "{install}/state.ini",
+    "{install}/input.ini",
+    "{install}/settings.ini"
+   ],
+   "system": {
+    "windows": {
+     "graphics": {
+      "vulkan": "1.0"
+     }
+    },
+    "linux": {
+     "graphics": {
+      "vulkan": "1.0"
+     }
+    }
+   }
+  },
+  "launcher_from": "release",
+  "ours": {
+   "profile": {
+    "format": 1,
+    "start": {
+     "program": [
+      "GHClassic.exe"
+     ]
+    },
+    "inputs": [
+     {
+      "id": "game",
+      "label": "Your Guitar Hero II PS2 disc image (.iso), USA (SLUS-21447)",
+      "role": "game",
+      "formats": [
+       {
+        "type": "file",
+        "extensions": [
+         "iso"
+        ]
+       }
+      ],
+      "into": "PUT_DISC_HERE",
+      "name": "Guitar Hero II (USA).iso",
+      "contains": [
+       "Guitar Hero II (USA).iso"
+      ]
+     }
+    ],
+    "games": [
+     {
+      "id": "gh1",
+      "name": "Guitar Hero"
+     },
+     {
+      "id": "gh2",
+      "name": "Guitar Hero II"
+     },
+     {
+      "id": "gh2x",
+      "name": "Guitar Hero II (Xbox 360)",
+      "console": "x360"
+     },
+     {
+      "id": "gh80s",
+      "name": "Guitar Hero Encore: Rocks the 80s"
+     }
+    ]
+   },
+   "tag": "v0.9.2"
+  },
+  "copy_ids": [
+   "SLUS21447"
+  ],
+  "support": {
+   "sdk": "release",
+   "easy_setup": "dev",
+   "saves": "dev"
+  },
+  "title": "guitar-hero-ii"
+ },
+ {
+  "id": "ico-pc",
+  "name": "ICO PC",
+  "game": "ICO",
+  "origin": "ps2",
+  "order": 107,
+  "repo": "nathanialf/ico-pc",
+  "version": "0.12.9",
+  "released": "2026-12-30",
+  "size": "45 MB",
+  "released_at": "2026-12-30T09:59:38Z",
+  "downloads": 97448,
+  "stars": 675,
+  "blurb": "PC, Android, iOS and macOS port of the ICO (PS2) decompilation (nathanialf/ico): Windows, Linux, Steam Deck, Android, iPhone via LiveContainer and…",
+  "description": "",
+  "credits": "",
+  "author": "nathanialf",
+  "icon": "https://recompstore.com/media/pc-ico-pc-icon-78306ed6.png",
+  "cover": "https://recompstore.com/media/pc-ico-pc-cover-01386be0.jpg",
+  "hero": "https://recompstore.com/media/pc-ico-pc-hero_web-0aa6cb75.jpg",
+  "logo": "https://recompstore.com/media/pc-ico-pc-logo-60fc8f18.png",
+  "systems": [
+   "windows",
+   "linux",
+   "macos",
+   "android"
+  ],
+  "assets": {
+   "windows": "ico-pc-*-win-portable.zip",
+   "linux": "ico-pc-*-linux-portable.tar.gz",
+   "macos": "ico-pc-*-macos-arm64.zip",
+   "android": "ico-pc-*-android.apk"
+  },
+  "tags": [
+   "Widescreen",
+   "Local Multiplayer",
+   "Co-op",
+   "HD Textures",
+   "Mods",
+   "Keyboard & Mouse"
+  ],
+  "added": "2026-10-26T19:08:52Z",
+  "features": [
+   "Widescreen",
+   "Sharper picture",
+   "Second player for Yorda",
+   "Texture and model packs",
+   "Mouse camera",
+   "Photo mode"
+  ],
+  "license": "",
+  "genre": "adventure",
+  "media": [],
+  "issues": 10,
+  "releases": 30,
+  "first": "2026-11-05",
+  "dev": "nathanialf",
+  "grid": "https://recompstore.com/media/pc-ico-pc-grid-f40c50f7.jpg",
+  "hero_4k": "https://recompstore.com/media/pc-ico-pc-hero4k-adaf26b1.jpg",
+  "android_package": "com.defnf.icopc",
+  "android_version_code": 13682,
+  "android_version": "v0.12.9",
+  "android_min_sdk": 26,
+  "android_abis": [
+   "arm64-v8a"
+  ],
+  "android_sig": "24a2d3f7a3f1f09e606d49769330091e0d36f2484856e8a1d4727cfddae464ac",
+  "android_tag": "v0.12.9",
+  "android_size": "22 MB",
+  "ios": {
+   "tag": "v0.12.9",
+   "asset": "ico-pc-*-ios-unsigned.ipa",
+   "file": "ico-pc-v0.12.9-ios-unsigned.ipa",
+   "bundle": "com.defnf.icopc",
+   "version": "0.12.9",
+   "min": "15.0",
+   "devices": [
+    "iPhone",
+    "iPad"
+   ],
+   "size": "11 MB"
+  },
+  "developer_avatar": "https://recompstore.com/media/pc-ico-pc-dev-icon-7a8254ce.png",
+  "players": 535,
+  "handheld": {
+   "ok": true,
+   "devices": [
+    "Steam Deck"
+   ],
+   "n": 4
+  },
+  "tag": "v0.12.9",
+  "files": {
+   "linux": {
+    "name": "ico-pc-v0.12.9-linux-portable.tar.gz",
+    "sha256": "f9e7592ad1093fa50f5bfbdd272ffa326f47e7fa614f01b62483f3e571a1bddc",
+    "scan": "green"
+   },
+   "macos": {
+    "name": "ico-pc-v0.12.9-macos-arm64.zip",
+    "sha256": "04ec5c0ac620b0d616fce7b267f7f98a86b267cf4db2b01400afc6b9c4ab9e7b",
+    "scan": "green"
+   },
+   "windows": {
+    "name": "ico-pc-v0.12.9-win-portable.zip",
+    "sha256": "8ac3b4677b243d84b65d300b617344ec5c3d92c5c68724c9c6f322f7cc952020",
+    "scan": "green"
+   },
+   "android": {
+    "name": "ico-pc-v0.12.9-android.apk",
+    "sha256": "3e2cab506174b7c4c4abb6153e3e92e1e013abf46f4f0f5b27aa316d3b6ed092",
+    "scan": "green"
+   }
+  },
+  "no_reports": true,
+  "ai": {
+   "uses": [
+    "code"
+   ],
+   "by": "store"
+  },
+  "about": {
+   "igdb": 7170,
+   "url": "https://www.igdb.com/games/ico",
+   "name": "Ico",
+   "released": "2001-09-25",
+   "developer": "Team Ico",
+   "publisher": "Sony Computer Entertainment",
+   "genres": [
+    "Platform",
+    "Puzzle",
+    "Adventure"
+   ],
+   "modes": [
+    "Single player"
+   ],
+   "platforms": [
+    "PlayStation 2"
+   ],
+   "rating": 91,
+   "summary": "An action-adventure game in which a boy is abandoned and taken to a massive castle by his people. After exploring it for a while, he meets a girl who speaks a different language than him, then decides to get both of them out of the castle grounds by leading her along, in order to escape the shadow-like creatures that frequently try to kidnap the girl."
+  },
+  "needs": "Your own copy of ICO",
+  "support": {
+   "sdk": "none"
+  },
+  "title": "ico"
+ }
+]

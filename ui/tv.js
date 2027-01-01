@@ -803,10 +803,20 @@
   const gameBar = () => `<header class="tv-bar"><button type="button" class="tv-back" data-f data-key="back" data-tvact="back">${glyph('b', 'tv-keyg')}<span>${esc(t('Back'))}</span></button><span></span>
     <div class="tv-status"><span class="tv-clock" id="tv-clock">${clock()}</span></div></header>`;
 
-  function hints(list) {
+  // `over`: of something that lies over the page (the file browser) and has its own buttons.
+  function hints(list, over) {
     const g = (k) => k.toLowerCase().split('+').map((n) => glyph(n)).join('<em>+</em>');
-    const playing = S.running.size > 0;
-    return `<footer class="tv-hints">${list.map(([k, l]) => `<span>${g(k)}${esc(l)}</span>`).join('')}${playing ? `<span class="end">${glyph('view')}${esc(t('Hold for the quick menu'))}</span>` : ''}</footer>`;
+    const quick = S.running.size > 0 ? `<span class="end">${glyph('view')}${esc(t('Hold for the quick menu'))}</span>` : '';
+    return `<footer class="tv-hints">${list.map(([k, l]) => `<span>${g(k)}${esc(l)}</span>`).join('')}${(!over && settingsBar()) || quick}</footer>`;
+  }
+  // The settings of this game that aren't saved yet, on each of its pages: Discard, and Save (Y).
+  function settingsBar() {
+    const id = TV.arg;
+    if (!GAMEVIEWS.includes(TV.view) || !changesOf(id).length) return '';
+    const saving = !!draftOf(id).saving, off = saving ? ' disabled' : '';
+    return `<div class="tv-setbar"><b>${esc(changesText(id))}</b>
+      <button type="button" class="tv-btn" data-f data-key="sb:discard" data-tvact="set-discard" data-id="${esc(id)}"${off}>${esc(t('Discard'))}</button>
+      <button type="button" class="tv-btn main" data-f data-key="sb:save" data-tvact="set-save" data-id="${esc(id)}"${off}>${glyph('y', 'tv-keyg')}<span>${esc(saving ? t('Saving…') : t('Save'))}</span></button></div>`;
   }
 
   const region = (inner, cls = '') => `<main class="tv-region ${cls}"><div class="tv-scroll" id="tv-scroll">${inner}</div></main>`;
@@ -2272,7 +2282,7 @@
     if (!TV.sizes) { TV.sizes = 'loading'; invoke('game_sizes').then((r) => { TV.sizes = r || { sizes: {}, drives: [] }; if (TV.on && TV.view === 'storage') draw(true); }).catch(() => { TV.sizes = { sizes: {}, drives: [] }; if (TV.on && TV.view === 'storage') draw(true); }); }
     const z = TV.sizes === 'loading' ? null : TV.sizes;
     // A game the player added has no folder of its own: it's a file of theirs.
-    const list = installed().filter((x) => !x.g.added).map((x) => ({ a: x.a, g: x.g, size: z ? roomOf(x.g.id, z.sizes[x.g.id]) || null : null })).sort((p, q) => (q.size || 0) - (p.size || 0) || p.a.name.localeCompare(q.a.name));
+    const list = installed().filter((x) => !x.g.playerFile).map((x) => ({ a: x.a, g: x.g, size: z ? roomOf(x.g.id, z.sizes[x.g.id]) || null : null })).sort((p, q) => (q.size || 0) - (p.size || 0) || p.a.name.localeCompare(q.a.name));
     const max = Math.max(1, ...list.map((x) => x.size || 0)), total = list.reduce((n, x) => n + (x.size || 0), 0);
     const drives = z ? z.drives.map((d) => tf('{drive} has {free} free', { drive: d.drive, free: fmtB(d.free) })).join(' · ') : '';
     const items = list.map((x) => `<button type="button" class="tv-item tv-stor" data-f data-key="st:${esc(x.g.id)}" data-tvact="stor" data-id="${esc(x.g.id)}">${x.a.cover ? `<img src="${esc(media(thumbOf(x.a.cover, 400)))}" alt="" ${origAttr(x.a.cover)}>` : '<span class="ph"></span>'}<span class="k">${esc(x.a.name)}<small>${esc(x.g.path)}</small></span><span class="tv-stor-r"><b>${x.size == null ? esc(z ? '—' : t('Loading…')) : esc(fmtB(x.size))}</b><i><em style="width:${x.size ? Math.max(2, Math.round((x.size / max) * 100)) : 0}%"></em></i></span></button>`).join('');
@@ -2780,6 +2790,8 @@
 
   // A game's own settings, set up by the launcher: its copy of the game, then each setting.
   // Left and right (or A) change a setting.
+  // A row's name, with the dot of a change that isn't saved behind it.
+  const settingName = (label, dot) => (dot ? `<span>${esc(label)}${dot}</span>` : esc(label));
   // A game's settings: a heading where the group changes, advanced ones after Show Advanced Options,
   // and sliders that left and right move a step at a time.
   function tvSettingRows(id, prof) {
@@ -2792,11 +2804,11 @@
       // Key bindings: a row for each action, its keys on the right; A changes them.
       if (o.bindings) {
         const dupes = window.bindDupes(o);
-        const acts = o.bindings.actions.map((a, ai) => { const d = dupes(a); return `<button type="button" class="tv-item${o.applies ? '' : ' off'}" data-f data-key="gb:${esc(o.id)}:${ai}" data-tvact="bind" data-k="${esc(o.id)}" data-a="${ai}" data-id="${esc(id)}"${o.applies ? '' : ' disabled'}><span class="k">${esc(a.label)}${d.length ? `<small>${esc(tf('Also used by {action}', { action: d.join(', ') }))}</small>` : ''}</span><span class="tv-pill">${esc(a.keys.join(' · ') || t('None'))}</span></button>`; });
+        const acts = o.bindings.actions.map((a, ai) => { const d = dupes(a); return `<button type="button" class="tv-item${o.applies ? '' : ' off'}" data-f data-key="gb:${esc(o.id)}:${ai}" data-tvact="bind" data-k="${esc(o.id)}" data-a="${ai}" data-id="${esc(id)}"${o.applies ? '' : ' disabled'}><span class="k">${settingName(a.label, changeDot(id, `${o.id}|${a.key}`))}${d.length ? `<small>${esc(tf('Also used by {action}', { action: d.join(', ') }))}</small>` : ''}</span><span class="tv-pill">${esc(a.keys.join(' · ') || t('None'))}</span></button>`; });
         const reset = `<button type="button" class="tv-item${o.bindings.changed && o.applies ? '' : ' off'}" data-f data-key="gb:${esc(o.id)}:@reset" data-tvact="bindreset" data-k="${esc(o.id)}" data-id="${esc(id)}"${o.bindings.changed && o.applies ? '' : ' disabled'}><span class="k">${esc(t('Reset to Default'))}<small>${esc(o.label)}</small></span></button>`;
         return head + (o.label && o.label !== g ? `<div class="tv-subh">${esc(o.label)}</div>` : '') + acts.join('') + reset;
       }
-      return `${head}<button type="button" class="tv-item${o.applies ? '' : ' off'}" data-f data-key="gs:${esc(o.id)}" data-gset="${esc(o.id)}"${o.slider ? ' data-slide="1"' : ''} data-id="${esc(id)}"${o.applies ? '' : ' disabled'}><span class="k">${esc(o.label)}<small>${esc(o.help)}</small></span><span class="tv-cycle">${svg('chevL', 22)}<b>${esc(optionValue(o))}</b>${svg('chevR', 22)}</span></button>`;
+      return `${head}<button type="button" class="tv-item${o.applies ? '' : ' off'}" data-f data-key="gs:${esc(o.id)}" data-gset="${esc(o.id)}"${o.slider ? ' data-slide="1"' : ''} data-id="${esc(id)}"${o.applies ? '' : ' disabled'}><span class="k">${settingName(o.label, changeDot(id, o.id))}<small>${esc(o.help)}</small></span><span class="tv-cycle">${svg('chevL', 22)}<b>${esc(optionValue(o))}</b>${svg('chevR', 22)}</span></button>`;
     });
     if (prof.settings.some((o) => o.advanced)) rows.push(`<button type="button" class="tv-item" data-f data-key="gs:@adv" data-tvact="gadv" data-id="${esc(id)}"><span class="k">${esc(open ? t('Hide Advanced Options') : t('Show Advanced Options'))}</span><span class="tv-pill">${svg(open ? 'chevL' : 'chevR', 20)}</span></button>`);
     return rows;
@@ -2822,12 +2834,11 @@
     a.keys.forEach((key, i) => items.push({ label: tf('Clear {key}', { key }), gap: i === 0, run: () => { TV.focusKey = `gb:${k}:${ai}`; return window.bindSet(id, k, ai, a.keys.filter((_, j) => j !== i)); } }));
     sheet(a.label, items);
   }
-  // A slider, one step up or down; written a moment after the last press.
+  // A slider, one step up or down.
   function stepSlider(el, o, step) {
     const b = el.querySelector('.tv-cycle b');
-    // The panel too, unless the player went on to another setting before the value was saved.
-    const show = (text) => { if (b) b.textContent = text; if (el.classList.contains('f')) setPanel(el); };
-    slideSave(el.dataset.id, o, slideStep(o.slider, step > 0), 300, show);
+    const show = (text) => { if (b) b.textContent = text; setPanel(el); };
+    slideSet(el.dataset.id, o, slideStep(o.slider, step > 0), show);
     if (b) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
   }
   function pageGameSettings(id) {
@@ -2845,8 +2856,8 @@
     const noShader = win && window.Looks && Looks.failed() ? [t('Shaders didn\'t load'), t('Restart the launcher to try again.')]
       : li && li.why && !li.ok ? [t('Shaders aren\'t available for this game'), t(li.why)] : null;
     const lookRows = li && li.ok && LD ? [
-      `<button type="button" class="tv-item" data-f data-key="gs:__look" data-gset="__look" data-id="${esc(id)}"><span class="k">${esc(t('Shader'))}<small>${esc(S.os === 'linux' ? t('Drawn over the game by vkBasalt.') : t('Drawn over the game by ReShade.'))}</small></span><span class="tv-cycle">${svg('chevL', 22)}<b>${esc(look ? t(look.name) : t('Original'))}</b>${svg('chevR', 22)}</span></button>`,
-      `<button type="button" class="tv-item${look ? '' : ' off'}" data-f data-key="gs:__amount" data-gset="__amount" data-id="${esc(id)}"${look ? '' : ' disabled'}><span class="k">${esc(t('Amount'))}<small>${esc(t('How strong the shader is.'))}</small></span><span class="tv-cycle">${svg('chevL', 22)}<b>${esc(tf('{pct}%', { pct: li.amount }))}</b>${svg('chevR', 22)}</span></button>`,
+      `<button type="button" class="tv-item" data-f data-key="gs:__look" data-gset="__look" data-id="${esc(id)}"><span class="k">${settingName(t('Shader'), changeDot(id, '@look'))}<small>${esc(S.os === 'linux' ? t('Drawn over the game by vkBasalt.') : t('Drawn over the game by ReShade.'))}</small></span><span class="tv-cycle">${svg('chevL', 22)}<b>${esc(look ? t(look.name) : t('Original'))}</b>${svg('chevR', 22)}</span></button>`,
+      `<button type="button" class="tv-item${look ? '' : ' off'}" data-f data-key="gs:__amount" data-gset="__amount" data-id="${esc(id)}"${look ? '' : ' disabled'}><span class="k">${settingName(t('Amount'), changeDot(id, '@amount'))}<small>${esc(t('How strong the shader is.'))}</small></span><span class="tv-cycle">${svg('chevL', 22)}<b>${esc(tf('{pct}%', { pct: li.amount }))}</b>${svg('chevR', 22)}</span></button>`,
     ] : noShader ? [`<div class="tv-item tv-static" data-f data-key="gs:__look"><span class="k">${esc(noShader[0])}<small>${esc(noShader[1])}</small></span></div>`] : [];
     const items = waiting ? `<p class="tv-empty">${esc(t('Loading…'))}</p>` : [
       prof && prof.needs ? (() => {
@@ -2865,12 +2876,13 @@
       ${hints([['A', t('Change')], ['B', t('Back')]])}`;
   }
   // Look and Amount: left and right go through the looks, or change the amount by 10.
-  async function cycleLook(el, step) {
+  function cycleLook(el, step) {
     const id = el.dataset.id, li = S.looks[id], LD = Looks.defs();
     if (!li || !LD || el.disabled) return;
     sfx('move');
     let look = li.look || '', amount = li.amount;
-    if (el.dataset.gset === '__look') {
+    const forLook = el.dataset.gset === '__look';
+    if (forLook) {
       const ids = [''].concat(LD.looks.map((l) => l.id));
       look = ids[(ids.indexOf(look) + step + ids.length) % ids.length];
     } else {
@@ -2883,32 +2895,9 @@
     const amt = $('[data-gset="__amount"]', root);
     if (amt) { amt.disabled = !l; amt.classList.toggle('off', !l); }
     setPanel(el);
-    // Saved a moment after the last press, one save per game.
-    const prev = lookSaves[id] ? lookSaves[id].prev : { look: (S.library[id] || {}).look || '', amount: (S.library[id] || {}).look_amount ?? 50 };
-    if (lookSaves[id]) clearTimeout(lookSaves[id].t);
-    lookSaves[id] = { prev, t: setTimeout(() => saveLook(id), 250) };
+    return changeSetting(id, forLook ? { kind: 'look', look } : { kind: 'amount', amount });
   }
-  const lookSaves = {};
-  async function saveLook(id) {
-    const job = lookSaves[id];
-    if (!job) return;
-    clearTimeout(job.t);
-    delete lookSaves[id];
-    const li = S.looks[id];
-    if (!li || li === 'loading') return;
-    const want = { look: li.look || '', amount: li.amount };
-    try {
-      await invoke('set_look', { id, look: want.look, amount: want.amount });
-      if (S.library[id]) { S.library[id].look = want.look; S.library[id].look_amount = want.amount; }
-    } catch (e) {
-      // Not saved: show what the game will really start with.
-      li.look = job.prev.look; li.amount = job.prev.amount;
-      fail(e);
-      soon();
-    }
-  }
-  window.tvFlushLooks = () => Promise.all(Object.keys(lookSaves).map(saveLook));
-  async function cycleSetting(el, step) {
+  function cycleSetting(el, step) {
     const id = el.dataset.id, k = el.dataset.gset, su = S.setup[id];
     if (k === '__look' || k === '__amount') return cycleLook(el, step);
     const o = su && su.settings && su.settings.find((x) => x.id === k);
@@ -2921,9 +2910,7 @@
     const b = el.querySelector('.tv-cycle b');
     if (b) { b.textContent = o.choices[i]; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
     setPanel(el);
-    try { await invoke('set_game_setting', { id, setting: k, choice: i }); } catch (e) { fail(e); }
-    forgetSetup(id);
-    await loadSetup(id);
+    return changeSetting(id, { kind: 'choice', setting: k, choice: i });
   }
 
   // A short list over the page (More on a game page): A picks, B closes. An item marked `raw` (a mod's
@@ -3047,7 +3034,7 @@
       // Start With at the top, as in the desktop's "…" menu (a game with Setup Options never has it):
       // only with two or more programs to pick.
       ...(startWithList(id).length ? [{ label: t('Start With'), sub: t('Pick which of its programs starts this time'), icon: 'play', run: () => { closeSheet(); setTimeout(() => window.startWith(id), 250); } }] : []),
-      ...(g && g.added ? [{ label: t('Pick Its File Again'), sub: g.added, icon: 'page', run: () => { closeSheet(); setTimeout(() => window.movePlayerGame(id), 250); } }] : []),
+      ...(g && g.playerFile ? [{ label: t('Pick Its File Again'), sub: g.playerFile, icon: 'page', run: () => { closeSheet(); setTimeout(() => window.movePlayerGame(id), 250); } }] : []),
       ...(canSkipUpdate(id) ? [{ label: t('Skip This Version'), sub: offered, icon: 'chevR', run: () => skipUpdate(id, offered) }] : []),
       ...(g && changeEditionOk(id) ? [{ label: t('Change Edition…'), sub: t('Play another edition of it'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => { const ed = editionsFor(id); if (ed) tvEdition(id, ed, true); }, 250); } }] : []),
       ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: basedGame(a) ? tf('Based on {game}', { game: basedGame(a, true) }) : '', icon: 'page', run: () => go('game', id) }] : []),
@@ -3056,7 +3043,7 @@
       ...(TV.view === 'game' && onPage && verGroup(a) ? [{ label: tn(verGroup(a).list.length, '1 version', '{n} versions'), sub: t('Pick which one this page is for'), icon: 'layers', run: () => pickVersion(id) }] : []),
       // Its pictures, as the desktop's Customize changes them (any game, installed or not).
       { label: t('Change Art'), sub: t('Its cover, Grid picture, background and logo'), icon: 'art', run: () => setTimeout(() => artSheet(id), 250) },
-      ...(byId(id) && !byId(id).custom && !(g && g.added) ? [window.isHidden(id) ? { label: t('Show in Catalog'), sub: t('It shows in the Catalog and on Home again'), icon: 'search', run: async () => { closeSheet(); await window.unhideGame(id); draw(true); } } : { label: t('Hide from Catalog'), sub: t('It won\'t show in the Catalog or on Home'), icon: 'stop', run: async () => { closeSheet(); await window.hideGame(id); draw(true); } }] : []),
+      ...(byId(id) && !byId(id).custom && !(g && g.playerFile) ? [window.isHidden(id) ? { label: t('Show in Catalog'), sub: t('It shows in the Catalog and on Home again'), icon: 'search', run: async () => { closeSheet(); await window.unhideGame(id); draw(true); } } : { label: t('Hide from Catalog'), sub: t('It won\'t show in the Catalog or on Home'), icon: 'stop', run: async () => { closeSheet(); await window.hideGame(id); draw(true); } }] : []),
       ...(g ? [
         { gap: true, label: t('Saves'), sub: t('Back them up, or restore an older one'), icon: 'save', run: () => go('gsaves', id) },
         ...(hasSettings(id) || looksHere() ? [{ label: settingsWord(id), sub: t('Its own settings, and shaders'), icon: 'gear', run: () => go('gsettings', id) }] : []),
@@ -3070,18 +3057,18 @@
         ...(window.tvBetaItem && window.tvBetaItem(id) ? [window.tvBetaItem(id)] : []),
         // The same switch as the game's Manage tab on the desktop, and the same skip list under Settings.
         // Its releases are the program's, so a game the player added has nothing about them.
-        ...(!g.local && !g.added && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
-        ...(g.added ? [] : buildAgainItem(id)),
-        ...(!g.local && !g.added && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? (heldOf(id) ? tf('{v} is out', { v: heldOf(id) }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
-        ...(g.added ? [] : [{ label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) }]),
-        ...(!g.added && twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
+        ...(!g.local && !g.playerFile && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
+        ...(g.playerFile ? [] : buildAgainItem(id)),
+        ...(!g.local && !g.playerFile && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? (heldOf(id) ? tf('{v} is out', { v: heldOf(id) }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
+        ...(g.playerFile ? [] : [{ label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) }]),
+        ...(!g.playerFile && twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
         ...folderItem(id),
         ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: onThis(t('Its play time on this PC starts again from zero'), t('Its play time on this device starts again from zero')), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
         // As the desktop's Troubleshoot menu: about its listing, so it goes to us (no_reports too).
         ...(window.sendWrongInfo && !pluginNoReports(id) ? [{ label: t('Report Wrong Game Info'), sub: t('Its console, art, About or name is wrong'), icon: 'wrench', run: () => { closeSheet(); setTimeout(() => wrongInfoTV(id), 250); } }] : []),
         ]),
-        ...(g.added && !S.running.has(id) ? [{ gap: true, label: t('Remove from Library'), icon: 'bin', cls: 'danger', run: () => window.removePlayerGame(id) }] : []),
-        ...(!g.added && canUninstall(id) ? [{ gap: true, label: t('Uninstall'), sub: onThis(t('Take it off this PC'), t('Take it off this device')), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
+        ...(g.playerFile && !S.running.has(id) ? [{ gap: true, label: t('Remove from Library'), icon: 'bin', cls: 'danger', run: () => window.removePlayerGame(id) }] : []),
+        ...(!g.playerFile && canUninstall(id) ? [{ gap: true, label: t('Uninstall'), sub: onThis(t('Take it off this PC'), t('Take it off this device')), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
       ] : []),
     ];
     const st = S.running.has(id) ? t('Playing now') : g ? timeLine(g) : basedGame(a) ? tf('Based on {game}', { game: basedGame(a, true) }) : '';
@@ -3609,7 +3596,7 @@
     const keep = TB.path === TB.drawn ? [$('.tb-side', el), $('.tb-list', el)].map((x) => (x ? x.scrollTop : 0)) : null;
     TB.drawn = TB.path;
     el.innerHTML = `<div class="tb-in"><aside class="tb-side">${side}</aside><section class="tb-main"><div class="tb-head"><h2>${esc(o.title || t('Choose'))}</h2><p class="${TB.busy ? 'tb-busy' : ''}">${esc(TB.busy || TB.path)}</p></div>${useHere}${refresh}<div class="tb-list">${list}${cut}</div></section></div>${menu}
-      ${hints(M ? [['A', t('Select')], ['B', t('Back')]] : [['A', t('Open')], ['B', L.parent ? t('Up a folder') : t('Back')]].concat(o.directory ? [['X', t('Use this folder')]] : [], [['Y', t('Options')]]))}`;
+      ${hints(M ? [['A', t('Select')], ['B', t('Back')]] : [['A', t('Open')], ['B', L.parent ? t('Up a folder') : t('Back')]].concat(o.directory ? [['X', t('Use this folder')]] : [], [['Y', t('Options')]]), true)}`;
     TV.sheet = {
       items, keep: true, browse: true, prev: TB.prevKey,
       back: () => { if (TB.menu) { tbMenuClose(); return true; } if (TB.list && TB.list.parent) tbGo(TB.list.parent); else tbClose(null); return true; },
@@ -4337,7 +4324,7 @@
     const dlTo = dlNext.find(pick);
     TV.dlGone = dlNext.length && !dlTo ? dlOnGame : null;
     if (TV.sheet && dlNext.length) TV.sheet.prev = dlTo || 'tab:downloads';
-    let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(dlTo) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && lastOn && pick('L:' + lastOn)) || (dlNext.length ? null : first);
+    let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(dlTo) || pick(prevKey) || (/^sb:/.test(prevKey || '') && barFrom()) || pick(TV.focusKey) || (TV.view === 'library' && lastOn && pick('L:' + lastOn)) || (dlNext.length ? null : first);
     TV.parked = false;
     if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = !dlNext.length; }
     // Lit by the page itself, on its first item: the player hasn't picked anything yet.
@@ -4408,10 +4395,14 @@
   const focused = () => $('.tv-stage:not(.leaving) [data-f].f', root);
   const r0 = (e) => e.getBoundingClientRect();
 
+  // The row the player came to the Save bar from: Up goes back to it, and so does Save, which takes
+  // the bar away.
+  const barFrom = () => (TV.barFrom && $(`.tv-stage:not(.leaving) > :not(.tv-sheet) [data-key="${CSS.escape(TV.barFrom)}"]`, root)) || null;
   function focus(el, instant) {
     if (!el) return;
     TV.unmoved = false;
     const old = focused();
+    if (el.closest('.tv-setbar') && old && !old.closest('.tv-setbar')) TV.barFrom = old.dataset.key;
     if (old && old !== el) { old.classList.remove('f'); old.closest('.tv-cell')?.classList.remove('lit'); }
     el.classList.add('f');
     el.closest('.tv-cell')?.classList.add('lit');
@@ -4428,7 +4419,8 @@
       const hero = $('#tv-hero', root);
       if (hero) { hero.innerHTML = heroText(a, S.library[hid], true); hero.classList.remove('swap'); void hero.offsetWidth; hero.classList.add('swap'); fitAll(hero); }
     }
-    if (TV.view === 'gsettings' || setView()) setPanel(el);
+    // On the Save bar, the panel stays on the setting the player came from.
+    if (TV.view === 'gsettings' || setView()) setPanel((el.closest('.tv-setbar') && barFrom()) || el);
     if (el.classList.contains('tv-fcase')) { flowLayout(el, instant); settle(el, libAppOf(el.dataset.hero), instant); return; }
     if (el.classList.contains('tv-lrow')) { listFollow(el); settle(el, libAppOf(el.dataset.hero), instant); }
     keepInView(el, instant);
@@ -4781,12 +4773,13 @@
     const all = $$('[data-f]', scope).filter((e) => (!e.disabled || e === cur) && !e.closest('.tv-sheet.out'));
     if (!cur) { if (all[0]) focus(all[0]); return; }
     // Within a row, left and right go to the neighbour wherever it has slid to.
-    const rowEl = cur.closest('.tv-row, .tv-acts, .tv-shots, .tv-nav');
+    if (dir === 'up' && cur.closest('.tv-setbar') && barFrom()) return focus(barFrom());
+    const rowEl = cur.closest('.tv-row, .tv-acts, .tv-shots, .tv-nav, .tv-setbar');
     if (rowEl && (dir === 'left' || dir === 'right')) {
       const items = $$('[data-f]', rowEl).filter((e) => !e.disabled);
       const n = items[items.indexOf(cur) + (dir === 'right' ? 1 : -1)];
       if (n) return focus(n);
-      if (rowEl.classList.contains('tv-row') || rowEl.classList.contains('tv-nav') || rowEl.classList.contains('tv-acts')) return;
+      if (rowEl.classList.contains('tv-row') || rowEl.classList.contains('tv-nav') || rowEl.classList.contains('tv-acts') || rowEl.classList.contains('tv-setbar')) return;
     }
     // Home: up from the row of your games stops at the team's note first, when there is one.
     // Down from it goes back to the game you were on.
@@ -4842,6 +4835,8 @@
     // nearest thing straight down from a cover could be the row past it.
     if ((dir === 'up' || dir === 'down') && TV.view === 'home' && !TV.sheet) best = boxOnTheWay(cur, best, dir) || best;
     if (!best) return;
+    // Into the Save bar: on Save, whichever of its buttons is nearer.
+    if (best.closest('.tv-setbar') && !cur.closest('.tv-setbar')) best = $('[data-key="sb:save"]', best.parentElement);
     const into = best.closest('.tv-row');
     // From an info box's buttons (at its right end) or a banner (as wide as the page) into a row it
     // hasn't been in: the row's start, not whichever cover happens to sit below.
@@ -5055,7 +5050,9 @@
         return;
       }
       case 'bind': return bindSheet(id, el.dataset.k, Number(el.dataset.a));
-      case 'bindreset': { sfx('select'); try { await invoke('reset_game_bindings', { id, setting: el.dataset.k }); } catch (e) { fail(e); } forgetSetup(id); TV.focusKey = el.dataset.key; return loadSetup(id); }
+      case 'bindreset': sfx('select'); return changeSetting(id, { kind: 'defaults', setting: el.dataset.k });
+      case 'set-save': sfx('select'); return saveGameSettings(id);
+      case 'set-discard': sfx('back'); return discardGameSettings(id);
       case 'gadv': sfx('select'); await saveUi({ adv_open: Object.assign({}, (S.settings.ui || {}).adv_open || {}, { [id]: !advOpen(id) }) }, true); TV.focusKey = 'gs:@adv'; return draw(true);
       case 'gaction': {
         const run = async () => { try { const r = await invoke('game_action', { id, action: el.dataset.k }); if (r) toast(t(r)); } catch (e) { fail(e); } };
@@ -5333,6 +5330,7 @@
         if (TV.sheet) break;
         // On Downloads, Y checks every game and RecompLauncher for updates.
         if (TV.view === 'downloads') { sfx('select'); checkAll(); break; }
+        if (settingsBar()) { sfx('select'); saveGameSettings(TV.arg); break; }
         const id = cur && (cur.dataset.hero || cur.dataset.goGame || (cur.closest('.tv-hero') && TV.hero));
         if (id && TV.view !== 'game') {
           // From Home's big picture, the camera flies into that game's cover in the row below.

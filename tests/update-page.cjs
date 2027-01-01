@@ -82,7 +82,7 @@ function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', ans
     T: { event: { listen: (name, f) => heard.push(f) } },
     $: (sel) => (sel === '.modal' || (sel.startsWith('.tv-setup') && screen) ? box : null), $$: () => [], CSS: { escape: String },
     document: { body: Object.assign(page, { classList: { contains: (k) => bigPicture && k === 'tv-on' } }), createElement: () => (bigPicture ? box : scrim), querySelector: () => screen, activeElement: null },
-    inTV: () => bigPicture, idOnPage: (x) => x, byId: () => null, parentId: (x) => x.split('--')[0], updateIdOf: (x) => x.split('--')[0], isMissing: () => false, subOf: () => '', verText: (v) => v, OS_NAME: { linux: 'Linux' },
+    inTV: () => bigPicture, idOnPage: (x) => x, byId: () => null, parentId: (x) => x.split('--')[0], updateIdOf: (x) => x.split('--')[0], isMissing: () => false, saveEveryChange: async () => true, subOf: () => '', verText: (v) => v, OS_NAME: { linux: 'Linux' },
     MediaArt: require('../ui/media-art.js'), MINMARK: '', PLAY: '', SU_TICK: 0, TS_TICK: 0, media: none, thumbOf: none, cssUrl: String,
     suDrive: { start() {}, stop() {} }, suTickStop() {}, tsTick() {}, suFly() {}, refreshState: async () => {}, fail: (e) => { throw e; }, cleanMsg: String,
     render: () => { w.draws++; }, refreshGame: () => { w.draws++; }, renderSide() {}, buildsChanged() {}, nextInLine() {}, modsFreeAgain() {}, buildLeft() {}, noteBuilt() {}, paintSetupProgress() {}, paintBuildRow() {},

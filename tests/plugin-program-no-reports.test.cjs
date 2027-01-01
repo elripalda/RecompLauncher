@@ -18,9 +18,9 @@ const inner = (src, name) => src.match(new RegExp(`^  function ${name}\\([^]*?^ 
 // recomp, and a game a plugin only downloaded.
 const library = () => ({
   emu: { id: 'emu', name: 'Emu', tag: '2.0', added_by: { plugin: 'emu-plugin', name: 'Emu Plugin', kind: 'emulator', no_reports: true } },
-  'emu--one': { id: 'emu--one', name: 'One', parent: 'emu', added: 'D:/g/one.iso' },
+  'emu--one': { id: 'emu--one', name: 'One', parent: 'emu', playerFile: 'D:/g/one.iso' },
   open: { id: 'open', name: 'Open', tag: '1.0', added_by: { plugin: 'open-plugin', name: 'Open Plugin', kind: 'emulator' } },
-  'open--one': { id: 'open--one', name: 'One', parent: 'open', added: 'D:/g/one.iso' },
+  'open--one': { id: 'open--one', name: 'One', parent: 'open', playerFile: 'D:/g/one.iso' },
   hopper: { id: 'hopper', name: 'Hopper', tag: 'v1' },
   fetched: { id: 'fetched', name: 'Fetched', tag: 'own', added_by: { plugin: 'shop', name: 'Shop' } },
 });

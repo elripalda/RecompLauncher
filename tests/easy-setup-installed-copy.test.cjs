@@ -37,6 +37,7 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
       return Object.fromEntries(ids.filter(answer).map((id) => [id, answer(id)]));
     }
     if (cmd === 'game_setup') { const [rid, sub] = args.id.split('--'), d = core.disk[rid]; return d ? (sub ? d.games[sub] : d.setup) || null : null; }
+    if (cmd === 'game_settings_try') return { settings: core.disk[args.id].setup.settings, changes: args.changes };
     if (cmd === 'recomp_games') return core.sets;
     return null;
   };
@@ -55,6 +56,7 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
     MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {}, modsFreeAgain: () => {},
   });
   vm.runInContext(games, c);
+  vm.runInContext(read('settings-draft.js'), c);
   vm.runInContext([line('autoInstall'), line('rebuildAll'), line('rebuildSkipped'), line('setupStatus'), line('justInstalled'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), line('setupShownId'), line('setupOpen'), 'let SUPPORT_READS = 0;',
     ...['applyEasySkip', 'copyKeys', 'gameSetKey', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'setupJobsRead', 'refreshState', 'status', 'actions', 'settingUp', 'updateChainBusy', 'pumpUpdates', 'buildsAfterUpdate', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
     'const buildsQuietly = () => true; const queueBuild = (id) => { S.building = id; };', tvActs, tvMain, tvItem, installHandler].join('\n'), c);
@@ -416,22 +418,15 @@ test('a status read before an update came in doesn\'t count after it', async () 
   assert.deepEqual(l.c.S.setup.odyssey, SET_UP);
 });
 
-test('a setting changed while an update came in keeps the new copy\'s status', async () => {
-  const l = await launcher({ disk: { odyssey: installedCopy() } });
-  Object.assign(l.c, { $: () => null, fail: () => {}, showTab: () => {} });
-  l.run(fn('setGameSetting'));
-  const held = holdCore(l, 'game_setup');
-  const setting = l.run('setGameSetting("odyssey", "fps", 1)');
-  await settle();
-  await l.finishInstall('odyssey', changed(installedCopy({ setup: SET_UP }), { tag: 'v2', updated_at: 20 }));
-  const old = held.shift();
-  const answerTheRest = async () => { while (held.length) { held.shift()(); await settle(); } };
-  await answerTheRest();
-  old(NEEDS_COPY);
-  // The old read doesn't count: whoever waited on it gets a fresh one.
-  await settle();
-  await answerTheRest();
-  await setting;
-  await settle();
-  assert.deepEqual(l.c.S.setup.odyssey, SET_UP);
+test('a setting that waits for Save still waits after an update, on the new copy\'s status', async () => {
+  const settings = [{ id: 'fps', label: 'Frame Rate', choices: ['30', '60'], current: 0 }];
+  const l = await launcher({ disk: { odyssey: installedCopy({ setup: { ...NEEDS_COPY, settings } }) } });
+  Object.assign(l.c, { $: () => null, $$: () => [] });
+  l.c.S.looks = {};
+  await l.run('loadSetup("odyssey")');
+  await l.run('changeSetting("odyssey", { kind: "choice", setting: "fps", choice: 1 })');
+  await l.finishInstall('odyssey', changed(installedCopy({ setup: { ...SET_UP, settings } }), { tag: 'v2', updated_at: 20 }));
+  await l.run('loadSetup("odyssey")');
+  assert.equal(l.run('changesOf("odyssey").length'), 1);
+  assert.equal(l.c.S.setup.odyssey.status.ready, true);
 });

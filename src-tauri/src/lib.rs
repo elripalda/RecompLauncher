@@ -41,6 +41,7 @@ pub mod gamefiles;
 pub mod games;
 pub mod flatpak;
 pub mod gamebanana;
+mod game_settings;
 pub mod get_plugins;
 pub mod info;
 pub mod inputs;
@@ -7739,24 +7740,6 @@ fn looks_info(app: AppHandle, st: State<'_, App>, id: String) -> Res<LooksInfo> 
     Ok(LooksInfo { ok: why.is_empty(), why, look: g.look.clone(), amount: g.look_amount, lines: pl.lines, reshade: looks::have_version(&st.dir), shot })
 }
 
-#[tauri::command(async)]
-fn set_look(st: State<'_, App>, id: String, look: String, amount: Option<u8>) -> Res<Installed> {
-    if !look.is_empty() && looks::find(&look).is_none() {
-        return Err(Error::Msg("That shader isn't one the launcher has.".into()));
-    }
-    let g = {
-        let mut l = st.lib.lock().unwrap();
-        let g = l.installed.get_mut(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-        g.look = look;
-        if let Some(a) = amount {
-            g.look_amount = library::LookAmount(a.min(100));
-        }
-        g.clone()
-    };
-    st.save();
-    Ok(g)
-}
-
 /// A screenshot as a picture the preview can draw on (a data address, so it's never off limits to it).
 #[tauri::command]
 async fn look_picture(path: String) -> Res<String> {
@@ -8901,7 +8884,6 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         games::scope(&mut p, &pk.game, &pk.all);
     }
     let p = p;
-    let cur = p.current(&g.path, &g.picks);
     let main = p.main_input().cloned();
     let picks_waiting = g.setup_inputs != kept.setup_inputs;
     // Picked in the window and not set up yet: its Set Up keeps them.
@@ -8926,34 +8908,7 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         rebuilds: setup_state::needs_run(&p),
         copy_extensions: main.as_ref().map(|m| m.formats.iter().flat_map(|f| f.extensions.clone()).collect()).unwrap_or_default(),
         copy,
-        settings: p
-            .settings
-            .iter()
-            .zip(cur)
-            .map(|(s, (i, applies))| {
-                // On Match My Screen, and the screen's size is also one of the listed ones: Match My Screen.
-                let last = s.choices.len().saturating_sub(1);
-                let i = if s.screen.is_some() && g.screen_fit.contains(&s.id) && i != last && s.choices.get(i).map(|c| c.set == s.choices[last].set).unwrap_or(false) { last } else { i };
-                SetupOption {
-                    id: s.id.clone(),
-                    label: s.label.clone(),
-                    help: s.help.clone(),
-                    choices: s.choices.iter().map(|c| c.label.clone()).collect(),
-                    current: i,
-                    applies,
-                    group: s.group.trim().to_string(),
-                    advanced: p.is_advanced(s),
-                    slider: s.slider.as_ref().map(|sl| SliderNow { min: sl.min, max: sl.max, step: sl.step(), value: p.slider_now(s, &g.path).unwrap_or_default() }),
-                    own: p.own_value(s, &g.path),
-                    screen: s.screen.clone(),
-                    bindings: s.bindings.as_ref().map(|b| BindNow {
-                        max: b.max(),
-                        changed: p.bindings_changed(s, &g.path),
-                        actions: b.actions.iter().zip(p.bindings_now(s, &g.path)).map(|(a, keys)| BindRow { label: a.label.clone(), key: a.key.clone(), keys, pad: a.pad }).collect(),
-                    }),
-                }
-            })
-            .collect(),
+        settings: game_settings::rows(&p, &g),
         actions: p.actions.iter().map(|a| SetupAction { id: a.id.clone(), label: a.label.clone(), help: a.help.clone(), kind: if a.clear.is_empty() { "open".into() } else { "clear".into() } }).collect(),
         prepare_options: p.prepare.as_ref().map(|pr| prepare_options_here(&st.dir, pr, &g)).unwrap_or_default(),
         prepare_label: p.prepare.as_ref().map(|pr| pr.label.clone()).filter(|l| !l.trim().is_empty()),
@@ -9411,74 +9366,6 @@ fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<Pa
         level = next;
     }
     best.map(|(_, p)| p)
-}
-
-
-#[tauri::command(async)]
-fn set_game_setting(app: AppHandle, st: State<'_, App>, id: String, setting: String, choice: usize) -> Res<()> {
-    read_screen(&app);
-    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let p = profile_of(&st, &id, &g).ok_or_else(|| Error::Msg("The launcher can't set this game up yet.".into()))?;
-    let s = p.settings.iter().find(|s| s.id == setting).ok_or_else(|| Error::Msg("That isn't one of its settings.".into()))?;
-    // Match My Screen is remembered, so it follows the monitor; any other choice stops that.
-    let fit = s.screen.is_some() && choice + 1 == s.choices.len();
-    if fit != g.screen_fit.contains(&setting) || fit {
-        if let Some(x) = st.lib.lock().unwrap().installed.get_mut(&id) {
-            x.screen_fit.retain(|k| k != &setting);
-            if fit {
-                x.screen_fit.push(setting.clone());
-                x.screen_size = screen_now().map(|(w, h)| format!("{w}x{h}")).unwrap_or_default();
-            }
-        }
-        st.save();
-    }
-    if s.target == "args" {
-        if let Some(x) = st.lib.lock().unwrap().installed.get_mut(&id) {
-            x.picks.insert(setting.clone(), choice.min(s.choices.len().saturating_sub(1)));
-        }
-        st.save();
-        return Ok(());
-    }
-    // The settings file may not exist before the first start: write what the game needs first.
-    let _ = p.prepare(&g.path, inputs::main_path(&p, &g).as_deref());
-    p.pick(&g.path, &setting, choice).map_err(Error::Msg)
-}
-
-/// The player moved a slider: written into the game's settings file, or kept for the command line.
-/// Gives back the value as written.
-#[tauri::command(async)]
-fn set_game_slider(st: State<'_, App>, id: String, setting: String, value: f64) -> Res<String> {
-    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let p = profile_of(&st, &id, &g).ok_or_else(|| Error::Msg("The launcher can't set this game up yet.".into()))?;
-    let s = p.settings.iter().find(|s| s.id == setting).ok_or_else(|| Error::Msg("That isn't one of its settings.".into()))?;
-    if s.target != "args" {
-        let _ = p.prepare(&g.path, inputs::main_path(&p, &g).as_deref());
-    }
-    let text = p.set_slider(&g.path, &setting, value).map_err(Error::Msg)?;
-    if s.target == "args" {
-        if let Some(x) = st.lib.lock().unwrap().installed.get_mut(&id) {
-            x.slider_vals.insert(setting, text.clone());
-        }
-        st.save();
-    }
-    Ok(text)
-}
-
-/// The player set the keys of one action in a key bindings list. Gives back the keys as written.
-#[tauri::command(async)]
-fn set_game_binding(st: State<'_, App>, id: String, setting: String, action: String, keys: Vec<String>) -> Res<Vec<String>> {
-    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let p = profile_of(&st, &id, &g).ok_or_else(|| Error::Msg("The launcher can't set this game up yet.".into()))?;
-    let _ = p.prepare(&g.path, inputs::main_path(&p, &g).as_deref());
-    p.set_binding(&g.path, &setting, &action, &keys).map_err(Error::Msg)
-}
-
-/// Reset to Default for a key bindings list.
-#[tauri::command(async)]
-fn reset_game_bindings(st: State<'_, App>, id: String, setting: String) -> Res<()> {
-    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let p = profile_of(&st, &id, &g).ok_or_else(|| Error::Msg("The launcher can't set this game up yet.".into()))?;
-    p.reset_bindings(&g.path, &setting).map_err(Error::Msg)
 }
 
 /// Whether a game's button may clear this folder: not a drive, one of `keep` (players_folders), or a
@@ -15478,13 +15365,14 @@ pub fn run() {
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, clipboard_text, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
-            mod_install, mod_remove, open_mods, send_report, beta_feedback, no_name::hide_name, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
+            mod_install, mod_remove, open_mods, send_report, beta_feedback, no_name::hide_name, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, link_project, player_games_look, player_games_add, player_game_file, player_game_remove, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
             convert_plan,
             convert_copy,
-            convert_cancel, looks_info, set_look, look_picture, ui_data,
+            convert_cancel, looks_info, look_picture, ui_data,
+            game_settings::game_settings_try, game_settings::set_game_settings, unfinished::settings_unsaved,
             reset_settings, top_rated, tray::tray_words, tray::quit_launcher,
             #[cfg(desktop)] closing::closing_shown, #[cfg(desktop)] closing::closing_close, #[cfg(desktop)] closing::closing_tray, unfinished::closing_work,
             ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,

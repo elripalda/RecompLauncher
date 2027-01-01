@@ -272,8 +272,9 @@ function childApp(a, g) {
   const c = Object.assign({}, a, {
     id: a.id + GAME_SEP + g.id, name: g.name, game: g.name, parent: a.id, parentName: a.name, sub: g.id,
     menuPick: !(Array.isArray(g.args) && g.args.length),
-    // The player's own file, for one they added to a program.
-    ...(g.file ? { added: g.file } : {}),
+    // The player's own file, for one they added to a program. Not "added": in the catalog's entries
+    // that's the day a recomp joined the store.
+    ...(g.file ? { playerFile: g.file } : {}),
   });
   const con = gameConsole(a, g);
   if (con) c.origin = con;
@@ -493,7 +494,7 @@ function expandLib() {
         played_secs: mine.played_secs || 0, last_played: mine.last_played || 0, sessions: mine.sessions || [],
         size: 0, cover_file: null, hero_file: null, logo_file: null, icon_file: null,
         ready: !set.ready || set.ready[g.id] !== false, menuPick: !(Array.isArray(g.args) && g.args.length),
-        ...(g.file ? { added: g.file } : {}),
+        ...(g.file ? { playerFile: g.file } : {}),
       });
     }
   }
@@ -608,7 +609,7 @@ function playtimeRows(a, total) {
 // folder, settings): those get the recomp's id. Playing it, its setup, shortcuts and achievements
 // go by the game's own id, and so do its saves when it keeps its own. A setup run is kept under the
 // id it started with, so stopping it has to send that same id.
-const GAME_CMDS = new Set(['play', 'player_game_file', 'player_game_remove', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'troubleshoot', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
+const GAME_CMDS = new Set(['play', 'player_game_file', 'player_game_remove', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'game_settings_try', 'troubleshoot', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
 // The ones of them that are sent the game's id as `game`.
 const NAMED_GAME = new Set(['ach_report', 'ach_game_web', 'ach_board']);
 const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_cloud', 'saves_info', 'saves_status', 'saves_peek', 'saves_upload_now', 'saves_backup', 'saves_restore', 'saves_cloud_delete', 'saves_cloud_delete_older', 'saves_open', 'saves_open_backups']);
