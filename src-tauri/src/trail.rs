@@ -4,6 +4,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
 static FILE: OnceLock<PathBuf> = OnceLock::new();
 static LOCK: Mutex<()> = Mutex::new(());
@@ -20,8 +21,43 @@ pub fn start(data: &std::path::Path) {
     note(format!("RecompLauncher {} started on {}", env!("CARGO_PKG_VERSION"), crate::assets::os_now()));
 }
 
+#[cfg(test)]
+thread_local!(static SAID: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) });
+
+/// What this test noted so far: the file is the whole process's, the tests run side by side.
+#[cfg(test)]
+pub fn said() -> Vec<String> {
+    SAID.with_borrow(Vec::clone)
+}
+
+/// The same, with the seconds of `timed` left out.
+#[cfg(test)]
+pub fn said_without_secs() -> Vec<String> {
+    said().iter().map(|l| l.split(" after ").next().unwrap().to_string()).collect()
+}
+
+/// Runs work that can take minutes, with a line before it and one after it: how long it took, and
+/// whether it was done, didn't finish or was stopped by the player. Only a first line: the launcher was
+/// closed meanwhile. Why it didn't finish is for the caller to say. Never "failed" here: the website
+/// makes the last line with such a word a report's headline, and this one doesn't say the cause.
+pub fn timed<T, E>(what: &str, stopped: &dyn Fn() -> bool, work: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+    note(format!("{what}: started"));
+    let started = Instant::now();
+    let result = work();
+    let secs = started.elapsed().as_secs_f32();
+    let end = match &result {
+        Ok(_) => "done",
+        Err(_) if stopped() => "stopped",
+        Err(_) => "didn't finish",
+    };
+    note(format!("{what}: {end} after {secs:.1} s"));
+    result
+}
+
 /// One line, with the date and time.
 pub fn note(text: impl AsRef<str>) {
+    #[cfg(test)]
+    SAID.with_borrow_mut(|s| s.push(text.as_ref().to_string()));
     let Some(f) = FILE.get() else { return };
     let _g = LOCK.lock();
     write(f, text.as_ref());
@@ -108,6 +144,35 @@ pub fn tail(bytes: usize) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The lines `timed` wrote for work that ends this way.
+    fn lines_of(result: Result<(), ()>, stopped: bool) -> Vec<String> {
+        assert_eq!(timed("Unpack a.zip", &|| stopped, || result), result);
+        said_without_secs()
+    }
+
+    #[test]
+    fn timed_work_that_is_done_says_so() {
+        assert_eq!(lines_of(Ok(()), false), ["Unpack a.zip: started", "Unpack a.zip: done"]);
+    }
+
+    #[test]
+    fn timed_work_that_fails_says_it_didnt_finish() {
+        assert_eq!(lines_of(Err(()), false), ["Unpack a.zip: started", "Unpack a.zip: didn't finish"]);
+    }
+
+    #[test]
+    fn timed_work_the_player_stops_says_so() {
+        assert_eq!(lines_of(Err(()), true), ["Unpack a.zip: started", "Unpack a.zip: stopped"]);
+    }
+
+    #[test]
+    fn timed_work_says_its_seconds() {
+        let wait = || Ok::<(), ()>(std::thread::sleep(std::time::Duration::from_millis(300)));
+        timed("Unpack a.zip", &|| false, wait).unwrap();
+        let secs = said()[1].strip_prefix("Unpack a.zip: done after ").and_then(|s| s.strip_suffix(" s")).unwrap().parse::<f32>().unwrap();
+        assert!(secs >= 0.3, "{secs}");
+    }
 
     #[test]
     fn a_games_lines_are_its_own() {

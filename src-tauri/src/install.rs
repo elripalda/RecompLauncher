@@ -1220,7 +1220,14 @@ pub fn stage(file: &Path, staging: &Path) -> Result<Staged, Error> {
     stage_with(file, staging, true)
 }
 
+/// Every game download is unpacked through here, whatever kind of file it is. GE-Proton (proton.rs)
+/// and a mod (gamebanana::extract) aren't.
 fn stage_with(file: &Path, staging: &Path, strip_top: bool) -> Result<Staged, Error> {
+    let what = format!("Unpack {}", file.file_name().unwrap_or_default().to_string_lossy());
+    crate::trail::timed(&what, &|| false, || stage_files(file, staging, strip_top))
+}
+
+fn stage_files(file: &Path, staging: &Path, strip_top: bool) -> Result<Staged, Error> {
     let name = file.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
     let k = kind(&name).ok_or_else(|| Error::Msg(format!("{name} isn't a kind of file the launcher can install")))?;
     // Windows Security and Search look at a fresh download first and can hold it for a moment.
@@ -2897,6 +2904,48 @@ mod tests {
         }
         z.start_file("play.sh", o).unwrap();
         z.finish().unwrap().into_inner()
+    }
+
+    /// What unpacking `name` with these bytes in it wrote in the trail, without the seconds.
+    fn trail_of_unpacking(folder: &str, name: &str, bytes: &[u8]) -> Vec<String> {
+        let d = tmp(folder);
+        fs::write(d.join(name), bytes).unwrap();
+        let _ = stage(&d.join(name), &d.join("stage"));
+        crate::trail::said_without_secs()
+    }
+
+    #[test]
+    fn an_unpacked_zip_is_in_the_trail() {
+        let said = trail_of_unpacking("trail-zip", "Game.zip", &zip_of(&[("play.sh", b"1")]));
+        assert_eq!(said, ["Unpack Game.zip: started", "Unpack Game.zip: done"]);
+    }
+
+    #[test]
+    fn an_unpacked_tarball_is_in_the_trail() {
+        let said = trail_of_unpacking("trail-tar", "Game.tar.gz", &tar_gz_of(&[("play.sh", b"1")]));
+        assert_eq!(said, ["Unpack Game.tar.gz: started", "Unpack Game.tar.gz: done"]);
+    }
+
+    #[test]
+    fn a_rar_is_in_the_trail_once() {
+        // A .rar goes by its first bytes, so the zip in this one is read as one.
+        let said = trail_of_unpacking("trail-rar", "Game.rar", &zip_of(&[("play.sh", b"1")]));
+        assert_eq!(said, ["Unpack Game.rar: started", "Unpack Game.rar: done"]);
+    }
+
+    #[test]
+    fn a_broken_download_is_in_the_trail_as_not_finished() {
+        let said = trail_of_unpacking("trail-broken", "Game.zip", b"not a zip");
+        assert_eq!(said, ["Unpack Game.zip: started", "Unpack Game.zip: didn't finish"]);
+    }
+
+    #[test]
+    fn a_mod_is_in_the_trail() {
+        let d = tmp("trail-mod");
+        fs::write(d.join("mod.zip"), zip_of(&[("a", b"1")])).unwrap();
+        crate::gamebanana::extract(&d.join("mod.zip"), &d.join("out")).unwrap();
+        let said = crate::trail::said();
+        assert!(said[1].starts_with("Unpack a mod: done after "), "{said:?}");
     }
 
     #[test]
