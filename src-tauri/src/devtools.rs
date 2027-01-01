@@ -1797,7 +1797,7 @@ mod tests {
     #[test]
     fn every_field_a_developer_writes_is_in_the_schema() {
         // Read from profile.rs itself, so a new field can't be added without one or the other.
-        const INTERNAL: [&str; 7] = ["input_paths", "skipped_inputs", "windows_build", "prefix_user", "origin", "ours_parts", "slider_vals"];
+        const INTERNAL: [&str; 8] = ["input_paths", "input_written", "skipped_inputs", "windows_build", "prefix_user", "origin", "ours_parts", "slider_vals"];
         // A Windows checkout has CRLF line endings.
         let src = include_str!("profile.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub struct Profile {").unwrap() + "pub struct Profile {".len()..];

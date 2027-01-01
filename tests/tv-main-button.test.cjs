@@ -155,6 +155,12 @@ test('a program that plays the player\'s files has Add Games beside Play, as on 
   assert.deepEqual(g.did, ['addPlayerGames g']);
 });
 
+test('an emulator without its files has Easy Setup and no Add Games', () => {
+  const g = game({ library: { g: brought }, gameSets: { g: { takes: ['iso'], games: [] } } }, {}, { easyNotReady: () => true });
+  assert.equal(g.run('mainActs(a).map((x) => x.label).join()'), 'Easy Setup');
+  assert.doesNotMatch(g.run("actions(a, 'big')"), /Add Games/);
+});
+
 test('Easy Setup is green, before the install and after it', () => {
   const before = game({}, {}, { isSaved: () => true, turnkey: () => true }), after = game({ library: { g: {} } }, {}, { easyNotReady: () => true });
   for (const [g, act] of [[before, 'install'], [after, 'setup']]) {

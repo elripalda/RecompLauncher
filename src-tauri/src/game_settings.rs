@@ -210,6 +210,7 @@ impl Game {
         if let Some(p) = game.p.as_mut().filter(|_| changes.iter().any(|c| self.in_a_file(c))) {
             let copy = inputs::main_path(p, &self.g);
             p.change_to_prepared(&self.g.path, copy.as_deref());
+            game.g.input_written = p.input_paths.clone();
         }
         let after = game.with(changes)?;
         if let Some(p) = &after.p {
@@ -292,6 +293,7 @@ fn save(st: &App, id: &str, changes: &[Change]) -> Res<()> {
         x.screen_size = after.screen_size;
         x.slider_vals = after.slider_vals;
         x.look = after.look;
+        x.input_written = after.input_written;
         x.look_amount = after.look_amount;
     }
     st.save();

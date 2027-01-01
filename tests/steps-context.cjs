@@ -26,7 +26,7 @@ function stepsContext(owned = {}, extra = {}) {
     prepReq: () => 'Turn on the option marked Required to continue',
     prepBlocked: (su) => (su.prepare_options || []).some((o) => o.required && !o.on),
     gameMediaHtml: () => '<div class="md"></div>',
-    window: {}, refreshGame: () => {},
+    window: {}, refreshGame: () => {}, isProgram: () => false, playWord: () => 'Play', setUpText: () => '',
   }, extra));
   vm.runInContext(setupReads(), ctx);
   vm.runInContext(read('setup-inputs.js'), ctx);

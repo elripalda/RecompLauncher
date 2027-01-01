@@ -128,6 +128,11 @@ test('no copy found is still a thing to do on Before you play', () => {
   assert.match(html, /1 thing to do/);
 });
 
+test('an emulator has no row for a copy of a game', () => {
+  const { rows } = card({ owned: {}, su: { ...notSetUp, program: true }, library: { sky: {} } });
+  assert.equal(rows.length, 0);
+});
+
 // Big Picture's page of the same game: the real pageGame, with the rows the desktop's card has and
 // stand-ins for the parts of the page around them.
 function bigPicture(game, more = {}) {

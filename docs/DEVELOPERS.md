@@ -10,7 +10,7 @@ special code for one recomp. If the guide is missing something many recomps need
 
 For multiple discs, DLC slots and keys asked for only by the formats that need them, see
 [Named Easy Setup inputs](SETUP-INPUTS.md). That extension is limited to game inputs, keys picked
-per game and two shared types (the Wii U common key and NVIDIA DLSS). BIOS/firmware management and multidisc hashing are explicitly deferred.
+per game and two shared types (the Wii U common key and NVIDIA DLSS). BIOS/firmware management and multidisc hashing are explicitly deferred; an emulator that a plugin brings can [ask for its files](PLUGINS.md#files-your-program-needs).
 
 RecompLauncher can set your recomp up for the player. They drop in their disc image, watch it get
 checked and set up, change your video settings on the game's page, and press Play. They never
@@ -1373,7 +1373,8 @@ A value can name a file the player picked, by its input's id:
 ```
 
 While the player hasn't picked that file, the key isn't written. A key in `always` is taken out again
-when they clear their pick.
+when they clear their pick. A path the player chose in the game itself stays (RecompLauncher 0.95
+Beta 4 and later; an older one takes that out too).
 
 ### `settings`: what the player can change
 

@@ -95,6 +95,8 @@ mod setup_window_tests;
 #[cfg(test)]
 mod player_games_tests;
 #[cfg(test)]
+mod program_setup_tests;
+#[cfg(test)]
 mod play_program_tests;
 pub mod sysenv;
 mod play_host;
@@ -1188,6 +1190,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         freed_inputs: prev.as_ref().map(|p| p.freed_inputs.clone()).unwrap_or_default(),
         input_staged: prev.as_ref().map(|p| p.input_staged.clone()).unwrap_or_default(),
         input_stamps: prev.as_ref().map(|p| p.input_stamps.clone()).unwrap_or_default(),
+        input_written: prev.as_ref().map(|p| p.input_written.clone()).unwrap_or_default(),
+        input_placed: prev.as_ref().map(|p| p.input_placed.clone()).unwrap_or_default(),
         proton,
         picks: prev.as_ref().map(|p| p.picks.clone()).unwrap_or_default(),
         screen_fit: prev.as_ref().map(|p| p.screen_fit.clone()).unwrap_or_default(),
@@ -2809,11 +2813,19 @@ fn support_for(g: Option<&Installed>, entry: &Value, proton: bool) -> Option<Val
     // Only ours' mods parts set nothing up: Launcher Support says what it says with no profile.
     let p = p.filter(|p| p.origin.sets_up())?;
     let mut answer = support_answer(&p);
+    answer["easy"] = json!(has_easy_setup(&p, g));
     let own_build = profile::catalog_file(entry, build_os).filter(|f| g.is_none() && !f.only_for.is_empty());
     if let Some(f) = own_build {
         answer["file"] = f.file.clone();
     }
     Some(answer)
+}
+
+/// Whether the launcher sets it up. A program that a plugin brings takes files too, like its own
+/// console's BIOS, but never a game: Profile::easy_setup, which the website shares, is about games.
+fn has_easy_setup(p: &profile::Profile, g: Option<&Installed>) -> bool {
+    let takes_files = || p.start.is_some() && p.inputs.iter().any(|i| i.picked());
+    p.easy_setup() || (g.is_some_and(Installed::is_program) && takes_files())
 }
 
 /// What a game's profile sets up, and whose each part is. `from`: "folder" or "release" (the
@@ -4811,7 +4823,9 @@ fn start_game_with_monitor_context(
             // (Set up: checked above, before anything was written.)
             let copy = inputs::main_path(p, &g);
             p.prepare(&g.path, copy.as_deref()).map_err(|e| Error::Msg(format!("Couldn't write its settings: {e}")))?;
-            p.place(&g.path, copy.as_deref()).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
+            note_written(&st, id, p);
+            let put = p.place(&g.path, copy.as_deref()).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
+            note_placed(&st, id, p, &p.main_input().map(|i| (i.id.clone(), put)).into_iter().collect());
             // Everything the game reads has to be there now; if not, the copy picked isn't the
             // right folder (the files are one level down, or it's a different disc): pick again.
             let mut missing = p.missing_after_place(&g.path);
@@ -4827,7 +4841,8 @@ fn start_game_with_monitor_context(
                         x.setup_inputs.insert(main.id.clone(), inner.clone());
                     }
                     st.save();
-                    p.place(&g.path, Some(inner.as_path())).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
+                    let put = p.place(&g.path, Some(inner.as_path())).map_err(|e| Error::Msg(format!("Couldn't put your copy of the game where it reads it: {e}")))?;
+                    note_placed(&st, id, p, &[(main.id.clone(), put)].into());
                     missing = p.missing_after_place(&g.path);
                 }
             }
@@ -4837,7 +4852,7 @@ fn start_game_with_monitor_context(
                 return Err(Error::Msg(format!("NEED_COPY|{}|{}", main.label, missing.join(", "))));
             }
             // Its other files that go in a folder of its own (its update, say): put there too.
-            place_others(p, &g)?;
+            note_placed(&st, id, p, &place_others(p, &g)?);
             game_env = p.env_vars(&g.path, copy.as_deref());
             // Its program under another name than the profile's (a Linux build): the one the game
             // starts with, still given the copy and the rest of the profile's command line.
@@ -4850,6 +4865,7 @@ fn start_game_with_monitor_context(
         // Settings only: the program starts as usual, with the settings on the command line.
         Some(p) => {
             p.prepare(&g.path, None).map_err(|e| Error::Msg(format!("Couldn't write its settings: {e}")))?;
+            note_written(&st, id, p);
             // No program to start is said below, where it's chosen.
             args = own_program(&g).map(|e| p.setting_args(&g.path, &g.path.join(e), &g.picks)).unwrap_or_default();
             None
@@ -5788,7 +5804,8 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
     // the install.
     let pick = game_of(st, &id);
     let rid = pick.as_ref().map(|p| p.recomp.clone()).unwrap_or_else(|| id.clone());
-    let sub = pick.as_ref().map(|p| p.game.id.clone());
+    // A game the player added has no setup of its own: its program's counts for all of them.
+    let sub = pick.as_ref().filter(|p| p.game.file.is_none()).map(|p| p.game.id.clone());
     if setup_busy(&id) || setup_busy(&rid) || st.running.lock().unwrap().contains_key(&rid) {
         return Err("Close the game or stop setup first.".into());
     }
@@ -5936,6 +5953,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     st.save();
     placed?;
     let others_placed = place_others(p, g).map_err(|e| e.to_string())?;
+    note_placed(&st, job.rid, p, &others_placed);
     // 4. The recomp's own setup step, with every file it names.
     let copy = if job.from_kept { None } else { inputs::main_path(p, g) };
     if let Some(pr) = &p.prepare {
@@ -5966,6 +5984,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     emit(SetupEv { step: "setup".into(), ..Default::default() });
     note_pad();
     p.prepare(&g.path, copy.as_deref()).map_err(|e| format!("Couldn't write its settings: {e}"))?;
+    note_written(&st, job.rid, p);
     // An edition set up: the player plays it from now on, so its game's other editions give up
     // their setup (edition_pick only kept the pick, so a switch looked at and left costs nothing).
     let all = job.sub.map(|_| games_of(&st, job.rid, g)).unwrap_or_default();
@@ -6238,10 +6257,38 @@ fn place_others(p: &profile::Profile, g: &Installed) -> Res<BTreeMap<String, Vec
     for i in others {
         let Some(path) = inputs::picked(i, g) else { continue };
         let what = if i.role == "update" { "the update".to_string() } else { i.label.clone() };
-        let put = i.as_extra().place(&g.path, &path).map_err(|e| Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")))?;
-        placed.insert(i.id.clone(), put);
+        match i.as_extra().place(&g.path, &path) {
+            Ok(put) => placed.insert(i.id.clone(), put),
+            Err(e) => {
+                placed.values().for_each(|put| profile::unplace(put));
+                return Err(Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")));
+            }
+        };
     }
     Ok(placed)
+}
+
+/// Keeps which picked files the settings files name now (Profile::input_written).
+fn note_written(st: &App, rid: &str, p: &profile::Profile) {
+    let mut l = st.lib.lock().unwrap();
+    let Some(x) = l.installed.get_mut(rid).filter(|x| x.input_written != p.input_paths) else { return };
+    x.input_written = p.input_paths.clone();
+    drop(l);
+    st.save();
+}
+
+/// Keeps which picked files were put in the game's folder, by input, so none goes into a save copy.
+fn note_placed(st: &App, rid: &str, p: &profile::Profile, placed: &BTreeMap<String, Vec<PathBuf>>) {
+    if placed.is_empty() {
+        return;
+    }
+    if let Some(x) = st.lib.lock().unwrap().installed.get_mut(rid) {
+        let of_input = |id: &String| p.inputs.iter().find(|i| i.id == *id);
+        for (i, put) in placed.iter().filter_map(|(id, put)| Some((of_input(id)?, put))) {
+            inputs::note_placed(x, i, put);
+        }
+    }
+    st.save();
 }
 
 #[tauri::command(async)]
@@ -8515,6 +8562,7 @@ fn profile_with_mods(st: &App, id: &str, g: &Installed) -> Option<profile::Profi
         // Optional inputs this launcher can't use (newer shared types, DLSS without an RTX card).
         inputs::prepare(&mut p, dlss::applies(&st.dir));
         p.input_paths = inputs::available(&p, g, &st.dir);
+        p.input_written = g.input_written.clone();
         p.slider_vals = g.slider_vals.clone();
         p.add_screen_choices(screen_now());
         p
@@ -8719,6 +8767,8 @@ struct SetupAction {
 
 #[derive(Serialize)]
 struct Setup {
+    /// A program that a plugin brings, like an emulator: its files are its own, none is a game.
+    program: bool,
     /// Every file it asks for but the main one (that one is `needs`, `kind` and `copy`, the big
     /// box): its update, discs, DLC, keys.
     inputs: Vec<inputs::Row>,
@@ -8904,17 +8954,21 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         games::scope(&mut p, &pk.game, &pk.all);
     }
     let p = p;
-    let main = p.main_input().cloned();
+    let program = kept.is_program();
+    // The big box is for the player's copy of a game, which a program has none of.
+    let main = p.main_input().filter(|_| !program).cloned();
     let picks_waiting = g.setup_inputs != kept.setup_inputs;
     // Picked in the window and not set up yet: its Set Up keeps them.
     let status = if picks_waiting { setup_state::picked_not_set_up() } else { easy_status(&st, &id, &g, &p, sub.as_deref()) };
-    let copy = inputs::main_path(&p, &g);
+    let status = if sub.is_some() && program { setup_state::of_added_game(status) } else { status };
+    let copy = inputs::main_path(&p, &g).filter(|_| !program);
     let system = system_needs(&whole, &g);
     // The copy in the window's box asks for the files its format names, before Set Up keeps it.
     let rows = inputs::rows(&p, &with_window_copy(&id, &p, g.clone()), &st.dir).unwrap_or_default();
     let roms = st.lib.lock().unwrap().roms.clone();
     let found = found_discs(&roms, &p, &g, &cleared_in_window(&id));
     Some(Setup {
+        program,
         found,
         inputs: rows.into_iter().filter(|r| main.as_ref().map_or(true, |m| m.id != r.id)).collect(),
         inputs_error: inputs::validate(&p).err(),
@@ -9161,8 +9215,8 @@ fn pick_file(st: &App, id: &str, input: Option<&str>, path: Option<String>, pend
     }
     st.save();
     // Written now too, so the recomp's own launcher knows the copy as well.
-    if main {
-        let _ = p.prepare(&g.path, picked.as_deref());
+    if main && p.prepare(&g.path, picked.as_deref()).is_ok() {
+        note_written(st, &rid, &p);
     }
     Ok(())
 }
@@ -9690,12 +9744,11 @@ fn stop_game(st: &App, id: &str) {
 
 /// What the launcher started for a game last time, for reports: the program, its options and how the
 /// game was set up. Kept on disk, so a report sent later still has it. The player's home folder is
-/// written as %USERPROFILE%, and a file they added as a game isn't named.
+/// written as %USERPROFILE%, and a file they added as a game or picked for a plugin's program isn't named.
 fn note_run(st: &App, id: &str, g: &Installed, exe: &Path, args: &[String], cwd: &Path, prof: Option<&profile::Profile>, look: bool) {
     let home = dirs::home_dir().map(|h| h.to_string_lossy().to_string()).unwrap_or_default();
-    let places = player_places(st, g);
     let hide = |s: String| {
-        let s = player_games::hide_files(&s, &places);
+        let s = without_files_of(st, g, &s);
         if home.len() > 3 { s.replace(&home, "%USERPROFILE%") } else { s }
     };
     let quote = |a: &String| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() };
@@ -9768,10 +9821,20 @@ fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     Some((p.to_string_lossy().into(), tail))
 }
 
-/// A text on its way out of this PC (a log, its name), without the files the player added as games.
+/// A text on its way out of this PC (a log, its name), without the files the player added as games
+/// or picked for a plugin's program.
 pub(crate) fn without_player_files(st: &App, id: &str, text: &str) -> String {
     let g = st.lib.lock().unwrap().installed.get(id).cloned().unwrap_or_default();
-    player_games::hide_files(text, &player_places(st, &g))
+    without_files_of(st, &g, text)
+}
+
+fn without_files_of(st: &App, g: &Installed, text: &str) -> String {
+    let text = player_games::hide_files(text, &player_places(st, g));
+    if !g.is_program() {
+        return text;
+    }
+    let picked: Vec<PathBuf> = g.setup_inputs.values().cloned().collect();
+    player_games::hide_setup_files(&text, &picked)
 }
 
 /// Where the games the player added are, as a text on its way out has to hide them.
@@ -10478,7 +10541,7 @@ fn picked_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, profile
 /// the game's page and Play can't disagree (picking the program turns it off, in the UI).
 fn player_program(st: &App, id: &str, g: &Installed) -> Option<PathBuf> {
     let (exe, p) = picked_program(st, id, g)?;
-    let easy_on = p.easy_setup() && !player_sets_up(&st, id);
+    let easy_on = has_easy_setup(&p, Some(g)) && !player_sets_up(&st, id);
     (!easy_on).then_some(exe)
 }
 

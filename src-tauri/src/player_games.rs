@@ -330,12 +330,23 @@ pub fn hide_files(text: &str, places: &[PathBuf]) -> String {
     // Every whole path before any name: a name cut out of another game's path would leave its folders.
     let looks: [fn(&Path) -> Option<String>; 3] = [path_look, name_look, stem_look];
     for look in looks {
-        let mut found: Vec<String> = files.iter().filter_map(|f| look(f)).collect();
-        // Longest first, so a name inside another leaves nothing of the longer one.
-        found.sort_by_key(|l| std::cmp::Reverse(l.len()));
-        out = found.iter().fold(out, hide);
+        out = hide_all(out, files.iter().filter_map(|f| look(f)).collect());
     }
     out
+}
+
+/// Longest first, so a name inside another leaves nothing of the longer one.
+fn hide_all(text: String, mut looks: Vec<String>) -> String {
+    looks.sort_by_key(|l| std::cmp::Reverse(l.len()));
+    looks.iter().fold(text, hide)
+}
+
+/// As hide_files, for the files a program's setup asks for, like a BIOS. Their bare names stay: they
+/// are often everyday words ("bios"), and a log without those can't be read.
+pub fn hide_setup_files(text: &str, files: &[PathBuf]) -> String {
+    let paths = files.iter().filter_map(|f| path_look(f)).collect();
+    let names = files.iter().filter(|f| f.extension().is_some()).filter_map(|f| name_look(f)).collect();
+    hide_all(hide_all(text.to_string(), paths), names)
 }
 
 fn plain_form(text: &str) -> String {
@@ -914,6 +925,24 @@ mod tests {
 
     fn hidden(text: &str, file: &str) -> String {
         hide_files(text, &[file.into()])
+    }
+
+    #[test]
+    fn a_setup_files_path_and_name_are_hidden_but_not_the_word() {
+        let said = hide_setup_files("bios: /home/me/dumps/bios.bin, bios.bin is fine", &["/home/me/dumps/bios.bin".into()]);
+        assert_eq!(said, format!("bios: {HIDDEN}, {HIDDEN} is fine"));
+    }
+
+    #[test]
+    fn a_setup_folder_is_hidden_by_its_path_only() {
+        let said = hide_setup_files("firmware from /home/me/firmware", &["/home/me/firmware".into()]);
+        assert_eq!(said, format!("firmware from {HIDDEN}"));
+    }
+
+    #[test]
+    fn a_setup_folder_whose_name_starts_like_another_is_hidden_whole() {
+        let said = hide_setup_files("from /home/me/firm-two", &["/home/me/firm".into(), "/home/me/firm-two".into()]);
+        assert_eq!(said, format!("from {HIDDEN}"));
     }
 
     #[test]

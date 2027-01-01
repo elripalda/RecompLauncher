@@ -515,7 +515,7 @@
           },
           "always": {
             "$ref": "#/definitions/values",
-            "description": "Set on every start. A value with {input:<id>} is taken out while the player hasn't picked that file."
+            "description": "Set on every start. A value with {input:<id>} is left out while the player hasn't picked that file, and the launcher's own path is taken out once it isn't picked any more (RecompLauncher 0.95 Beta 4 and later keep a path the player chose in the game itself; older ones take that out too)."
           },
           "new": {
             "type": "object",

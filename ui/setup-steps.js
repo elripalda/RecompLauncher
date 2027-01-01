@@ -95,17 +95,22 @@ function stepsModel(id, su, ns) {
   const reqOff = prepBlocked(su);
   // Options its project added since the player set it up: the Extras step has a dot.
   const fresh = addedPrepOpts(su);
-  const steps = [{ id: 'game', name: discRows(own).length > 1 ? t('Discs') : t('Game') }];
-  if (addons.length) steps.push({ id: 'addons', name: t('Add-ons') });
+  // A program that a plugin brings, like an emulator: it needs files of its own, never a game.
+  const program = !!su.program;
+  const steps = [];
+  const broken = !!su.inputs_error;
+  // A program whose files are all optional has only those to ask for. With a fault in its inputs
+  // there are none to show, and this step says what's wrong.
+  if (!program || needed.length || broken) steps.push({ id: 'game', name: program ? t('Files') : discRows(own).length > 1 ? t('Discs') : t('Game') });
+  if (addons.length) steps.push({ id: 'addons', name: program ? t('Optional content') : t('Add-ons') });
   if (opts.length || runtime.length) steps.push({ id: 'extras', name: t('Extras') });
   const at = Math.max(0, Math.min(ns.at || 0, steps.length - 1));
   const last = at === steps.length - 1;
-  const broken = !!su.inputs_error;
   // An optional file its setup step refused isn't missing, but it isn't given either: setup waits
   // until another is chosen or it's removed, so the box's reason and the footer never disagree.
   const refused = addons.find((r) => r.refused) || null;
   const blocked = missing.length > 0 || !!refused || reqOff || broken || !!ns.busy;
-  return { rows, own, keys, addons, runtime, opts, fresh, kept, files, missing, refused, reqOff, steps, at, cur: steps[at], last, broken, blocked };
+  return { rows, own, keys, addons, runtime, opts, fresh, kept, program, files, missing, refused, reqOff, steps, at, cur: steps[at], last, broken, blocked };
 }
 
 const ssTag = (r) => {
@@ -217,6 +222,10 @@ function stepsView(id, su, ns, game) {
   if (m.cur.id === 'game') {
     head = discRows(m.own).length > 1 ? t('Insert your discs') : t('Insert your copy');
     lead = t('Checked once when it\'s set up. After that, you just press Play.');
+    if (m.program) {
+      head = t('Choose the files it needs');
+      lead = t('You only do this once. Your files stay where they are.');
+    }
     // Built again from what its setup step kept: the copy's box stays, for building from it instead.
     const copyRow = m.own.find((r) => r.legacy && r.id === 'game');
     if (m.kept && copyRow && !copyRow.path) {
@@ -233,7 +242,7 @@ function stepsView(id, su, ns, game) {
     body = main + keys;
     status = m.missing.length ? tn(m.missing.length, 'Choose 1 more file to go on.', 'Choose {n} more files to go on.') : t('Everything it needs is here.');
   } else if (m.cur.id === 'addons') {
-    head = t('Add-ons');
+    head = m.cur.name;
     // A file only its project asks for (role other) isn't an update or DLC: said without naming them.
     const others = m.addons.some((r) => r.role === 'other');
     lead = others ? t('Files you have for it. All optional, and you can add them later.') : t('Updates and DLC you have. All optional, and you can add them later.');
@@ -274,8 +283,8 @@ function stepsView(id, su, ns, game) {
 // The last step sums up, and says what Set Up starts: the developer's own prepare.label.
 function ssSummary(su, ns, m) {
   const ready = tf('{ready} of {total} ready', { ready: m.files.length - m.missing.length, total: m.files.length });
-  const files = m.files.length ? `<div><span>${esc(t('Game files'))}</span><b>${esc(ready)}</b></div>` : '';
-  const addons = m.addons.length ? `<div><span>${esc(t('Add-ons'))}</span><b>${esc(tf('{added} of {total} added', { added: m.addons.filter((r) => r.path || r.included).length, total: m.addons.length }))}</b></div>` : '';
+  const files = m.files.length ? `<div><span>${esc(m.program ? t('Files') : t('Game files'))}</span><b>${esc(ready)}</b></div>` : '';
+  const addons = m.addons.length ? `<div><span>${esc(m.program ? t('Optional content') : t('Add-ons'))}</span><b>${esc(tf('{added} of {total} added', { added: m.addons.filter((r) => r.path || r.included).length, total: m.addons.length }))}</b></div>` : '';
   const then = su.prepare_label || '';
   // A setup that builds outside the game's own folder says where (build_where), as it always has.
   const where = su.build_where ? `<div><span>${esc(t('Builds into'))}</span><b>${esc(su.build_where)}</b></div>` : '';
@@ -295,7 +304,8 @@ function stepsShell(id, su, ns, game, tv) {
   // The drop area asks for what a drop fills: a folder when that's all that box takes.
   const dropRow = dropBox(m);
   const folderDrop = !!dropRow && ssFolderOnly(dropRow);
-  const dropText = folderDrop ? t('Drop your game\'s folder here') : copyDrop(copyFormats(id));
+  const programDrop = folderDrop ? t('Drop your folder here') : t('Drop your file here');
+  const dropText = m.program ? programDrop : folderDrop ? t('Drop your game\'s folder here') : copyDrop(copyFormats(id));
   if (tv) return `<div class="ni-tv-layout"><div class="ni-tv-art"><div class="tv-media" aria-hidden="true">${art}</div>${sum}</div><div class="ni-tv su-r ss">${stepsView(id, su, ns, game)}</div></div>`;
   const drop = any ? `<div class="su-media">${art}</div>` : `<div class="su-drop"><div class="su-media">${art}</div><b>${esc(dropText)}</b><span>${esc(t('or choose it on the right'))}</span></div>`;
   return `<div class="su-in ss-in"><div class="su-stage">${drop}<div class="drive" aria-hidden="true"><i></i></div>${sum}</div><div class="su-r ss">${stepsView(id, su, ns, game)}</div></div>`;
