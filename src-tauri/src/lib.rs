@@ -8131,36 +8131,41 @@ struct FoundGame {
     /// Its file's name, or its folder's when the file is called the same in every game.
     place: String,
     name: String,
+    /// "" when nothing says.
     console: String,
     /// It's in the Library already.
     have: bool,
+    /// What its discs are called, when there are several.
+    discs: Vec<String>,
 }
 
-/// What a file or a folder the player picked holds for a program that plays files of theirs, by
-/// name. Adds nothing.
+/// The games in the player's ROM folders for a program that plays files of theirs, as the last scan
+/// left them, or the one file they picked (`path`). By name, the ones of an unknown console last. Adds
+/// nothing.
 #[tauri::command(async)]
-fn player_games_look(st: State<'_, App>, id: String, path: PathBuf) -> Res<Vec<FoundGame>> {
+fn player_games_look(st: State<'_, App>, id: String, path: Option<PathBuf>) -> Res<Vec<FoundGame>> {
     look_for_games(&st, &id, path)
 }
-fn look_for_games(st: &App, id: &str, path: PathBuf) -> Res<Vec<FoundGame>> {
+fn look_for_games(st: &App, id: &str, path: Option<PathBuf>) -> Res<Vec<FoundGame>> {
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let takes = takes_of(st, &g);
-    let files = if path.is_dir() {
-        player_games::files_in(&path, &takes)?
+    let games = if let Some(file) = path {
+        usable_file(st, &g, &file)?;
+        vec![player_games::picked(&takes, file)]
     } else {
-        usable_file(st, &g, &path)?;
-        vec![path]
+        let (found, others) = { let l = st.lib.lock().unwrap(); (l.roms.clone(), l.other_files.clone()) };
+        let consoles = g.added_by.as_ref().map(|by| by.consoles.clone()).unwrap_or_default();
+        player_games::in_folders(&takes, &consoles, &found, &others)
     };
     let in_library: Vec<PathBuf> = g.player_games.iter().map(|x| player_games::real_file(&x.file)).collect();
-    let found = |file: PathBuf| {
-        let real = player_games::real_file(&file);
-        let have = in_library.iter().position(|x| library::same_path(x, &real)).map(|i| &g.player_games[i]);
-        let place = takes.place(&file);
-        let (name, console) = have.map_or_else(|| player_games::known_as(&place, &file), |x| (x.name.clone(), x.console.clone()));
-        FoundGame { name, console, have: have.is_some(), place: player_games::name_of(&place), file }
+    let row = |x: player_games::Listed| {
+        let real = player_games::real_file(&x.file);
+        let have = in_library.iter().position(|y| library::same_path(y, &real)).map(|i| &g.player_games[i]);
+        let (name, console) = have.map_or((x.name, x.console), |y| (y.name.clone(), y.console.clone()));
+        FoundGame { place: player_games::name_of(&takes.place(&x.file)), file: x.file, name, console, have: have.is_some(), discs: x.discs }
     };
-    let mut out: Vec<FoundGame> = files.into_iter().map(found).collect();
-    out.sort_by_cached_key(|x| (x.name.to_lowercase(), x.file.clone()));
+    let mut out: Vec<FoundGame> = games.into_iter().map(row).collect();
+    out.sort_by_cached_key(|x| (x.console.is_empty(), x.name.to_lowercase(), x.file.clone()));
     Ok(out)
 }
 

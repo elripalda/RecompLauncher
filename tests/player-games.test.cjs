@@ -1,5 +1,5 @@
-// Games the player adds to a program (ui/player-games.js): picked, chosen from a folder, picked
-// again when the file moved, and taken out. The desktop and Big Picture run the same code.
+// Games the player adds to a program (ui/player-games.js): chosen from their ROM folders, picked by
+// hand, picked again when the file moved, and taken out. The desktop and Big Picture run the same code.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -17,19 +17,21 @@ const cmds = ['GAME_CMDS', 'NAMED_GAME', 'SAVE_CMDS', 'ART_CMDS'].map((name) => 
 const gameArgs = new Function('subOf', 'editionsOf', `${cmds}\n${games.match(/^function gameArgs\([^]*?^}/m)[0]}\nreturn gameArgs;`)(
   (id) => (id === 'emu--one' ? { rid: 'emu', game: { id: 'one' } } : null), () => []);
 
-const ONE = { file: 'D:/g/one.iso', place: 'one.iso', name: 'One', console: '', have: false };
-const TWO = { file: 'D:/g/two.iso', place: 'two.iso', name: 'Two', console: '', have: false };
-const HAD = { file: 'D:/g/had.iso', place: 'had.iso', name: 'Had', console: '', have: true };
+const ONE = { file: 'D:/g/one.iso', place: 'one.iso', name: 'One', console: 'x360', have: false, discs: [] };
+const TWO = { file: 'D:/g/two.iso', place: 'two.iso', name: 'Two', console: '', have: false, discs: [] };
+const HAD = { file: 'D:/g/had.iso', place: 'had.iso', name: 'Had', console: 'x360', have: true, discs: [] };
+const SET = { file: 'D:/g/koi (Disc 1).iso', place: 'koi (Disc 1).iso', name: 'Koi', console: 'x360', have: false, discs: ['koi (Disc 1).iso', 'koi (Disc 2).iso'] };
 
 // The page with one program, "emu", and one game added to it. `answer`: what the player says to a
-// question; `found`: what the core finds; `ticks`: what they do with a folder's list.
-function page({ answer = null, found = [], ticks = () => true, path: picked = 'D:/g/one.iso' } = {}) {
+// question; `found`: what the last scan of their ROM folders left, and `after` what a new one does;
+// `press`: what they do with the list, and the button they press; `folders`: their ROM folders.
+function page({ answer = null, found = [], after = found, press = () => null, path: picked = 'D:/g/one.iso', folders = ['D:/g'] } = {}) {
   const c = { calls: [], toasts: [], played: 0 };
-  const window = { tvTicks: async (title, rows) => ticks(rows) };
+  const window = { tvGameList: async (title, list) => { await settled(); return press(list); } };
   const env = vm.createContext({
     window, S: {
       library: { emu: { id: 'emu', name: 'Emu' }, 'emu--one': { id: 'emu--one', name: 'One', parent: 'emu', playerFile: 'D:/old/one.iso' } },
-      gameSets: { emu: { takes: ['iso'], games: [{ id: 'one', name: 'One', file: 'D:/old/one.iso' }] } }, running: new Set(), uninstalling: new Set(), setupJobs: {}, view: 'library',
+      gameSets: { emu: { takes: ['iso'], games: [{ id: 'one', name: 'One', file: 'D:/old/one.iso' }] } }, running: new Set(), uninstalling: new Set(), setupJobs: {}, view: 'library', settings: { rom_dirs: folders },
     },
     FILE_GONE: 'Couldn\'t find {file}.',
     t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), esc: (s) => s,
@@ -37,68 +39,172 @@ function page({ answer = null, found = [], ticks = () => true, path: picked = 'D
     takesGames: (id) => id === 'emu', gamesOf: () => env.S.gameSets.emu.games,
     document: { body: { classList: { contains: () => true } } },
     ask: async () => answer, pickFile: async (o) => { c.asked = o; return picked; },
-    invoke: async (cmd, args) => { c.calls.push([cmd, gameArgs(cmd, args)]); return cmd === 'player_games_look' ? found : 1; },
+    invoke: async (cmd, args) => {
+      c.calls.push([cmd, gameArgs(cmd, args)]);
+      if (cmd === 'scan_roms') { c.scanned = true; return []; }
+      if (cmd !== 'player_games_look') return 1;
+      return args.path ? [{ ...ONE, file: args.path }] : c.scanned ? after : found;
+    },
+    loadOwned: async () => ({}), addOwned: () => {}, pickRomFolder: async () => { env.S.settings.rom_dirs = ['D:/new']; return true; },
     toast: (s) => c.toasts.push(s), fail: (e) => { throw e; },
     refreshState: async () => {}, loadGameSets: async () => {}, render: () => {}, go: (...to) => { c.went = to; }, inTV: () => !!c.bigPicture,
   });
   vm.runInContext(`${fn('leavePage')}\n${code}`, env);
   return Object.assign(c, { env, window });
 }
+// Every answer the list waits for has come.
+const settled = () => new Promise((ready) => { setTimeout(ready, 5); });
+
 // Pickers know a file by its type only: "eboot.bin" never matched there.
 test('a whole file name is picked by its type', async () => {
-  const c = page({ answer: 'file' });
+  const c = page({ press: () => 'file' });
   c.env.S.gameSets.emu.takes = ['iso', 'bin', 'eboot.bin'];
   await c.window.addPlayerGames('emu');
   assert.deepEqual([...c.asked.filters[0].extensions], ['iso', 'bin']);
 });
 
-test('a folder\'s list shows a game that is a folder by the folder', () => {
-  const c = page();
-  assert.equal(c.env.foundLine({ file: 'D:/g/Marble/eboot.bin', place: 'Marble', console: 'ps4' }), 'ps4 · Marble');
+test('a game that is a folder is shown by the folder', () => {
+  assert.equal(page().env.foundLine({ ...ONE, file: 'D:/g/Marble/eboot.bin', place: 'Marble', console: 'ps4' }), 'ps4 · Marble');
+});
+
+test('a game on several discs says how many, and one of an unknown console says that', () => {
+  const { foundLine } = page().env;
+  assert.equal(foundLine(SET), '2 discs · x360 · koi (Disc 1).iso');
+  assert.equal(foundLine(TWO), 'Console unknown · two.iso');
 });
 
 const sent = (c, cmd) => c.calls.filter(([x]) => x === cmd).map(([, args]) => JSON.parse(JSON.stringify(args)));
 
-test('one picked file is added without a list to go through', async () => {
-  const c = page({ answer: 'file', found: [ONE], ticks: () => assert.fail('no list for one file') });
+test('a file picked by hand is added right away, under its own name', async () => {
+  const c = page({ press: () => 'file', path: 'D:/g/koi (Disc 2).iso' });
   await c.window.addPlayerGames('emu');
-  assert.deepEqual(sent(c, 'player_games_add'), [{ id: 'emu', games: [{ file: ONE.file }] }]);
+  assert.deepEqual(sent(c, 'player_games_add'), [{ id: 'emu', games: [{ file: 'D:/g/koi (Disc 2).iso', name: 'One' }] }]);
 });
 
 test('the file picker offers the types the program opens', async () => {
-  const c = page({ answer: 'file', found: [ONE] });
+  const c = page({ press: () => 'file' });
   await c.window.addPlayerGames('emu');
   assert.deepEqual([...c.asked.filters[0].extensions], ['iso']);
 });
 
-test('from a folder only the ticked games are added', async () => {
-  const c = page({ answer: 'folder', found: [ONE, TWO], ticks: (rows) => { rows[0].on = false; return true; } });
+test('only the ticked games are added, and nothing is ticked at first', async () => {
+  const c = page({ found: [ONE, SET], press: (list) => { assert.deepEqual(list.rows.map((f) => f.on), [false, false]); list.rows[1].on = true; return 'add'; } });
   await c.window.addPlayerGames('emu');
-  assert.deepEqual(sent(c, 'player_games_add')[0].games, [{ file: TWO.file }]);
+  assert.deepEqual(sent(c, 'player_games_add')[0].games, [{ file: SET.file, name: 'Koi' }]);
 });
 
 test('a game that is in the Library is never added again', async () => {
-  const c = page({ answer: 'folder', found: [HAD, ONE] });
+  const c = page({ found: [HAD, ONE], press: (list) => { c.env.tickAll(list.rows, true); return 'add'; } });
+  vm.runInContext('globalThis.tickAll = tickAll', c.env);
   await c.window.addPlayerGames('emu');
-  assert.deepEqual(sent(c, 'player_games_add')[0].games, [{ file: ONE.file }]);
+  assert.deepEqual(sent(c, 'player_games_add')[0].games, [{ file: ONE.file, name: 'One' }]);
 });
 
 test('a closed list adds nothing', async () => {
-  const c = page({ answer: 'folder', found: [ONE], ticks: () => false });
+  const c = page({ found: [ONE], press: (list) => { list.rows[0].on = true; return null; } });
   await c.window.addPlayerGames('emu');
   assert.deepEqual(sent(c, 'player_games_add'), []);
 });
 
-test('a folder with nothing for the program says so', async () => {
-  const c = page({ answer: 'folder', found: [] });
-  await c.window.addPlayerGames('emu');
-  assert.equal(c.toasts.at(-1), 'Emu can\'t open any of the files in that folder.');
+test('the last scan\'s games are there while the folders are looked through, and a tick stays', async () => {
+  const c = page({ found: [ONE], after: [TWO, ONE] });
+  const list = { id: 'emu', rows: [], looking: true, draw: () => { drawn.push([list.looking, list.rows.map((f) => f.name).join()]); if (drawn.length === 1) list.rows[0].on = true; } }, drawn = [];
+  await c.env.lookForGames(list);
+  assert.deepEqual(drawn, [[true, 'One'], [false, 'Two,One']]);
+  assert.deepEqual(list.rows.map((f) => f.on), [false, true]);
 });
 
-test('a folder whose games are all there says so', async () => {
-  const c = page({ answer: 'folder', found: [HAD] });
+test('without a ROM folder nothing is looked through, and the list opens again with the one they add', async () => {
+  const seen = [];
+  const c = page({ folders: [], found: [ONE], press: (list) => { seen.push(list.rows.length); return seen.length === 1 ? 'folder' : null; } });
   await c.window.addPlayerGames('emu');
-  assert.equal(c.toasts.at(-1), 'Every game in that folder is in your Library already.');
+  assert.deepEqual(seen, [0, 1]);
+  assert.equal(c.calls.filter(([cmd]) => cmd === 'scan_roms').length, 1);
+});
+
+// The desktop's own window on a page made of what its code asks for. `looked`: when the new scan is done.
+async function desktopList(found, folders = ['D:/g'], looked = null) {
+  const c = page({ found, folders }), { invoke } = c.env, w = { c, rows: [], focused: '' };
+  const el = (dataset, name) => ({ dataset, classList: { add: () => {} }, focus: () => { w.focused = name; c.env.document.activeElement = { dataset }; }, matches: (sel) => sel === '[data-all]' && 'all' in dataset });
+  const parts = { '.modal': el({}), '.found-says': el({}), '[data-all]': el({ all: '' }, 'all'), '[data-x="add"]': el({ x: 'add' }, 'add'), '[data-x="folder"]': el({ x: 'folder' }, 'folder') };
+  parts['.found-games'] = { set innerHTML(html) { w.rows = [...html.matchAll(/<input [^>]*data-i="(\d+)"([^>]*)>/g)].map(([, i, rest]) => Object.assign(el({ i }, 'game ' + i), { checked: / checked/.test(rest), off: / disabled/.test(rest) })); w.html = html; } };
+  parts['.found-main'] = { set innerHTML(html) { w.main = html.match(/data-x="(\w+)"/)[1]; } };
+  const there = (sel) => !sel.startsWith('[data-x=') || sel === `[data-x="${w.main}"]`;
+  c.env.$ = (sel) => (/^\[data-i/.test(sel) ? w.rows[Number(sel.match(/"(-?\d+)"/)[1])] : there(sel) ? parts[sel] : null);
+  c.env.document.body.classList.contains = () => false;
+  c.env.MutationObserver = class { constructor(seen) { w.gone = () => seen([], { disconnect: () => {} }); } observe() {} };
+  c.env.modal = (html, pressed) => {
+    w.press = (x) => pressed(el({ x }), () => { w.box.isConnected = false; w.gone(); });
+    w.box = { isConnected: true, querySelectorAll: () => w.rows, addEventListener: (type, f) => { w.onChange = f; } };
+    return w.box;
+  };
+  w.tick = (target, on) => { target.checked = on; w.onChange({ target }); };
+  Object.assign(w, { add: parts['[data-x="add"]'], all: parts['[data-all]'], says: parts['.found-says'] });
+  c.env.invoke = async (cmd, args) => {
+    if (cmd === 'scan_roms') await looked;
+    return invoke(cmd, args);
+  };
+  w.done = c.window.addPlayerGames('emu');
+  await settled();
+  return w;
+}
+// What has the focus once the new scan is done, for a player who was on `at`.
+async function focusAfterScan(at) {
+  let scanned;
+  const w = await desktopList([ONE, TWO], ['D:/g'], new Promise((ready) => { scanned = ready; }));
+  w.tick(w.rows[0], true);
+  at(w).focus();
+  w.focused = '';
+  scanned();
+  await settled();
+  return w.focused;
+}
+
+test('Select All on the desktop keeps the focus when the list is drawn anew', async () => {
+  assert.equal(await focusAfterScan((w) => w.all), 'all');
+});
+
+test('Add on the desktop keeps the focus when the list is drawn anew', async () => {
+  assert.equal(await focusAfterScan((w) => w.add), 'add');
+});
+
+test('a game on the desktop keeps the focus when the list is drawn anew', async () => {
+  assert.equal(await focusAfterScan((w) => w.rows[1]), 'game 1');
+});
+
+test('the desktop\'s list opens with nothing ticked, on the first game that can be', async () => {
+  const w = await desktopList([HAD, ONE, SET]);
+  assert.deepEqual(w.rows.map((x) => [x.checked, x.off]), [[false, true], [false, false], [false, false]]);
+  assert.deepEqual([w.focused, w.add.textContent, w.add.disabled], ['game 1', 'Add', true]);
+  assert.match(w.html, /title="koi \(Disc 1\)\.iso\nkoi \(Disc 2\)\.iso"/);
+});
+
+test('the desktop\'s Add says how many are ticked and adds them', async () => {
+  const w = await desktopList([ONE, TWO, SET]);
+  w.tick(w.rows[0], true);
+  w.tick(w.rows[2], true);
+  assert.deepEqual([w.add.textContent, w.all.checked], ['Add 2 games', false]);
+  w.press('add');
+  await w.done;
+  assert.deepEqual(sent(w.c, 'player_games_add')[0].games, [{ file: ONE.file, name: 'One' }, { file: SET.file, name: 'Koi' }]);
+});
+
+test('the desktop\'s Select All ticks every game that isn\'t in the Library', async () => {
+  const w = await desktopList([HAD, ONE, TWO]);
+  w.tick(w.all, true);
+  assert.deepEqual([w.rows.map((x) => x.checked), w.add.textContent], [[false, true, true], 'Add 2 games']);
+});
+
+test('without a ROM folder the desktop\'s window offers to add one', async () => {
+  const w = await desktopList([], []);
+  assert.deepEqual([w.rows.length, w.main, w.focused], [0, 'folder', 'folder']);
+  assert.match(w.says.textContent, /^You have no ROM folder yet\./);
+});
+
+test('with nothing for the program in the ROM folders the window says so', async () => {
+  const w = await desktopList([]);
+  assert.deepEqual([w.main, w.focused], ['folder', 'folder']);
+  assert.match(w.says.textContent, /^Nothing for Emu found in your ROM folders\./);
 });
 
 test('nothing is added while the program runs', async () => {
@@ -250,13 +356,41 @@ test('Manage and Big Picture\'s Options leave the releases to the program', () =
   assert.ok(labels('plain').includes('Older releases') && !labels('emu--one').includes('Older releases'));
 });
 
-test('a game that is in the Library has no tick in Big Picture\'s list, as on the desktop', () => {
-  const c = { TV: { sheet: null }, setTimeout: () => {} };
-  const window = {};
-  run(`${code.match(/^const (?:tickedOf|allTicked|tickAll|addWords) = .*$/mg).join('\n')}\n${tvSet('tvTicks')}`, 'window', { ...c, window, sheet: (title, items) => { c.TV.sheet = { items }; } });
-  window.tvTicks('Add', [{ ...ONE, on: true }, { ...HAD, on: false }], () => '');
-  const [, , one, had] = c.TV.sheet.items;
-  assert.deepEqual([one.icon, !!one.off, had.icon, had.off], ['ticked', false, 'unticked', true]);
+// Big Picture's own list over the page's code. `at`: the row that has the focus.
+async function tvList(found, folders) {
+  const c = page({ found, folders }), TV = { sheet: null }, w = { c, TV };
+  const el = { scrollTop: 0, get dataset() { return { sheet: w.at }; } };
+  const $ = (sel) => (sel.startsWith('[data-sheet') ? { sheet: Number(sel.match(/"(-?\d+)"/)[1]) } : el);
+  const shared = vm.runInContext('({ tickedOf, allTicked, tickAll, addWords, listEmpty, listSays, foundLine })', c.env);
+  const sheet = (title, items) => { TV.sheet = { items }; w.at = 0; };
+  run(tvSet('tvGameList'), 'window', { TV, window: c.window, ...shared, sheet, topSheet: () => el, $, focus: (x) => { w.at = x.sheet; }, sheetHTML: (items, head) => { w.head = head; return ''; }, closeSheet: () => TV.sheet.onClose(), setTimeout: (f) => f() });
+  w.labels = () => TV.sheet.items.map((x) => x.label);
+  w.press = (label) => { w.at = w.labels().indexOf(label); TV.sheet.items[w.at].run(); };
+  w.done = c.window.addPlayerGames('emu');
+  await settled();
+  return w;
+}
+
+test('Big Picture\'s list opens with nothing ticked, on the first game that can be', async () => {
+  const w = await tvList([HAD, ONE]);
+  assert.deepEqual(w.labels(), ['Add', 'Pick a File', 'Select All', 'Had', 'One']);
+  assert.deepEqual(w.TV.sheet.items.map((x) => [x.icon, !!x.off]), [['plus', true], ['page', false], ['unticked', false], ['unticked', true], ['unticked', false]]);
+  assert.equal(w.at, 4);
+});
+
+test('Big Picture\'s list stays on the game that was ticked, and adds it', async () => {
+  const w = await tvList([ONE, SET]);
+  w.press('Koi');
+  assert.deepEqual([w.labels()[0], w.at, w.TV.sheet.items[4].icon], ['Add 1 game', 4, 'ticked']);
+  w.press('Add 1 game');
+  await w.done;
+  assert.deepEqual(sent(w.c, 'player_games_add')[0].games, [{ file: SET.file, name: 'Koi' }]);
+});
+
+test('without a ROM folder Big Picture offers to add one', async () => {
+  const w = await tvList([], []);
+  assert.deepEqual([w.labels(), w.at], [['Add a folder', 'Pick a File'], 0]);
+  assert.match(w.head, /You have no ROM folder yet\./);
 });
 
 test('Back in Big Picture does not go to a game that was taken out', () => {
