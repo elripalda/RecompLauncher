@@ -19,7 +19,7 @@ function report(settings = {}, library = { kart: {} }) {
   const parts = { '.ph-repta': box, '.ph-rverr': error, '[data-act="rep-send"]': send };
   const c = vm.createContext({
     S: { library, settings }, P: {}, el: { sheet: {} }, sent: [], html: '', box, error, window: {},
-    t: (s) => s, N_: (s) => s, esc: String, ic: () => '', buzz() {}, toast() {}, closeSheet() {}, appOf: (id) => GAMES[id], pluginProgram: () => false,
+    t: (s) => s, N_: (s) => s, esc: String, ic: () => '', buzz() {}, toast() {}, closeSheet() {}, appOf: (id) => GAMES[id], pluginNoReports: () => false,
     $: (sel) => parts[sel], sheet: (html) => { c.html = html; }, paint: (node, html) => { c.html = html; },
     invoke: async (cmd, args) => c.sent.push(args),
   });

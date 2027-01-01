@@ -1,5 +1,6 @@
-// A program a plugin brings (an emulator, say), and a game played with one: the launcher offers it as
-// it is, so nothing asks the player to report a problem with it. A recomp keeps every way to report.
+// no_reports in a plugin, for the program it brings (an emulator, say): nothing asks the player to
+// report a problem with it, or with a game played with it. Without it, and for a recomp, every way to
+// report stays.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -13,10 +14,13 @@ const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^
 const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const inner = (src, name) => src.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0];
 
-// An emulator from a plugin with a game added to it, a recomp, and a game a plugin only downloaded.
+// An emulator whose plugin says no_reports, with a game added to it, one whose plugin doesn't say it, a
+// recomp, and a game a plugin only downloaded.
 const library = () => ({
-  emu: { id: 'emu', name: 'Emu', tag: '2.0', added_by: { plugin: 'emu-plugin', name: 'Emu Plugin', kind: 'emulator' } },
+  emu: { id: 'emu', name: 'Emu', tag: '2.0', added_by: { plugin: 'emu-plugin', name: 'Emu Plugin', kind: 'emulator', no_reports: true } },
   'emu--one': { id: 'emu--one', name: 'One', parent: 'emu', added: 'D:/g/one.iso' },
+  open: { id: 'open', name: 'Open', tag: '1.0', added_by: { plugin: 'open-plugin', name: 'Open Plugin', kind: 'emulator' } },
+  'open--one': { id: 'open--one', name: 'One', parent: 'open', added: 'D:/g/one.iso' },
   hopper: { id: 'hopper', name: 'Hopper', tag: 'v1' },
   fetched: { id: 'fetched', name: 'Fetched', tag: 'own', added_by: { plugin: 'shop', name: 'Shop' } },
 });
@@ -26,17 +30,18 @@ const state = () => ({
   library: library(), settings: { ui: {} }, setup: {}, jobs: {}, gameSets: {}, updates: {}, mods: {}, mine: {}, saveStat: {}, savePhase: {}, saveNext: {},
   running: new Set(), uninstalling: new Set(), easy: new Set(), os: 'windows', version: '1.0.0', view: 'library',
 });
-const pluginProgram = (S) => new Function('S', 'parentId', `${line('pluginProgram')} return pluginProgram;`)(S, parentId);
+const pluginNoReports = (S) => new Function('S', 'parentId', `${line('noReports')}\n${line('pluginNoReports')}\nreturn pluginNoReports;`)(S, parentId);
 
-test('an emulator a plugin brings is known by its plugin, and so is a game added to it', () => {
-  const is = pluginProgram(state());
-  assert.deepEqual(['emu', 'emu--one', 'hopper', 'fetched', 'gone'].map(is), [true, true, false, false, false]);
+test('a program is known by what its plugin says, and so is a game added to it', () => {
+  const is = pluginNoReports(state());
+  assert.deepEqual(['emu', 'emu--one', 'open', 'open--one', 'hopper', 'fetched', 'gone'].map(is), [true, true, false, false, false, false, false]);
 });
 
 test('it is known while its first download runs', () => {
   const S = state();
-  S.jobs.coming = { plug: true, kind: 'emulator' };
-  assert.equal(pluginProgram(S)('coming'), true);
+  S.jobs.coming = { plug: true, kind: 'emulator', no_reports: true };
+  S.jobs.other = { plug: true, kind: 'emulator', no_reports: false };
+  assert.deepEqual(['coming', 'other'].map(pluginNoReports(S)), [true, false]);
 });
 
 // ---------- the crash window ----------
@@ -75,6 +80,17 @@ test('it has none when the launcher can fix the crash', async () => {
   assert.ok(html.includes('data-x="gdr"'), 'the fix itself stays');
 });
 
+test('the red box of a listing with no reports doesn\'t show for it', async () => {
+  assert.ok(!(await crashWindow({ id: 'emu' })).includes('No Reports for This Game'));
+});
+
+test('without no_reports a plugin\'s program has the report buttons it always had', async () => {
+  for (const ended of [{ id: 'open' }, { id: 'open', game: 'open--one' }]) {
+    const html = await crashWindow(ended);
+    for (const way of ['data-x="ghreport"', 'id="c-note"']) assert.ok(html.includes(way), way);
+  }
+});
+
 test('a recomp\'s crash window keeps its reports', async () => {
   const html = await crashWindow({ id: 'hopper' });
   for (const way of ['data-x="report"', 'data-x="ghreport"', 'id="c-note"']) assert.ok(html.includes(way), way);
@@ -94,7 +110,7 @@ function run(src, name, known) {
   return new Function('env', `with (env) { ${src}\nreturn ${name}; }`)(env);
 }
 const around = (S) => ({
-  ...words, S, parentId, pluginProgram: pluginProgram(S), TV: { back: [] }, GAMEVIEWS: ['game'], window: { sendWrongInfo() {}, hasOwnPlaytime: () => false, isHidden: () => false },
+  ...words, S, parentId, pluginNoReports: pluginNoReports(S), TV: { back: [] }, GAMEVIEWS: ['game'], window: { sendWrongInfo() {}, hasOwnPlaytime: () => false, isHidden: () => false },
   byId: (id) => (id === 'hopper' ? { id, repo: 'demo/hopper' } : null), libAppOf: (id) => ({ id, name: id }), noReports: () => false,
   pins: () => [], favs: () => [], newPrepOpts: () => [], mainActs: () => [], ownGroup: (rows) => rows, projectItem: () => [],
 });
@@ -108,13 +124,17 @@ test('the menu of a plugin\'s program and of its game only checks what\'s wrong'
   assert.deepEqual(troubleshootActs('emu--one'), ['Check What\'s Wrong…']);
 });
 
+test('without no_reports its menu keeps the two reports to us', () => {
+  assert.deepEqual(troubleshootActs('open'), ['Check What\'s Wrong…', 'Report to RecompLauncher…', 'Report Wrong Game Info…']);
+});
+
 test('a recomp\'s menu keeps its three reports', () => {
   assert.deepEqual(troubleshootActs('hopper'), ['Check What\'s Wrong…', 'Report to RecompLauncher…', 'Report Wrong Game Info…', 'Report to the Game\'s Developer']);
 });
 
 test('Big Picture\'s Options have Report Wrong Game Info for a recomp only', () => {
   const has = (id) => run(inner(tv, 'gameSheetParts'), 'gameSheetParts', around(state()))(id).items.some((x) => x.label === 'Report Wrong Game Info');
-  assert.deepEqual(['emu', 'emu--one', 'hopper'].map(has), [false, false, true]);
+  assert.deepEqual(['emu', 'emu--one', 'open', 'hopper'].map(has), [false, false, true, true]);
 });
 
 test('Check What\'s Wrong has no Send to the Developer for it', () => {
@@ -124,7 +144,7 @@ test('Check What\'s Wrong has no Send to the Developer for it', () => {
     run(fn('troubleshootModal'), 'troubleshootModal', c)(id);
     return html.includes('data-x="send"');
   };
-  assert.deepEqual(['emu', 'emu--one', 'hopper'].map(sends), [false, false, true]);
+  assert.deepEqual(['emu', 'emu--one', 'open', 'hopper'].map(sends), [false, false, true, true]);
 });
 
 // ---------- the other places ----------
@@ -141,9 +161,9 @@ test('the window about Windows Security tells Microsoft about it, not its develo
 
 test('Report a Problem doesn\'t list it, on the desktop and on a phone', () => {
   const S = state();
-  const games = new Function('S', 'pluginProgram', `${beta.match(/^  const games = .*$/m)[0]} return games;`)(S, pluginProgram(S));
-  assert.deepEqual(games().map((g) => g.id), ['fetched', 'hopper']);
-  assert.match(inner(phone, 'reportHTML'), /Object\.keys\(S\.library\)\.filter\(\(id\) => !pluginProgram\(id\)\)/);
+  const games = new Function('S', 'pluginNoReports', `${beta.match(/^  const games = .*$/m)[0]} return games;`)(S, pluginNoReports(S));
+  assert.deepEqual(games().map((g) => g.id), ['fetched', 'hopper', 'open--one', 'open']);
+  assert.match(inner(phone, 'reportHTML'), /Object\.keys\(S\.library\)\.filter\(\(id\) => !pluginNoReports\(id\)\)/);
 });
 
 test('its saves offer no report when they are too big', () => {

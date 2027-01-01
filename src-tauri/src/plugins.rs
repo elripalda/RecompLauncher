@@ -518,7 +518,9 @@ pub fn plugin_inspect(st: State<'_, App>, path: String) -> Res<Value> {
 #[tauri::command(async)]
 pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
     open_file(&st.dir, Path::new(&path))?;
-    installed(&st.dir, Path::new(&path))
+    let m = installed(&st.dir, Path::new(&path))?;
+    crate::plugin_games::follow_plugin(&st, &m);
+    Ok(m)
 }
 
 /// Puts a checked plugin file in place and keeps its entry. A new one is saved off; an update keeps
@@ -1273,8 +1275,9 @@ async fn install_wanted(app: &AppHandle, st: &App, m: &Manifest, mut want: Wante
     let _using = Downloading::for_plugin(&m.id);
     let tell = {
         let (app, job, name, plugin, kind) = (app.clone(), job.clone(), name.clone(), m.id.clone(), want.kind.clone());
+        let no_reports = kind.is_some() && m.program.as_ref().is_some_and(|p| p.no_reports);
         move |phase: &str, done: u64, total: u64, speed: u64, msg: Option<String>| {
-            let _ = app.emit("plugin-progress", json!({ "id": job, "plugin": plugin, "name": name, "kind": kind, "phase": phase, "done": done, "total": total, "speed": speed, "msg": msg }));
+            let _ = app.emit("plugin-progress", json!({ "id": job, "plugin": plugin, "name": name, "kind": kind, "no_reports": no_reports, "phase": phase, "done": done, "total": total, "speed": speed, "msg": msg }));
         }
     };
     tell("prepare", 0, 0, 0, None);
@@ -1607,6 +1610,16 @@ mod tests {
         for folder in repo_plugins() {
             let mut m = repo_manifest(&folder);
             assert_eq!(check(&mut m), Ok(()), "{}", folder.display());
+        }
+    }
+
+    #[test]
+    fn each_program_our_plugins_bring_says_whether_it_takes_reports() {
+        for folder in repo_plugins() {
+            let m = repo_manifest(&folder);
+            for program in m.provides.iter().map(|p| &p["program"]).filter(|p| !p.is_null()) {
+                assert!(program["no_reports"].is_boolean(), "{}: its program needs no_reports, true or false", m.id);
+            }
         }
     }
 
@@ -3054,10 +3067,70 @@ mod tests {
     }
 
     async fn bring_named(app: &App, name: &str) -> Installed {
+        bring_from(app, &m(), name).await
+    }
+
+    async fn bring_from(app: &App, plugin: &Manifest, name: &str) -> Installed {
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let want = Wanted { kind: Some("emulator".into()), ..Wanted::default() };
         let url = site_with("toolkit", zip_of(VERSION_1));
-        install_zip(app, &m(), url, name, want, None, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await.unwrap()
+        install_zip(app, plugin, url, name, want, None, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await.unwrap()
+    }
+
+    /// The plugin, with `no_reports` in its program.
+    fn with_no_reports(no_reports: bool) -> Manifest {
+        Manifest { program: Some(Program { no_reports, ..Program::default() }), ..m() }
+    }
+
+    fn saved_no_reports(d: &Path, id: &str) -> bool {
+        crate::library::Library::load(d).installed[id].no_reports()
+    }
+
+    #[tokio::test]
+    async fn a_program_keeps_the_no_reports_its_plugin_says() {
+        for says in [true, false] {
+            let (d, app) = launcher(&format!("no-reports-{says}"));
+            let g = bring_from(&app, &with_no_reports(says), "Toolkit").await;
+            assert_eq!((g.no_reports(), saved_no_reports(&d, &g.id)), (says, says));
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    #[tokio::test]
+    async fn another_download_of_the_plugin_can_be_reported() {
+        let (d, app) = launcher("no-reports-other");
+        let g = crate::plugin_games::add(&app, &with_no_reports(true), &d.join("hopper"), "Theirs", false, None).unwrap();
+        assert!(!g.no_reports());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_updated_plugin_changes_no_reports_on_its_program() {
+        let (d, app) = launcher("no-reports-plugin-update");
+        let g = bring_from(&app, &with_no_reports(false), "Toolkit").await;
+        for says in [true, false] {
+            crate::plugin_games::follow_plugin(&app, &with_no_reports(says));
+            assert_eq!(saved_no_reports(&d, &g.id), says);
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_plugin_without_a_program_here_leaves_no_reports_as_it_was() {
+        let (d, app) = launcher("no-reports-none-here");
+        let g = bring_from(&app, &with_no_reports(true), "Toolkit").await;
+        crate::plugin_games::follow_plugin(&app, &m());
+        assert!(saved_no_reports(&d, &g.id));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_updated_program_takes_the_new_no_reports() {
+        let (d, app) = launcher("no-reports-program-update");
+        let old = bring_from(&app, &with_no_reports(false), "Toolkit").await;
+        let new = update_with(&app, &with_no_reports(true), &old.id, zip_of(VERSION_2), None).await.unwrap();
+        assert!(new.no_reports() && saved_no_reports(&d, &new.id));
+        let _ = std::fs::remove_dir_all(d);
     }
 
     // From a name like this one the launcher guesses a game, "Tool Kit".
@@ -3072,7 +3145,7 @@ mod tests {
     async fn the_library_knows_the_program_a_plugin_brings_by_its_kind() {
         let (d, app) = launcher("program");
         let g = bring_program(&app).await;
-        assert!(g.plugin_program() && crate::library::players_own(&g.id), "{}", g.id);
+        assert!(crate::library::players_own(&g.id), "{}", g.id);
         assert_eq!(g.added_by.unwrap().kind.as_deref(), Some("emulator"));
         assert_eq!(crate::plugin_games::program_of(&app, "example-tools").unwrap().id, g.id);
         let _ = std::fs::remove_dir_all(d);
@@ -3080,8 +3153,7 @@ mod tests {
 
     #[tokio::test]
     async fn another_download_of_the_plugin_isnt_its_program() {
-        let (d, app, other) = with_toolkit("program-other").await;
-        assert!(!other.plugin_program());
+        let (d, app, _) = with_toolkit("program-other").await;
         assert!(crate::plugin_games::program_of(&app, "example-tools").is_none());
         let _ = std::fs::remove_dir_all(d);
     }

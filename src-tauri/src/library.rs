@@ -324,10 +324,9 @@ impl Installed {
         self.mode == SetupMode::Own
     }
 
-    /// The program a plugin brings, an emulator for example. The launcher offers it as it is, so
-    /// nothing asks the player to report a problem with it.
-    pub fn plugin_program(&self) -> bool {
-        self.added_by.as_ref().is_some_and(|by| by.kind.is_some())
+    /// Its plugin says `no_reports`: nothing asks the player to report a problem with it.
+    pub fn no_reports(&self) -> bool {
+        self.added_by.as_ref().is_some_and(|by| by.no_reports)
     }
 
     /// What the player chose for this game and their time in it, with nothing of the release it's on:

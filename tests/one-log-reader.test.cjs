@@ -14,7 +14,7 @@ function context(log, os, core) {
   const c = vm.createContext({
     S: { library: { g: { id: 'g', name: 'Game', tag: 'v1' } }, settings: { ui: {} }, setup: {}, os, version: '1.0.0', easy: new Set(['g']) },
     OS_NAME: { windows: 'Windows', linux: 'Linux' }, TS_ICON: {}, TS_FIX: {}, asked: [],
-    byId: () => null, libApp: (g) => g, parentId: (id) => id, pluginProgram: () => false, isServer: () => false, toast() {}, fail() {}, loadSetup: async () => {},
+    byId: () => null, libApp: (g) => g, parentId: (id) => id, pluginNoReports: () => false, isServer: () => false, toast() {}, fail() {}, loadSetup: async () => {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v || {})[k]), esc: (s) => String(s),
   });
   c.invoke = async (cmd) => { c.asked.push(cmd); return cmd === 'recent_log' ? ['game.log', log.join('\n')] : (core || {})[cmd] || null; };

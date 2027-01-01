@@ -10154,7 +10154,7 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // The Windows user folder's name, where many keep saves and settings (AppData, Documents).
     if cfg!(windows) && g.path.to_string_lossy().is_ascii() {
         if let Some(home) = dirs::home_dir().filter(|h| !h.to_string_lossy().is_ascii()) {
-            let detail = if g.plugin_program() {
+            let detail = if g.no_reports() {
                 "Some recomps keep saves and settings in your user folder ({folder}) and can't open it when its name has accents or letters outside English. If it closes right away, that may be why."
             } else {
                 "Some recomps keep saves and settings in your user folder ({folder}) and can't open it when its name has accents or letters outside English. If it closes right away, that may be why: tell its developer."
@@ -10226,7 +10226,7 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
             ("Missing: {files}. It needs the Visual C++ runtime, and part of it is missing.", "vcredist")
         } else if runtime == "dxruntime" {
             ("Missing: {files}. It needs the older DirectX runtime (June 2010), which Windows doesn't come with.", "dxruntime")
-        } else if cfg!(windows) && g.plugin_program() {
+        } else if cfg!(windows) && g.no_reports() {
             ("Missing: {files}. They should come with the game. Reinstall it.", "reinstall")
         } else if cfg!(windows) {
             ("Missing: {files}. They should come with the game. Reinstall it; if they're still missing, its developer needs to know.", "reinstall")

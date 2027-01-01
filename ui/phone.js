@@ -2176,7 +2176,7 @@
   }
   function reportHTML() {
     const r = P.rep, info = r.kind === 'info';
-    const mine = Object.keys(S.library).filter((id) => !pluginProgram(id)).map(appOf).filter(Boolean);
+    const mine = Object.keys(S.library).filter((id) => !pluginNoReports(id)).map(appOf).filter(Boolean);
     const chip = (act, k, label, on) => `<button type="button" class="ph-chip ph-press${on ? ' on' : ''}" data-act="${act}" data-k="${esc(k)}">${esc(label)}</button>`;
     const chips = (list) => `<div class="ph-chips ph-repk">${list.join('')}</div>`;
     // Only an installed game's listing can be reported.

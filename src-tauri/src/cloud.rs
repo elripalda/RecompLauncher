@@ -1138,14 +1138,14 @@ const SYNC_PAUSED: &str = "Cloud saves for this game are paused: its save folder
 /// The same for a folder the developer or the list named: the player can't change that one.
 const SYNC_PAUSED_SET: &str = "Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC. Its developer can fix where it saves: report it to them.";
 
-/// And for a program a plugin brings: the launcher offers it as it is, with nobody to report to.
-const SYNC_PAUSED_PROGRAM: &str = "Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC.";
+/// And for a program whose plugin says `no_reports`: there's nobody to report it to.
+const SYNC_PAUSED_NO_REPORTS: &str = "Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC.";
 
 fn sync_paused(spots: &[saves::Spot], g: &Installed) -> &'static str {
     if spots.iter().any(|s| s.from == "player") {
         return SYNC_PAUSED;
     }
-    if g.plugin_program() { SYNC_PAUSED_PROGRAM } else { SYNC_PAUSED_SET }
+    if g.no_reports() { SYNC_PAUSED_NO_REPORTS } else { SYNC_PAUSED_SET }
 }
 
 /// What's said when this stops a game's sync.
@@ -3790,11 +3790,11 @@ mod child_retry_tests {
     }
 
     #[test]
-    fn a_plugins_program_with_a_save_folder_too_big_asks_for_no_report() {
-        let by = crate::plugin_games::AddedBy { kind: Some("emulator".into()), ..Default::default() };
+    fn a_program_with_no_reports_and_a_save_folder_too_big_asks_for_none() {
+        let by = crate::plugin_games::AddedBy { no_reports: true, ..Default::default() };
         let program = Installed { added_by: Some(by), ..Default::default() };
         let spots = [saves::Spot { template: "{install}/save".into(), from: "developer" }];
-        assert_eq!(sync_paused(&spots, &program), SYNC_PAUSED_PROGRAM);
+        assert_eq!(sync_paused(&spots, &program), SYNC_PAUSED_NO_REPORTS);
     }
 
     #[test]

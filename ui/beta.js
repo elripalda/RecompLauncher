@@ -12,7 +12,7 @@
     ['Settings', N_('Settings')], ['Something else', N_('Something else')]];
   const fb = () => (S.betaFb = S.betaFb || { kind: 'bug', area: 'Something else', mood: '', text: '', contact: '', attach: true, sent: false, busy: false, game: '', what: '' });
   // The installed games, by name, for "Which game?".
-  const games = () => Object.values(S.library || {}).filter((g) => !pluginProgram(g.id)).map((g) => ({ id: g.id, name: (typeof libApp === 'function' ? libApp(g).name : g.name) || g.id })).sort((a, b) => a.name.localeCompare(b.name));
+  const games = () => Object.values(S.library || {}).filter((g) => !pluginNoReports(g.id)).map((g) => ({ id: g.id, name: (typeof libApp === 'function' ? libApp(g).name : g.name) || g.id })).sort((a, b) => a.name.localeCompare(b.name));
   // A channel's link from the catalog's site settings, or the main invite until there is one.
   const link = (k) => { const u = (S.cat && S.cat.site && S.cat.site[k]) || ''; return /^https:\/\//.test(u) ? u : discordUrl(); };
   const CHANNELS = [
