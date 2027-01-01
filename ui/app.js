@@ -4404,7 +4404,7 @@ function updatesTab(a, inst) {
   const on = relPickOn(id, r.list);
   const info = (inst && (S.updInfo || {})[id]) || {};
   const drawers = shownRels(r.list, 10, inst && inst.tag, on).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('');
-  return `<div class="stack">${r.error ? card(t(r.error), '') : ''}${info.refused ? card(t(info.refused), '') : ''}${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
+  return `<div class="stack">${r.error ? card(t(r.error), '') : ''}${info.refused ? card(t(info.refused), '') : ''}${inst && inst.pinned && !info.refused ? pinnedCard(id, inst, r.list, latest) : ''}
       <div class="card rels">${relChips(id, r.list, on)}${drawers}</div></div>`;
 }
 // The Manage tab: every setting of an installed game, in one place. The game's "…" menu leaves out

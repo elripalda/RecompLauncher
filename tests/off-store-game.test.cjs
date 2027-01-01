@@ -136,3 +136,20 @@ test('a paused update of a game the store took off is cancelled, so Play is back
 test('a paused update of a game in the store stays', () => {
   assert.deepEqual(pausedDownload(LISTED), { status: 'paused', cancelled: [] });
 });
+
+// The Updates tab of a version the player picked, when the core says no release can be installed (or not).
+function pickedVersion(refused) {
+  const { c, run } = launcher(LISTED, { updInfo: { g: { refused } } });
+  const list = [{ tag_name: 'v2' }, { tag_name: 'v1' }];
+  Object.assign(c, { relsFor: () => ({ list }), latestRel: () => 'v2', relPickOn: () => '', shownRels: () => [], relChips: none, pinnedCard: () => 'GO TO THE NEWEST' });
+  run(fn(app, 'updatesTab'));
+  return c.updatesTab(LISTED, { tag: 'v1', pinned: true });
+}
+
+test('a picked version has no way to a newest one that cannot be installed', () => {
+  assert.doesNotMatch(pickedVersion('Not listed'), /GO TO THE NEWEST/);
+});
+
+test('a picked version has a way back to the newest one', () => {
+  assert.match(pickedVersion(), /GO TO THE NEWEST/);
+});
