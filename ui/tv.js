@@ -2303,7 +2303,7 @@
     const games = o ? (o.games || []).map((x) => ({ ...x, g: S.library[x.id] || {}, a: byId(x.id) })).filter((x) => x.g.name || x.a) : [];
     const withSaves = games.filter((x) => x.copies || bigSave(x)).sort((p, q) => ((q.newest || {}).when || 0) - ((p.newest || {}).when || 0));
     const none = games.length - withSaves.length;
-    const items = withSaves.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="tv-item tv-stor" data-f data-key="sv:${esc(x.id)}" data-tvact="gsaves" data-id="${esc(x.id)}">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${esc(x.newest ? tf('Last saved {when}', { when: ago(x.newest.when) }) : t('No backups yet.'))}${x.cloudOn === true || bigSave(x) ? ' · ' + esc(savePlace(x).label) : ''}</small></span><span class="tv-stor-r"><b>${esc(tn(x.copies, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(x.size))}</small></span></button>`; }).join('');
+    const items = withSaves.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return savesGameItem(a, `${esc(x.newest ? tf('Last saved {when}', { when: ago(x.newest.when) }) : t('No backups yet.'))}${x.cloudOn === true || bigSave(x) ? ' · ' + esc(savePlace(x).label) : ''}`, `<span class="tv-stor-r"><b>${esc(tn(x.copies, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(x.size))}</small></span>`); }).join('');
     return `${backdrop(null)}${gameBar()}
       ${region(`${pageHead(t('Saves'), t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}
         ${o && o.error ? `<p class="tv-empty">${esc(t(o.error))}</p>` : ''}
@@ -2348,8 +2348,17 @@
     return `<button type="button" class="tv-item tv-svs sb-${b.tone}" data-f data-key="gs:status"${tvact} role="status">${window.saveBadgeIcon(b.mark, 34)}<span class="k"><b>${esc(b.label)}${note}</b><small>${esc(statusCardText(st, b, picked) + desk)}</small></span>${pill}</button>`;
   }
   // Nobody has said where it saves: red, as on the desktop, and A picks the folder.
-  function savesUnknownItem(id) {
-    return `<button type="button" class="tv-item tv-svs sb-bad" data-f data-key="gs:pick" data-tvact="gs-place" data-id="${esc(id)}">${window.saveBadgeIcon('alert', 34)}<span class="k"><b>${esc(t(SAVES_UNKNOWN))}</b><small>${esc(t(SAVES_UNKNOWN_HELP))}</small></span><span class="tv-pill on">${esc(t(SAVES_PICK))}</span></button>`;
+  function savesUnknownItem(id, says) {
+    return `<button type="button" class="tv-item tv-svs sb-bad" data-f data-key="gs:pick" data-tvact="gs-place" data-id="${esc(id)}">${window.saveBadgeIcon('alert', 34)}<span class="k"><b>${esc(t(says.head))}</b><small>${esc(t(says.help))}</small></span><span class="tv-pill on">${esc(t(SAVES_PICK))}</span></button>`;
+  }
+  // A game in a list that opens its saves: its cover and name, the line under it, and what's at the end.
+  function savesGameItem(a, small = '', end = '') {
+    const cover = a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>';
+    return `<button type="button" class="tv-item tv-stor" data-f data-key="sv:${esc(a.id)}" data-tvact="gsaves" data-id="${esc(a.id)}">${cover}<span class="k">${esc(a.name)}${small ? `<small>${small}</small>` : ''}</span>${end}</button>`;
+  }
+  // Every game of the pack keeps its own saves: the games lead, and A opens one's.
+  function savesEachGame(a, says) {
+    return `<p class="tv-note">${esc(t(says.help))}</p>${packGameApps(a).map((c) => savesGameItem(c, '', svg('chevR', 30))).join('')}`;
   }
   function savesHistoryItem(id, r, sv) {
     const marks = historyMarks(r, sv).map((m) => `<span class="tv-svm tv-svm-${m.k}">${esc(m.label)}</span>`).join('');
@@ -2384,12 +2393,15 @@
     if (s0 === undefined) { TV.saves[id] = 'loading'; loadGameSaves(id); }
     const sv = s0 && s0 !== 'loading' ? s0 : null;
     let body = `<p class="tv-empty">${esc(t('Loading…'))}</p>`;
-    let unknown = false;
+    let unknown = false, says = null;
     if (sv && sv.error) body = `<p class="tv-empty">${esc(t(sv.error))}</p>`;
     else if (sv) {
       // Nobody has said where it saves: picking the folder is the one thing to do (first, so it has the
       // focus), and backing up or syncing waits for it, as on the desktop.
       unknown = window.savesUnknown(sv);
+      says = unknown ? unknownSays(id, sv) : null;
+      const each = !!says && !!says.each;
+      const kept = !each || savesKept(sv);
       const on = sv.cloudOn === true;
       const shareTitle = saveShareTitle(id);
       const rows = saveHistory(sv);
@@ -2398,11 +2410,11 @@
       const toggle = historyToggle(id, rows, more);
       const empty = unknown || bigSave(sv) ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
       body = `<div class="tv-list">
-        ${unknown ? savesUnknownItem(id) : savesStatusItem(id, sv)}
+        ${each ? savesEachGame(a, says) : unknown ? savesUnknownItem(id, says) : savesStatusItem(id, sv)}
         ${unknown || (sv.signedIn && on) ? '' : `<button type="button" class="tv-item" data-f data-key="gs:now" data-tvact="gs-backup" data-id="${esc(id)}"${S.running.has(id) ? ' disabled' : ''}>${svg('upload')}<span class="k">${esc(t('Back up now'))}<small>${esc(t('A copy of its saves as they are right now'))}</small></span></button>`}
-        <h3 class="tv-lh">${esc(t('Save History'))}</h3>
+        ${kept ? `<h3 class="tv-lh">${esc(t('Save History'))}</h3>` : ''}
         ${on && sv.offline ? `<p class="tv-note">${esc(onThis(t('The cloud can\'t be reached right now, so only the copies on this PC are listed.'), t('The cloud can\'t be reached right now, so only the copies on this device are listed.')))}</p>` : ''}
-        ${rows.length ? shown.map((r) => savesHistoryItem(id, r, sv)).join('') : `<p class="tv-note">${esc(empty)}</p>`}
+        ${rows.length ? shown.map((r) => savesHistoryItem(id, r, sv)).join('') : kept ? `<p class="tv-note">${esc(empty)}</p>` : ''}
         ${toggle ? `<button type="button" class="tv-item" data-f data-key="gs:more" data-tvact="${toggle.more ? 'gs-more' : 'gs-less'}" data-id="${esc(id)}">${svg('history')}<span class="k">${esc(toggle.label)}</span></button>` : ''}
         ${shareTitle ? `<h3 class="tv-lh">${esc(t('Settings'))}</h3>` : ''}
         ${shareTitle ? `<button type="button" class="tv-item" data-f data-key="gs:share" data-tvact="gs-share" data-id="${esc(id)}" role="switch" aria-checked="${saveShareOn(shareTitle)}"><span class="k">${esc(t(SHARE_SAVES))}<small>${esc(t(SHARE_SAVES_HELP))}</small></span><span class="switch" aria-hidden="true" aria-checked="${saveShareOn(shareTitle)}"></span></button>` : ''}
@@ -2412,7 +2424,7 @@
       </div>`;
     }
     return `${backdrop(a, 'game')}${gameBar()}
-      ${region(`${pageHead(tf('Saves for {game}', { game: a.name }), unknown ? t(SAVES_UNKNOWN) : t('After every session the launcher keeps a copy. Restore an older one with A.'))}${body}`)}
+      ${region(`${pageHead(tf('Saves for {game}', { game: a.name }), unknown ? t(says.head) : t('After every session the launcher keeps a copy. Restore an older one with A.'))}${body}`)}
       ${hints([['A', t('Select')], ['B', t('Back')]])}`;
   }
 
