@@ -1,4 +1,4 @@
-// Big Picture's Older Releases next to the desktop's Updates tab: the same releases, the same names
+// Big Picture's Other versions next to the desktop's Updates tab: the same releases, the same names
 // for them, and the same ones that can be installed. The real code runs here.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -23,7 +23,8 @@ function bigPicture({ list, error = '', info = {}, S = {}, tag = 'v1.0', store =
     scanTag: () => '', haveFile: () => ({}), nextFile: () => ({}), toast: (s) => did.push(s), showTab() {},
     invoke: async () => ({ offered: null, checked: null, builds: list.map((x) => x.tag_name), ...info }),
     saveUi: async (patch) => { Object.assign(c.S.settings.ui, patch); },
-    sheet: (title, items) => sheets.push(items), updateGame: (id) => did.push(['update', id]), startInstall: (id, dir, v) => did.push(['install', id, v]),
+    sheet: (title, items) => { assert.equal(title, 'Other versions'); sheets.push(items); },
+    updateGame: (id) => did.push(['update', id]), startInstall: (id, dir, v) => did.push(['install', id, v]),
   });
   vm.runInContext([
     ...['askUpdInfo', 'relOffer', 'storeTag', 'latestRel', 'stableOnly', 'setStableOnly', 'relChipsNeeded', 'relPickOn', 'shownRels'].map(fn), ...['relKey', 'relBusy', 'updateOf'].map(line),

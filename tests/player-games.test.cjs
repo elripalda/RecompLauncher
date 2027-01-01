@@ -247,7 +247,7 @@ test('an added game\'s page has no Updates tab, though its program has releases'
 
 test('Manage and Big Picture\'s Options leave the releases to the program', () => {
   assert.match(fn('manageTab'), /inst\.added_by \|\| inst\.playerFile \? '' : card\(t\('Updates'\)/);
-  assert.ok(labels('plain').includes('Older releases') && !labels('emu--one').includes('Older releases'));
+  assert.ok(labels('plain').includes('Other versions') && !labels('emu--one').includes('Other versions'));
 });
 
 test('a game that is in the Library has no tick in Big Picture\'s list, as on the desktop', () => {
