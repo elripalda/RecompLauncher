@@ -37,6 +37,12 @@ async function loadPlugins() {
     render(true);
   }
 }
+// A plugin that was installed or updated: its program in the Library may follow it (no_reports).
+async function pluginsChanged() {
+  await refreshState();
+  await loadPlugins();
+  if (S.view === 'game') refreshGame();
+}
 
 // Each plugin with a page gets a place in the sidebar, which the player can move or hide like the rest.
 function syncPluginNav() {
@@ -765,7 +771,7 @@ async function getListed(id, update, ask) {
     done = true;
   } catch (err) { fail(err); }
   delete plugBusy[id];
-  await loadPlugins();
+  await pluginsChanged();
   if (done) await getSaidProgram(id, program, where.dir);
 }
 
@@ -821,7 +827,7 @@ async function installPlugin() {
       toast(info.installed ? tf('{name} is updated.', { name: m.name }) : fresh);
       done = true;
     } catch (e) { fail(e); }
-    await loadPlugins();
+    await pluginsChanged();
     if (done) await getSaidProgram(m.id, program, where.dir);
   }, t('Install a plugin'));
 }
@@ -878,6 +884,6 @@ document.addEventListener('click', async (e) => {
 }, true);
 
 // The launcher turned a pulled version off, added a default plugin or updated one, on its own.
-T.event.listen('plugins-changed', () => loadPlugins());
+T.event.listen('plugins-changed', () => pluginsChanged());
 
 loadPlugins();
