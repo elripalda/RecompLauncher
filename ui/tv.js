@@ -2338,7 +2338,7 @@
     // A newer save from another PC that Play brings in: A syncs it now, as on the desktop.
     const next = incomingSave(S.saveNext[sid], st, phase, running);
     const picked = (sv.spots || []).some((p) => p.from === 'player');
-    const step = next ? INCOMING_STEP : saveNextStep(st, phase, running, picked);
+    const step = next ? INCOMING_STEP : saveNextStep(st, phase, running, picked, pluginNoReports(id));
     const act = step && !sv.busy && TV_STEP[step.act];
     // Reporting stays in the desktop view, and the account page needs a browser: said instead.
     const desk = !step ? '' : step.act === 'report' ? onThis(` ${t('Report problems from the desktop view')}.`, '') : step.act === 'url' ? ` ${t('Free up space on your account page at recomplauncher.com.')}` : '';
@@ -3065,7 +3065,7 @@
         ...folderItem(id),
         ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: onThis(t('Its play time on this PC starts again from zero'), t('Its play time on this device starts again from zero')), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
         // As the desktop's Troubleshoot menu: about its listing, so it goes to us (no_reports too).
-        ...(window.sendWrongInfo ? [{ label: t('Report Wrong Game Info'), sub: t('Its console, art, About or name is wrong'), icon: 'wrench', run: () => { closeSheet(); setTimeout(() => wrongInfoTV(id), 250); } }] : []),
+        ...(window.sendWrongInfo && !pluginNoReports(id) ? [{ label: t('Report Wrong Game Info'), sub: t('Its console, art, About or name is wrong'), icon: 'wrench', run: () => { closeSheet(); setTimeout(() => wrongInfoTV(id), 250); } }] : []),
         ]),
         ...(g.added && !S.running.has(id) ? [{ gap: true, label: t('Remove from Library'), icon: 'bin', cls: 'danger', run: () => window.removePlayerGame(id) }] : []),
         ...(!g.added && canUninstall(id) ? [{ gap: true, label: t('Uninstall'), sub: onThis(t('Take it off this PC'), t('Take it off this device')), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),

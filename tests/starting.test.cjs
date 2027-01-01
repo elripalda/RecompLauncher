@@ -31,7 +31,7 @@ function buttonFrom(html) {
 
 // `core`: what each of the core's commands answers. Nothing answers by itself: the start waits.
 function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
-  const seen = { calls: [], draws: 0, toasts: [], opened: [], buttons: [], windows: [], timer: null };
+  const seen = { calls: [], draws: 0, toasts: [], opened: [], buttons: [], windows: [], failed: [], timer: null };
   const stub = () => '';
   const c = vm.createContext({
     S: { library: { g: { id: 'g', name: 'Game' }, other: { id: 'other', name: 'Other' } }, jobs: {}, running: new Set(), uninstalling: new Set(), missing: new Set(), setup: {}, updates: {}, easy: new Set(), os: 'windows', settings: {} },
@@ -41,10 +41,12 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     clearTimeout: () => { seen.timer = null; },
     $$: () => seen.buttons,
     invoke: async (cmd, args) => { seen.calls.push(cmd); return core[cmd] ? core[cmd](args) : null; },
-    t: (s) => s, esc: String, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]),
+    t: (s) => s, N_: String, esc: String, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]),
     render: () => { seen.draws++; }, toast: (m) => seen.toasts.push(m), fail: (e) => seen.toasts.push(e.message), go: stub, blocked: () => false,
     setupModal: async (id) => { seen.opened.push(`setup ${id}`); }, missingModal: stub,
     modal: (html, onClick) => { seen.windows.push((x) => onClick({ dataset: { x } }, stub)); },
+    // A window that stays open: the player hasn't pressed OK yet.
+    failedWindow: (title, said) => { seen.failed.push(said); return new Promise(() => {}); },
     askNewOpts: async () => false, updateBuildDue: () => false, saveEveryChange: async () => true, forgetSetup: stub, loadSetup: async () => null, askProgram: stub,
     parentId: (id) => id, updateOf: () => '', subOf: () => '', byId: (id) => ({ id, name: id }), libAppOf: (id) => ({ id, name: id }),
     COPY_LACKS: '', BUILD_GONE: '', SETUP_CHANGED: '', BUILD_CUT: '', NO_PYTHON: '',
@@ -55,7 +57,7 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     ...more,
   });
   const starting = app.match(/^const STARTING = [^]*?^async function whileStarting\([^]*?^}/m)[0];
-  vm.runInContext([ADDED, starting, app.match(/^const isMissing = .*$/m)[0], ...['status', 'actions', 'tile', 'playGame', 'playGame2'].map(fn), ...['mainActs', 'mainButton', 'mainItem', 'mainWords', 'heroText'].map(tvFn), tvLine('heroKick'), tvLine('playButton'), tvLine('actItem')].join('\n'), c);
+  vm.runInContext([ADDED, starting, line('FLATPAK_KEPT'), fn('flatpakSaid'), app.match(/^const isMissing = .*$/m)[0], ...['status', 'actions', 'tile', 'playGame', 'playGame2'].map(fn), ...['mainActs', 'mainButton', 'mainItem', 'mainWords', 'heroText'].map(tvFn), tvLine('heroKick'), tvLine('playButton'), tvLine('actItem')].join('\n'), c);
   const draw = {
     page: () => c.actions({ id: 'g' }, 'big'),
     home: () => c.actions({ id: 'g' }, 'big', { lone: true }),
@@ -107,6 +109,15 @@ for (const bigPicture of [false, true]) {
     await done;
     assert.equal(l.says(), 'Play');
     assert.deepEqual(l.seen.toasts, ['no luck']);
+  });
+
+  test(`${where}: a Flatpak version that didn't go in is said in a window, with Play back behind it`, async () => {
+    const l = launcher({ bigPicture, core: { play: async () => { throw new Error('FLATPAK_KEPT|no network'); } } });
+    await l.play();
+    assert.equal(l.says(), 'Play');
+    assert.equal(l.seen.failed.length, 1);
+    assert.match(l.seen.failed[0], /^This version's Flatpak.*Flatpak says: no network$/);
+    assert.deepEqual(l.seen.toasts, []);
   });
 
   test(`${where}: a start the player cancels goes back to Play`, async () => {

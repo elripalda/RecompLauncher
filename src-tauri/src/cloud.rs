@@ -1138,20 +1138,30 @@ const SYNC_PAUSED: &str = "Cloud saves for this game are paused: its save folder
 /// The same for a folder the developer or the list named: the player can't change that one.
 const SYNC_PAUSED_SET: &str = "Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC. Its developer can fix where it saves: report it to them.";
 
-fn sync_paused(spots: &[saves::Spot]) -> &'static str {
-    if spots.iter().any(|s| s.from == "player") { SYNC_PAUSED } else { SYNC_PAUSED_SET }
+/// And for a program whose plugin says `no_reports`: there's nobody to report it to.
+const SYNC_PAUSED_NO_REPORTS: &str = "Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC.";
+
+fn sync_paused(spots: &[saves::Spot], g: &Installed) -> &'static str {
+    if spots.iter().any(|s| s.from == "player") {
+        return SYNC_PAUSED;
+    }
+    if g.no_reports() { SYNC_PAUSED_NO_REPORTS } else { SYNC_PAUSED_SET }
 }
 
 /// What's said when this stops a game's sync.
-fn why_paused(spots: &[saves::Spot], too_big: &[saves::LeftOut]) -> String {
+fn why_paused(spots: &[saves::Spot], g: &Installed, too_big: &[saves::LeftOut]) -> String {
     let file = too_big.iter().find_map(|l| l.file.as_ref());
-    file.map_or_else(|| sync_paused(spots).to_string(), saves::BigFile::said_paused)
+    file.map_or_else(|| sync_paused(spots, g).to_string(), saves::BigFile::said_paused)
 }
 
 /// A game's note, for showing. A save that's too big to copy is its problem for as long as the file
 /// is there: looked at each time instead of kept, so deleting it is enough. Never written back.
 fn state_now(dir: &Path, id: &str, g: &Installed, spots: &[Spot]) -> saves::State {
     let mut s = saves::state(dir, id);
+    // Kept from the last look at its folders; whether its plugin takes reports may have changed since.
+    if let Some(p) = s.problem.as_mut().filter(|p| p.kind == "too-big-folder") {
+        p.text = sync_paused(spots, g).into();
+    }
     let Some(file) = saves::first_big_file(dir, id, spots, g) else { return s };
     let syncs = g.cloud == Some(true) && signed_in(dir);
     let (kind, text) = if syncs { (saves::BIG_FILE_PAUSED, file.said_paused()) } else { (saves::BIG_FILE, file.said()) };
@@ -1636,7 +1646,7 @@ async fn copy_now(st: &App, id: &str, g: &Installed, spots: &[saves::Spot]) -> R
     blocking(move || {
         let now = saves::current(&dir, &id, &spots, &g);
         if syncs {
-            note_folders(&dir, &id, &spots, &now.3);
+            note_folders(&dir, &id, &g, &spots, &now.3);
         }
         let copy = saves::backup_current(&dir, &id, &spots, &g, &now, &[])?;
         Ok((copy, now))
@@ -1670,7 +1680,7 @@ async fn copy_and_send(app: &AppHandle, id: &str, at_start: bool) -> Res<Option<
     if g.cloud == Some(true) && signed_in(&st.dir) {
         let folder = too_big.iter().any(|l| l.file.is_none());
         if folder && first_time_paused(id) {
-            let _ = app.emit("toast", sync_paused(&spots));
+            let _ = app.emit("toast", sync_paused(&spots, &g));
         }
         if let Some(l) = newest_unsent(&st.dir, id, &g) {
             if let Err(e) = upload(app, id, &l.name).await {
@@ -2006,9 +2016,9 @@ async fn upload_current(app: &AppHandle, id: &str, g: Installed, spots: Vec<Spot
 /// A save place too big to look through stops this game's sync: kept so its page says so on
 /// every launch, not only in the once-per-launch toast. Cleared by the first check that finds
 /// every place readable again.
-fn note_folders(dir: &Path, id: &str, spots: &[saves::Spot], too_big: &[saves::LeftOut]) {
+fn note_folders(dir: &Path, id: &str, g: &Installed, spots: &[saves::Spot], too_big: &[saves::LeftOut]) {
     let folder = too_big.iter().any(|l| l.file.is_none());
-    note_folder_too_big(dir, id, folder.then(|| sync_paused(spots).into()));
+    note_folder_too_big(dir, id, folder.then(|| sync_paused(spots, g).into()));
 }
 
 fn note_folder_too_big(dir: &Path, id: &str, why: Option<String>) {
@@ -2122,7 +2132,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     // A save place was too big to look through, so what this PC has there is unknown, not missing.
     // A cloud copy put in place now could be older than the saves there and replace them. That
     // holds even when other places had saves: the copy writes into every place it holds.
-    note_folders(&st.dir, &id, &spots, &too_big);
+    note_folders(&st.dir, &id, &g, &spots, &too_big);
     if !too_big.is_empty() {
         if manual {
             return Err(saves::too_big_error(&g, &spots, &too_big));
@@ -2131,7 +2141,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         if clean_by.is_some() {
             crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place or a save is too big"));
         } else if first_time_paused(&id) {
-            let _ = app.emit("toast", why_paused(&spots, &too_big));
+            let _ = app.emit("toast", why_paused(&spots, &g, &too_big));
         }
         return Ok(json!({"action": "play"}));
     }
@@ -2298,7 +2308,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
         reach(&spots, &g).await?;
         let (dir, id2, g2, spots2) = (st.dir.clone(), id.clone(), g.clone(), spots.clone());
         let (entries, infos, hash, too_big) = blocking(move || saves::current(&dir, &id2, &spots2, &g2)).await?;
-        note_folders(&st.dir, &id, &spots, &too_big);
+        note_folders(&st.dir, &id, &g, &spots, &too_big);
         if !too_big.is_empty() {
             return Err(saves::too_big_error(&g, &spots, &too_big));
         }
@@ -3777,9 +3787,32 @@ mod child_retry_tests {
     #[test]
     fn who_named_a_folder_too_big_decides_what_to_do_about_it() {
         let from = |who| [saves::Spot { template: "{install}/save".into(), from: who }];
-        assert_eq!(sync_paused(&from("player")), SYNC_PAUSED);
-        assert_eq!(sync_paused(&from("developer")), SYNC_PAUSED_SET);
-        assert_eq!(sync_paused(&from("catalog")), SYNC_PAUSED_SET);
+        let recomp = Installed::default();
+        assert_eq!(sync_paused(&from("player"), &recomp), SYNC_PAUSED);
+        assert_eq!(sync_paused(&from("developer"), &recomp), SYNC_PAUSED_SET);
+        assert_eq!(sync_paused(&from("catalog"), &recomp), SYNC_PAUSED_SET);
+    }
+
+    #[test]
+    fn a_program_with_no_reports_and_a_save_folder_too_big_asks_for_none() {
+        let by = crate::plugin_games::AddedBy { no_reports: true, ..Default::default() };
+        let program = Installed { added_by: Some(by), ..Default::default() };
+        let spots = [saves::Spot { template: "{install}/save".into(), from: "developer" }];
+        assert_eq!(sync_paused(&spots, &program), SYNC_PAUSED_NO_REPORTS);
+    }
+
+    #[test]
+    fn a_kept_note_on_a_folder_too_big_follows_no_reports() {
+        let d = std::env::temp_dir().join(format!("rl-note-no-reports-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        sign_in_for_tests(&d, "A");
+        let spots = [saves::Spot { template: "{install}/save".into(), from: "developer" }];
+        let mut g = Installed { id: "emu".into(), path: d.join("emu"), added_by: Some(Default::default()), ..Default::default() };
+        note_folder_too_big(&d, "emu", Some(SYNC_PAUSED_SET.into()));
+        assert_eq!(state_now(&d, "emu", &g, &spots).problem.unwrap().text, SYNC_PAUSED_SET);
+        g.added_by.as_mut().unwrap().no_reports = true;
+        assert_eq!(state_now(&d, "emu", &g, &spots).problem.unwrap().text, SYNC_PAUSED_NO_REPORTS);
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]
@@ -4749,6 +4782,8 @@ mod put_back_tests {
         app: PathBuf,
         game: Installed,
         spots: Vec<Spot>,
+        /// The one of `spots` its game saves in.
+        used: usize,
     }
 
     /// A save in the cloud, and the archive the website holds for it.
@@ -4771,7 +4806,7 @@ mod put_back_tests {
             std::fs::create_dir_all(&path).unwrap();
             sign_in_for_tests(&app, "A");
             let game = Installed { id: "g".into(), path, cloud: Some(true), ..Default::default() };
-            let mut pc = Self { app, game, spots: vec![] };
+            let mut pc = Self { app, game, spots: vec![], used: 0 };
             pc.saves_in(&["{install}/save"]);
             pc
         }
@@ -4781,7 +4816,11 @@ mod put_back_tests {
         }
 
         fn slot(&self) -> PathBuf {
-            saves::resolve_for(&self.spots[0].template, &self.game).join("slot.sav")
+            self.slot_in(self.used)
+        }
+
+        fn slot_in(&self, place: usize) -> PathBuf {
+            saves::resolve_for(&self.spots[place].template, &self.game).join("slot.sav")
         }
 
         /// A session: the game writes its save, and the launcher copies it.
@@ -4861,7 +4900,7 @@ mod put_back_tests {
         let backups = crate::backups_dir(&app, &game);
         std::fs::create_dir_all(backups.join("saves")).unwrap();
         let spots = vec![Spot { template: backups.to_string_lossy().into_owned(), from: "player" }];
-        Pc { app, game, spots }
+        Pc { app, game, spots, used: 0 }
     }
 
     #[test]
@@ -4989,6 +5028,233 @@ mod put_back_tests {
         assert_eq!(saves::list(&desk.app, "g", &desk.game).len(), 1, "its copy stays on the PC that made it");
     }
 
+    /// A game that saves in another folder on each system, with every folder in its list.
+    const PER_SYSTEM: [&str; 3] = ["{install}/portable", "{install}/config", "{install}/local"];
+    /// Two places that are one folder, as {config} and {local} are on a Mac.
+    const ON_A_MAC: [&str; 2] = ["{data}/saves", "{install}/recompdata/saves"];
+    const ON_WINDOWS: [&str; 2] = ["{install}/config", "{install}/local"];
+
+    fn pc_saving_in(dir: &Folder, name: &str, places: &[&str], used: usize) -> Pc {
+        let mut pc = Pc::new(dir, name);
+        pc.saves_in(places);
+        pc.used = used;
+        pc
+    }
+
+    fn windows_and_linux(dir: &Folder) -> (Pc, Pc) {
+        (pc_saving_in(dir, "windows", &PER_SYSTEM, 2), pc_saving_in(dir, "linux", &PER_SYSTEM, 1))
+    }
+
+    /// A copy as it comes from another PC. All PCs here run on this one, so its name and its places
+    /// (folders of their own there, one folder on a Mac) are written in afterwards.
+    fn from_another_pc(sent: Sent, places: &[&str]) -> Sent {
+        let mut man = saves::manifest(&sent.archive).unwrap();
+        man.device = "another PC".into();
+        man.spots = places.iter().map(|p| p.to_string()).collect();
+        let archive = sent.archive.with_extension("download");
+        let mut from = zip::ZipArchive::new(std::fs::File::open(&sent.archive).unwrap()).unwrap();
+        let mut to = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        to.start_file("rlsave.json", zip::write::SimpleFileOptions::default()).unwrap();
+        serde_json::to_writer(&mut to, &man).unwrap();
+        for f in &man.files {
+            to.raw_copy_file(from.by_name(&format!("{}/{}", f.spot, f.rel)).unwrap()).unwrap();
+        }
+        to.finish().unwrap();
+        Sent { copy: sent.copy, archive }
+    }
+
+    #[test]
+    fn a_pc_with_no_save_yet_takes_no_save_away_on_the_first_one() {
+        let dir = Folder::new("systems-none");
+        let (windows, linux) = windows_and_linux(&dir);
+        let first = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        linux.takes(&first, &first);
+        let second = from_another_pc(linux.sends("2", "linux 1h"), &PER_SYSTEM);
+        assert_eq!(windows.at_play(&second), Play::TakesTheClouds);
+        windows.takes(&second, &second);
+        assert_eq!(windows.save(), "windows 50h");
+    }
+
+    #[test]
+    fn picking_another_systems_cloud_save_leaves_the_save_the_game_reads() {
+        let dir = Folder::new("systems-cloud");
+        let (windows, linux) = windows_and_linux(&dir);
+        linux.plays("linux 30h");
+        let cloud = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        assert_eq!(linux.at_play(&cloud), Play::Asks);
+        linux.takes(&cloud, &cloud);
+        assert_eq!(linux.save(), "linux 30h");
+    }
+
+    #[test]
+    fn a_save_kept_on_one_system_takes_none_away_on_the_other() {
+        let dir = Folder::new("systems-local");
+        let (windows, linux) = windows_and_linux(&dir);
+        windows.sends("1", "windows 50h");
+        let kept = from_another_pc(linux.sends("2", "linux 30h"), &PER_SYSTEM);
+        assert_eq!(windows.at_play(&kept), Play::TakesTheClouds, "nobody is asked on Windows");
+        windows.takes(&kept, &kept);
+        assert_eq!(windows.save(), "windows 50h");
+    }
+
+    #[test]
+    fn a_save_both_systems_changed_stays_in_the_folder_the_game_reads() {
+        let dir = Folder::new("systems-both");
+        let (windows, linux) = windows_and_linux(&dir);
+        let first = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        linux.takes(&first, &first);
+        linux.plays("linux 1h, offline");
+        let second = from_another_pc(windows.sends("2", "windows 51h"), &PER_SYSTEM);
+        assert_eq!(linux.at_play(&second), Play::Asks);
+        linux.takes(&second, &second);
+        assert_eq!(linux.save(), "linux 1h, offline");
+    }
+
+    /// A Mac, and a Windows PC that has the Mac's save and played on: what Windows sends has both.
+    fn mac_and_windows(dir: &Folder) -> (Pc, Pc, Sent) {
+        let mac = pc_saving_in(dir, "mac", &ON_A_MAC, 0);
+        let windows = pc_saving_in(dir, "windows", &ON_WINDOWS, 0);
+        let first = from_another_pc(mac.sends("1", "mac 1h"), &ON_WINDOWS);
+        windows.takes(&first, &first);
+        let both = from_another_pc(windows.sends("2", "windows 2h"), &ON_A_MAC);
+        (mac, windows, both)
+    }
+
+    #[test]
+    fn a_mac_gets_the_newer_of_two_saves_for_one_folder() {
+        let dir = Folder::new("mac-newer");
+        let (mac, _, both) = mac_and_windows(&dir);
+        assert_eq!(mac.at_play(&both), Play::TakesTheClouds);
+        mac.takes(&both, &both);
+        assert_eq!(mac.save(), "windows 2h");
+    }
+
+    #[test]
+    fn a_mac_that_played_on_knows_the_old_save_from_its_last_sync() {
+        let dir = Folder::new("mac-synced");
+        let (mac, windows, both) = mac_and_windows(&dir);
+        mac.takes(&both, &both);
+        mac.plays("mac 3h, offline");
+        let newer = from_another_pc(windows.sends("3", "windows 3h"), &ON_A_MAC);
+        assert_eq!(mac.at_play(&newer), Play::Asks);
+        mac.takes(&newer, &newer);
+        assert_eq!(mac.save(), "windows 3h");
+    }
+
+    #[test]
+    fn a_mac_can_take_the_cloud_save_it_last_synced_again() {
+        let dir = Folder::new("mac-again");
+        let (mac, _, both) = mac_and_windows(&dir);
+        mac.takes(&both, &both);
+        mac.plays("mac 3h");
+        mac.takes(&both, &both);
+        assert_eq!(mac.save(), "windows 2h");
+    }
+
+    #[test]
+    fn a_mac_that_takes_the_same_cloud_save_twice_keeps_the_newer_one() {
+        let dir = Folder::new("mac-twice");
+        let (mac, _, both) = mac_and_windows(&dir);
+        mac.takes(&both, &both);
+        mac.takes(&both, &both);
+        assert_eq!(mac.save(), "windows 2h");
+    }
+
+    #[test]
+    fn a_mac_keeps_the_newer_save_when_only_another_file_changed() {
+        let dir = Folder::new("mac-other-file");
+        let on_a_mac = [ON_A_MAC[0], ON_A_MAC[1], "{install}/states"];
+        let on_windows = [ON_WINDOWS[0], ON_WINDOWS[1], "{install}/states"];
+        let mac = pc_saving_in(&dir, "mac", &on_a_mac, 0);
+        let windows = pc_saving_in(&dir, "windows", &on_windows, 0);
+        let first = from_another_pc(mac.sends("1", "mac 1h"), &on_windows);
+        windows.takes(&first, &first);
+        let both = from_another_pc(windows.sends("2", "windows 2h"), &on_a_mac);
+        mac.takes(&both, &both);
+        std::fs::create_dir_all(windows.slot_in(2).parent().unwrap()).unwrap();
+        std::fs::write(windows.slot_in(2), "a state").unwrap();
+        let with_a_state = from_another_pc(windows.sends("3", "windows 2h"), &on_a_mac);
+        mac.takes(&with_a_state, &with_a_state);
+        assert_eq!(mac.save(), "windows 2h");
+        assert_eq!(std::fs::read_to_string(mac.slot_in(2)).unwrap(), "a state");
+    }
+
+    #[test]
+    fn a_mac_can_take_a_cloud_save_again_after_it_sent_its_own() {
+        let dir = Folder::new("mac-sent");
+        let (mac, _, both) = mac_and_windows(&dir);
+        mac.takes(&both, &both);
+        mac.sends("3", "mac 3h");
+        mac.takes(&both, &both);
+        assert_eq!(mac.save(), "windows 2h");
+    }
+
+    #[test]
+    fn a_mac_gets_the_old_save_the_player_went_back_to_on_windows() {
+        let dir = Folder::new("mac-went-back");
+        let (mac, windows, both) = mac_and_windows(&dir);
+        mac.takes(&both, &both);
+        let own = from_another_pc(mac.sends("3", "mac 3h"), &ON_WINDOWS);
+        windows.takes(&own, &own);
+        let went_back = from_another_pc(windows.sends("4", "mac 1h"), &ON_A_MAC);
+        mac.takes(&went_back, &went_back);
+        assert_eq!(mac.save(), "mac 1h");
+    }
+
+    #[test]
+    fn a_mac_still_knows_the_old_save_after_it_put_back_a_copy_of_its_own() {
+        let dir = Folder::new("mac-own-copy");
+        let (mac, _, both) = mac_and_windows(&dir);
+        mac.takes(&both, &both);
+        let own = mac.plays("windows 2h");
+        mac.plays("mac 3h");
+        saves::restore(&mac.app, "g", &mac.archive(&own), &mac.spots, &mac.game).unwrap();
+        mac.takes(&both, &both);
+        assert_eq!(mac.save(), "windows 2h");
+    }
+
+    #[test]
+    fn a_mac_that_knows_neither_save_changes_nothing() {
+        let dir = Folder::new("mac-neither");
+        let (_, _, both) = mac_and_windows(&dir);
+        let mac = pc_saving_in(&dir, "new-mac", &ON_A_MAC, 0);
+        mac.plays("its own");
+        let said = saves::restore(&mac.app, "g", &both.archive, &mac.spots, &mac.game).unwrap_err().to_string();
+        assert!(said.starts_with(saves::TWO_SAVES), "{said}");
+        assert_eq!(mac.save(), "its own");
+    }
+
+    /// A game that keeps saves and save states, each in a folder of its own, on every PC.
+    fn pc_with_states(dir: &Folder, name: &str) -> Pc {
+        let pc = pc_saving_in(dir, name, &["{install}/saves", "{install}/states"], 0);
+        std::fs::create_dir_all(pc.slot_in(1).parent().unwrap()).unwrap();
+        pc
+    }
+
+    #[test]
+    fn a_place_another_pcs_copy_has_nothing_from_keeps_its_saves() {
+        let dir = Folder::new("states-other");
+        let (desk, deck) = (pc_with_states(&dir, "desk"), pc_with_states(&dir, "deck"));
+        let cloud = from_another_pc(desk.sends("1", "from the desk"), &["{install}/saves", "{install}/states"]);
+        std::fs::write(deck.slot_in(1), "a state").unwrap();
+        deck.plays("on the deck");
+        deck.takes(&cloud, &cloud);
+        assert_eq!(deck.save(), "from the desk");
+        assert_eq!(std::fs::read_to_string(deck.slot_in(1)).unwrap(), "a state");
+    }
+
+    #[test]
+    fn this_pcs_own_copy_empties_a_place_it_has_nothing_from() {
+        let dir = Folder::new("states-own");
+        let pc = pc_with_states(&dir, "desk");
+        let before = pc.sends("1", "before the state");
+        std::fs::write(pc.slot_in(1), "a state").unwrap();
+        pc.plays("after");
+        pc.takes(&before, &before);
+        assert_eq!(pc.save(), "before the state");
+        assert!(!pc.slot_in(1).exists());
+    }
+
     /// One of this PC's two saves gets too big to copy, and a second PC takes what goes up from here.
     #[test]
     fn a_second_pc_keeps_its_save_when_it_got_too_big_on_this_one() {
@@ -5029,7 +5295,7 @@ mod put_back_tests {
         grow(&pc.slot());
         assert_eq!(shown(&pc), ("problem".into(), saves::BIG_FILE_PAUSED.into()));
         let left = saves::current(&pc.app, "g", &pc.spots, &pc.game).3;
-        assert_eq!(why_paused(&pc.spots, &left), "slot.sav is too big to back up (over 64 MB). It's only on this PC, and cloud saves for this game are paused until it's smaller.");
+        assert_eq!(why_paused(&pc.spots, &pc.game, &left), "slot.sav is too big to back up (over 64 MB). It's only on this PC, and cloud saves for this game are paused until it's smaller.");
         std::fs::write(pc.slot(), "small").unwrap();
         assert_eq!(shown(&pc), ("up-to-date".into(), String::new()));
     }

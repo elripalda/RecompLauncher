@@ -789,6 +789,12 @@ mod tests {
         assert!(!kept_about("local-kart", "local"));
     }
 
+    // Its crashes among them: it's in the Library like a folder the player added.
+    #[test]
+    fn the_program_a_plugin_brings_is_not_told_about() {
+        assert!(!kept_about("own-example-player", "plugin-program"));
+    }
+
     #[tokio::test]
     async fn events_waiting_when_sharing_is_turned_off_are_never_sent() {
         let d = one_event_waiting("send");
