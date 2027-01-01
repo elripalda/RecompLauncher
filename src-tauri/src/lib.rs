@@ -956,9 +956,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         return Err(Error::Cancelled);
     }
     // Its turn can come long after it was asked for: the store may have taken the game off meanwhile.
-    if let Some(why) = catalog::off_store(&cached_entry(&st.dir, id)) {
-        return Err(Error::Msg(why.text.into()));
-    }
+    still_listed(st, id, had.as_ref())?;
     // The release it ends up from: the one picked, or a newer one when that was taken down.
     let mut tag_got = rel.tag_name.clone();
     let first = install::download(&st.http, &asset, &home.join(".downloads"), id, cancel.clone(), &report).await;
@@ -11721,6 +11719,16 @@ fn listed_project(entry: Option<&Value>, g: Option<&Installed>) -> Res<String> {
         return Ok(g.map(|g| g.repo.clone()).unwrap_or_default());
     }
     Ok(listed.to_string())
+}
+
+/// Refuses an install that waited its turn, when the list on disk doesn't have the game anymore or says
+/// the store took it off. Without a list nothing is known, so it goes on.
+fn still_listed(st: &App, id: &str, g: Option<&Installed>) -> Res<()> {
+    if !has_list(st) {
+        return Ok(());
+    }
+    let entry = cached_entry(&st.dir, id);
+    listed_project(Some(&entry).filter(|e| !e.is_null()), g).map(|_| ())
 }
 
 /// project_of_game by the list on disk, for an installed game: nothing is asked of the site.

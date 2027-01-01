@@ -693,3 +693,23 @@ fn play_asks_for_no_shared_key_the_gone_copy_may_not_have_needed() {
     let now = play_profile(&p, &g, &dir).unwrap();
     assert_eq!(inputs::resolve(&now, &g, &dir), Ok(BTreeMap::new()));
 }
+
+#[test]
+fn a_game_that_left_the_list_while_its_install_waited_isnt_installed() {
+    if isolated("update_check_tests::a_game_that_left_the_list_while_its_install_waited_isnt_installed") { return; }
+    let site = Site::with_list(1, |approved| match approved {
+        1 => json!({"apps": [{"id": "game", "repo": REPO, "tag": "v1"}]}),
+        _ => json!({"apps": [{"id": "other", "repo": "owner/other", "tag": "v1"}]}),
+    });
+    offered(&site);
+    assert!(still_listed(&site.app, "game", None).is_ok());
+    site.approved.store(2, Ordering::SeqCst);
+    offered(&site);
+    assert_eq!(still_listed(&site.app, "game", None).unwrap_err().to_string(), NOT_LISTED);
+}
+
+#[test]
+fn an_install_that_waited_goes_on_without_a_list() {
+    if isolated("update_check_tests::an_install_that_waited_goes_on_without_a_list") { return; }
+    assert!(still_listed(&Site::new(1).app, "game", None).is_ok());
+}
