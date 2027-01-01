@@ -3104,6 +3104,7 @@
  "The rows in the usual order, all shown": "Всички редове в обичайния им ред",
  "The runtime role is only for nvidia.dlss.": "Ролята runtime е само за nvidia.dlss.",
  "The save couldn't be written to its folder.": "Записът не можа да се запази в папката си.",
+ "This copy has two different saves for the same folder, and the launcher can't tell which one is newer. Nothing was changed.": "Това копие има два различни записа за една и съща папка и лаунчерът не може да разбере кой е по-новият. Нищо не е променено.",
  "The saves changed or one of the versions is busy. Try again.": "Записите са променени или някоя от версиите е заета. Опитай отново.",
  "The saves changed. Check them again before copying.": "Записите са променени. Провери ги отново преди копиране.",
  "The saves changed. Try syncing again.": "Записите са променени. Опитай да синхронизираш отново.",

@@ -3250,6 +3250,7 @@
  "You can play with this PC's save instead. Your cloud save stays in the cloud, and nothing replaces it without asking you.": "Kamu bisa main dengan save di PC ini. Save cloud kamu tetap di cloud, dan tidak ada yang menggantinya tanpa bertanya dulu.",
  "Play with this PC's save": "Main dengan save di PC ini",
  "The save couldn't be written to its folder.": "Save tidak bisa ditulis ke foldernya.",
+ "This copy has two different saves for the same folder, and the launcher can't tell which one is newer. Nothing was changed.": "Salinan ini punya dua save berbeda untuk folder yang sama, dan launcher tidak bisa tahu mana yang lebih baru. Tidak ada yang diubah.",
  "The cloud save couldn't be kept on this PC.": "Save cloud tidak bisa disimpan di PC ini.",
  "Main": "Utama",
  "Main Display": "Layar utama",

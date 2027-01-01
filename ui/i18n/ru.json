@@ -3250,6 +3250,7 @@
  "You can play with this PC's save instead. Your cloud save stays in the cloud, and nothing replaces it without asking you.": "Можно играть с сохранением этого компьютера. Облачное сохранение остаётся в облаке, и ничто не заменит его без вашего согласия.",
  "Play with this PC's save": "Играть с сохранением этого компьютера",
  "The save couldn't be written to its folder.": "Не удалось записать сохранение в его папку.",
+ "This copy has two different saves for the same folder, and the launcher can't tell which one is newer. Nothing was changed.": "В этой копии два разных сохранения для одной и той же папки, и лаунчер не может определить, какое из них новее. Ничего не изменено.",
  "The cloud save couldn't be kept on this PC.": "Облачное сохранение не удалось записать на этот компьютер.",
  "Main": "Основной",
  "Main Display": "Основной экран",

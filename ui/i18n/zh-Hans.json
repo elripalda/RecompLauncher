@@ -3250,6 +3250,7 @@
  "You can play with this PC's save instead. Your cloud save stays in the cloud, and nothing replaces it without asking you.": "你可以改用这台电脑上的存档游玩。云存档会留在云端，未经你同意不会被替换。",
  "Play with this PC's save": "使用这台电脑上的存档游玩",
  "The save couldn't be written to its folder.": "无法将存档写入其文件夹。",
+ "This copy has two different saves for the same folder, and the launcher can't tell which one is newer. Nothing was changed.": "此副本中有两个不同的存档对应同一个文件夹，启动器无法判断哪个更新。未做任何更改。",
  "The cloud save couldn't be kept on this PC.": "无法在这台电脑上保留云存档。",
  "Main": "主",
  "Main Display": "主显示器",

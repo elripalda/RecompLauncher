@@ -3250,6 +3250,7 @@
  "You can play with this PC's save instead. Your cloud save stays in the cloud, and nothing replaces it without asking you.": "يمكنك اللعب بملف الحفظ الموجود على هذا الكمبيوتر بدلًا منه. يبقى ملف الحفظ السحابي في السحابة، ولن يحل شيء محله دون سؤالك.",
  "Play with this PC's save": "العب بملف الحفظ الموجود على هذا الكمبيوتر",
  "The save couldn't be written to its folder.": "تعذرت كتابة ملف الحفظ في مجلده.",
+ "This copy has two different saves for the same folder, and the launcher can't tell which one is newer. Nothing was changed.": "تحتوي هذه النسخة على ملفي حفظ مختلفين للمجلد نفسه، ولا يستطيع المشغّل معرفة أيهما أحدث. لم يتغير شيء.",
  "The cloud save couldn't be kept on this PC.": "تعذر الاحتفاظ بملف الحفظ السحابي على هذا الكمبيوتر.",
  "Main": "رئيسية",
  "Main Display": "الشاشة الرئيسية",

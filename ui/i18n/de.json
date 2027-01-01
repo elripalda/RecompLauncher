@@ -3250,6 +3250,7 @@
  "You can play with this PC's save instead. Your cloud save stays in the cloud, and nothing replaces it without asking you.": "Du kannst stattdessen mit dem Spielstand dieses PCs spielen. Dein Cloud-Spielstand bleibt in der Cloud, und nichts ersetzt ihn, ohne dich zu fragen.",
  "Play with this PC's save": "Mit dem Spielstand dieses PCs spielen",
  "The save couldn't be written to its folder.": "Der Spielstand konnte nicht in seinen Ordner geschrieben werden.",
+ "This copy has two different saves for the same folder, and the launcher can't tell which one is newer. Nothing was changed.": "Diese Kopie enthält zwei verschiedene Spielstände für denselben Ordner, und der Launcher kann nicht erkennen, welcher neuer ist. Es wurde nichts geändert.",
  "The cloud save couldn't be kept on this PC.": "Der Cloud-Spielstand konnte nicht auf diesem PC gespeichert werden.",
  "Main": "Haupt",
  "Main Display": "Hauptbildschirm",

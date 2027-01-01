@@ -3226,6 +3226,7 @@
  "You can play with this PC's save instead. Your cloud save stays in the cloud, and nothing replaces it without asking you.": "Puedes jugar con la partida de esta PC en su lugar. Tu partida en la nube se queda en la nube y nada la reemplaza sin preguntarte.",
  "Play with this PC's save": "Jugar con la partida de esta PC",
  "The save couldn't be written to its folder.": "No se pudo escribir la partida en su carpeta.",
+ "This copy has two different saves for the same folder, and the launcher can't tell which one is newer. Nothing was changed.": "Esta copia tiene dos partidas distintas para la misma carpeta y el launcher no puede saber cuál es más reciente. No se cambió nada.",
  "The cloud save couldn't be kept on this PC.": "No se pudo guardar en esta PC la partida en la nube.",
  "Main": "Principal",
  "Main Display": "Pantalla principal",

@@ -3250,6 +3250,7 @@
  "You can play with this PC's save instead. Your cloud save stays in the cloud, and nothing replaces it without asking you.": "Je kunt in plaats daarvan spelen met de opgeslagen game van deze pc. Je opgeslagen game blijft in de cloud, en niets vervangt hem zonder het je te vragen.",
  "Play with this PC's save": "Spelen met de opgeslagen game van deze pc",
  "The save couldn't be written to its folder.": "De opgeslagen game kon niet in zijn map worden geschreven.",
+ "This copy has two different saves for the same folder, and the launcher can't tell which one is newer. Nothing was changed.": "Deze kopie heeft twee verschillende opgeslagen games voor dezelfde map, en de launcher kan niet zien welke nieuwer is. Er is niets gewijzigd.",
  "The cloud save couldn't be kept on this PC.": "De opgeslagen game uit de cloud kon niet op deze pc worden bewaard.",
  "Main": "Hoofd",
  "Main Display": "Hoofdscherm",

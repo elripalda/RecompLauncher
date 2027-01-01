@@ -3250,6 +3250,7 @@
  "You can play with this PC's save instead. Your cloud save stays in the cloud, and nothing replaces it without asking you.": "คุณเล่นด้วยเซฟของพีซีเครื่องนี้แทนได้ เซฟบนคลาวด์ยังอยู่บนคลาวด์ และจะไม่มีอะไรมาแทนที่โดยไม่ถามคุณก่อน",
  "Play with this PC's save": "เล่นด้วยเซฟของพีซีเครื่องนี้",
  "The save couldn't be written to its folder.": "เขียนเซฟลงในโฟลเดอร์ของเซฟไม่ได้",
+ "This copy has two different saves for the same folder, and the launcher can't tell which one is newer. Nothing was changed.": "สำเนานี้มีเซฟที่ต่างกันสองชุดสำหรับโฟลเดอร์เดียวกัน และลันเชอร์บอกไม่ได้ว่าชุดไหนใหม่กว่า ไม่มีการเปลี่ยนแปลงใด ๆ",
  "The cloud save couldn't be kept on this PC.": "เก็บเซฟบนคลาวด์ไว้ในพีซีเครื่องนี้ไม่ได้",
  "Main": "หลัก",
  "Main Display": "จอหลัก",
