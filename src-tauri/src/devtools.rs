@@ -3,7 +3,7 @@
 //! write a starter file to begin from.
 
 use crate::library::{Installed, SetupMode};
-use crate::{catalog, install, profile, App, Error, Res};
+use crate::{catalog, games, install, profile, App, Error, Res};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -334,7 +334,7 @@ fn summary(p: &profile::Profile) -> (&'static str, Vec<&'static str>) {
     if p.inputs.len() > 1 {
         caps.push("inputs");
     }
-    if !p.saves.is_empty() {
+    if no_saves_item(p).is_none() {
         caps.push("saves");
     }
     (flow, caps)
@@ -670,12 +670,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         items.push(ok("No \"game\": your recomp finds the game itself"));
     }
     // Where it saves: what backups and cloud saves copy.
-    if p.saves.is_empty() {
-        items.push(warn(
-            "No \"saves\"",
-            "Backups and cloud saves copy nothing until the player picks the game's save folder. Say where it saves, and they work for everyone.",
-        ));
-    }
+    items.extend(no_saves_item(p));
     for t in &p.saves {
         // Backups and cloud saves match a * in the last part only: one earlier never matches, so
         // the folder would never be "there yet" and nothing would ever be copied.
@@ -876,6 +871,24 @@ fn star_before_last(path: &str) -> bool {
 
 fn star_err(path: &str) -> Item {
     err(format!("Saves: a * only works in the last part of the path ({})", path.trim()), "List the folder above it instead, e.g. {data}/saves.")
+}
+
+/// Nobody has said where it saves, or where some of its games do. None when every game has a place.
+fn no_saves_item(p: &profile::Profile) -> Option<Item> {
+    let all = games::of(p.games.as_ref(), &Value::Null);
+    if all.is_empty() {
+        let none = p.saves.is_empty();
+        return none.then(|| warn("No \"saves\"", "Backups and cloud saves copy nothing until the player picks the game's save folder. Say where it saves, and they work for everyone."));
+    }
+    let without = games::without_saves(&all, &p.saves);
+    if without.is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = without.iter().map(|g| g.name.as_str()).collect();
+    Some(warn(
+        format!("No \"saves\" for {}", names.join(", ")),
+        "Backups and cloud saves copy nothing of these games until the player picks a save folder. Give each one its own \"saves\", or the release one they share.",
+    ))
 }
 
 /// folders.saves with a `*` before its last part: the same mistake as in "saves".
@@ -1239,6 +1252,43 @@ mod tests {
         assert!(!said.iter().any(|s| s.contains("4E4D07D8") && s.contains("isn't there yet")), "{said:?}");
         // A * in the last part is fine: not there yet, as any other saves path.
         assert!(said.iter().any(|s| s.starts_with("warn: Saves: ") && s.contains("*.sav")), "{said:?}");
+    }
+
+    /// What the developer check warns about saves for a file with these, and whether its summary says
+    /// where it saves.
+    fn saves_said(saves: serde_json::Value, games: serde_json::Value) -> (Option<String>, bool) {
+        let v = serde_json::json!({ "format": 1, "start": { "program": ["game"] }, "saves": saves, "games": games });
+        let d = std::env::temp_dir().join("rl-devtools-saves");
+        let p = super::read_profile(&v, &d).unwrap();
+        let mut items = vec![];
+        super::check_profile(&p, &d, &Installed { path: d.clone(), ..Default::default() }, &mut items);
+        let warned = items.into_iter().map(|i| i.text).find(|t| t.starts_with("No \"saves\""));
+        (warned, super::summary(&p).1.contains(&"saves"))
+    }
+
+    #[test]
+    fn a_pack_whose_games_each_name_their_saves_is_no_warning() {
+        let games = serde_json::json!([{ "id": "one", "name": "One", "saves": ["{data}/one"] }, { "id": "two", "name": "Two", "saves": ["{data}/two"] }]);
+        assert_eq!(saves_said(serde_json::json!([]), games), (None, true));
+    }
+
+    #[test]
+    fn a_packs_games_without_saves_are_named() {
+        let games = serde_json::json!([{ "id": "one", "name": "One", "saves": ["{data}/one"] }, { "id": "two", "name": "Two" }]);
+        assert_eq!(saves_said(serde_json::json!([]), games), (Some("No \"saves\" for Two".into()), false));
+    }
+
+    #[test]
+    fn a_packs_release_wide_saves_are_no_warning() {
+        let games = serde_json::json!([{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }]);
+        assert_eq!(saves_said(serde_json::json!(["{data}/saves"]), games), (None, true));
+    }
+
+    #[test]
+    fn a_single_game_without_saves_is_warned_about() {
+        let none = serde_json::Value::Null;
+        assert_eq!(saves_said(serde_json::json!([]), none.clone()), (Some("No \"saves\"".into()), false));
+        assert_eq!(saves_said(serde_json::json!(["{data}/saves"]), none), (None, true));
     }
 
     #[test]
