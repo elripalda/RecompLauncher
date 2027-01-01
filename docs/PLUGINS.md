@@ -187,6 +187,7 @@ A plugin of the kind `emulator` can name the program it's for, and the launcher 
       "name": "Example Player",
       "version": "2.4",
       "manifest": "setup.json",
+      "no_reports": true,
       "about": [{ "title": "Controllers", "text": ["Any controller works as it is."] }],
       "downloads": {
         "windows-x86_64": { "url": "https://dl.example.com/player-2.4.7z", "sha256": "9f86d081884c7d65…", "size": 20186772 },
@@ -202,6 +203,7 @@ A plugin of the kind `emulator` can name the program it's for, and the launcher 
 - **`manifest`:** a recomplauncher.json in your plugin's folder that says how the program is set up, as with `rl.install.zip`. With `player_games` in it, the program's page has Add Games.
 - **`about`:** short texts for the program's page in the Library, each with a `title` and paragraphs in `text`. They're shown as plain text, and only as you wrote them: the launcher doesn't translate them.
 - **`own_downloads`:** `true` when your plugin's page downloads other things too, with `rl.install.zip`, like `"own_downloads": true` beside `name`. The player is then told that it downloads add-ons. Without it the player is told only of the program, and `rl.install.zip` is refused.
+- **`no_reports`:** `true` when nobody takes reports about the program from RecompLauncher's players. The launcher then shows no report buttons for it, or for games played with it: after a crash the player sees what happened and the log, and can copy both. Without it, or with `false`, the buttons are there.
 
 The program downloads only when the player presses something that says so: Install or Update at your plugin, or the program's own button in Settings → Plugins and on its page. For a new version, change `version` and `downloads` in a new version of your plugin. When your plugin updates on its own, the program waits for its Update button. When the player uninstalls your plugin, the program stays in the Library.
 

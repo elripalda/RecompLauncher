@@ -277,13 +277,12 @@ fn in_plain_folder(st: &App, id: &str) -> Res<Installed> {
     Ok(g)
 }
 
-/// Long work that blocks (a game's one-time unpack, gigabytes) where it may be on one of the async
-/// runtime's workers: Play runs there, and so do the sync commands marked async (setup_copy,
-/// setup_inputs_run, and Android's uninstall, which waits for the player's answer). The runtime
-/// moves its other tasks to another thread while it waits, so downloads and the window's calls
-/// keep going. Off a multi-threaded runtime (a plain thread, a test) it just runs, since
-/// block_in_place would panic on a single-threaded one.
-#[cfg(any(target_os = "linux", target_os = "android"))]
+/// Long work that blocks (a game's one-time unpack, gigabytes, or its Flatpak going in) where it may
+/// be on one of the async runtime's workers: Play runs there, and so do the sync commands marked
+/// async (setup_copy, setup_inputs_run, and Android's uninstall, which waits for the player's
+/// answer). The runtime moves its other tasks to another thread while it waits, so downloads and the
+/// window's calls keep going. Off a multi-threaded runtime (a plain thread, a test) it just runs,
+/// since block_in_place would panic on a single-threaded one.
 fn block_here<T>(work: impl FnOnce() -> T) -> T {
     use tokio::runtime::{Handle, RuntimeFlavor};
     let multi = Handle::try_current().is_ok_and(|h| h.runtime_flavor() == RuntimeFlavor::MultiThread);
@@ -759,7 +758,7 @@ fn pick_build(st: &App, entry: &Value, rel: &Release, id: &str, system: Option<&
     let os = match system {
         Some("linux") => "linux",
         Some("windows") => "windows",
-        _ => os_for(st, entry, id),
+        _ => download_os(st, entry, id, std::slice::from_ref(rel)),
     };
     let os_name = match os {
         "windows" => "Windows",
@@ -861,7 +860,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     let newest = catalog::latest_for(&rels, &have).ok_or_else(|| Error::Msg("This recomp hasn't put out a release yet.".into()))?;
     // A version the player picked (an older one, to go back to), or the newest. A newest release
     // with nothing for this system in it (only an updater's files, say): the newest one that has.
-    let os0 = os_for(st, &entry, id);
+    let os0 = download_os(st, &entry, id, &rels);
     let has_build = |r: &Release| can_install(Some(&entry), r, os0);
     // The release the store checked and let out (the list's "tag"): that one, unless the player
     // picked a version. When it has nothing for this system, no other takes its place.
@@ -1110,7 +1109,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     let kept_program = prev.as_ref().and_then(|p| program_to_keep(p, os));
     let picked = kept_program.is_some() && prev.as_ref().is_some_and(|p| p.exe_rules == u8::MAX);
     let exe = install::kept_exe(kept_program, &target, os, &dropped, picked, &names);
-    let (exe, replaced) = install::updated_exe(id, &target, exe, &files, picked);
+    let brought = prev.as_ref().map(|p| install::dropped(&target, &p.files, &files, p.updated_at, None)).unwrap_or_default();
+    let (exe, replaced) = install::updated_exe(id, &target, exe, &files, &brought, picked);
     dropped.extend(replaced);
 
     // All of the new release in, or none of it (see swap). An update the launcher was closed in the
@@ -1302,6 +1302,35 @@ fn os_for(st: &App, entry: &Value, id: &str) -> &'static str {
     first_build_os(here, l.settings.proton, entry)
 }
 
+/// Once the releases are known, a first install can tell when the store's version only has
+/// the Windows build. Use the same file for the scan before Install and the download itself.
+fn download_os(st: &App, entry: &Value, id: &str, rels: &[Release]) -> &'static str {
+    let os = os_for(st, entry, id);
+    if os != "linux" {
+        return os;
+    }
+    let first_with_proton = {
+        let l = st.lib.lock().unwrap();
+        l.settings.proton && !l.installed.contains_key(id)
+    };
+    if first_with_proton && windows_only_release(entry, rels) {
+        "windows"
+    } else {
+        os
+    }
+}
+
+/// A project can skip Linux for one release. Never take a different release, or switch
+/// systems for a backup (its list of files is already for just one system).
+fn windows_only_release(entry: &Value, rels: &[Release]) -> bool {
+    if catalog::backup_on(entry) || catalog_tag_for(entry, "linux") != catalog_tag(entry) {
+        return false;
+    }
+    let StorePick::Release(rel) = store_pick(entry, "windows", rels) else { return false };
+    let arch = assets::arch_now();
+    file_for(entry, &rel.assets, "linux", arch).is_none() && windows_game(entry, &rel.assets, arch).is_some()
+}
+
 /// The system of the build a first install gets here (see `os_for`).
 fn first_build_os(here: &'static str, proton: bool, entry: &Value) -> &'static str {
     if here == "linux" && proton && !runs_here(entry, "linux") && runs_here(entry, "windows") {
@@ -1367,11 +1396,13 @@ fn linux_and_windows(st: &App, entry: &Value, rel: &Release) -> Option<(assets::
 /// so the player would get nothing to play.
 fn both_builds(entry: &Value, files: &[assets::Asset], arch: &str) -> Option<(assets::Asset, assets::Asset)> {
     let linux = file_for(entry, files, "linux", arch)?;
-    let windows = file_for(entry, files, "windows", arch)?;
-    if install::is_installer_file(Path::new(&windows.name)) {
-        return None;
-    }
+    let windows = windows_game(entry, files, arch)?;
     (linux.name != windows.name).then_some((linux, windows))
+}
+
+fn windows_game(entry: &Value, files: &[assets::Asset], arch: &str) -> Option<assets::Asset> {
+    let windows = file_for(entry, files, "windows", arch)?;
+    (!install::is_installer_file(Path::new(&windows.name))).then_some(windows)
 }
 
 /// The files of a release whose names (or kinds) say they are for `os`.
@@ -2067,10 +2098,10 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
     let mut deleted = false;
     if delete_files {
         // A Flatpak the launcher installed from the game's bundle goes with it.
-        if !cfg!(windows) && flatpak::available() {
-            let bundle = g.exe.as_ref().map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) }).filter(|e| e.extension().map(|x| x.eq_ignore_ascii_case("flatpak")).unwrap_or(false));
-            if let Some(app_id) = bundle.and_then(|b| flatpak::app_id(&b)).or_else(|| flatpak::bundle_in(&g.path).map(|(_, a)| a)) {
-                flatpak::remove(&app_id);
+        if let Some(pc) = flatpak::Flatpak::here().filter(|_| !cfg!(windows)) {
+            let started = g.exe.as_ref().map(|e| g.path.join(e)).filter(|e| flatpak::is_bundle(e));
+            if let Some(b) = started.into_iter().chain(flatpak::bundles_in(&g.path)).find_map(|f| flatpak::Bundle::read(&f)) {
+                pc.remove(&b.id);
             }
         }
         // Only ever a game's own folder right inside a library. A game the player brought over
@@ -4454,6 +4485,15 @@ fn cancelled_file(dir: &Path, id: &str) -> PathBuf {
     dir.join("playing").join(format!("{}.cancelled", library::folder_name(id)))
 }
 
+/// Said while Play puts a game's Flatpak in: its first one, or another version of it.
+const FLATPAK_GOES_IN: &str = "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.";
+const FLATPAK_VERSION_GOES_IN: &str = "Installing this version's Flatpak. It can take a few minutes; the game starts when it's done.";
+
+/// Which bundle didn't take the installed one's place (Flatpak::ready).
+fn flatpak_left_file(dir: &Path, id: &str) -> PathBuf {
+    dir.join("flatpak-left").join(library::folder_name(id))
+}
+
 /// The player cancelled this game's start after `since`. An older cancel is another start's.
 fn cancelled_since(dir: &Path, id: &str, since: std::time::SystemTime) -> bool {
     std::fs::metadata(cancelled_file(dir, id)).and_then(|m| m.modified()).is_ok_and(|at| at >= since)
@@ -4960,26 +5000,23 @@ fn start_game_with_monitor_context(
             trail::note(format!("Play {id}: a start script without a #! line, through the shell"));
             shell_script(&exe)
         }
-        // A Flatpak bundle: Linux can't run the file itself. Installed for this user the first
-        // time (with what it needs from Flathub), then started through Flatpak.
+        // A Flatpak bundle: Linux can't run the file itself. Installed for this user (with what it
+        // needs from Flathub) when this version of it isn't yet, then started through Flatpak.
         "flatpak" if !cfg!(windows) => {
             if flatpak::host_flatpak_blocked() {
                 return Err(Error::Msg("This build comes as a Flatpak, and the RecompLauncher Flatpak is not allowed to install it. Allow it with: flatpak override --user --talk-name=org.freedesktop.Flatpak com.recomplauncher.RecompLauncher.".into()));
             }
-            if !flatpak::available() {
-                return Err(Error::Msg("This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.".into()));
+            let pc = flatpak::Flatpak::here().ok_or_else(|| Error::Msg("This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.".into()))?;
+            let bundle = flatpak::Bundle::read(&exe).ok_or_else(|| Error::Msg("This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.".into()))?;
+            let installing = |had_one: bool| {
+                trail::note(format!("Play {id}: installing its Flatpak ({})", bundle.name));
+                let _ = app.emit("note", if had_one { FLATPAK_VERSION_GOES_IN } else { FLATPAK_GOES_IN });
+            };
+            if let Err(e) = block_here(|| pc.ready(&bundle, &flatpak_left_file(&st.dir, id), installing)) {
+                trail::note(format!("Play {id}: its Flatpak didn't install: {}", e.said));
+                return Err(Error::Msg(if e.had_one { format!("FLATPAK_KEPT|{}", e.said) } else { format!("Flatpak couldn't install it: {}", e.said) }));
             }
-            let app_id = flatpak::app_id(&exe).ok_or_else(|| Error::Msg("This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.".into()))?;
-            if !flatpak::installed(&app_id) {
-                trail::note(format!("Play {id}: installing its Flatpak ({app_id})"));
-                let _ = app.emit("note", "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.");
-                if let Err(e) = flatpak::install(&exe) {
-                    trail::note(format!("Play {id}: its Flatpak didn't install: {e}"));
-                    return Err(Error::Msg(format!("Flatpak couldn't install it: {e}")));
-                }
-                trail::note(format!("Play {id}: its Flatpak is installed"));
-            }
-            flatpak::command(&app_id)
+            pc.run(&bundle)
         }
         // A Windows program (or script) on Linux: through Proton (or Wine).
         _ if proton::needed_for(&exe) => match proton::runner() {
@@ -8034,8 +8071,8 @@ fn remove_github(st: State<'_, App>, id: String) -> Res<()> {
     Ok(())
 }
 
-/// A recomp's games (games.rs): its developer's list (the file in its release, or the catalog's
-/// copy of it), else the catalog entry's, where fewer than two is none. Then the ones the player
+/// A recomp's games (games.rs): the list in the profile Play uses (its developer's file, or ours
+/// where that has none), else the catalog entry's, where fewer than two is none. Then the ones the player
 /// added (player_games.rs).
 pub(crate) fn games_of(st: &App, id: &str, g: &Installed) -> Vec<games::Game> {
     installed_games(g, &cached_entry(&st.dir, id))
@@ -8045,11 +8082,12 @@ fn installed_games(g: &Installed, entry: &Value) -> Vec<games::Game> {
     games_and_takes(g, entry).0
 }
 
-/// An install's games, and what it takes of the player's own files (None: nothing).
+/// An install's games, and what it takes of the player's own files (None: nothing), from the profile
+/// Play uses: a file Add Games takes is one Play knows how to hand over.
 fn games_and_takes(g: &Installed, entry: &Value) -> (Vec<games::Game>, Option<player_games::Takes>) {
-    let file = profile::release_profile(&g.path).map(|r| r.profile);
-    let takes = file.as_ref().and_then(|p| player_games::read(p.player_games.as_ref()?).ok());
-    let own = file.and_then(|p| p.games).or_else(|| profile::catalog_games(g, entry));
+    let used = profile::find_for(g, entry);
+    let takes = used.as_ref().and_then(|p| player_games::read(p.player_games.as_ref()?).ok());
+    let own = used.and_then(|p| p.games).or_else(|| profile::catalog_games(g, entry));
     let mut all = games::of(own.as_ref(), entry);
     if let Some(takes) = &takes {
         all.extend(player_games::as_games(takes, &g.player_games, &all));
@@ -10250,7 +10288,12 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // The Windows user folder's name, where many keep saves and settings (AppData, Documents).
     if cfg!(windows) && g.path.to_string_lossy().is_ascii() {
         if let Some(home) = dirs::home_dir().filter(|h| !h.to_string_lossy().is_ascii()) {
-            out.push(check("warn", "Your Windows user folder's name has letters some games can't read", "Some recomps keep saves and settings in your user folder ({folder}) and can't open it when its name has accents or letters outside English. If it closes right away, that may be why: tell its developer.", "").with("folder", home.display().to_string()));
+            let detail = if g.no_reports() {
+                "Some recomps keep saves and settings in your user folder ({folder}) and can't open it when its name has accents or letters outside English. If it closes right away, that may be why."
+            } else {
+                "Some recomps keep saves and settings in your user folder ({folder}) and can't open it when its name has accents or letters outside English. If it closes right away, that may be why: tell its developer."
+            };
+            out.push(check("warn", "Your Windows user folder's name has letters some games can't read", detail, "").with("folder", home.display().to_string()));
         }
     }
     // The program it starts.
@@ -10317,6 +10360,8 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
             ("Missing: {files}. It needs the Visual C++ runtime, and part of it is missing.", "vcredist")
         } else if runtime == "dxruntime" {
             ("Missing: {files}. It needs the older DirectX runtime (June 2010), which Windows doesn't come with.", "dxruntime")
+        } else if cfg!(windows) && g.no_reports() {
+            ("Missing: {files}. They should come with the game. Reinstall it.", "reinstall")
         } else if cfg!(windows) {
             ("Missing: {files}. They should come with the game. Reinstall it; if they're still missing, its developer needs to know.", "reinstall")
         } else {
@@ -12081,10 +12126,13 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
     let repo = str_of(&entry, "repo").to_string();
     let repo = if repo.is_empty() { st.lib.lock().unwrap().installed.get(&id).map(|g| g.repo.clone()).unwrap_or_default() } else { repo };
     let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, &repo, false).await?.data)?;
-    let os = os_for(&st, &entry, &id);
+    let available = |r: &Release| {
+        let os = download_os(&st, &entry, &id, std::slice::from_ref(r));
+        can_install(Some(&entry), r, os)
+    };
     Ok(rels
         .iter()
-        .filter(|r| !r.draft && can_install(Some(&entry), r, os))
+        .filter(|r| !r.draft && available(r))
         .take(15)
         .map(|r| Version {
             tag: r.tag_name.clone(),
@@ -16825,6 +16873,56 @@ mod tests {
         assert_eq!(ids(&current), ["one", "two", "three"]);
     }
 
+    // The kinds of file Add Games takes for an install.
+    #[cfg(not(target_os = "android"))]
+    fn taken(g: &crate::library::Installed, entry: &serde_json::Value) -> Vec<String> {
+        super::games_and_takes(g, entry).1.map(|t| t.types).unwrap_or_default()
+    }
+
+    // A setup file for a program that opens the player's files of this kind.
+    #[cfg(not(target_os = "android"))]
+    fn plays(kind: &str) -> serde_json::Value {
+        serde_json::json!({ "format": 1, "start": { "program": ["emu"] }, "player_games": { "types": [kind], "args": ["{game}"] } })
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn add_games_works_from_our_file_when_the_release_has_none() {
+        let entry = with_ours(serde_json::json!({ "id": "game" }), plays("wad"));
+        assert_eq!(taken(&installed_at(std::path::Path::new("")), &entry), ["wad"]);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn add_games_works_from_the_catalogs_copy_of_the_projects_file() {
+        let entry = serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": plays("iso") });
+        assert_eq!(taken(&installed_at(std::path::Path::new("")), &entry), ["iso"]);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn add_games_follows_the_projects_own_file_over_ours() {
+        let dir = folder_with_file("own-player-games", plays("iso"));
+        let found = taken(&installed_at(&dir), &with_ours(serde_json::json!({ "id": "game" }), plays("wad")));
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(found, ["iso"]);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn an_older_installs_add_games_takes_nothing_from_a_newer_releases_file() {
+        let entry = serde_json::json!({ "id": "game", "tag": "v2", "launcher_from": "release", "launcher": plays("iso") });
+        assert!(taken(&installed_at(std::path::Path::new("")), &entry).is_empty());
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn our_files_games_show_when_the_release_has_none() {
+        let ours = serde_json::json!({ "format": 1, "start": { "program": ["emu"] }, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] });
+        let games = super::installed_games(&installed_at(std::path::Path::new("")), &with_ours(serde_json::json!({ "id": "game" }), ours));
+        assert_eq!(games.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["one", "two"]);
+    }
+
     #[test]
     fn a_first_install_gets_the_windows_build_on_linux_only_through_proton_and_with_no_linux_one() {
         let (windows, both) = (file_for_windows(&["windows"]), file_for_windows(&["windows", "linux"]));
@@ -20964,6 +21062,83 @@ mod tests {
         (json!({ "id": "game", "systems": ["windows", "linux"] }), rel)
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_first_install_and_its_scan_use_proton_when_the_store_release_skips_linux() {
+        let (mut entry, rel) = windows_and_linux(&["Game-v1-windows.zip"]);
+        entry["tag"] = json!("v1");
+        entry["assets"] = json!({"linux": "Game-*-linux.tar.gz", "windows": "Game-*-windows.zip"});
+        let mut lib = Library::default();
+        lib.settings.proton = true;
+        let st = app_in(&std::env::temp_dir(), lib);
+        let rels = [rel];
+        let os = download_os(&st, &entry, "game", &rels);
+        assert!(matches!(store_pick(&entry, os, &rels), StorePick::Release(_)));
+        let got = pick_build(&st, &entry, &rels[0], "game", None).unwrap();
+        assert_eq!((got.os, got.asset.name.as_str()), ("windows", "Game-v1-windows.zip"));
+        assert_eq!(usual_file(&st, &entry, &rels[0], "game"), Some(got.asset));
+        assert!(pick_build(&st, &entry, &rels[0], "game", Some("linux")).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_missing_linux_file_keeps_linux_with_proton_off() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip"]);
+        entry["tag"] = json!("v1");
+        let mut lib = Library::default();
+        lib.settings.proton = false;
+        let st = app_in(&std::env::temp_dir(), lib);
+        assert!(pick_build(&st, &entry, &rel, "game", None).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_missing_linux_file_never_switches_an_installed_game_to_proton() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip"]);
+        entry["tag"] = json!("v1");
+        let mut lib = installed_file("Game-linux.tar.gz");
+        lib.settings.proton = true;
+        let st = app_in(&std::env::temp_dir(), lib);
+        assert!(pick_build(&st, &entry, &rel, "game", None).is_err());
+    }
+
+    #[test]
+    fn a_linux_build_in_the_store_release_still_comes_first() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip", "Game-linux.tar.gz"]);
+        entry["tag"] = json!("v1");
+        assert!(!windows_only_release(&entry, &[rel]));
+    }
+
+    #[test]
+    fn a_separate_linux_release_never_uses_the_windows_release() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip"]);
+        entry["tag"] = json!("v1");
+        entry["linux_tag"] = json!("v1-ports");
+        assert!(!windows_only_release(&entry, &[rel]));
+    }
+
+    #[test]
+    fn a_missing_store_release_does_not_make_a_different_one_a_proton_download() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip"]);
+        entry["tag"] = json!("v0");
+        assert!(!windows_only_release(&entry, &[rel]));
+    }
+
+    #[test]
+    fn a_backup_stays_on_the_system_it_was_asked_for() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows.zip"]);
+        entry["tag"] = json!("v1");
+        entry["backup"] = json!(true);
+        assert!(!windows_only_release(&entry, &[rel]));
+    }
+
+    #[test]
+    fn a_windows_installer_is_no_proton_download() {
+        let (mut entry, rel) = windows_and_linux(&["Game-windows-Setup.exe"]);
+        entry["tag"] = json!("v1");
+        assert!(!windows_only_release(&entry, &[rel]));
+    }
+
     #[test]
     fn a_windows_setup_program_is_no_second_build() {
         let (entry, rel) = windows_and_linux(&["vera20k-0.5.2-windows-x64-setup.exe", "vera20k-0.5.2-linux-x64.AppImage"]);
@@ -21038,9 +21213,10 @@ mod tests {
         let program = super::program_to_keep(&g, os);
         let gone = install::dropped(&d, &paths(old), &paths(new), now() + 60, super::program_that_stays(&g, os).as_deref());
         let kept = install::kept_exe(program, &d, os, &gone, picked, &["Sky Racer"]);
-        let (exe, _) = install::updated_exe("g", &d, kept, &paths(new), picked);
+        let brought = install::dropped(&d, &paths(old), &paths(new), now() + 60, None);
+        let (exe, replaced) = install::updated_exe("g", &d, kept, &paths(new), &brought, picked);
         let _ = std::fs::remove_dir_all(&d);
-        (exe, gone)
+        (exe, gone.into_iter().chain(replaced).collect())
     }
 
     #[test]
@@ -21084,6 +21260,28 @@ mod tests {
     fn an_appimage_gives_way_to_the_new_releases_own() {
         let (exe, _) = after_update("appimage", starting("SkyRacer-1.0.AppImage", false), &["SkyRacer-1.0.AppImage"], &["SkyRacer-1.1.AppImage"]);
         assert_eq!(exe, Some(PathBuf::from("SkyRacer-1.1.AppImage")));
+    }
+
+    fn picked_by_hand(exe: &str) -> Installed {
+        Installed { exe_rules: u8::MAX, ..starting(exe, false) }
+    }
+
+    #[test]
+    fn a_flatpak_gives_way_to_the_new_releases_own() {
+        let (exe, gone) = after_update("flatpak", picked_by_hand("game-1.flatpak"), &["game-1.flatpak"], &["game-2.flatpak"]);
+        assert_eq!((exe, gone), (Some(PathBuf::from("game-2.flatpak")), vec![PathBuf::from("game-1.flatpak")]));
+    }
+
+    #[test]
+    fn a_flatpak_the_player_put_there_stays_their_pick() {
+        let (exe, gone) = after_update("own-flatpak", picked_by_hand("mine.flatpak"), &["game-1.flatpak"], &["game-2.flatpak"]);
+        assert_eq!((exe, gone), (Some(PathBuf::from("mine.flatpak")), vec![PathBuf::from("game-1.flatpak")]));
+    }
+
+    #[test]
+    fn a_new_release_with_two_flatpaks_doesnt_take_the_picked_ones_place() {
+        let (exe, gone) = after_update("two-flatpaks", picked_by_hand("game-1.flatpak"), &["game-1.flatpak"], &["game-2.flatpak", "editor-2.flatpak"]);
+        assert_eq!((exe, gone), (Some(PathBuf::from("game-1.flatpak")), vec![]));
     }
 
     /// What an install falls back on when the AppImage of a release with `names` won't unpack.

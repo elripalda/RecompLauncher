@@ -358,7 +358,7 @@ test('every button a status can show does something in Big Picture, or says to u
 function statusCard(os, act) {
   return new Function(`
     const S = { os: '${os}', saveStat: {}, savePhase: {}, saveNext: {}, running: new Set() }, window = { saveBadgeFor: () => ({ label: 'Not backed up' }), saveBadgeIcon: () => '' };
-    const t = (x) => x, esc = String, saveIdOf = (id) => id, parentId = (id) => id, incomingSave = () => null, statusCardText = () => 'Too big.';
+    const t = (x) => x, esc = String, saveIdOf = (id) => id, parentId = (id) => id, pluginNoReports = () => false, incomingSave = () => null, statusCardText = () => 'Too big.';
     const saveNextStep = () => ({ act: '${act}' });
     ${line(tv, 'const android = ')}
     ${line(tv, 'const onThis = ')}

@@ -8,6 +8,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
 // Before you play's copy row, from what game_setup says (copyFormats stands in for the console's formats).
+const PLAY_WORD = "const playWord = () => 'Play';";
 const copyState = (su) => new Function('copyFormats', `${fn(app, 'copyState')}; return copyState;`)(() => ({ exts: ['gb', 'gbc', 'zip'] }))('g', su);
 // Its other files' rows.
 const otherFileRows = (su) => new Function('tf', 'baseName', 'esc', 't', `${fn(app, 'otherFileRows')}; return otherFileRows;`)((s, o) => s.replace('{file}', o.file), (p) => p.split('/').pop(), (x) => x, (x) => x)(su);
@@ -147,7 +148,7 @@ function bigPicture(game, more = {}) {
   // Its buttons are the page's own too (mainActs).
   const page = ['mainActs', 'mainButton', 'sideButtons', 'pageGame'].map((name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0]);
   const buttons = ['btn', 'playButton'].map((name) => tv.match(new RegExp(`^  const ${name} = .*$`, 'm'))[0]);
-  vm.runInContext([okMark, fn(app, 'readyTodo'), ...buttons, ...page].join('\n'), c);
+  vm.runInContext([okMark, PLAY_WORD, fn(app, 'readyTodo'), ...buttons, ...page].join('\n'), c);
   return c.pageGame('sky');
 }
 

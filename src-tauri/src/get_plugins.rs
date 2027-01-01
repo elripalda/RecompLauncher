@@ -446,6 +446,7 @@ async fn update_installed(app: &AppHandle, list: &List) {
         let from = installed(&st.dir, &e.id).map(|m| m.version).unwrap_or_default();
         match get(&st.http, &st.dir, list, e, false, Why::AutoUpdate).await {
             Ok(m) => {
+                crate::plugin_games::follow_plugin(&st, &m);
                 crate::trail::note(format!("plugin {}: updated from {from} to {} on its own", m.id, m.version));
                 changed = true;
             }
@@ -589,7 +590,9 @@ pub async fn plugin_get(st: State<'_, App>, id: String, version: String, update:
         return Err(Error::Msg(LIST_OLD.into()));
     }
     let e = entry_for(&list, &id, &version)?;
-    get(&st.http, &st.dir, &list, e, true, why).await.map_err(|missed| missed.err)
+    let m = get(&st.http, &st.dir, &list, e, true, why).await.map_err(|missed| missed.err)?;
+    crate::plugin_games::follow_plugin(&st, &m);
+    Ok(m)
 }
 
 /// The list's entry for the plugin the player pressed, when it's still the version they were shown

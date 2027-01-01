@@ -324,6 +324,11 @@ impl Installed {
         self.mode == SetupMode::Own
     }
 
+    /// Its plugin says `no_reports`: nothing asks the player to report a problem with it.
+    pub fn no_reports(&self) -> bool {
+        self.added_by.as_ref().is_some_and(|by| by.no_reports)
+    }
+
     /// What the player chose for this game and their time in it, with nothing of the release it's on:
     /// a game's update on Android starts from this. (On a PC, do_install in lib.rs keeps the same,
     /// and what only a PC has: the files picked, the setup done.)

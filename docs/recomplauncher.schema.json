@@ -404,7 +404,7 @@
         },
         "options": {
           "type": "array",
-          "description": "Ticks shown on the setup screen before the step runs. Each one adds its args when it's on. For a vendor's SDK your setup step downloads, like NVIDIA's DLSS SDK: the player accepts its license by ticking it.",
+          "description": "Ticks shown on the setup screen before the step runs. Each one adds its args when it's on. For a vendor's SDK your setup step downloads, like NVIDIA's DLSS SDK: the player accepts its license by ticking it. Also for a big optional extra that doesn't fit in your release, like an HD texture pack, never the game itself: set default to false and put the size in note.",
           "items": {
             "type": "object",
             "required": [

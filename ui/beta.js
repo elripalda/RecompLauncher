@@ -12,7 +12,7 @@
     ['Settings', N_('Settings')], ['Something else', N_('Something else')]];
   const fb = () => (S.betaFb = S.betaFb || { kind: 'bug', area: 'Something else', mood: '', text: '', contact: '', attach: true, sent: false, busy: false, game: '', what: '' });
   // The installed games, by name, for "Which game?".
-  const games = () => Object.values(S.library || {}).map((g) => ({ id: g.id, name: (typeof libApp === 'function' ? libApp(g).name : g.name) || g.id })).sort((a, b) => a.name.localeCompare(b.name));
+  const games = () => Object.values(S.library || {}).filter((g) => !pluginNoReports(g.id)).map((g) => ({ id: g.id, name: (typeof libApp === 'function' ? libApp(g).name : g.name) || g.id })).sort((a, b) => a.name.localeCompare(b.name));
   // A channel's link from the catalog's site settings, or the main invite until there is one.
   const link = (k) => { const u = (S.cat && S.cat.site && S.cat.site[k]) || ''; return /^https:\/\//.test(u) ? u : discordUrl(); };
   const CHANNELS = [
@@ -38,6 +38,8 @@
     // Wrong game info is about a game's listing, not about the launcher or the PC: what's wrong
     // instead of where and how the beta feels, and nothing about the PC goes along.
     const info = f.kind === 'info';
+    // Picked before it left the list: nothing is sent about a game the form doesn't show.
+    if (!games().some((g) => g.id === f.game)) f.game = '';
     const none = info ? (f.game ? '' : `<option value="" selected>${esc(t('Pick a game'))}</option>`) : `<option value="">${esc(t('None, the launcher itself'))}</option>`;
     const asks = info
       ? `<div class="bt-row"><span class="bt-l">${esc(t('What\'s wrong?'))}</span>${seg('what', WRONG, f.what, t('What\'s wrong?'))}</div>`
