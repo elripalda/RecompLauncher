@@ -585,21 +585,6 @@ fn a_new_shortcut_starts_the_game_directly_when_the_player_chose_that() {
     assert_eq!(new_shortcut_starts("shortcut-direct", json!({ "shortcut_direct": true })), Some(NATIVE.into()));
 }
 
-/// An unpacked AppImage whose start script breaks on a space in its folder's path (appdir_link).
-#[cfg(target_os = "linux")]
-#[test]
-fn a_direct_shortcut_goes_through_the_launcher_when_the_game_needs_a_link() {
-    let d = folder("shortcut link", &["AppRun"]);
-    let g = game(&d, Some(PathBuf::from("AppRun")));
-    let st = app_with(&d, &g);
-    st.lib.lock().unwrap().settings.ui = json!({ "shortcut_direct": true });
-    std::fs::write(d.join("game/AppRun"), "#!/bin/sh\nexec \"$APPDIR/hopper\"\n").unwrap();
-    assert!(shortcut_program(&st, "hopper", &g).is_some(), "quoted: it starts by itself");
-    std::fs::write(d.join("game/AppRun"), "#!/bin/sh\nexec $APPDIR/hopper\n").unwrap();
-    assert!(shortcut_program(&st, "hopper", &g).is_none(), "not quoted: only the launcher starts it");
-    let _ = std::fs::remove_dir_all(&d);
-}
-
 /// The program found for a recomp whose own name says nothing about its game, which only the
 /// catalog names. `rules`: the ones that left it without a program.
 fn found_by_its_games_name(tag: &str, rules: u8) -> Option<PathBuf> {

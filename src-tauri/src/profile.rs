@@ -145,10 +145,6 @@ pub struct Prepare {
     /// The profile's own `prefix_user`.
     #[serde(skip)]
     pub prefix_user: Option<PathBuf>,
-    /// The link its AppImage is told as its folder, when it needs one (see appdir_link). Never in
-    /// recomplauncher.json: the launcher fills it.
-    #[serde(skip)]
-    pub appdir: Option<PathBuf>,
 }
 
 /// A path or a list of them; anything else is nothing.

@@ -12,7 +12,6 @@ mod ach_section;
 pub mod android;
 pub mod adopt;
 pub mod xex;
-mod appdir_link;
 mod appimage;
 mod convert;
 #[cfg(target_os = "linux")]
@@ -3530,8 +3529,7 @@ fn shortcut_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<S
     if !direct_on || game_of(st, id).is_some() {
         return None;
     }
-    // A start script that only works through the launcher (appdir_link) gets the launcher too.
-    direct_start(st, id, g).filter(|(exe, _)| !appdir_link::needed(exe))
+    direct_start(st, id, g)
 }
 
 fn make_shortcut(id: &str, p: &ShortcutParts, menu: bool, menu_too: bool) -> Result<Vec<shortcuts::Made>, Error> {
@@ -3596,16 +3594,12 @@ fn take_play_time(st: State<'_, App>, from: String, to: String) -> Res<()> {
 /// `files_stay`: the game's files are still there, so a shortcut straight to its program still
 /// starts it and stays.
 fn leave_library(st: &App, id: &str, files_stay: bool) {
-    let (path, made) = {
+    let made = {
         let mut l = st.lib.lock().unwrap();
-        let path = l.installed.get(id).map(|g| g.path.clone());
         l.forget(id);
-        (path, l.take_shortcuts(id))
+        l.take_shortcuts(id)
     };
     st.save();
-    if let Some(path) = path {
-        appdir_link::forget(&st.dir, id, &path);
-    }
     let n = shortcuts::remove_made(&made, files_stay);
     if n > 0 {
         trail::note(format!("Uninstall {id}: {n} of the launcher's shortcuts taken away"));
@@ -5134,10 +5128,6 @@ fn start_game_with_monitor_context(
     // A program in an unpacked AppImage: what its runtime would have set (APPDIR, OWD, ...).
     #[cfg(target_os = "linux")]
     appimage_env(&mut cmd, &exe, &g.path);
-    #[cfg(target_os = "linux")]
-    if let Some(link) = appdir_link::for_start(&st.dir, id, &exe, &g.path) {
-        cmd.env("APPDIR", link);
-    }
     if !player.env.is_empty() {
         let names: Vec<&str> = player.env.iter().map(|(k, _)| k.as_str()).collect();
         trail::note(format!("Play {id}: variables from its launch options: {}", names.join(", ")));
@@ -5974,8 +5964,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     let copy = if job.from_kept { None } else { inputs::main_path(p, g) };
     if let Some(pr) = &p.prepare {
         emit(SetupEv { step: "extras".into(), text: pr.label.clone(), ..Default::default() });
-        let mut pr = pr.with_inputs(&inputs::available(p, g, job.dir), pr.through_proton(&g.path));
-        pr.appdir = pr.program_in(&g.path).and_then(|exe| appdir_link::for_start(job.dir, job.rid, &exe, &g.path));
+        let pr = pr.with_inputs(&inputs::available(p, g, job.dir), pr.through_proton(&g.path));
         let extra = prepare_extra(job.dir, &pr, g);
         let handed = p.handed(copy.as_deref());
         let report = |pct, t| emit(SetupEv { step: "extras".into(), pct, text: t, ..Default::default() });
@@ -7357,9 +7346,6 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     #[cfg(target_os = "linux")]
     for (k, v) in appimage_vars(&exe, install, sysenv::for_games("LD_LIBRARY_PATH")) {
         c.env(k, v);
-    }
-    if let Some(link) = &pr.appdir {
-        c.env("APPDIR", link);
     }
     c.args(&args).current_dir(exe.parent().unwrap_or(install)).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     #[cfg(windows)]
@@ -19873,36 +19859,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// A game in "one_game" with a link to its folder (appdir_link).
-    #[cfg(unix)]
-    fn one_game_with_a_link(name: &str) -> (PathBuf, App, PathBuf) {
-        let (d, st) = one_game(name);
-        let link = d.join("appdir/g");
-        std::fs::create_dir_all(d.join("appdir")).unwrap();
-        std::os::unix::fs::symlink(d.join("g"), &link).unwrap();
-        (d, st, link)
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn uninstalling_takes_the_link_to_the_games_folder_away() {
-        let (d, st, link) = one_game_with_a_link("appdir-uninstall");
-        uninstall_game(&st, "g".into(), true, None).unwrap();
-        assert!(!link.is_symlink());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn removing_a_game_takes_the_link_away_and_leaves_its_files() {
-        let (d, st, link) = one_game_with_a_link("appdir-remove");
-        std::fs::write(d.join("g/save"), "mine").unwrap();
-        remove_from_library(&st, "g");
-        assert!(!link.is_symlink());
-        assert!(d.join("g/save").is_file());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
     #[test]
     fn uninstalling_a_game_whose_folder_isnt_there_keeps_a_direct_shortcut() {
         // An unplugged drive: the launcher deleted nothing, so the files may come back.
@@ -21993,7 +21949,6 @@ mod tests {
             keeps_copy: false,
             windows_build: None,
             prefix_user: None,
-            appdir: None,
         };
 
         let generated_file = dir.join("generated.txt");
@@ -22080,24 +22035,11 @@ mod prepare_env_tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None, prefix_user: None, appdir: None }
+        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None, prefix_user: None }
     }
 
     fn run_step(dir: &Path, pr: &profile::Prepare) -> Result<(), String> {
         run_prepare(pr, dir, None, &[], &|_, _| {}, &|| false, &|| {}, None)
-    }
-
-    /// The step says which folder it's told it's in: the link when the launcher made one.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn a_setup_step_is_told_the_link_as_its_folder() {
-        let dir = std::env::temp_dir().join(format!("rl-step-link-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let link = PathBuf::from("/a/link");
-        let step = profile::Prepare { appdir: Some(link), ..step_named(&dir, "AppRun", "#!/bin/sh\nprintf %s \"$APPDIR\" > told\n") };
-        run_step(&dir, &step).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("told")).unwrap(), "/a/link");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A Windows setup step on Linux: its progress and its whole reason reach the launcher, without
