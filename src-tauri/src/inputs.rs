@@ -346,10 +346,16 @@ pub fn note_placed(g: &mut Installed, i: &Input, put: &[PathBuf]) {
 
 /// Managed inputs are not save data, including a secret staged under a custom filename.
 pub fn excluded(g: &Installed, path: &Path) -> bool {
-    g.input_staged.values().chain(&g.input_placed).filter(|s| relative(s)).any(|s| {
-        let target = g.path.join(s);
-        target == path || target.canonicalize().ok().zip(path.canonicalize().ok()).is_some_and(|(a, b)| a == b)
-    }) || path.file_name().and_then(|s| s.to_str()).is_some_and(|s| ["prod.keys", "title.keys", "common.key"].iter().any(|n| s.eq_ignore_ascii_case(n)))
+    let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    if ["prod.keys", "title.keys", "common.key"].contains(&name.as_str()) { return true; }
+    // Only a file with the same name can be the same one. Asking the disk about every placed file,
+    // for each save, takes long with a few hundred of both.
+    let same_name = |s: &&String| s.rsplit('/').next().is_some_and(|n| n.to_lowercase() == name);
+    let managed = g.input_staged.values().chain(&g.input_placed).filter(same_name).filter(|s| relative(s));
+    let targets: Vec<PathBuf> = managed.map(|s| g.path.join(s)).collect();
+    if targets.is_empty() { return false; }
+    let real = path.canonicalize().ok();
+    targets.iter().any(|t| t == path || (real.is_some() && t.canonicalize().ok() == real))
 }
 pub fn relative(s: &str) -> bool {
     !s.is_empty() && !s.contains(['\\', ':', '{', '}']) && Path::new(s).components().all(|c| matches!(c, Component::Normal(_)))
