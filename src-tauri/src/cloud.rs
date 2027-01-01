@@ -5517,6 +5517,25 @@ mod put_back_tests {
     }
 
     #[test]
+    fn what_a_restore_that_failed_halfway_left_is_not_this_pcs_own_save() {
+        let dir = Folder::new("here-halfway");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        std::fs::create_dir_all(windows.slot_in(1).parent().unwrap()).unwrap();
+        std::fs::write(windows.slot_in(1).with_file_name("z.sav"), "more").unwrap();
+        let cloud = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        let in_the_way = linux.slot_in(1).with_file_name("z.rl-part");
+        std::fs::create_dir_all(&in_the_way).unwrap();
+        assert!(saves::restore(&linux.app, "g", &cloud.archive, &linux.spots, &linux.game).is_err());
+        assert!(linux.slot_in(1).exists());
+        std::fs::remove_dir(&in_the_way).unwrap();
+        linux.takes(&cloud, &cloud);
+
+        let next = from_another_build(windows.sends("2", "windows 51h"), &PER_SYSTEM);
+        linux.takes(&next, &next);
+        assert_eq!(linux.save(), "windows 51h");
+    }
+
+    #[test]
     fn a_save_that_came_from_another_place_can_be_replaced_by_another_versions() {
         let dir = Folder::new("here-shared");
         let places = ["{install}/old", "{install}/save"];

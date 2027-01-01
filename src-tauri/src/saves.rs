@@ -1841,6 +1841,42 @@ fn clear_the_rest(places: &[Spot], may_clear: &[bool], wanted: &HashSet<(usize, 
     }
 }
 
+/// Writes the files of a copy into its places, all but the ones in `skip`. `written` has the ones that
+/// were, also when it fails on one.
+fn write_saves(z: &mut zip::ZipArchive<fs::File>, places: &[Spot], roots: &[PathBuf], skip: &HashSet<usize>, g: &Installed, written: &mut HashSet<PathBuf>) -> Result<usize, Error> {
+    let mut n = 0;
+    for i in 0..z.len() {
+        let mut e = z.by_index(i).map_err(|e| Error::Msg(e.to_string()))?;
+        if e.is_dir() || e.name() == "rlsave.json" {
+            continue;
+        }
+        let name = e.name().to_string();
+        let Some((spot, rel)) = name.split_once('/') else { continue };
+        let Ok(spot) = spot.parse::<usize>() else { continue };
+        let (Some(place), Some(root)) = (places.get(spot), roots.get(spot)) else { continue };
+        if skip.contains(&spot) {
+            continue;
+        }
+        if !plain_save_path(rel) {
+            continue;
+        }
+        let dest = file_place(place, root, rel);
+        if let Some(d) = dest.parent() {
+            fs::create_dir_all(d).map_err(|why| not_written(d, why))?;
+        }
+        if crate::inputs::excluded(g, &dest) { continue; }
+        let tmp = dest.with_extension(UNFINISHED);
+        let mut out = fs::File::create(&tmp).map_err(|why| not_written(&dest, why))?;
+        io::copy(&mut e, &mut out).map_err(|why| not_written(&dest, why))?;
+        // Closed before the rename: Windows won't rename a file that's still open.
+        drop(out);
+        fs::rename(&tmp, &dest).map_err(|why| not_written(&dest, why))?;
+        written.insert(dest);
+        n += 1;
+    }
+    Ok(n)
+}
+
 /// Puts a copy's files back where the game reads them, on this PC. Saves that are there now and
 /// aren't in the copy are taken away, so the game sees exactly what was copied; what was there is
 /// kept as a copy first, so this can be undone. A place that another PC's copy has nothing from keeps
@@ -1966,39 +2002,10 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
         clear_the_rest(&came_from, &may_clear, &HashSet::new(), &in_use, g);
     }
     let mut written: HashSet<PathBuf> = HashSet::new();
-    let mut n = 0;
-    for i in 0..z.len() {
-        let mut e = z.by_index(i).map_err(|e| Error::Msg(e.to_string()))?;
-        if e.is_dir() || e.name() == "rlsave.json" {
-            continue;
-        }
-        let name = e.name().to_string();
-        let Some((spot, rel)) = name.split_once('/') else { continue };
-        let Ok(spot) = spot.parse::<usize>() else { continue };
-        let Some(root) = roots.get(spot) else { continue };
-        if skip.contains(&spot) {
-            continue;
-        }
-        if !plain_save_path(rel) {
-            continue;
-        }
-        let dest = file_place(&same[spot], root, rel);
-        if let Some(d) = dest.parent() {
-            fs::create_dir_all(d).map_err(|why| not_written(d, why))?;
-        }
-        if crate::inputs::excluded(g, &dest) { continue; }
-        let tmp = dest.with_extension(UNFINISHED);
-        let mut out = fs::File::create(&tmp).map_err(|why| not_written(&dest, why))?;
-        io::copy(&mut e, &mut out).map_err(|why| not_written(&dest, why))?;
-        // Closed before the rename: Windows won't rename a file that's still open.
-        drop(out);
-        fs::rename(&tmp, &dest).map_err(|why| not_written(&dest, why))?;
-        written.insert(dest);
-        n += 1;
-    }
+    let put = write_saves(&mut z, &same, &roots, &skip, g, &mut written);
     // A game reached through its save door gets the files only now. Before the copy counts as put
     // back: when the game didn't take them, its saves are as they were and must still be seen so.
-    crate::door::push(g, &same)?;
+    let put = put.and_then(|n| crate::door::push(g, &same).map(|()| n));
     let places: Vec<String> = same.iter().map(|s| s.template.clone()).collect();
     let known: HashSet<SaveName> = had(app_dir, id, g).into_iter().collect();
     let new: Vec<SaveName> = names_in(&man.files, &places).into_iter().filter(|n| !known.contains(n)).collect();
@@ -2014,6 +2021,14 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
         .filter(|&i| still_untouched[i] || (from_another_pc && !own[i] && just_written(i)))
         .map(|i| Untouched { place: spots_now[i].template.clone(), hash: place_hash(&after.1, i) })
         .collect();
+    let n = match put {
+        Ok(n) => n,
+        // What it did write isn't this PC's own save either.
+        Err(why) => {
+            set_state_saves_replaced(app_dir, id, &state(app_dir, id), |s| s.from_others = from_others.clone());
+            return Err(why);
+        }
+    };
     set_state_saves_replaced(app_dir, id, &state(app_dir, id), |s| {
         s.put_back(&man.hash);
         s.lies_elsewhere = lies_elsewhere.clone();
