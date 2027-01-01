@@ -774,6 +774,7 @@
  "Drop your disc image here": "Άφησε την εικόνα δίσκου σου εδώ",
  "Drop your game file here": "Άφησε το αρχείο του παιχνιδιού σου εδώ",
  "Drop your file here": "Άφησε το αρχείο σου εδώ",
+ "Drop your folder here": "Άφησε τον φάκελό σου εδώ",
  "Drop your game's folder here": "Άφησε τον φάκελο του παιχνιδιού σου εδώ",
  "Each download is checked against GitHub's checksum before it's installed.": "Κάθε λήψη ελέγχεται με το checksum του GitHub πριν εγκατασταθεί.",
  "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "Κάθε λήψη συγκρίνεται με το checksum του GitHub. Η ετικέτα δείχνει πώς έλεγξε το store αυτό το αρχείο.",

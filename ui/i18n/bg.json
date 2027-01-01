@@ -787,6 +787,7 @@
  "Drop your disc image here": "Пусни дисковия образ тук",
  "Drop your game file here": "Пусни файла на играта тук",
  "Drop your file here": "Пусни файла си тук",
+ "Drop your folder here": "Пусни папката си тук",
  "Drop your game's folder here": "Пусни папката на играта тук",
  "Each download is checked against GitHub's checksum before it's installed.": "Всеки файл се проверява спрямо контролната сума в GitHub, преди да се инсталира.",
  "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "Всеки файл се проверява спрямо контролната сума в GitHub. Етикетът показва как магазинът е проверил файла.",

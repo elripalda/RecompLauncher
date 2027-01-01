@@ -98,13 +98,14 @@ function stepsModel(id, su, ns) {
   // A program that a plugin brings, like an emulator: it needs files of its own, never a game.
   const program = !!su.program;
   const steps = [];
-  // A program whose files are all optional has only those to ask for.
-  if (!program || needed.length) steps.push({ id: 'game', name: program ? t('Files') : discRows(own).length > 1 ? t('Discs') : t('Game') });
+  const broken = !!su.inputs_error;
+  // A program whose files are all optional has only those to ask for. With a fault in its inputs
+  // there are none to show, and this step says what's wrong.
+  if (!program || needed.length || broken) steps.push({ id: 'game', name: program ? t('Files') : discRows(own).length > 1 ? t('Discs') : t('Game') });
   if (addons.length) steps.push({ id: 'addons', name: program ? t('Optional content') : t('Add-ons') });
   if (opts.length || runtime.length) steps.push({ id: 'extras', name: t('Extras') });
   const at = Math.max(0, Math.min(ns.at || 0, steps.length - 1));
   const last = at === steps.length - 1;
-  const broken = !!su.inputs_error;
   // An optional file its setup step refused isn't missing, but it isn't given either: setup waits
   // until another is chosen or it's removed, so the box's reason and the footer never disagree.
   const refused = addons.find((r) => r.refused) || null;
@@ -303,7 +304,8 @@ function stepsShell(id, su, ns, game, tv) {
   // The drop area asks for what a drop fills: a folder when that's all that box takes.
   const dropRow = dropBox(m);
   const folderDrop = !!dropRow && ssFolderOnly(dropRow);
-  const dropText = m.program ? t('Drop your file here') : folderDrop ? t('Drop your game\'s folder here') : copyDrop(copyFormats(id));
+  const programDrop = folderDrop ? t('Drop your folder here') : t('Drop your file here');
+  const dropText = m.program ? programDrop : folderDrop ? t('Drop your game\'s folder here') : copyDrop(copyFormats(id));
   if (tv) return `<div class="ni-tv-layout"><div class="ni-tv-art"><div class="tv-media" aria-hidden="true">${art}</div>${sum}</div><div class="ni-tv su-r ss">${stepsView(id, su, ns, game)}</div></div>`;
   const drop = any ? `<div class="su-media">${art}</div>` : `<div class="su-drop"><div class="su-media">${art}</div><b>${esc(dropText)}</b><span>${esc(t('or choose it on the right'))}</span></div>`;
   return `<div class="su-in ss-in"><div class="su-stage">${drop}<div class="drive" aria-hidden="true"><i></i></div>${sum}</div><div class="su-r ss">${stepsView(id, su, ns, game)}</div></div>`;

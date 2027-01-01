@@ -31,6 +31,11 @@ test('an emulator with optional files only has one page, and nothing holds it ba
   assert.equal(m.blocked, false);
 });
 
+test('an emulator whose inputs have a fault says what it is', () => {
+  const html = context().stepsView('emu', { ...emulator(), inputs_error: 'Unknown setup input role.' }, {}, { name: 'Emu' });
+  assert.match(html, /role="alert">Unknown setup input role\.</);
+});
+
 test('steps with nothing in them are left out: Discs, Add-ons, Extras only when there is something', () => {
   const c = context();
   const su = { needs: 'x', kind: '', inputs: [disc(1), disc(2), dlc('dreams'), { id: 'dlss', label: 'NVIDIA DLSS', role: 'runtime', runtime: true, optional: true, active: true }], prepare_options: [] };
@@ -148,6 +153,11 @@ test('a folder-only copy shows none of its console\'s file types', () => {
   const html = c.stepsView('g', su, {}, { name: 'R', game: 'G' });
   assert.match(html, FOLDER_HINT);
   assert.doesNotMatch(html, /\.nsp/);
+});
+
+test('an emulator that takes only a folder asks for one in the drop area', () => {
+  const html = withMedia().stepsShell('emu', emulator(bios({ file: false, folder: true })), {}, { name: 'Emu' }, false);
+  assert.match(html, /Drop your folder here/);
 });
 
 test('the drop area asks for a folder when that is all the copy takes', () => {
