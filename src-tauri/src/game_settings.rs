@@ -192,7 +192,7 @@ impl Game {
         let after = self.with(changes)?;
         let (was, settings) = (self.rows(), after.rows());
         let all: Vec<Change> = self.one_per_row(changes)?.into_iter().map(|c| as_named(c, &settings)).collect();
-        let differs = |c: &&Change| shown(c, &was, &self.g) != shown(c, &settings, &after.g);
+        let differs = |c: &&Change| self.shown(c, &was) != after.shown(c, &settings);
         let changed: Vec<Change> = all.iter().filter(differs).cloned().collect();
         // Settings can share a key: a row that ends up where it was can still have changed another.
         let enough = values(&self.with(&changed)?.rows()) == values(&settings);
@@ -206,15 +206,41 @@ impl Game {
 
     /// Writes the settings files, and gives back the game as it is then.
     fn write(&self, changes: &[Change]) -> Res<Game> {
-        if let Some(p) = self.p.as_ref().filter(|_| changes.iter().any(|c| self.in_a_file(c))) {
-            // The settings file may not exist before the first start: write what the game needs first.
-            let _ = p.prepare(&self.g.path, inputs::main_path(p, &self.g).as_deref());
+        let mut game = self.clone();
+        if let Some(p) = game.p.as_mut().filter(|_| changes.iter().any(|c| self.in_a_file(c))) {
+            let copy = inputs::main_path(p, &self.g);
+            p.change_to_prepared(&self.g.path, copy.as_deref());
         }
-        let after = self.with(changes)?;
+        let after = game.with(changes)?;
         if let Some(p) = &after.p {
             p.write_changes().map_err(msg)?;
         }
         Ok(after)
+    }
+
+    /// What the row of a change shows.
+    fn shown(&self, change: &Change, rows: &[SetupOption]) -> Value {
+        let row = |id: &str| rows.iter().find(|r| r.id == id);
+        match change {
+            Change::Look { .. } => json!(self.g.look),
+            Change::Amount { .. } => json!(self.g.look_amount),
+            Change::Choice { setting, .. } => json!(row(setting).map(|r| (r.current, &r.own, self.picked(setting)))),
+            Change::Slider { setting, .. } => json!(row(setting).and_then(|r| r.slider.as_ref()).map(|s| &s.value)),
+            Change::Keys { setting, action, .. } => json!(keys_shown(rows, setting, action)),
+            Change::Defaults { .. } => Value::Null,
+        }
+    }
+
+    /// The choice the game really has. A row shows its first one when the game has none of them (a
+    /// size of its own, an option never picked), and picking that one is a change.
+    fn picked(&self, setting: &str) -> Option<Value> {
+        let p = self.p.as_ref()?;
+        let s = p.setting(setting).ok()?;
+        if s.target == "args" {
+            let args = &s.choices.get(*self.g.picks.get(setting)?)?.args;
+            return (!args.is_empty()).then(|| json!(args));
+        }
+        s.choice_in(&p.config_file(&s.target, &self.g.path)?).map(|i| json!(i))
     }
 }
 
@@ -230,29 +256,9 @@ fn keys_shown<'a>(rows: &'a [SetupOption], setting: &str, action: &str) -> Optio
     bindings.actions.iter().find(|a| a.key == action).map(|a| &a.keys)
 }
 
-/// What the row of a change shows.
-fn shown(change: &Change, rows: &[SetupOption], g: &Installed) -> Value {
-    let row = |id: &str| rows.iter().find(|r| r.id == id);
-    match change {
-        Change::Look { .. } => json!(g.look),
-        Change::Amount { .. } => json!(g.look_amount),
-        Change::Choice { setting, .. } => json!(row(setting).map(|r| (r.current, &r.own))),
-        Change::Slider { setting, .. } => json!(row(setting).and_then(number)),
-        Change::Keys { setting, action, .. } => json!(keys_shown(rows, setting, action)),
-        Change::Defaults { .. } => Value::Null,
-    }
-}
-
-/// A slider's value, in millionths. The game can write the same one in another way than the launcher
-/// does: `0.8`, `0.80`, or `0.800000011920929` from a 32-bit number.
-fn number(row: &SetupOption) -> Option<f64> {
-    let value: f64 = row.slider.as_ref()?.value.parse().ok()?;
-    Some((value * 1e6).round())
-}
-
 /// What all the rows show.
 fn values(rows: &[SetupOption]) -> Vec<Value> {
-    rows.iter().map(|r| json!([r.current, r.own, r.applies, number(r), r.bindings])).collect()
+    rows.iter().map(|r| json!([r.current, r.own, r.applies, r.slider.as_ref().map(|s| &s.value), r.bindings])).collect()
 }
 
 /// What a game's settings show with changes that aren't saved. Writes nothing.
@@ -342,6 +348,10 @@ mod tests {
             lib.installed.insert(id.into(), Installed { id: id.into(), name: "Hopper".into(), path: dir.clone(), local: true, ..Default::default() });
             let st = crate::tests::app_in(&dir, lib);
             Fixture { dir, st, id: id.into() }
+        }
+
+        fn write_profile(&self, text: &str) {
+            std::fs::write(self.dir.join("recomplauncher.json"), text).unwrap();
         }
 
         fn text(&self) -> String {
@@ -485,6 +495,49 @@ mod tests {
         std::fs::write(f.dir.join("hopper.ini"), FILE.replace("volume=0.5", "volume=0.800000011920929")).unwrap();
         assert!(f.tried(&[slider("volume", 0.8)]).changes.is_empty());
         assert_eq!(f.tried(&[slider("volume", 0.9)]).changes, [slider("volume", 0.9)]);
+    }
+
+    #[test]
+    fn a_slider_with_text_around_its_number_changes() {
+        let f = Fixture::new("gs-text-around");
+        f.write_profile(&PROFILE.replace("%.2f", "%.1fx"));
+        std::fs::write(f.dir.join("hopper.ini"), FILE.replace("volume=0.5", "volume=0.5x")).unwrap();
+        assert!(f.tried(&[slider("volume", 0.5)]).changes.is_empty());
+        assert_eq!(f.tried(&[slider("volume", 0.6)]).changes, [slider("volume", 0.6)]);
+    }
+
+    #[test]
+    fn a_very_small_step_is_a_change() {
+        let f = Fixture::new("gs-small-step");
+        f.write_profile(&PROFILE.replace(r#""step": 0.1, "format": "%.2f""#, r#""step": 0.0000001, "format": "%.7f""#));
+        assert_eq!(f.tried(&[slider("volume", 0.5000001)]).changes, [slider("volume", 0.5000001)]);
+    }
+
+    #[test]
+    fn the_first_choice_is_a_change_when_the_game_has_none_of_them() {
+        let f = Fixture::new("gs-none-of-them");
+        // Low and High set both keys alike: the row shows Low for this.
+        std::fs::write(f.dir.join("hopper.ini"), FILE.replace("water=0", "water=1")).unwrap();
+        assert_eq!(f.tried(&[choice("preset", 0)]).changes, [choice("preset", 0)]);
+    }
+
+    #[test]
+    fn a_command_line_choice_never_picked_is_a_change_when_it_has_arguments() {
+        let f = Fixture::new("gs-never-picked");
+        f.write_profile(&PROFILE.replace(r#"{ "label": "Play" }"#, r#"{ "label": "Play", "args": ["--intro"] }"#));
+        assert_eq!(f.tried(&[choice("skip", 0)]).changes, [choice("skip", 0)]);
+    }
+
+    #[test]
+    fn a_save_that_fails_leaves_out_what_the_game_needs_too() {
+        let f = Fixture::new("gs-needs");
+        let two = r#""always": { "mode": "1" } }, { "id": "video", "format": "ini", "file": [{ "path": "{install}/video.ini" }] }]"#;
+        let profile = PROFILE.replace(r#""new": { "lang": "en" } }]"#, two).replace(r#""label": "Shadows","#, r#""label": "Shadows", "in": "video","#);
+        f.write_profile(&profile);
+        // A folder has the second file's name.
+        std::fs::create_dir_all(f.dir.join("video.ini")).unwrap();
+        f.save(&[choice("fps", 2), choice("shadows", 1)]).unwrap_err();
+        assert_eq!(f.text(), FILE);
     }
 
     #[test]

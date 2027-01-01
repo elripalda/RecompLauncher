@@ -3,7 +3,8 @@
 //! what a change does before it's saved, a change the game can't take stops before anything is
 //! written, and `write_changes` writes all of them together.
 
-use super::{Bindings, File, Profile, Setting};
+use super::{Bindings, File, Profile, Setting, WineFill};
+use crate::shortcuts::same_file;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -18,9 +19,24 @@ impl Profile {
 
     /// Two of a game's `config` entries can be the same file: both see the change.
     fn keep_unsaved(&mut self, install: &Path, f: File) {
-        let same_file: Vec<bool> = self.config.iter().map(|c| self.open_config(c, install).is_some_and(|o| o.path == f.path)).collect();
-        for (c, _) in self.config.iter_mut().zip(same_file).filter(|(_, same)| *same) {
+        let same: Vec<bool> = self.config.iter().map(|c| self.open_config(c, install).is_some_and(|o| same_file(&o.path, &f.path))).collect();
+        for (c, _) in self.config.iter_mut().zip(same).filter(|(_, same)| *same) {
             c.unsaved = Some(f.clone());
+        }
+    }
+
+    /// What `prepare` writes before a start, as changes: the settings file may not exist before the
+    /// first one, and a save that fails leaves this out too.
+    pub fn change_to_prepared(&mut self, install: &Path, game: Option<&Path>) {
+        let handed = self.handed(game);
+        let through_proton = self.through_proton(install);
+        let _w = WineFill::new(through_proton);
+        for i in 0..self.config.len() {
+            if let Some(mut f) = self.prepared(&self.config[i], install, handed.as_deref(), through_proton) {
+                // For another entry with the same file, it's no longer a new one.
+                f.existed = true;
+                self.keep_unsaved(install, f);
+            }
         }
     }
 
@@ -106,9 +122,12 @@ impl Profile {
 
     /// Every changed settings file, or none of them when one can't be written.
     pub fn write_changes(&self) -> Result<(), String> {
-        let mut files: Vec<&File> = self.config.iter().filter_map(|c| c.unsaved.as_ref()).collect();
-        files.sort_by(|a, b| a.path.cmp(&b.path));
-        files.dedup_by(|a, b| a.path == b.path);
+        let mut files: Vec<&File> = vec![];
+        for f in self.config.iter().filter_map(|c| c.unsaved.as_ref()) {
+            if !files.iter().any(|o| same_file(&o.path, &f.path)) {
+                files.push(f);
+            }
+        }
         File::save_all(&files).map_err(|e| format!("Couldn't save its settings: {e}"))
     }
 }
@@ -154,7 +173,7 @@ impl File {
     }
 
     fn save_all(files: &[&File]) -> std::io::Result<()> {
-        let before: Vec<Option<Vec<u8>>> = files.iter().map(|f| std::fs::read(&f.path).ok()).collect();
+        let before = files.iter().map(|f| f.bytes_now()).collect::<std::io::Result<Vec<_>>>()?;
         let written = files.iter().try_for_each(|f| f.write_beside());
         let saved = written.and_then(|()| files.iter().try_for_each(|f| f.put_in_place()));
         if saved.is_err() {
@@ -163,9 +182,17 @@ impl File {
         saved
     }
 
+    /// None when there's no file yet. One that can't be read couldn't be put back, so that's an error.
+    fn bytes_now(&self) -> std::io::Result<Option<Vec<u8>>> {
+        match std::fs::read(&self.path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            read => read.map(Some),
+        }
+    }
+
     fn put_back(&self, was: Option<Vec<u8>>) {
         let _ = std::fs::remove_file(self.beside());
-        if std::fs::read(&self.path).ok() == was {
+        if self.bytes_now().is_ok_and(|now| now == was) {
             return;
         }
         let _ = match was {
@@ -230,6 +257,29 @@ mod tests {
         assert!(p.write_changes().unwrap_err().starts_with("Couldn't save its settings: "));
         assert_eq!(text(&d, "a.ini"), "lang=en\nvol=3\n");
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2, "nothing half written stays behind");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_already_in_place_goes_back_when_a_later_one_fails() {
+        let (d, p) = game("put-back");
+        let mut f = p.config_file("main", &d).unwrap();
+        f.set("lang", "fr");
+        // The second time there's nothing beside it to put in place.
+        File::save_all(&[&f, &f]).unwrap_err();
+        assert_eq!(text(&d, "a.ini"), "lang=en\nvol=3\n");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn one_file_in_two_letter_cases_is_written_once() {
+        let (d, _) = game("letter-case");
+        let mut p: Profile = serde_json::from_str(&TWO_FILES.replace("b.ini", "A.INI")).unwrap();
+        p.change_choice(&d, "lang", 1).unwrap();
+        p.change_choice(&d, "fps", 1).unwrap();
+        p.write_changes().unwrap();
+        assert_eq!(text(&d, "a.ini"), "lang=fr\nvol=3\nfps=60\n");
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -2250,7 +2250,10 @@ impl Profile {
 
     /// A settings file, with the changes that aren't saved yet.
     pub fn config_file(&self, id: &str, install: &Path) -> Option<File> {
-        let c = self.config.iter().find(|c| c.id == id)?;
+        self.file_now(self.config.iter().find(|c| c.id == id)?, install)
+    }
+
+    fn file_now(&self, c: &Config, install: &Path) -> Option<File> {
         c.unsaved.clone().or_else(|| self.open_config(c, install))
     }
 
@@ -2291,55 +2294,60 @@ impl Profile {
         let through_proton = self.through_proton(install);
         let _w = WineFill::new(through_proton);
         for c in &self.config {
-            // A path put into a TOML or JSON string: forward slashes, so the backslashes aren't escapes.
-            let value = |v: &str| {
-                let f = self.filled(v, install, game, through_proton)?;
-                let is_path = ["{install}", "{data}", "{game}", "{input:", "{documents}", "{appdata}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k));
-                Some(if c.format != "ini" && is_path { f.replace('\\', "/") } else { f })
-            };
-            let Some(mut f) = self.open_config(c, install) else { continue };
-            let mut set = false;
-            // A value for one of the player's games is left out when none of them is played.
-            let set_now = |v: &str| !v.contains(crate::player_games::GAME_ID);
-            for (k, v) in c.ensure.iter().filter(|(_, v)| set_now(v)) {
-                if let (true, Some(v)) = (f.get(k).is_none_or(|x| x.is_empty()), value(v)) {
-                    f.set(k, &v);
-                    set = true;
-                }
+            if let Some(f) = self.prepared(c, install, game, through_proton) {
+                f.save()?;
             }
-            for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
-                // Its file was picked once and isn't any more: the path of then goes too.
-                let Some(v) = value(v) else {
-                    if f.get(k).is_some() {
-                        f.remove(k);
-                        set = true;
-                    }
-                    continue;
-                };
+        }
+        Ok(())
+    }
+
+    /// A settings file with what the game needs in it, or None with nothing to put in it. `game`: the
+    /// file the game is given.
+    fn prepared(&self, c: &Config, install: &Path, game: Option<&Path>, through_proton: bool) -> Option<File> {
+        // A path put into a TOML or JSON string: forward slashes, so the backslashes aren't escapes.
+        let value = |v: &str| {
+            let f = self.filled(v, install, game, through_proton)?;
+            let is_path = ["{install}", "{data}", "{game}", "{input:", "{documents}", "{appdata}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k));
+            Some(if c.format != "ini" && is_path { f.replace('\\', "/") } else { f })
+        };
+        let mut f = self.file_now(c, install)?;
+        let mut set = false;
+        // A value for one of the player's games is left out when none of them is played.
+        let set_now = |v: &str| !v.contains(crate::player_games::GAME_ID);
+        for (k, v) in c.ensure.iter().filter(|(_, v)| set_now(v)) {
+            if let (true, Some(v)) = (f.get(k).is_none_or(|x| x.is_empty()), value(v)) {
                 f.set(k, &v);
                 set = true;
             }
-            // Only an INI file may have a key twice.
-            let new = c.new.iter().filter(|(_, lines)| !f.existed && (c.format == "ini" || lines.0.len() == 1));
-            for (k, lines) in new.collect::<Vec<_>>() {
-                for (i, v) in lines.0.iter().filter(|v| set_now(v)).filter_map(|v| value(v)).enumerate() {
-                    if i == 0 { f.set(k, &v) } else { f.add(k, &v) }
+        }
+        for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
+            // Its file was picked once and isn't any more: the path of then goes too.
+            let Some(v) = value(v) else {
+                if f.get(k).is_some() {
+                    f.remove(k);
                     set = true;
                 }
-            }
-            if let (false, Some(g)) = (c.game_path.is_empty(), game) {
-                f.set(&c.game_path, &path_value(&c.format, g));
+                continue;
+            };
+            f.set(k, &v);
+            set = true;
+        }
+        // Only an INI file may have a key twice.
+        let new = c.new.iter().filter(|(_, lines)| !f.existed && (c.format == "ini" || lines.0.len() == 1));
+        for (k, lines) in new.collect::<Vec<_>>() {
+            for (i, v) in lines.0.iter().filter(|v| set_now(v)).filter_map(|v| value(v)).enumerate() {
+                if i == 0 { f.set(k, &v) } else { f.add(k, &v) }
                 set = true;
             }
-            // With nothing to put in it the file is left as it is. An empty new one would stop a game
-            // that writes its own defaults only when it's missing (PrimeRecomp's primerecomp.ini), and
-            // one the game wrote in a form that isn't read here would lose everything in it.
-            if !set {
-                continue;
-            }
-            f.save()?;
         }
-        Ok(())
+        if let (false, Some(g)) = (c.game_path.is_empty(), game) {
+            f.set(&c.game_path, &path_value(&c.format, g));
+            set = true;
+        }
+        // With nothing to put in it the file is left as it is. An empty new one would stop a game
+        // that writes its own defaults only when it's missing (PrimeRecomp's primerecomp.ini), and
+        // one the game wrote in a form that isn't read here would lose everything in it.
+        set.then_some(f)
     }
 
     /// Fills in the id of the player's game about to be played in the settings files' values.
