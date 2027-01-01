@@ -31,6 +31,8 @@ pub struct Program {
     pub own_downloads: bool,
     /// The launcher offers no way to report a problem with it, or with a game played with it.
     pub no_reports: bool,
+    /// The consoles it plays, by their ids (consoles.rs). Empty: it doesn't say.
+    pub consoles: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -53,6 +55,8 @@ struct Written {
     own_downloads: bool,
     #[serde(default)]
     no_reports: bool,
+    #[serde(default)]
+    consoles: Vec<String>,
     downloads: BTreeMap<String, Download>,
 }
 
@@ -108,6 +112,8 @@ pub(crate) fn program_in(provides: &[Value], permissions: &[String], sites: &[St
         size: download.size,
         own_downloads: written.own_downloads,
         no_reports: written.no_reports,
+        // One this launcher doesn't know can be for a newer one.
+        consoles: written.consoles.into_iter().filter(|id| crate::consoles::console(id).is_some()).collect(),
     }))
 }
 
@@ -179,6 +185,13 @@ mod tests {
         assert!(says(|p| p["no_reports"] = json!(true)));
         assert!(!says(|p| p["no_reports"] = json!(false)));
         assert!(!says(|_| {}));
+    }
+
+    #[test]
+    fn a_console_the_launcher_doesnt_know_is_left_out() {
+        let consoles = |change: fn(&mut Value)| read(&provides(change)).unwrap().unwrap().consoles;
+        assert_eq!(consoles(|p| p["consoles"] = json!(["gc", "hopstation", "wii"])), ["gc", "wii"]);
+        assert!(consoles(|_| {}).is_empty());
     }
 
     #[test]
