@@ -3060,7 +3060,7 @@
         ...(!g.local && !g.playerFile && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
         ...(g.playerFile ? [] : buildAgainItem(id)),
         ...(!g.local && !g.playerFile && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? (heldOf(id) ? tf('{v} is out', { v: heldOf(id) }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
-        ...(g.playerFile ? [] : [{ label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) }]),
+        ...(g.playerFile ? [] : [{ label: t('Other versions'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) }]),
         ...(!g.playerFile && twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
         ...folderItem(id),
         ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: onThis(t('Its play time on this PC starts again from zero'), t('Its play time on this device starts again from zero')), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
@@ -4060,7 +4060,7 @@
   window.tvSetupId = () => (TV.on ? TS.id : null);
   window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run', upd: TS.upd } : null);
 
-  // Older Releases: the desktop's Updates tab as a sheet. Releases with no build for this PC are left
+  // Other versions: the desktop's Updates tab as a sheet. Releases with no build for this PC are left
   // out before the newest few are taken, so the ones there can all be picked. The list can take a while:
   // once the player is on another page, it and its messages stay away.
   async function versionsSheet(id) {

@@ -353,7 +353,7 @@ test('an added game\'s page has no Updates tab, though its program has releases'
 
 test('Manage and Big Picture\'s Options leave the releases to the program', () => {
   assert.match(fn('manageTab'), /inst\.added_by \|\| inst\.playerFile \? '' : card\(t\('Updates'\)/);
-  assert.ok(labels('plain').includes('Older releases') && !labels('emu--one').includes('Older releases'));
+  assert.ok(labels('plain').includes('Other versions') && !labels('emu--one').includes('Other versions'));
 });
 
 // Big Picture's own list over the page's code. `at`: the row that has the focus.

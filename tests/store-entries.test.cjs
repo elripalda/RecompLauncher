@@ -66,7 +66,7 @@ for (const id of PAGES) {
 
   test(`${id}: its Options in Big Picture once it's installed`, () => {
     const labels = tvOptions(library, id);
-    has(labels, ['Change Art', 'Hide from Catalog', 'Saves', 'Update automatically', 'Pause Updates', 'Older releases', 'Uninstall']);
+    has(labels, ['Change Art', 'Hide from Catalog', 'Saves', 'Update automatically', 'Pause Updates', 'Other versions', 'Uninstall']);
     hasNot(labels, ['Pick Its File Again', 'Remove from Library']);
   });
 }
