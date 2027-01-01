@@ -14,6 +14,9 @@ use std::path::{Path, PathBuf};
 
 use crate::nup;
 
+#[path = "profile_changes.rs"]
+mod changes;
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Profile {
     /// Named disc/DLC inputs and explicit key dependencies. See docs/SETUP-INPUTS.md.
@@ -638,6 +641,9 @@ pub struct Config {
     /// Set when the file is new.
     #[serde(default)]
     pub new: BTreeMap<String, Lines>,
+    /// The file with changes that aren't saved yet (profile_changes.rs), never read from a manifest.
+    #[serde(skip)]
+    unsaved: Option<File>,
 }
 
 /// What `new` sets a key to: one value, or a list for an INI key the game reads more than once,
@@ -1944,6 +1950,7 @@ pub fn place(list: &[Place], install: &Path, user: Option<&Path>) -> Option<Path
 // ---------- settings files ----------
 
 /// A settings file, edited line by line so its comments and order stay as they are.
+#[derive(Debug, Clone)]
 pub struct File {
     path: PathBuf,
     format: String,
@@ -2112,18 +2119,16 @@ impl File {
         }
     }
 
-    pub fn save(&self) -> std::io::Result<()> {
-        if let Some(d) = self.path.parent() {
-            std::fs::create_dir_all(d)?;
+    fn text(&self) -> String {
+        if self.format == "json" {
+            return serde_json::to_string_pretty(&self.json).unwrap_or_default() + "\n";
         }
-        let text = if self.format == "json" {
-            serde_json::to_string_pretty(&self.json).unwrap_or_default() + "\n"
-        } else {
-            self.lines.iter().map(|l| format!("{l}\n")).collect()
-        };
-        let tmp = self.path.with_extension("rltmp");
-        std::fs::write(&tmp, text)?;
-        std::fs::rename(&tmp, &self.path)
+        self.lines.iter().map(|l| format!("{l}\n")).collect()
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        self.write_beside()?;
+        self.put_in_place()
     }
 }
 
@@ -2243,8 +2248,13 @@ impl Profile {
         self.start.is_some() && (self.game.is_some() || copy_input)
     }
 
+    /// A settings file, with the changes that aren't saved yet.
     pub fn config_file(&self, id: &str, install: &Path) -> Option<File> {
-        self.open_config(self.config.iter().find(|c| c.id == id)?, install)
+        self.file_now(self.config.iter().find(|c| c.id == id)?, install)
+    }
+
+    fn file_now(&self, c: &Config, install: &Path) -> Option<File> {
+        c.unsaved.clone().or_else(|| self.open_config(c, install))
     }
 
     /// A settings file as it is, also when the game wrote it under another name (near_config).
@@ -2284,55 +2294,60 @@ impl Profile {
         let through_proton = self.through_proton(install);
         let _w = WineFill::new(through_proton);
         for c in &self.config {
-            // A path put into a TOML or JSON string: forward slashes, so the backslashes aren't escapes.
-            let value = |v: &str| {
-                let f = self.filled(v, install, game, through_proton)?;
-                let is_path = ["{install}", "{data}", "{game}", "{input:", "{documents}", "{appdata}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k));
-                Some(if c.format != "ini" && is_path { f.replace('\\', "/") } else { f })
-            };
-            let Some(mut f) = self.open_config(c, install) else { continue };
-            let mut set = false;
-            // A value for one of the player's games is left out when none of them is played.
-            let set_now = |v: &str| !v.contains(crate::player_games::GAME_ID);
-            for (k, v) in c.ensure.iter().filter(|(_, v)| set_now(v)) {
-                if let (true, Some(v)) = (f.get(k).is_none_or(|x| x.is_empty()), value(v)) {
-                    f.set(k, &v);
-                    set = true;
-                }
+            if let Some(f) = self.prepared(c, install, game, through_proton) {
+                f.save()?;
             }
-            for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
-                // Its file was picked once and isn't any more: the path of then goes too.
-                let Some(v) = value(v) else {
-                    if f.get(k).is_some() {
-                        f.remove(k);
-                        set = true;
-                    }
-                    continue;
-                };
+        }
+        Ok(())
+    }
+
+    /// A settings file with what the game needs in it, or None with nothing to put in it. `game`: the
+    /// file the game is given.
+    fn prepared(&self, c: &Config, install: &Path, game: Option<&Path>, through_proton: bool) -> Option<File> {
+        // A path put into a TOML or JSON string: forward slashes, so the backslashes aren't escapes.
+        let value = |v: &str| {
+            let f = self.filled(v, install, game, through_proton)?;
+            let is_path = ["{install}", "{data}", "{game}", "{input:", "{documents}", "{appdata}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k));
+            Some(if c.format != "ini" && is_path { f.replace('\\', "/") } else { f })
+        };
+        let mut f = self.file_now(c, install)?;
+        let mut set = false;
+        // A value for one of the player's games is left out when none of them is played.
+        let set_now = |v: &str| !v.contains(crate::player_games::GAME_ID);
+        for (k, v) in c.ensure.iter().filter(|(_, v)| set_now(v)) {
+            if let (true, Some(v)) = (f.get(k).is_none_or(|x| x.is_empty()), value(v)) {
                 f.set(k, &v);
                 set = true;
             }
-            // Only an INI file may have a key twice.
-            let new = c.new.iter().filter(|(_, lines)| !f.existed && (c.format == "ini" || lines.0.len() == 1));
-            for (k, lines) in new.collect::<Vec<_>>() {
-                for (i, v) in lines.0.iter().filter(|v| set_now(v)).filter_map(|v| value(v)).enumerate() {
-                    if i == 0 { f.set(k, &v) } else { f.add(k, &v) }
+        }
+        for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
+            // Its file was picked once and isn't any more: the path of then goes too.
+            let Some(v) = value(v) else {
+                if f.get(k).is_some() {
+                    f.remove(k);
                     set = true;
                 }
-            }
-            if let (false, Some(g)) = (c.game_path.is_empty(), game) {
-                f.set(&c.game_path, &path_value(&c.format, g));
+                continue;
+            };
+            f.set(k, &v);
+            set = true;
+        }
+        // Only an INI file may have a key twice.
+        let new = c.new.iter().filter(|(_, lines)| !f.existed && (c.format == "ini" || lines.0.len() == 1));
+        for (k, lines) in new.collect::<Vec<_>>() {
+            for (i, v) in lines.0.iter().filter(|v| set_now(v)).filter_map(|v| value(v)).enumerate() {
+                if i == 0 { f.set(k, &v) } else { f.add(k, &v) }
                 set = true;
             }
-            // With nothing to put in it the file is left as it is. An empty new one would stop a game
-            // that writes its own defaults only when it's missing (PrimeRecomp's primerecomp.ini), and
-            // one the game wrote in a form that isn't read here would lose everything in it.
-            if !set {
-                continue;
-            }
-            f.save()?;
         }
-        Ok(())
+        if let (false, Some(g)) = (c.game_path.is_empty(), game) {
+            f.set(&c.game_path, &path_value(&c.format, g));
+            set = true;
+        }
+        // With nothing to put in it the file is left as it is. An empty new one would stop a game
+        // that writes its own defaults only when it's missing (PrimeRecomp's primerecomp.ini), and
+        // one the game wrote in a form that isn't read here would lose everything in it.
+        set.then_some(f)
     }
 
     /// Fills in the id of the player's game about to be played in the settings files' values.
@@ -2606,32 +2621,6 @@ impl Profile {
         Some(written.map(|v| sl.shown(&v)).unwrap_or_else(|| sl.text(sl.min)))
     }
 
-    /// The player moved a slider: the number, on a step and written its way, goes into its file in
-    /// the file's own style (quoted when the value there is). On the command line the caller keeps
-    /// it. Gives back what was written.
-    pub fn set_slider(&self, install: &Path, id: &str, value: f64) -> Result<String, String> {
-        let st = self.settings.iter().find(|s| s.id == id).ok_or("That isn't one of its settings.")?;
-        let sl = st.slider.as_ref().ok_or("That setting isn't a slider.")?;
-        if !value.is_finite() {
-            return Err("That isn't a number.".into());
-        }
-        let text = sl.text(sl.snap(value));
-        if st.target == "args" {
-            return Ok(text);
-        }
-        let key = if sl.key.is_empty() { st.id.as_str() } else { sl.key.as_str() };
-        let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        let now = f.get(key).map(|v| v.trim().to_string()).unwrap_or_default();
-        let q = now.chars().next().filter(|c| (*c == '"' || *c == '\'') && now.len() >= 2 && now.ends_with(*c));
-        let out = match q {
-            Some(q) => format!("{q}{text}{q}"),
-            None => text.clone(),
-        };
-        f.set(key, &out);
-        f.save().map_err(|e| format!("Couldn't save its settings: {e}"))?;
-        Ok(text)
-    }
-
     /// A bindings setting's actions now: each one's keys as its file has them (or the game's
     /// defaults), in order.
     pub fn bindings_now(&self, st: &Setting, install: &Path) -> Vec<Vec<String>> {
@@ -2644,72 +2633,6 @@ impl Profile {
     pub fn bindings_changed(&self, st: &Setting, install: &Path) -> bool {
         let Some(b) = st.bindings.as_ref() else { return false };
         b.actions.iter().zip(self.bindings_now(st, install)).any(|(a, now)| st.defaults.get(&a.key).map(|d| b.split(d) != now).unwrap_or(false))
-    }
-
-    /// A value written the way its file writes them: quoted in JSON and TOML, and in an INI file
-    /// when the value there was.
-    fn bind_text(f: &File, key: &str, text: &str) -> String {
-        match f.format.as_str() {
-            "json" => Value::String(text.to_string()).to_string(),
-            _ => {
-                let now = f.get(key).map(|v| v.trim().to_string()).unwrap_or_default();
-                let q = now.chars().next().filter(|c| (*c == '"' || *c == '\'') && now.len() >= 2 && now.ends_with(*c)).or(if f.format == "toml" { Some('"') } else { None });
-                match q {
-                    Some(q) => format!("{q}{}{q}", text.replace(q, "")),
-                    None => text.to_string(),
-                }
-            }
-        }
-    }
-
-    /// The player set an action's keys. Keys it already had stay as written; new ones get the
-    /// name the file uses for them. Nothing is written when nothing changed. Gives back the keys
-    /// as written.
-    pub fn set_binding(&self, install: &Path, id: &str, action: &str, keys: &[String]) -> Result<Vec<String>, String> {
-        let st = self.settings.iter().find(|s| s.id == id).ok_or("That isn't one of its settings.")?;
-        let b = st.bindings.as_ref().ok_or("That setting isn't a list of keys.")?;
-        let act = b.actions.iter().find(|a| a.key == action).ok_or("That isn't one of its actions.")?;
-        let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        let now = f.get(&act.key).or_else(|| st.defaults.get(&act.key).cloned()).map(|v| b.split(&v)).unwrap_or_default();
-        // Every name this setting uses already, in the file and in the game's defaults.
-        let present: Vec<String> = b.actions.iter().flat_map(|a| f.get(&a.key).into_iter().chain(st.defaults.get(&a.key).cloned())).flat_map(|v| b.split(&v)).collect();
-        let mut out: Vec<String> = vec![];
-        for k in keys.iter().map(|k| k.trim()).filter(|k| !k.is_empty() && !k.contains(b.sep())) {
-            let name = if present.iter().any(|p| p == k) { k.to_string() } else { b.file_name(k, &present) };
-            if !out.iter().any(|o| o.eq_ignore_ascii_case(&name)) {
-                out.push(name);
-            }
-            if out.len() >= b.max() {
-                break;
-            }
-        }
-        if out == now {
-            return Ok(out);
-        }
-        let text = Self::bind_text(&f, &act.key, &out.join(b.sep()));
-        f.set(&act.key, &text);
-        f.save().map_err(|e| format!("Couldn't save its settings: {e}"))?;
-        Ok(out)
-    }
-
-    /// Reset to Default: every action back on the game's own keys, where the file has others.
-    pub fn reset_bindings(&self, install: &Path, id: &str) -> Result<(), String> {
-        let st = self.settings.iter().find(|s| s.id == id).ok_or("That isn't one of its settings.")?;
-        let b = st.bindings.as_ref().ok_or("That setting isn't a list of keys.")?;
-        let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        let mut changed = false;
-        for a in &b.actions {
-            let (Some(d), Some(now)) = (st.defaults.get(&a.key), f.get(&a.key)) else { continue };
-            if b.split(d) != b.split(&now) {
-                let text = Self::bind_text(&f, &a.key, &b.split(d).join(b.sep()));
-                f.set(&a.key, &text);
-                changed = true;
-            }
-        }
-        if changed {
-            f.save().map_err(|e| format!("Couldn't save its settings: {e}"))?;
-        }
-        Ok(())
     }
 
     /// A value the game wrote itself (in its own menu) that isn't one of a setting's choices: as
@@ -2823,16 +2746,9 @@ impl Profile {
 
     /// Put a setting on one of its choices (a settings file's settings; "args" ones are kept by the caller).
     pub fn pick(&self, install: &Path, id: &str, choice: usize) -> Result<(), String> {
-        let st = self.settings.iter().find(|s| s.id == id).ok_or("That isn't one of its settings.")?;
-        let c = st.choices.get(choice).ok_or("That isn't one of its choices.")?;
-        if st.target == "args" {
-            return Ok(());
-        }
-        let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        for (k, v) in &c.set {
-            f.set(k, v);
-        }
-        f.save().map_err(|e| format!("Couldn't save its settings: {e}"))
+        let mut p = self.clone();
+        p.change_choice(install, id, choice)?;
+        p.write_changes()
     }
 
     pub fn folder(&self, name: &str, install: &Path) -> Option<PathBuf> {
@@ -5278,9 +5194,19 @@ mod tests {
         // A command-line slider: nothing until the player moves it, then its number in {value}.
         let mut p = p;
         assert!(p.setting_args(Path::new("/x"), Path::new("/x/game"), &BTreeMap::new()).is_empty());
-        assert_eq!(p.set_slider(Path::new("/x"), "fov", 93.0).unwrap(), "95");
-        p.slider_vals.insert("fov".into(), "95".into());
+        p.change_slider(Path::new("/x"), "fov", 93.0).unwrap();
         assert_eq!(p.setting_args(Path::new("/x"), Path::new("/x/game"), &BTreeMap::new()), vec!["--fov", "95"]);
+    }
+
+    fn saved(p: &Profile, change: impl FnOnce(&mut Profile) -> Result<(), String>) {
+        let mut p = p.clone();
+        change(&mut p).unwrap();
+        p.write_changes().unwrap();
+    }
+
+    fn keys_saved(p: &Profile, d: &Path, action: &str, keys: &[&str]) {
+        let keys: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
+        saved(p, |p| p.change_keys(d, "keys", action, &keys, None));
     }
 
     #[test]
@@ -5297,12 +5223,12 @@ mod tests {
         let _ = p.kept(&d);
         assert_eq!(std::fs::read_to_string(&f).unwrap(), text);
         // Moved: on a step, written with its format, the rest of the file as it was.
-        assert_eq!(p.set_slider(&d, "sens", 2.4987).unwrap(), "2.50");
+        saved(&p, |p| p.change_slider(&d, "sens", 2.4987));
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "[Input]\nmouse_sensitivity = 2.50\ninvert = false\n");
         assert_eq!(p.slider_now(&p.settings[0], &d).as_deref(), Some("2.50"));
         // A quoted value stays quoted; past the end goes to the end.
         std::fs::write(&f, "[Input]\nmouse_sensitivity = \"1.0\"\n").unwrap();
-        assert_eq!(p.set_slider(&d, "sens", 9.0).unwrap(), "5.00");
+        saved(&p, |p| p.change_slider(&d, "sens", 9.0));
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "[Input]\nmouse_sensitivity = \"5.00\"\n");
         // Not in the file yet: the game's default shows.
         std::fs::write(&f, "[Input]\ninvert = false\n").unwrap();
@@ -5436,19 +5362,22 @@ mod tests {
         assert!(!p.bindings_changed(st, &d));
         // Reading writes nothing, and the same keys set again write nothing either.
         let _ = p.current(&d, &BTreeMap::new());
-        assert_eq!(p.set_binding(&d, "keys", "key.options", &["Escape".into(), "Return".into()]).unwrap(), vec!["Escape", "Return"]);
+        keys_saved(&p, &d, "key.options", &["Escape", "Return"]);
         assert_eq!(std::fs::read_to_string(&f).unwrap(), text);
         // Mouse 4 in place of Return: only that line changes.
-        p.set_binding(&d, "keys", "key.options", &["Escape".into(), "Mouse 4".into()]).unwrap();
+        keys_saved(&p, &d, "key.options", &["Escape", "Mouse 4"]);
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "[Keys]\nkey.cross=Space\nkey.l2=Mouse Right\nkey.options=Escape|Mouse 4\nkey.ls_up=W\n");
         assert!(p.bindings_changed(&p.settings[0], &d));
         // One cleared: the rest is written.
-        p.set_binding(&d, "keys", "key.options", &["Mouse 4".into()]).unwrap();
+        keys_saved(&p, &d, "key.options", &["Mouse 4"]);
         assert!(std::fs::read_to_string(&f).unwrap().contains("key.options=Mouse 4\n"));
         // No more than "max" keys.
-        assert_eq!(p.set_binding(&d, "keys", "key.cross", &["Space".into(), "E".into(), "F".into()]).unwrap(), vec!["Space", "E"]);
+        keys_saved(&p, &d, "key.cross", &["Space", "E", "F"]);
+        assert_eq!(p.bindings_now(st, &d)[0], vec!["Space", "E"]);
         // Reset to Default: back to the game's own keys.
-        p.reset_bindings(&d, "keys").unwrap();
+        for (action, keys) in p.keys_to_reset(&d, "keys").unwrap() {
+            saved(&p, |p| p.change_keys(&d, "keys", &action, &keys, None));
+        }
         assert_eq!(std::fs::read_to_string(&f).unwrap(), text);
         // An update keeps them.
         assert!(p.kept(&d).iter().any(|(_, k, v)| k == "key.options" && v == "Escape|Return"));
@@ -5479,13 +5408,13 @@ mod tests {
         let f = d.join("input.toml");
         std::fs::write(&f, "[keys]\ncross = \"Space\"\n").unwrap();
         let p: Profile = serde_json::from_str(&KEYS.replace("\"ini\"", "\"toml\"").replace("input.ini", "input.toml").replace("\"key.cross\"}", "\"keys/cross\"}")).unwrap();
-        p.set_binding(&d, "keys", "keys/cross", &["Space".into(), "Return".into()]).unwrap();
+        keys_saved(&p, &d, "keys/cross", &["Space", "Return"]);
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "[keys]\ncross = \"Space|Return\"\n");
         let j = d.join("input.json");
         std::fs::write(&j, "{\"keys\": {\"cross\": \"1\"}}").unwrap();
         let p: Profile = serde_json::from_str(&KEYS.replace("\"ini\"", "\"json\"").replace("input.ini", "input.json").replace("\"key.cross\"}", "\"keys/cross\"}")).unwrap();
         assert_eq!(p.bindings_now(&p.settings[0], &d)[0], vec!["1"]);
-        p.set_binding(&d, "keys", "keys/cross", &["1".into(), "2".into()]).unwrap();
+        keys_saved(&p, &d, "keys/cross", &["1", "2"]);
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&j).unwrap()).unwrap();
         assert_eq!(v["keys"]["cross"], "1|2");
         let _ = std::fs::remove_dir_all(&d);

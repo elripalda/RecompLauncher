@@ -9,7 +9,8 @@ const start = app.indexOf('// ---------- a controller on the desktop view ------
 const end = app.indexOf('// The window has no system title bar', start);
 assert.ok(start >= 0 && end > start);
 
-function desktop(focused = false) {
+// bar: the buttons of the Save bar.
+function desktop(focused = false, bar = []) {
   const classes = () => {
     const values = new Set();
     return { add: x => values.add(x), remove: x => values.delete(x), contains: x => values.has(x) };
@@ -33,7 +34,7 @@ function desktop(focused = false) {
   const ctx = vm.createContext({
     window, document, SU: {}, S: { back: [], view: 'home' },
     $: selector => selector === '#app' ? root : selector === '#main' ? main : null,
-    $$: () => [], MutationObserver: class { observe() {} },
+    $$: selector => selector.startsWith('#setbar') ? bar : [], MutationObserver: class { observe() {} },
     getComputedStyle: () => ({ visibility: 'visible' }), performance: { now: () => 1000 },
     calm: () => true, setTimeout: () => {}, requestAnimationFrame: () => {},
     MouseEvent: class { constructor(type) { this.type = type; } },
@@ -123,4 +124,67 @@ test('directional input lets X open the highlighted game\'s menu', () => {
   d.window.deskPad('down');
   d.window.deskPad('x');
   assert.deepEqual(menus, ['contextmenu']);
+});
+
+// A button of the Save bar, under the page's one.
+function barButton(act, left) {
+  const values = new Set();
+  const b = {
+    id: '', tagName: 'BUTTON', dataset: { act }, isConnected: true, lit: () => values.has('pad-focus'),
+    classList: { add: x => values.add(x), remove: x => values.delete(x) },
+    getAttribute: () => null, closest: selector => selector === '#setbar' ? b : null, contains: el => el === b, matches: () => false,
+    pressed: 0, click: () => { b.pressed++; },
+    getBoundingClientRect: () => ({ left, top: 450, right: left + 80, bottom: 490, width: 80, height: 40 }), focus() {},
+  };
+  return b;
+}
+function withSaveBar() {
+  const discard = barButton('set-discard', 0), save = barButton('set-save', 100);
+  const d = desktop(false, [discard, save]);
+  d.window.deskPad('down');
+  d.window.deskPad('down');
+  return Object.assign(d, { discard, save });
+}
+
+test('Down from the last row of a page reaches Save', () => {
+  assert.ok(withSaveBar().save.lit());
+});
+
+test('Left on the Save bar goes from Save to Discard', () => {
+  const d = withSaveBar();
+  d.window.deskPad('left');
+  assert.ok(d.discard.lit());
+});
+
+test('Y presses Save from any row', () => {
+  const d = withSaveBar();
+  d.window.deskPad('up');
+  d.window.deskPad('y');
+  assert.equal(d.save.pressed, 1);
+});
+
+test('Up on the Save bar goes back to the row', () => {
+  const d = withSaveBar();
+  d.window.deskPad('up');
+  assert.ok(d.button.classList.contains('pad-focus'));
+});
+
+// A button as the page has it: its attributes, and its classes in one of them.
+function pageButton(attributes) {
+  const held = new Map(Object.entries(attributes));
+  const classes = () => (held.get('class') || '').split(' ').filter(Boolean);
+  return {
+    nodeType: 1, tagName: 'BUTTON', childNodes: [],
+    get attributes() { return [...held].map(([name, value]) => ({ name, value })); },
+    hasAttribute: name => held.has(name), getAttribute: name => held.get(name) ?? null,
+    setAttribute: (name, value) => held.set(name, value), removeAttribute: name => held.delete(name),
+    classList: { contains: c => classes().includes(c), add: c => held.set('class', [...classes(), c].join(' ')) },
+  };
+}
+
+test('a redraw keeps the highlight on a button without a class of its own', () => {
+  const morphNode = vm.runInNewContext(`${app.match(/^function morphNode\([^]*?^}/m)[0]}\nmorphNode`, { morphKids() {} });
+  const button = pageButton({ 'aria-checked': 'true', class: 'pad-focus' });
+  morphNode(button, pageButton({ 'aria-checked': 'true' }));
+  assert.ok(button.classList.contains('pad-focus'));
 });

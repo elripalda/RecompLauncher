@@ -15,6 +15,7 @@ const CLOSING_SAID = {
   mods: N_('A mod for {name} is being installed or removed. If you close now, you have to do it again.'),
   save: N_('A save for {name} is being put in place. If you close now, some of its files may be missing.'),
   convert: N_('{name} is being converted. If you close now, it has to start again.'),
+  settings: N_('The settings you changed for {name} aren\'t saved. If you close now, the changes are lost.'),
 };
 // The ones that say how far they are, once that's known.
 const CLOSING_SAID_PCT = {
@@ -53,9 +54,13 @@ function askAboutWork(mark, title, work, buttons) {
   return ask(title, text, buttons, false, head);
 }
 
+const settingsWait = (work) => work.some((w) => w.kind === 'settings');
+
 function askClosing({ work, tray }) {
-  const buttons = [{ label: t('Close Anyway'), icon: 'close', v: 'close', last: true }, { label: t('Cancel'), icon: 'chevL', v: null, focus: !tray }];
-  if (tray) buttons.unshift({ label: t('Keep Running in the Tray'), icon: 'check', v: 'tray', main: true, focus: true });
+  const save = settingsWait(work);
+  const buttons = [{ label: t('Close Anyway'), icon: 'close', v: 'close', last: true }, { label: t('Cancel'), icon: 'chevL', v: null, focus: !tray && !save }];
+  if (tray) buttons.unshift({ label: t('Keep Running in the Tray'), icon: 'check', v: 'tray', main: !save, focus: !save });
+  if (save) buttons.unshift({ label: t('Save and Close'), icon: 'check', v: 'save', main: true, focus: true });
   return askAboutWork('closing-q', t('Close RecompLauncher?'), work, buttons);
 }
 
@@ -67,9 +72,13 @@ async function updateAsking(cmd, asking) {
   if (said !== 'asks') return said;
   asking(true);
   const work = await invoke('closing_work');
-  const buttons = [{ label: t('Update Anyway'), icon: 'down', v: true, last: true }, { label: t('Cancel'), icon: 'chevL', v: false, focus: true }];
-  const yes = !work.length || await askAboutWork('updating-q', t('Close RecompLauncher to Update?'), work, buttons);
-  if (!yes) return 'cancelled';
+  const save = settingsWait(work);
+  const buttons = [{ label: t('Update Anyway'), icon: 'down', v: 'update', last: true }, { label: t('Cancel'), icon: 'chevL', v: null, focus: !save }];
+  if (save) buttons.unshift({ label: t('Save and Update'), icon: 'check', v: 'save', main: true, focus: true });
+  const answer = work.length ? await askAboutWork('updating-q', t('Close RecompLauncher to Update?'), work, buttons) : 'update';
+  if (!answer) return 'cancelled';
+  // Settings that couldn't be saved: why is on screen, and nothing closes.
+  if (answer === 'save' && !(await saveAllGameSettings())) return 'cancelled';
   asking(false);
   return invoke(cmd, { anyway: true });
 }
@@ -78,6 +87,7 @@ async function answerClosing(question) {
   const answer = await askClosing(question);
   if (answer === 'tray') await invoke('closing_tray');
   if (answer === 'close') await invoke('closing_close');
+  if (answer === 'save' && (await saveAllGameSettings())) await invoke('closing_close');
 }
 
 T.event.listen('closing', ({ payload }) => {

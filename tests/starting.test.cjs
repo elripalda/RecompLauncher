@@ -47,7 +47,7 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     modal: (html, onClick) => { seen.windows.push((x) => onClick({ dataset: { x } }, stub)); },
     // A window that stays open: the player hasn't pressed OK yet.
     failedWindow: (title, said) => { seen.failed.push(said); return new Promise(() => {}); },
-    askNewOpts: async () => false, updateBuildDue: () => false, forgetSetup: stub, loadSetup: async () => null, askProgram: stub,
+    askNewOpts: async () => false, updateBuildDue: () => false, saveEveryChange: async () => true, forgetSetup: stub, loadSetup: async () => null, askProgram: stub,
     parentId: (id) => id, updateOf: () => '', subOf: () => '', byId: (id) => ({ id, name: id }), libAppOf: (id) => ({ id, name: id }),
     COPY_LACKS: '', BUILD_GONE: '', SETUP_CHANGED: '', BUILD_CUT: '', NO_PYTHON: '',
     canSetUpAgain: () => false, isPackPage: () => false, isServer: () => false, easyNotReady: () => false, otherInstalled: () => [],
@@ -228,6 +228,7 @@ test('another game is running: Play while it asks, the word once the player says
   l.seen.windows[0]('yes');
   l.waited();
   assert.equal(l.says(), 'Starting…');
+  await settle();
   start.fail('no luck');
   await settle();
   assert.equal(l.says(), 'Play');

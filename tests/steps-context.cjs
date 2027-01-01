@@ -9,7 +9,9 @@ function setupReads() {
   const app = read('app.js').replace(/\r\n/g, '\n');
   const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
   const line = app.match(/^const SETUP_READS = .*$/m)[0];
-  return [line, ...['loadSetup', 'forgetSetup', 'readSetup', 'hasItsFiles', 'addedPrepOpts'].map(fn)].join('\n');
+  // Nothing waits for Save here: settings-draft.js has its own tests.
+  const noDraft = 'const draftOf = () => null;';
+  return [line, noDraft, ...['loadSetup', 'forgetSetup', 'readSetup', 'hasItsFiles', 'addedPrepOpts'].map(fn)].join('\n');
 }
 
 function stepsContext(owned = {}, extra = {}) {

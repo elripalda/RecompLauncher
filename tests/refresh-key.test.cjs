@@ -31,7 +31,7 @@ function launcher({ open = '', boxes = [], os = 'windows', state = {} } = {}) {
   const c = {
     S: { os, started: true, view: 'library', arg: null, library: {}, setup: {}, mods: {}, looks: {}, shots: {}, reports: {}, info: {}, modList: {}, gb: {}, allSt: {}, rels: {}, saves: {}, ...state },
     Date: { now: () => clock.now },
-    BIND: null, FB: { el: null }, COUNTS: { at: 5 }, SETUP_READ_NO: {},
+    BIND: null, FB: { el: null }, COUNTS: { at: 5 }, SETUP_READ_NO: {}, DRAFTS: new Map(),
     settingsSaving: Promise.resolve(),
     window: {},
     location: { reload: () => calls.push('reload') },
@@ -352,10 +352,10 @@ test('the Looks tab of the game on screen is read again on every press', async (
 function quietRead(name, kept) {
   const answer = {};
   const c = vm.createContext({
-    S: { view: 'library', arg: null, ...kept }, window: {}, refreshGame() {},
+    S: { view: 'library', arg: null, library: {}, ...kept }, window: {}, refreshGame() {}, parentId: (id) => id,
     invoke: () => new Promise((ok, no) => { answer.give = ok; answer.fail = no; }),
   });
-  vm.runInContext(fn(name), c);
+  vm.runInContext(`${read('settings-draft.js')}\n${fn(name)}`, c);
   return { c, answer };
 }
 
@@ -369,9 +369,9 @@ test('Looks keeps its answer on screen until the new one is in', async () => {
 });
 
 test('a shader picked while Looks is read again stays picked', async () => {
-  const { c, answer } = quietRead('rereadLooks', { looks: { g: { ok: true, look: 'old', amount: 50 } } });
+  const { c, answer } = quietRead('rereadLooks', { setup: {}, looks: { g: { ok: true, look: 'old', amount: 50 } } });
+  c.changeSetting('g', { kind: 'look', look: 'new' });
   const done = c.rereadLooks('g');
-  c.S.looks.g.look = 'new';
   answer.give({ ok: true, look: 'old', amount: 50 });
   await done;
   assert.equal(c.S.looks.g.look, 'new');
@@ -463,7 +463,7 @@ test('the open game\'s achievements and boards are asked for again, the others w
 // refreshState with the core's answer held back, to change things while it's on its way.
 function stateRead() {
   const answers = [];
-  const names = ['setClock', 'applyEasySkip', 'libraryUnsaved', 'gameSetKey', 'loadGameSets', 'expandLib', 'renewSupport'];
+  const names = ['dropUninstalled', 'setClock', 'applyEasySkip', 'libraryUnsaved', 'gameSetKey', 'loadGameSets', 'expandLib', 'renewSupport'];
   const c = vm.createContext({
     S: { settings: { theme: 'old' }, settingsMissing: false, library: {}, jobs: {} }, ENDED: {},
     document: { body: { classList: { toggle() {} } } },
