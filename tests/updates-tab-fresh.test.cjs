@@ -118,7 +118,7 @@ function updateCheck() {
   const c = vm.createContext({
     S: { library: {}, settings: {}, updates: {}, running: new Set(), jobs: {}, uninstalling: new Set(), view: 'downloads' },
     invoke: async () => ({ updates: {}, needs_files: [] }), window: {}, document: { body: { classList: { contains: () => false } } },
-    stillChecked: () => true, holdUpdates: () => {}, renderSide: () => {}, checkModUpdates: () => {}, render: () => {}, fail: () => {}, toast: () => {},
+    redUpdates: async () => new Set(), stillChecked: () => true, holdUpdates: () => {}, renderSide: () => {}, checkModUpdates: () => {}, render: () => {}, fail: () => {}, toast: () => {},
     loadCatalog: async (force) => { read.push(force); }, anotherList: () => false, loadEasy: async () => {},
   });
   vm.runInContext(`let updateCheckRevision = 0;\n${fn('checkUpdates')}`, c);

@@ -22,7 +22,7 @@ function checking(automatic = true) {
     S, updateCheckRevision: 0, invoke: () => pending, window: {},
     document: { body: { classList: { contains: () => false } } },
     holdUpdates() {}, renderSide() {}, checkModUpdates() {}, render() {}, toast() {}, async loadCatalog() {}, anotherList: () => false, async loadEasy() {},
-    updatingLine: () => '', readyLine: () => '', badVersion: () => false,
+    updatingLine: () => '', readyLine: () => '', redUpdates: async () => new Set(), badVersion: () => false,
     byId: (id) => ({ id }), parentId: (id) => id, autoUpdates: () => automatic,
     updateGame: (id) => { starts.push(id); }, fail: (error) => { throw error; },
   });
