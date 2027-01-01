@@ -2203,7 +2203,7 @@ impl SavePlaces {
 fn save_places(st: &App, g: &Installed) -> SavePlaces {
     let games = games_of(st, &g.id, g);
     let mut own: Vec<(String, Vec<saves::Spot>)> = vec![];
-    for game in games.iter().filter(|x| !x.saves.is_empty()) {
+    for game in games.iter().filter(|x| x.has_own_saves()) {
         let id = games::full(&g.id, &game.id);
         let spots = cloud::spots_of(st, &id, g);
         own.push((id, spots));
@@ -10610,7 +10610,7 @@ fn any_save_may_change(all: &[games::Game], game: &games::Game, own_road: bool) 
 /// the pack, so it's every game's: copies are made only of saves that changed, so the games not
 /// played get nothing new. No `game`: the release started by itself.
 fn session_saves(recomp: &str, all: &[games::Game], game: Option<&games::Game>, menu: bool) -> Vec<String> {
-    let save_id = |x: &games::Game| if x.saves.is_empty() { recomp.to_string() } else { games::full(recomp, &x.id) };
+    let save_id = |x: &games::Game| if x.has_own_saves() { games::full(recomp, &x.id) } else { recomp.to_string() };
     let started = game.map_or_else(|| recomp.to_string(), save_id);
     if !menu {
         return vec![started];
@@ -19899,6 +19899,35 @@ mod tests {
         uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
         assert!(!g.path.exists());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The ids of a pack's games with save places of their own, and whether any shares the release's.
+    fn pack_save_places(name: &str, games: serde_json::Value) -> (Vec<String>, bool) {
+        let (d, st, g) = game_that_saves_in(name, "{install}/saves");
+        let file = json!({ "format": 1, "saves": ["{install}/saves"], "games": games });
+        std::fs::write(g.path.join("recomplauncher.json"), file.to_string()).unwrap();
+        let places = save_places(&st, &g);
+        let _ = std::fs::remove_dir_all(&d);
+        (places.own.into_iter().map(|(id, _)| id).collect(), places.shared)
+    }
+
+    #[test]
+    fn a_pack_where_one_game_names_its_saves_shares_the_releases_with_the_rest() {
+        let games = json!([
+            { "id": "one", "name": "One", "saves": ["{install}/one"] },
+            { "id": "two", "name": "Two", "saves": [] },
+            { "id": "three", "name": "Three" }
+        ]);
+        assert_eq!(pack_save_places("pack-some-saves", games), (vec!["g--one".to_string()], true));
+    }
+
+    #[test]
+    fn a_pack_whose_games_all_name_their_saves_shares_none() {
+        let games = json!([
+            { "id": "one", "name": "One", "saves": ["{install}/one"] },
+            { "id": "two", "name": "Two", "saves": ["{install}/two"] }
+        ]);
+        assert_eq!(pack_save_places("pack-all-saves", games), (vec!["g--one".to_string(), "g--two".to_string()], false));
     }
 
     /// Uninstalled with a copy of its saves asked for: its folder stays, and why.

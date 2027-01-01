@@ -788,7 +788,7 @@ fn game(st: &App, id: &str) -> Res<Installed> {
 
 /// One game of a recomp that carries several, when it declares its own saves.
 fn own_saves(st: &App, id: &str) -> Option<crate::GamePick> {
-    crate::game_of(st, id).filter(|p| !p.game.saves.is_empty())
+    crate::game_of(st, id).filter(|p| p.game.has_own_saves())
 }
 
 /// Where this game's saves are, best first.
@@ -1552,7 +1552,7 @@ async fn pending_copy(dir: &Path, id: &str, library: &Mutex<crate::library::Libr
 /// its games that keeps its own saves (one recomp with several games in it).
 pub(crate) fn save_ids(st: &App, g: &Installed) -> Vec<String> {
     let games = crate::games_of(st, &g.id, g);
-    let own = games.iter().filter(|game| !game.saves.is_empty()).map(|game| crate::games::full(&g.id, &game.id));
+    let own = games.iter().filter(|game| game.has_own_saves()).map(|game| crate::games::full(&g.id, &game.id));
     std::iter::once(g.id.clone()).chain(own).collect()
 }
 
