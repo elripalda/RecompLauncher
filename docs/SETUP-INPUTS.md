@@ -51,8 +51,11 @@ a closed allowlist. Switch `prod.keys` and `title.keys` stopped being shared (ma
 decision, 2026-12-02): they're a file input per game. The schema no longer accepts
 `switch.prod-keys` and `switch.title-keys` ([older files](#keys-only-for-xcinsp-never-inferred-from-the-extension)).
 The launcher has no emulator profiles of its own: a plugin can bring an emulator with its
-`recomplauncher.json` ([PLUGINS.md](PLUGINS.md#a-program-your-plugin-brings)), and an emulator that
-needs a BIOS asks the player for it itself.
+`recomplauncher.json` ([PLUGINS.md](PLUGINS.md#a-program-your-plugin-brings)). Such an emulator may ask
+for the files it needs in Easy Setup, a BIOS, firmware or keys included (maintainer's decision,
+2026-12-31). The player picks each one. The launcher never looks for them, links to them, names a place
+to get them, or puts them in a backup, a cloud save, a log or a report.
+
 Switch 2 key compatibility and provider/cloud sync are out of scope. Adding any
 shared type, or any other automatic download, requires a separate explicit user/maintainer
 decision; research notes are not authorization to implement their other findings.

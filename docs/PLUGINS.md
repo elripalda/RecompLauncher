@@ -209,6 +209,32 @@ The program downloads only when the player presses something that says so: Insta
 
 A launcher older than 0.95.0-beta.4 installs the plugin without its program, so set `min_launcher`.
 
+### Files your program needs
+
+A program that needs files of the player's own, like an emulator that needs a BIOS, asks for them with `inputs` in its `manifest` ([SETUP-INPUTS.md](SETUP-INPUTS.md)). Its page then has Easy Setup, where the player picks them:
+
+```json
+{
+  "format": 1,
+  "start": { "program": ["player.exe"] },
+  "inputs": [{
+    "id": "bios",
+    "label": "BIOS",
+    "description": "The BIOS from your own console.",
+    "role": "other",
+    "formats": [{ "type": "file", "extensions": ["bin"] }]
+  }],
+  "config": [{ "format": "ini", "file": [{ "path": "{data}/player.ini" }], "always": { "BIOS/Path": "{input:bios}" } }],
+  "player_games": { "types": ["iso"], "args": ["{game}"] }
+}
+```
+
+- **A file it can't do without:** the page starts with Easy Setup. Add Games and Run come once the file is picked.
+- **A file only some games need:** add `"optional": true`. Run and Add Games are there at once, and the player picks the file under Setup Options.
+- **One setup for all its games:** the games the player adds have no setup of their own. Play on one of them opens your program's setup while a file is missing.
+- **Give it the path where you can**, as above, so the file stays where the player has it.
+- **Say what the file is, never where to get it.** Don't link to it, and don't name a site or a search.
+
 ## Games your plugin adds
 
 A game added with `rl.library.addFolder`, or with `rl.install.zip` without `game`, shows your plugin's icon and name on its cover and its page, and Library > From Plugins lists it. Both come from `icon` and `name` in your plugin.json. The launcher keeps them with the game, so they stay when your plugin is off or uninstalled, and a plugin can't set or change them. A plugin without an `icon` gets the launcher's own plugin icon.

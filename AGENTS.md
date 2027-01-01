@@ -39,6 +39,10 @@ maintainer's decision, 2026-12-02), and nothing is kept for every game. The sche
 Do not add BIOS, firmware, fonts, system libraries,
 emulator configuration, Switch 2 key support or any other automatic download without a new
 explicit request. Research findings are not permission to expand implementation.
+One such request stands (the maintainer's decision, 2026-12-31): an emulator that a plugin brings may
+ask for the files it needs in Easy Setup, a BIOS, firmware or keys included. The player picks each
+one. The launcher never looks for them, links to them, names a place to get them, or puts them in a
+backup, a cloud save, a log or a report.
 
 Multidisc/DLC support collects named paths; content hashing and verified-disc-set claims are deferred.
 Do not infer key requirements from an NSP/XCI extension or console: only explicit manifest format
