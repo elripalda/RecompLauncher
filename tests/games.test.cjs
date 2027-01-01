@@ -8,7 +8,8 @@ const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
-const COG = { id: 'cogbox', name: 'COGBox', cover: '/cog.jpg', hero: '/cogh.jpg', origin: 'x360', title: 'gears', games: [
+// "added" as the catalog gives it: the day a recomp joined the store. Not a game the player added.
+const COG = { id: 'cogbox', name: 'COGBox', added: '2026-10-26', cover: '/cog.jpg', hero: '/cogh.jpg', origin: 'x360', title: 'gears', games: [
   { id: 'gow1', name: 'Gears of War', args: ['--game=gow1'], cover: '/g1.jpg' },
   { id: 'gow2', name: 'Gears of War 2', args: ['--game=gow2'], inputs: ['disc2'], saves: ['{install}/gow2'] },
   { id: 'gow3', name: 'Gears of War 3', args: ['--game=gow3'] },
@@ -55,6 +56,19 @@ test('a program the player adds games to keeps its own tile beside them, from th
   vm.runInContext('expandLib()', c);
   assert.equal(vm.runInContext("libRecs().map((g) => g.id).join()", c), 'emu,emu--gabc01');
   assert.equal(c.S.library['emu--gabc01'].menuPick, false);
+});
+
+test('only a game the player added has a playerFile, on its page and in the Library', () => {
+  const c = ctx();
+  install(c);
+  c.S.library.emu = { id: 'emu', name: 'Emu', tag: 'v1' };
+  c.S.gameSets.emu = { games: [{ id: 'gabc01', name: 'My Disc', file: '/d/my.iso' }], ready: {}, takes: ['iso'] };
+  c.ids = new Map([['cogbox', COG], ['emu', { id: 'emu', name: 'Emu', added: '2026-10-26' }]]);
+  vm.runInContext('addGameApps(ids); expandLib()', c);
+  const files = (id) => [c.ids.get(id).playerFile, c.S.library[id].playerFile];
+  assert.deepEqual(files('emu--gabc01'), ['/d/my.iso', '/d/my.iso']);
+  assert.deepEqual(files('cogbox--gow1'), [undefined, undefined]);
+  assert.equal(c.ids.get('emu--gabc01').added, '2026-10-26');
 });
 
 test('a program with no game added yet is one tile', () => {

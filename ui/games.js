@@ -272,8 +272,9 @@ function childApp(a, g) {
   const c = Object.assign({}, a, {
     id: a.id + GAME_SEP + g.id, name: g.name, game: g.name, parent: a.id, parentName: a.name, sub: g.id,
     menuPick: !(Array.isArray(g.args) && g.args.length),
-    // The player's own file, for one they added to a program.
-    ...(g.file ? { added: g.file } : {}),
+    // The player's own file, for one they added to a program. Not "added": in the catalog's entries
+    // that's the day a recomp joined the store.
+    ...(g.file ? { playerFile: g.file } : {}),
   });
   const con = gameConsole(a, g);
   if (con) c.origin = con;
@@ -493,7 +494,7 @@ function expandLib() {
         played_secs: mine.played_secs || 0, last_played: mine.last_played || 0, sessions: mine.sessions || [],
         size: 0, cover_file: null, hero_file: null, logo_file: null, icon_file: null,
         ready: !set.ready || set.ready[g.id] !== false, menuPick: !(Array.isArray(g.args) && g.args.length),
-        ...(g.file ? { added: g.file } : {}),
+        ...(g.file ? { playerFile: g.file } : {}),
       });
     }
   }

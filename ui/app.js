@@ -1638,7 +1638,7 @@ function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name, inLib
 // none. The core says which, by the same rule Play goes by (its games' `own`).
 // A game the player added is always started by its file.
 function picksInMenu(a) {
-  if (a.added) return false;
+  if (a.playerFile) return false;
   if (a.menuPick) return true;
   const set = a.parent && (S.gameSets || {})[a.parent];
   return !!(set && set.own);
@@ -2112,7 +2112,7 @@ function supportProblemCard(a, problem) {
 }
 function supportCard(a) {
   // A game the player added is a file of theirs: there's nothing about it to support or not.
-  if (!a || a.soon || a.added) return '';
+  if (!a || a.soon || a.playerFile) return '';
   const id = a.id;
   const core = supOf(a);
   if (core && core.problem) return supportProblemCard(a, String(core.problem));
@@ -3815,7 +3815,7 @@ function gameTabs(a) {
   const id = a.id, inst = S.library[id];
   const su = S.setup[id];
   const local = inst && inst.local && inst.tag !== 'own';
-  const tabs = (local ? [['dev', t('Developer')], ['overview', t('Overview')]] : inst && inst.local ? [['overview', t('Overview')]] : [['overview', t('Overview')]].concat(a.repo && !a.added ? [['updates', t('Updates')]] : [])).concat(hasSettings(id) || (su === 'loading' && inst && S.easy.has(id)) ? [['settings', settingsWord(id), su && su.beta && su.settings && su.settings.length ? BETA_MARK() : '']] : [], inst && looksHere() ? [['looks', t('Shaders')]] : [], S.mods[id] && S.mods[id] !== 'loading' ? [['mods', t('Mods')]] : [], inst ? [['saves', t('Saves')]] : [], inst ? [['installed', t('Manage')]] : [], window.achTabs ? window.achTabs(id) : [], window.pluginTabs ? window.pluginTabs(id) : []);
+  const tabs = (local ? [['dev', t('Developer')], ['overview', t('Overview')]] : inst && inst.local ? [['overview', t('Overview')]] : [['overview', t('Overview')]].concat(a.repo && !a.playerFile ? [['updates', t('Updates')]] : [])).concat(hasSettings(id) || (su === 'loading' && inst && S.easy.has(id)) ? [['settings', settingsWord(id), su && su.beta && su.settings && su.settings.length ? BETA_MARK() : '']] : [], inst && looksHere() ? [['looks', t('Shaders')]] : [], S.mods[id] && S.mods[id] !== 'loading' ? [['mods', t('Mods')]] : [], inst ? [['saves', t('Saves')]] : [], inst ? [['installed', t('Manage')]] : [], window.achTabs ? window.achTabs(id) : [], window.pluginTabs ? window.pluginTabs(id) : []);
   if (!tabs.some(([k]) => k === S.tab)) S.tab = local ? 'dev' : 'overview';
   return tabs;
 }
@@ -4398,10 +4398,10 @@ function manageTab(a) {
   const card = (title, rows) => `<div class="card"><div class="card-h"><h3>${esc(title)}</h3></div>${rows.join('')}</div>`;
   const shotsCard = `<div class="card"><div class="card-h" style="margin-bottom:14px"><h3>${esc(t('Screenshots'))}</h3><button type="button" class="btn sm" data-act="shots-folder" data-id="${esc(id)}">${esc(t('Open folder'))}</button></div>
       ${shots && shots.length ? `<div class="shots">${shots.slice(0, 8).map((f, i) => `<button type="button" class="shot" data-act="shot-g" data-id="${esc(id)}" data-i="${i}" data-path="${esc(f)}"><img src="${esc(fileSrc(f))}" alt="${esc(t('Screenshot'))}" loading="lazy"${LOADED.has(fileSrc(f)) ? ' class="ld"' : ''}></button>`).join('')}</div>` : `<p class="muted" style="margin:0">${esc(S.os === 'macos' ? t('In-game screenshot capture is not available on Mac yet.') : t('None yet. While you play, press F12, or View + RB on a controller.'))}</p>`}</div>`;
-  const leave = inst.added ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Its file and saves stay where they are.'))}</span></div><button type="button" class="btn danger" data-act="game-out" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
+  const leave = inst.playerFile ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Its file and saves stay where they are.'))}</span></div><button type="button" class="btn danger" data-act="game-out" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
     : inst.local && !madeForPlugin(inst) ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Your folder stays exactly as it is.'))}</span></div><button type="button" class="btn danger" data-act="dev-remove" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
     : `<div class="set-row"><div class="k"><b>${esc(t('Uninstall'))}</b><span>${esc(staysInLibrary(id) ? t('It stays in your Library under Not Installed. You choose whether its folder goes too.') : t('Takes it out of your Library. You choose whether its folder goes too.'))}</span></div>${S.uninstalling.has(id) ? `<button type="button" class="btn danger" disabled>${esc(t('Uninstalling…'))}</button>` : `<button type="button" class="btn danger" data-act="uninstall" data-id="${esc(id)}"${canUninstall(id) ? '' : ' disabled'}>${esc(t('Uninstall'))}</button>`}</div>`;
-  return `<div class="stack">${inst.added_by || inst.added ? '' : card(t('Updates'), manageUpdateRows(id, inst))}${card(t('Starting the Game'), manageStartRows(id, inst))}${card(t('Files and Saves'), manageFileRows(id, inst))}${shotsCard}<div class="card">${leave}</div></div>`;
+  return `<div class="stack">${inst.added_by || inst.playerFile ? '' : card(t('Updates'), manageUpdateRows(id, inst))}${card(t('Starting the Game'), manageStartRows(id, inst))}${card(t('Files and Saves'), manageFileRows(id, inst))}${shotsCard}<div class="card">${leave}</div></div>`;
 }
 // Which version it has, and how it gets the next one.
 function manageUpdateRows(id, inst) {
@@ -9793,7 +9793,7 @@ function easyRow(id) {
 function programRow(id, inst) {
   // A game the player added: the program is the one all its games start with, so it's changed on
   // that program's own page.
-  if (inst.added) return '';
+  if (inst.playerFile) return '';
   const mine = selfManaged(id), easy = S.easyAll && S.easyAll.has(id);
   const path = exePath(inst);
   const sub = mine ? t('Play starts this file as it is. You manage this install, and Easy Setup is skipped.')
@@ -9911,7 +9911,7 @@ function gameMenu(id) {
     ...(S.view !== 'game' || S.arg !== id ? [{ act: 'open', id, label: t('Game page'), icon: 'page' }] : []),
     { act: 'pin', id, label: pinned ? t('Unpin from the sidebar') : t('Pin to the sidebar'), icon: 'pin' },
     ...(!g && isSaved(id) ? [{ act: 'unsave', id, label: t('Remove from Library'), icon: 'bin' }] : []),
-    ...(x && !x.custom && !(g && g.added) ? [isHidden(id) ? { act: 'unhide', id, label: t('Show in Catalog'), icon: 'hide' } : { act: 'hide', id, label: t('Hide from Catalog'), icon: 'hide' }] : []),
+    ...(x && !x.custom && !(g && g.playerFile) ? [isHidden(id) ? { act: 'unhide', id, label: t('Show in Catalog'), icon: 'hide' } : { act: 'hide', id, label: t('Hide from Catalog'), icon: 'hide' }] : []),
     // Its own pictures and words before it's installed too (they stay when it is).
     ...(!g && x ? [{ act: 'customize', id, label: t('Edit Name and Artwork…'), icon: 'shot' }] : []),
     ...(g ? ['-',
@@ -9919,7 +9919,7 @@ function gameMenu(id) {
       ...(x && x.custom ? [{ act: 'edit-info', id, label: t('Edit Game Info…'), icon: 'page' }] : []),
       ...(canSetUpAgain(id) ? [{ act: 'setup', id, label: t('Setup Options…'), icon: 'disc', dot: newOpts }] : []),
       ...(takesGames(id) ? [{ act: 'add-games', id, label: t('Add Games'), icon: 'plus' }] : []),
-      ...(g.added ? [{ act: 'game-file', id, label: t('Pick Its File Again'), icon: 'page' }] : []),
+      ...(g.playerFile ? [{ act: 'game-file', id, label: t('Pick Its File Again'), icon: 'page' }] : []),
       ...(changeEditionOk(id) ? [{ act: 'edition', id, label: t('Change Edition…'), icon: 'swap' }] : []),
       { label: t('Add To'), icon: 'plus', sub: [
         // Not on a Mac: the shortcut the launcher makes is Linux's .desktop file, which a Mac ignores.
@@ -9944,8 +9944,8 @@ function gameMenu(id) {
       ...(st !== 'running' && hasOwnPlaytime(id) ? [{ act: 'play-reset', id, label: t('Reset Play Time…'), icon: 'history' }] : []),
     ] : links.length ? ['-', ...links] : []),
     // Uninstall is the program's. A game the player added only leaves the Library.
-    ...(g && g.added ? ['-', { act: 'game-out', id, label: t('Remove from Library'), cls: 'danger', icon: 'bin' }] : []),
-    ...(g && !g.added && canUninstall(id) ? ['-', { act: 'uninstall', id, label: t('Uninstall…'), cls: 'danger', icon: 'bin' }] : []),
+    ...(g && g.playerFile ? ['-', { act: 'game-out', id, label: t('Remove from Library'), cls: 'danger', icon: 'bin' }] : []),
+    ...(g && !g.playerFile && canUninstall(id) ? ['-', { act: 'uninstall', id, label: t('Uninstall…'), cls: 'danger', icon: 'bin' }] : []),
   ];
 }
 // Its project page, one row with the site's logo: its README is on Overview, its releases on

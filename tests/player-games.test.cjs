@@ -28,7 +28,7 @@ function page({ answer = null, found = [], ticks = () => true, path: picked = 'D
   const window = { tvTicks: async (title, rows) => ticks(rows) };
   const env = vm.createContext({
     window, S: {
-      library: { emu: { id: 'emu', name: 'Emu' }, 'emu--one': { id: 'emu--one', name: 'One', parent: 'emu', added: 'D:/old/one.iso' } },
+      library: { emu: { id: 'emu', name: 'Emu' }, 'emu--one': { id: 'emu--one', name: 'One', parent: 'emu', playerFile: 'D:/old/one.iso' } },
       gameSets: { emu: { takes: ['iso'], games: [{ id: 'one', name: 'One', file: 'D:/old/one.iso' }] } }, running: new Set(), uninstalling: new Set(), setupJobs: {}, view: 'library',
     },
     FILE_GONE: 'Couldn\'t find {file}.',
@@ -170,14 +170,14 @@ test('Play asks for the file when it is gone, and a shortcut says it', () => {
 
 test('an added game is never picked in the program\'s menu', () => {
   const picks = new Function('S', `${fn('picksInMenu')} return picksInMenu;`)({ gameSets: { emu: { own: true } } });
-  assert.equal(picks({ parent: 'emu', added: 'D:/g/one.iso' }), false);
-  assert.equal(picks({ parent: 'emu' }), true);
+  assert.equal(picks({ parent: 'emu', playerFile: 'D:/g/one.iso' }), false);
+  assert.equal(picks({ parent: 'emu', added: '2026-10-26' }), true);
 });
 
 // A program, a game added to it and a plain game, for code of the page that is run on its own here.
 // What it asks beside `known` is about other things: that answers with nothing.
 const three = () => ({
-  library: { emu: { id: 'emu', name: 'Emu' }, 'emu--one': { id: 'emu--one', name: 'One', parent: 'emu', added: 'D:/g/one.iso' }, plain: { id: 'plain', name: 'Plain' } },
+  library: { emu: { id: 'emu', name: 'Emu' }, 'emu--one': { id: 'emu--one', name: 'One', parent: 'emu', playerFile: 'D:/g/one.iso' }, plain: { id: 'plain', name: 'Plain' } },
   gameSets: { emu: { takes: ['iso'], games: [] } }, mods: {}, setup: {}, settings: { ui: {} }, updates: {}, jobs: {}, running: new Set(), uninstalling: new Set(), view: 'library',
 });
 function run(src, name, known) {
@@ -229,24 +229,24 @@ test('Big Picture\'s Remove from Library is for the game it was opened on', () =
 
 test('an added game has no Launcher Support box', () => {
   const card = new Function(`${fn('supportCard')} return supportCard;`)();
-  assert.equal(card({ id: 'emu--one', parent: 'emu', added: 'D:/g/one.iso' }), '');
+  assert.equal(card({ id: 'emu--one', parent: 'emu', playerFile: 'D:/g/one.iso' }), '');
 });
 
 test('an added game has no Game Executable: it is its program\'s', () => {
   const row = new Function(`${fn('programRow')} return programRow;`)();
-  assert.equal(row('emu--one', { added: 'D:/g/one.iso' }), '');
+  assert.equal(row('emu--one', { playerFile: 'D:/g/one.iso' }), '');
 });
 
 test('an added game\'s page has no Updates tab, though its program has releases', () => {
   const env = { S: { library: {}, setup: {}, easy: new Set(), mods: {}, tab: 'overview' }, t: (s) => s, hasSettings: () => false, looksHere: () => false, BETA_MARK: () => '', window: {} };
   const tabs = new Function(...Object.keys(env), `${fn('gameTabs')} return gameTabs;`)(...Object.values(env));
   const keys = (a) => tabs(a).map(([k]) => k);
-  assert.ok(keys({ id: 'emu', repo: 'o/emu' }).includes('updates'));
-  assert.ok(!keys({ id: 'emu--one', repo: 'o/emu', added: 'D:/g/one.iso' }).includes('updates'));
+  assert.ok(keys({ id: 'emu', repo: 'o/emu', added: '2026-10-26' }).includes('updates'));
+  assert.ok(!keys({ id: 'emu--one', repo: 'o/emu', playerFile: 'D:/g/one.iso' }).includes('updates'));
 });
 
 test('Manage and Big Picture\'s Options leave the releases to the program', () => {
-  assert.match(fn('manageTab'), /inst\.added_by \|\| inst\.added \? '' : card\(t\('Updates'\)/);
+  assert.match(fn('manageTab'), /inst\.added_by \|\| inst\.playerFile \? '' : card\(t\('Updates'\)/);
   assert.ok(labels('plain').includes('Older releases') && !labels('emu--one').includes('Older releases'));
 });
 
