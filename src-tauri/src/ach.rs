@@ -2054,7 +2054,8 @@ fn title_file(p: &Path) -> bool {
 
 /// achievements/<TITLE ID>.toml files in `dir` (its own achievements folder).
 fn unlock_files_in(dir: &Path) -> Vec<PathBuf> {
-    std::fs::read_dir(dir.join("achievements")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| title_file(p)).collect()
+    std::fs::read_dir(dir.join("achievements")).into_iter().flatten().flatten()
+        .map(|e| e.path()).filter(|p| title_file(p) && p.is_file()).collect()
 }
 
 /// Folders a ReXGlue game may keep its user data in: the game's own folder (a few levels down),
@@ -2101,10 +2102,10 @@ fn unlock_files_near(w: &RexWatch) -> Vec<PathBuf> {
 /// that writes to the plain one in the home folder isn't in the known folder.
 const DOCUMENTS: [&str; 7] = ["Documents", "Dokumente", "Documentos", "Documenti", "Mes documents", "Documenten", "Dokumenty"];
 
-/// Unlock files in a root's folders, two levels down. In the home folder itself, not its hidden
-/// folders or AppData, which have roots of their own.
+/// A game can write directly to AppData/achievements or keep it up to two folders down.
+/// The home scan skips hidden folders and AppData, which have roots of their own.
 fn files_under(r: &Path, home: bool) -> Vec<PathBuf> {
-    let mut out = vec![];
+    let mut out = unlock_files_in(r);
     let skip = |e: &std::fs::DirEntry| home && e.file_name().to_str().is_some_and(|n| n.starts_with('.') || n.eq_ignore_ascii_case("AppData"));
     for e in std::fs::read_dir(r).into_iter().flatten().flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false) && !skip(e)).take(800) {
         out.extend(unlock_files_in(&e.path()));
@@ -3904,6 +3905,48 @@ mod tests {
         let known: BTreeMap<u32, u64> = [(1, at)].into_iter().collect();
         assert_eq!(new_entries(&std::fs::read_to_string(&f).unwrap(), &known), vec![(2, at)]);
         let _ = (std::fs::remove_dir_all(&install), std::fs::remove_dir_all(&saves));
+    }
+
+    #[test]
+    fn a_search_root_can_have_its_own_achievements_folder() {
+        let dir = tmp("root-unlocks");
+        let file = unlock(&dir, "4D5307E6", "[unlocked.1]\n");
+        unlock(&dir, "settings", "");
+        assert_eq!(files_under(&dir, false), vec![file]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_home_scan_still_leaves_appdata_and_hidden_folders_to_their_own_roots() {
+        let home = tmp("home-unlocks");
+        let file = unlock(&home, "4D5307E6", "[unlocked.1]\n");
+        unlock(&home.join("AppData"), "454108D2", "");
+        unlock(&home.join(".config"), "454108D2", "");
+        assert_eq!(files_under(&home, true), vec![file]);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_achievements_folder_in_a_search_root_can_be_a_link() {
+        let dir = tmp("root-link");
+        let root = dir.join("root");
+        std::fs::create_dir(&root).unwrap();
+        let file = unlock(&dir.join("profile"), "4D5307E6", "[unlocked.1]\n");
+        let link = root.join("achievements");
+        std::os::unix::fs::symlink(file.parent().unwrap(), &link).unwrap();
+        assert_eq!(one_each(files_under(&root, false)), vec![link.join("4D5307E6.toml")]);
+        std::fs::remove_file(link).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_named_after_a_title_is_not_a_second_unlock_file() {
+        let dir = tmp("root-folder");
+        let file = unlock(&dir.join("player"), "4D5307E6", "[unlocked.1]\n");
+        std::fs::create_dir_all(dir.join("achievements").join("4D5307E6.toml")).unwrap();
+        assert_eq!(files_under(&dir, false), vec![file]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
