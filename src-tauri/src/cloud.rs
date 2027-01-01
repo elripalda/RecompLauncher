@@ -5119,6 +5119,68 @@ mod put_back_tests {
     }
 
     #[test]
+    fn a_mac_that_takes_the_same_cloud_save_twice_keeps_the_newer_one() {
+        let dir = Folder::new("mac-twice");
+        let (mac, _, both) = mac_and_windows(&dir);
+        mac.takes(&both, &both);
+        mac.takes(&both, &both);
+        assert_eq!(mac.save(), "windows 2h");
+    }
+
+    #[test]
+    fn a_mac_keeps_the_newer_save_when_only_another_file_changed() {
+        let dir = Folder::new("mac-other-file");
+        let on_a_mac = [ON_A_MAC[0], ON_A_MAC[1], "{install}/states"];
+        let on_windows = [ON_WINDOWS[0], ON_WINDOWS[1], "{install}/states"];
+        let mac = pc_saving_in(&dir, "mac", &on_a_mac, 0);
+        let windows = pc_saving_in(&dir, "windows", &on_windows, 0);
+        let first = from_another_pc(mac.sends("1", "mac 1h"), &on_windows);
+        windows.takes(&first, &first);
+        let both = from_another_pc(windows.sends("2", "windows 2h"), &on_a_mac);
+        mac.takes(&both, &both);
+        std::fs::create_dir_all(windows.slot_in(2).parent().unwrap()).unwrap();
+        std::fs::write(windows.slot_in(2), "a state").unwrap();
+        let with_a_state = from_another_pc(windows.sends("3", "windows 2h"), &on_a_mac);
+        mac.takes(&with_a_state, &with_a_state);
+        assert_eq!(mac.save(), "windows 2h");
+        assert_eq!(std::fs::read_to_string(mac.slot_in(2)).unwrap(), "a state");
+    }
+
+    #[test]
+    fn a_mac_can_take_a_cloud_save_again_after_it_sent_its_own() {
+        let dir = Folder::new("mac-sent");
+        let (mac, _, both) = mac_and_windows(&dir);
+        mac.takes(&both, &both);
+        mac.sends("3", "mac 3h");
+        mac.takes(&both, &both);
+        assert_eq!(mac.save(), "windows 2h");
+    }
+
+    #[test]
+    fn a_mac_gets_the_old_save_the_player_went_back_to_on_windows() {
+        let dir = Folder::new("mac-went-back");
+        let (mac, windows, both) = mac_and_windows(&dir);
+        mac.takes(&both, &both);
+        let own = from_another_pc(mac.sends("3", "mac 3h"), &ON_WINDOWS);
+        windows.takes(&own, &own);
+        let went_back = from_another_pc(windows.sends("4", "mac 1h"), &ON_A_MAC);
+        mac.takes(&went_back, &went_back);
+        assert_eq!(mac.save(), "mac 1h");
+    }
+
+    #[test]
+    fn a_mac_still_knows_the_old_save_after_it_put_back_a_copy_of_its_own() {
+        let dir = Folder::new("mac-own-copy");
+        let (mac, _, both) = mac_and_windows(&dir);
+        mac.takes(&both, &both);
+        let own = mac.plays("windows 2h");
+        mac.plays("mac 3h");
+        saves::restore(&mac.app, "g", &mac.archive(&own), &mac.spots, &mac.game).unwrap();
+        mac.takes(&both, &both);
+        assert_eq!(mac.save(), "windows 2h");
+    }
+
+    #[test]
     fn a_mac_that_knows_neither_save_changes_nothing() {
         let dir = Folder::new("mac-neither");
         let (_, _, both) = mac_and_windows(&dir);
