@@ -14,16 +14,18 @@ const settle = () => new Promise(setImmediate);
 
 // The window signed in, with a review and a game's saves loaded. The core answers as cloud.rs does.
 function signedIn() {
-  let core = { signedIn: true, user: { username: 'Demo' } };
+  let core = { signedIn: true, user: { uid: 'a', username: 'Demo' } };
   let heard = null;
   const drawn = [];
+  let refreshed = 0;
   const c = vm.createContext({
     S: {
-      os: 'windows', account: core, saves: { hopper: {} }, savesAll: { games: [{ id: 'hopper' }] },
+      os: 'windows', account: core, cloudPlay: { games: { hopper: { secs: 120 } }, titles: {} }, saves: { hopper: {} }, savesAll: { games: [{ id: 'hopper' }] },
       myReports: { list: [{ id: 1, app: 'hopper' }] }, myRepNew: new Set([1]),
     },
     T: { event: { listen: (_, f) => { heard = f; } } },
     window: {}, t: (s) => s, toast: () => {}, fail: assert.fail, saveUi: async () => {},
+    refreshState: async () => { refreshed += 1; },
     paintSaveBadges: () => {}, loadMyCard: () => {}, askCloudAll: () => {}, loadMyReports: () => {},
     renderAccountBits: () => drawn.push(c.S.account.signedIn),
     invoke: async (cmd) => {
@@ -32,9 +34,10 @@ function signedIn() {
     },
   });
   c.leave = () => { core = { signedIn: false }; heard({ payload: core }); };
+  c.switchTo = (uid) => { core = { signedIn: true, user: { uid, username: uid } }; heard({ payload: core }); };
   vm.runInContext([newestAsked, account.match(/^const reportsAsked = .*$/m)[0], fn('forgetReports'), fn('loadAccount'), fn('signOut'), fn('forgetSaves'), listener].join('\n'), c);
   vm.runInContext(app.match(/^const myReviewOf = .*$/m)[0].replace('const ', 'globalThis.'), c);
-  return { c, S: c.S, drawn };
+  return { c, S: c.S, drawn, refreshed: () => refreshed };
 }
 
 const nothingLeft = ({ c, S, drawn }) => {
@@ -42,6 +45,7 @@ const nothingLeft = ({ c, S, drawn }) => {
   assert.equal(c.myReviewOf('hopper'), null, 'Edit Your Review is gone from the game\'s page');
   assert.equal(S.myRepNew, null);
   assert.equal(S.savesAll, null);
+  assert.equal(S.cloudPlay, null);
   assert.deepEqual(Object.keys(S.saves), []);
   assert.deepEqual(drawn, [false], 'the page is drawn again, once');
 };
@@ -72,4 +76,14 @@ test('an answer with the reviews that comes after Sign Out is dropped', async ()
   answer({ reports: [{ id: 1, app: 'hopper' }] });
   await asked;
   assert.equal(w.S.myReports, null);
+});
+
+test('switching accounts clears cached playtime and refreshes library state', async () => {
+  const w = signedIn();
+  w.c.switchTo('b');
+  await settle();
+  assert.equal(w.S.account.user.uid, 'b');
+  assert.equal(w.S.cloudPlay, null);
+  assert.equal(w.S.savesAll, null);
+  assert.equal(w.refreshed(), 1);
 });

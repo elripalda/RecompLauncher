@@ -83,15 +83,17 @@ sessions, longest, the last two weeks) over all the PCs:
   its own. `GET` gives every PC's recent sessions together, oldest first.
 - A site without them leaves the card to the PC's own sessions. Titles don't carry them.
 
-`pc` is the PC's play ID: 32 lowercase hex characters, random, kept in `play.id` in the
-launcher's data folder (`cloud::play_id`). It's the same each time that PC signs in, which the
-sign-in token isn't, so the website keeps play rows by account and play ID rather than by sign-in:
-signing out and back in then adds to the same rows instead of counting that PC's whole time a
-second time. When a send has a good `pc`, the rows that sign-in sent before under itself move to
-that play ID, merged as above (the larger of each number, recent sessions joined). A send without
-one (an older launcher) is kept by its sign-in as before. It's used for nothing but play time, and
-isn't the usage ID (`install.id`), which only goes when the player shares usage and Settings can
-reset. Rows from a sign-in that's already gone stay as they are.
+`pc` is the PC's play ID for that account: 32 lowercase hex characters, random. The first owner on
+the PC keeps `play.id` in the launcher's data folder (`cloud::legacy_play_id`) so existing rows on
+the website stay attached to them; additional accounts signed into the same data folder each get
+their own `play_id` and local playtime snapshot in `library.json` (`play_accounts`), so switching
+accounts neither mixes local hours nor shares rows on the website. Signing out and back in keeps
+that account's same ID instead of counting its time a second time. When a send has a good `pc`, the
+rows that sign-in sent before under itself move to that play ID, merged as above (the larger of each
+number, recent sessions joined). A send without one (an older launcher) is kept by its sign-in as
+before. It's used for nothing but play time, and isn't the usage ID (`install.id`), which only goes
+when the player shares usage and Settings can reset. Rows from a sign-in that's already gone stay as
+they are.
 
 - `game` is the recomp's id, or `recomp--game` for one game of a recomp that carries several.
   A developer's own builds (`local-…`, `own-…`) aren't sent.

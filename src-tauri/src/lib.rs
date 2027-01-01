@@ -14838,6 +14838,11 @@ pub fn run() {
             let http = net::client_builder().build()?;
             #[allow(unused_mut)]
             let mut lib = Library::load(&dir);
+            let legacy_play_id = cloud::legacy_play_id(&dir);
+            let play_uid = cloud::account_uid(&dir);
+            if lib.sync_play_account(&play_uid, &legacy_play_id, usage::new_id) {
+                let _ = lib.save(&dir);
+            }
             // An update the launcher was closed in the middle of: finished, or undone, before
             // anything can start its game.
             for g in lib.installed.values() {

@@ -180,7 +180,9 @@ fn still_signed_in_as(dir: &Path, a: &Account, id: &str) -> bool {
 
 /// The website said this PC's token is no good any more (signed out from the website).
 fn forget(app: &AppHandle) -> Res<()> {
-    sign_out_here(&app.state::<App>().dir, || {
+    let st = app.state::<App>();
+    sign_out_here(&st.dir, || {
+        sync_account_play(&st, "");
         forget_peeks();
         let _ = app.emit("account", json!({"signedIn": false}));
     })
@@ -453,15 +455,46 @@ fn play_id(dir: &std::path::Path) -> String {
     crate::usage::random_id(dir, "play.id")
 }
 
+pub(crate) fn legacy_play_id(dir: &std::path::Path) -> String {
+    play_id(dir)
+}
+
+/// Aligns local playtime and `play_id` with `uid` ("" when signed out), saving when changed.
+fn sync_account_play(st: &App, uid: &str) -> String {
+    let legacy = play_id(&st.dir);
+    let (pc, changed) = {
+        let mut l = st.lib.lock().unwrap();
+        let changed = l.sync_play_account(uid, &legacy, crate::usage::new_id);
+        (l.active_play_id.clone(), changed)
+    };
+    if changed {
+        st.save();
+    }
+    let mut cached = ACCOUNT_PLAY.lock().unwrap();
+    if cached.uid != uid {
+        *cached = AccountPlay { uid: String::new(), totals: Value::Null };
+    }
+    pc
+}
+
 /// Sends this PC's time to the account: for `games` only (after a session), or all of it.
 /// True when the website took it.
 #[tauri::command]
 pub async fn playtime_push(app: AppHandle, games: Option<Vec<String>>) -> Res<bool> {
     let st = app.state::<App>();
     let Some(a) = load(&st.dir) else { return Ok(false) };
+    let uid = account_uid(&st.dir);
+    let legacy = play_id(&st.dir);
     let since = crate::library::now().saturating_sub(crate::library::PLAY_RECENT_SECS);
-    let entries = st.lib.lock().unwrap().play_entries(games.as_deref(), since);
-    let pc = play_id(&st.dir);
+    let (entries, pc, changed) = {
+        let mut l = st.lib.lock().unwrap();
+        let changed = l.sync_play_account(&uid, &legacy, crate::usage::new_id);
+        let entries = l.play_entries(games.as_deref(), since);
+        (entries, l.active_play_id.clone(), changed)
+    };
+    if changed {
+        st.save();
+    }
     let url = format!("{}?a=play", api());
     for chunk in entries.chunks(500) {
         let body = json!({ "pc": pc, "games": chunk });
@@ -498,11 +531,18 @@ pub async fn playtime_reset(app: AppHandle, id: String) -> Res<Value> {
     if crate::is_running(&st, &id) {
         return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
-    let ids = st.lib.lock().unwrap().reset_play(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let uid = account_uid(&st.dir);
+    let legacy = play_id(&st.dir);
+    let (ids, pc) = {
+        let mut l = st.lib.lock().unwrap();
+        l.sync_play_account(&uid, &legacy, crate::usage::new_id);
+        let ids = l.reset_play(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+        (ids, l.active_play_id.clone())
+    };
     st.save();
     let Some(a) = load(&st.dir) else { return Ok(json!({ "account": null })) };
     let url = format!("{}?a=play-clear", api());
-    let body = json!({ "pc": play_id(&st.dir), "games": ids });
+    let body = json!({ "pc": pc, "games": ids });
     let req = st.http.post(&url).json(&body).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
     let cleared = play_call(req, &url).await.is_some();
     if cleared {
@@ -717,6 +757,7 @@ pub async fn account_poll(app: AppHandle) -> Res<Value> {
         }
         let st = app.state::<App>();
         store(&st.dir, &Account { token, user: user.clone(), ..Default::default() });
+        sync_account_play(&st, &account_uid(&st.dir));
         forget_peeks();
         *LINK.lock().unwrap() = None;
         let _ = app.emit("account", json!({"signedIn": true, "user": user}));

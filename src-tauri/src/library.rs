@@ -619,6 +619,16 @@ pub struct Library {
     pub installed: BTreeMap<String, Installed>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) removed_play_history: BTreeMap<String, PlayHistory>,
+    /// Which account owns the playtime loaded in `installed` and `removed_play_history` ("" when
+    /// signed out). None on a library saved before accounts kept their own playtime.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) play_owner: Option<String>,
+    /// This account's 32-hex PC id for recomplauncher.com playtime rows.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) active_play_id: String,
+    /// Inactive accounts' playtime snapshots, keyed by account uid (or "" for signed out).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) play_accounts: BTreeMap<String, AccountPlayStore>,
     #[serde(default)]
     pub settings: Settings,
     /// What the last ROM scan found.
@@ -653,6 +663,48 @@ pub(crate) struct PlayHistory {
     recomp: crate::games::Played,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     games: BTreeMap<String, crate::games::Played>,
+}
+
+impl PlayHistory {
+    fn of_installed(g: &Installed) -> Self {
+        let mut history = PlayHistory::default();
+        history.recomp.played_secs = g.played_secs;
+        history.recomp.last_played = g.last_played;
+        history.recomp.sessions = g.sessions.clone();
+        for (sub, played) in &g.games {
+            let mut played = played.clone();
+            played.set_up.clear();
+            played.build_cut = false;
+            if played != crate::games::Played::default() {
+                history.games.insert(sub.clone(), played);
+            }
+        }
+        history
+    }
+
+    fn absorb(&mut self, other: PlayHistory) {
+        self.recomp.absorb(other.recomp);
+        for (sub, played) in other.games {
+            self.games.entry(sub).or_default().absorb(played);
+        }
+    }
+}
+
+/// One account's playtime parked while another account (or nobody) is signed in on this PC.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub(crate) struct AccountPlayStore {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) play_id: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) installed: BTreeMap<String, PlayHistory>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) removed: BTreeMap<String, PlayHistory>,
+}
+
+impl AccountPlayStore {
+    fn is_empty(&self) -> bool {
+        self.play_id.is_empty() && self.installed.is_empty() && self.removed.is_empty()
+    }
 }
 
 /// One game's time on this PC as the website keeps it: seconds played here, ever, and when last;
@@ -725,11 +777,75 @@ impl Library {
     /// project's uninstalled time isn't left behind under an id nothing uses any more.
     pub(crate) fn move_play_history(&mut self, old: &str, new: &str) {
         let Some(history) = self.removed_play_history.remove(old) else { return };
-        let kept = self.removed_play_history.entry(new.to_string()).or_default();
-        kept.recomp.absorb(history.recomp);
-        for (sub, played) in history.games {
-            kept.games.entry(sub).or_default().absorb(played);
+        self.removed_play_history.entry(new.to_string()).or_default().absorb(history);
+    }
+
+    /// Keeps each account's local playtime and server `play_id` apart on a shared PC.
+    /// Existing pre-upgrade playtime goes to `ui.play_synced` when present (so nothing counts
+    /// twice on the server), otherwise to the first signed-in account. Returns true if changed.
+    pub fn sync_play_account(&mut self, uid: &str, legacy_play_id: &str, make_id: impl FnOnce() -> String) -> bool {
+        let mut changed = false;
+        if self.play_owner.is_none() {
+            let legacy_owner = self.settings.ui.get("play_synced").and_then(Value::as_str).unwrap_or("");
+            let owner = if !legacy_owner.is_empty() { legacy_owner } else { uid };
+            self.play_owner = Some(owner.to_string());
+            if self.active_play_id.is_empty() && !legacy_play_id.is_empty() {
+                self.active_play_id = legacy_play_id.to_string();
+            }
+            changed = true;
         }
+        let cur = self.play_owner.clone().unwrap_or_default();
+        if cur == uid {
+            if !uid.is_empty() && self.active_play_id.is_empty() {
+                self.active_play_id = if !legacy_play_id.is_empty() { legacy_play_id.to_string() } else { make_id() };
+                changed = true;
+            }
+            return changed;
+        }
+        // First account ever signed in on this PC inherits playtime recorded while signed out.
+        if cur.is_empty() && !uid.is_empty() && self.play_accounts.is_empty() {
+            self.play_owner = Some(uid.to_string());
+            if self.active_play_id.is_empty() {
+                self.active_play_id = if !legacy_play_id.is_empty() { legacy_play_id.to_string() } else { make_id() };
+            }
+            return true;
+        }
+        let mut parked = AccountPlayStore {
+            play_id: std::mem::take(&mut self.active_play_id),
+            removed: std::mem::take(&mut self.removed_play_history),
+            ..Default::default()
+        };
+        for (id, g) in self.installed.iter_mut() {
+            let history = PlayHistory::of_installed(g);
+            if history != PlayHistory::default() {
+                parked.installed.insert(id.clone(), history);
+            }
+            clear_installed_play(g);
+        }
+        if parked.is_empty() {
+            self.play_accounts.remove(&cur);
+        } else {
+            self.play_accounts.insert(cur, parked);
+        }
+        let next = self.play_accounts.remove(uid).unwrap_or_default();
+        self.removed_play_history = next.removed;
+        for (id, history) in next.installed {
+            if let Some(g) = self.installed.get_mut(&id) {
+                add_play_history(g, history);
+            } else {
+                // Another account uninstalled this game while `uid` was away: keep its time.
+                self.removed_play_history.entry(id).or_default().absorb(history);
+            }
+        }
+        self.active_play_id = if !next.play_id.is_empty() {
+            next.play_id
+        } else if !uid.is_empty() {
+            make_id()
+        } else {
+            String::new()
+        };
+        self.play_owner = Some(uid.to_string());
+        true
     }
 
     /// The launcher just made these shortcuts for a game. One it made for another game before, at
@@ -830,6 +946,16 @@ fn clear_played(p: &mut crate::games::Played) {
     p.played_secs = 0;
     p.last_played = 0;
     p.sessions.clear();
+}
+
+/// Clears play time on an installed game and its sub-games while keeping setup state.
+fn clear_installed_play(g: &mut Installed) {
+    g.played_secs = 0;
+    g.last_played = 0;
+    g.sessions.clear();
+    for p in g.games.values_mut() {
+        clear_played(p);
+    }
 }
 
 /// A game's own pictures without the game: what Customize keeps for it.
@@ -967,17 +1093,7 @@ impl Library {
         if !a.is_empty() {
             self.arts.insert(id.to_string(), a);
         }
-        let mut history = PlayHistory::default();
-        history.recomp.played_secs = g.played_secs;
-        history.recomp.last_played = g.last_played;
-        history.recomp.sessions = g.sessions.clone();
-        for (sub, played) in &g.games {
-            let mut played = played.clone();
-            played.set_up.clear();
-            if played != crate::games::Played::default() {
-                history.games.insert(sub.clone(), played);
-            }
-        }
+        let history = PlayHistory::of_installed(&g);
         if history != PlayHistory::default() {
             self.removed_play_history.insert(id.to_string(), history);
         }
@@ -1950,6 +2066,98 @@ mod tests {
         assert_eq!((g.played_secs, g.last_played, g.sessions.len()), (0, 0, 0));
         assert_eq!(g.games["second"].played_secs, 0);
         assert!(l.play_entries(None, 0).is_empty());
+    }
+
+    #[test]
+    fn upgrade_gives_existing_playtime_and_id_to_last_synced_account() {
+        let mut l = series_with_two_games();
+        l.settings.ui = serde_json::json!({ "play_synced": "alice" });
+        assert!(l.sync_play_account("alice", "legacy-id", || "new-id".into()));
+        assert_eq!(l.play_owner.as_deref(), Some("alice"));
+        assert_eq!(l.active_play_id, "legacy-id");
+        assert_eq!(l.installed["series"].played_secs, 150);
+        assert_eq!(l.installed["series"].games["first"].played_secs, 50);
+    }
+
+    #[test]
+    fn upgrade_while_signed_out_parks_last_synced_accounts_playtime() {
+        let mut l = series_with_two_games();
+        l.settings.ui = serde_json::json!({ "play_synced": "alice" });
+        assert!(l.sync_play_account("", "legacy-id", || "new-id".into()));
+        assert_eq!(l.play_owner.as_deref(), Some(""));
+        assert_eq!(l.installed["series"].played_secs, 0);
+        assert_eq!(l.play_accounts["alice"].play_id, "legacy-id");
+        assert_eq!(l.play_accounts["alice"].installed["series"].recomp.played_secs, 150);
+    }
+
+    #[test]
+    fn switching_accounts_isolates_playtime_and_play_ids_and_keeps_setup() {
+        let mut l = series_with_two_games();
+        l.sync_play_account("alice", "alice-id", || "unused".into());
+        l.removed_play_history.insert("old".into(), PlayHistory {
+            recomp: crate::games::Played { played_secs: 40, last_played: 90, sessions: vec![[50, 40]], ..Default::default() },
+            ..Default::default()
+        });
+        l.sync_play_account("bob", "alice-id", || "bob-id".into());
+        assert_eq!(l.active_play_id, "bob-id");
+        assert_eq!(l.installed["series"].played_secs, 0);
+        assert_eq!(l.installed["series"].games["first"].played_secs, 0);
+        assert_eq!(l.installed["series"].set_up, "v1");
+        assert_eq!(l.installed["series"].games["first"].set_up, "v1");
+        assert!(l.removed_play_history.is_empty());
+        assert!(l.play_entries(None, 0).is_empty());
+
+        // Bob plays and resets his own time without affecting Alice.
+        l.installed.get_mut("series").unwrap().played_secs = 200;
+        l.installed.get_mut("series").unwrap().last_played = 500;
+        l.reset_play("series");
+        l.installed.get_mut("series").unwrap().played_secs = 75;
+        l.installed.get_mut("series").unwrap().last_played = 600;
+
+        // Survives JSON round-trip with both accounts intact.
+        let l: Library = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
+        let mut l = l;
+        l.sync_play_account("alice", "alice-id", || "other".into());
+        assert_eq!(l.active_play_id, "alice-id");
+        assert_eq!(l.installed["series"].played_secs, 150);
+        assert_eq!(l.installed["series"].games["second"].played_secs, 100);
+        assert_eq!(l.removed_play_history["old"].recomp.played_secs, 40);
+        assert_eq!(l.play_accounts["bob"].play_id, "bob-id");
+        assert_eq!(l.play_accounts["bob"].installed["series"].recomp.played_secs, 75);
+    }
+
+    #[test]
+    fn first_sign_in_after_signed_out_play_adopts_guest_time() {
+        let mut l = series_with_two_games();
+        l.sync_play_account("", "legacy-id", || "unused".into());
+        l.sync_play_account("alice", "legacy-id", || "new-id".into());
+        assert_eq!(l.play_owner.as_deref(), Some("alice"));
+        assert_eq!(l.active_play_id, "legacy-id");
+        assert_eq!(l.installed["series"].played_secs, 150);
+    }
+
+    #[test]
+    fn signed_out_play_after_first_account_stays_out_of_second_account() {
+        let mut l = series_with_two_games();
+        l.sync_play_account("alice", "alice-id", || "unused".into());
+        l.sync_play_account("", "alice-id", || "unused".into());
+        l.installed.get_mut("series").unwrap().played_secs = 33;
+        l.installed.get_mut("series").unwrap().last_played = 44;
+        l.sync_play_account("bob", "alice-id", || "bob-id".into());
+        assert_eq!(l.installed["series"].played_secs, 0);
+        assert_eq!(l.play_accounts[""].installed["series"].recomp.played_secs, 33);
+        assert_eq!(l.active_play_id, "bob-id");
+    }
+
+    #[test]
+    fn game_uninstalled_by_another_account_keeps_parked_playtime() {
+        let mut l = series_with_two_games();
+        l.sync_play_account("alice", "alice-id", || "unused".into());
+        l.sync_play_account("bob", "alice-id", || "bob-id".into());
+        l.forget("series");
+        l.sync_play_account("alice", "alice-id", || "other".into());
+        assert_eq!(l.removed_play_history["series"].recomp.played_secs, 150);
+        assert_eq!(l.removed_play_history["series"].games["second"].played_secs, 100);
     }
 
     #[test]

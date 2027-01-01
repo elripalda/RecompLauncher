@@ -21,6 +21,11 @@ pub fn install_id(dir: &Path) -> String {
     random_id(dir, "install.id")
 }
 
+/// A random 32-character lowercase hex ID.
+pub fn new_id() -> String {
+    (0..16).map(|_| format!("{:02x}", rand_byte())).collect()
+}
+
 /// A random 32-character ID kept in `file` in the data folder, made the first time it's needed.
 pub fn random_id(dir: &Path, file: &str) -> String {
     let f = dir.join(file);
@@ -30,7 +35,7 @@ pub fn random_id(dir: &Path, file: &str) -> String {
             return s;
         }
     }
-    let id: String = (0..16).map(|_| format!("{:02x}", rand_byte())).collect();
+    let id = new_id();
     let _ = std::fs::write(&f, &id);
     id
 }
