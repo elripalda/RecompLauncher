@@ -203,7 +203,7 @@ test('Check What\'s Wrong says it in words too', async () => {
   const list = { innerHTML: '' };
   const c = vm.createContext({
     S: { library: { g: { id: 'g', name: 'Hopper' } }, settings: {} }, esc: (s) => String(s), t: (s) => s, tf: (s) => s, N_: (s) => s,
-    libApp: (g) => g, byId: (id) => ({ id }), noReports: () => false, $: () => list, modal: () => ({ querySelector: () => ({ classList: { add() {} } }) }),
+    libApp: (g) => g, byId: (id) => ({ id }), noReports: () => false, pluginProgram: () => false, $: () => list, modal: () => ({ querySelector: () => ({ classList: { add() {} } }) }),
     invoke: async () => [{ level: 'bad', title: 'Your copy of the game isn\'t the one it reads', detail: REFUSED, fix: 'copy' }],
   });
   vm.runInContext(`const TS_ICON = {}, TS_FIX = {};\n${['logSays', 'logChecks', 'troubleshootModal'].map(fn).join('\n')}\n${app.match(/^const gameLines = .*$/m)[0]}\ntroubleshootModal('g');`, c);

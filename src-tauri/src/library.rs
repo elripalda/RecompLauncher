@@ -324,6 +324,12 @@ impl Installed {
         self.mode == SetupMode::Own
     }
 
+    /// The program a plugin brings, an emulator for example. The launcher offers it as it is, so
+    /// nothing asks the player to report a problem with it.
+    pub fn plugin_program(&self) -> bool {
+        self.added_by.as_ref().is_some_and(|by| by.kind.is_some())
+    }
+
     /// What the player chose for this game and their time in it, with nothing of the release it's on:
     /// a game's update on Android starts from this. (On a PC, do_install in lib.rs keeps the same,
     /// and what only a PC has: the files picked, the setup done.)

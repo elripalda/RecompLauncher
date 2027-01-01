@@ -414,7 +414,7 @@ function saveStatusCard(id, s) {
   const offline = st.problem && st.problem.kind === 'offline' && s.status;
   const help = offline ? `<p class="set-note">${esc(t('Still no answer. Check whether the website is having trouble:'))} <button type="button" class="linkish" data-act="url" data-url="${esc(s.status)}">${esc(s.status.replace(/^https:\/\//, ''))}</button></p>` : '';
   const space = s.signedIn && s.cloudOn === true ? cloudSpace() : '';
-  const step = next ? INCOMING_STEP : saveNextStep(st, phase, running, picked);
+  const step = next ? INCOMING_STEP : saveNextStep(st, phase, running, picked, pluginProgram(id));
   const url = step && step.url ? ` data-url="${esc(step.url)}"` : '';
   const btn = step ? `<button type="button" class="btn sm main" data-act="${step.act}" data-id="${esc(id)}"${url}${s.busy ? ' disabled' : ''}>${esc(t(step.label))}</button>` : '';
   return `<div class="card svs sb-${b.tone}" role="status"><div class="svs-row"><span class="svs-ico">${badgeIcon(b.mark, 30)}</span>
@@ -452,22 +452,24 @@ function statusCardText(st, b) {
 // What the player can do about a status, so none leaves them stuck: a button ({ act, label }),
 // or null when it sorts itself out (a sync running, the game being played, an upload's next try,
 // cloud saves paused for everyone, nothing played yet). `picked`: the player chose the folder.
-function saveNextStep(st, phase, running, picked) {
+// `program`: it's a program a plugin brings, which has nobody to report to.
+function saveNextStep(st, phase, running, picked, program) {
   if (phase || running) return null;
   if (st.known === false) return { act: 'saves-place', label: N_('Pick a Folder') };
   if (st.state === 'signed-out') return { act: 'acc-signin', label: N_('Sign in') };
   // saves-cloud turns them on when the button has no switch state to read.
   if (st.state === 'off') return { act: 'saves-cloud', label: N_('Turn On') };
   if (st.state === 'conflict') return { act: 'saves-sync', label: N_('Choose a Save') };
-  if (st.state === 'problem') return problemStep((st.problem && st.problem.kind) || 'error', picked);
+  if (st.state === 'problem') return problemStep((st.problem && st.problem.kind) || 'error', picked, program);
   if (st.state === 'waiting' || st.state === 'up-to-date') return { act: 'saves-sync', label: N_('Sync Now') };
   return null;
 }
 
-function problemStep(kind, picked) {
-  if (kind === 'too-big-folder') return picked ? { act: 'saves-place', label: N_('Pick a Folder') } : { act: 'report', label: N_('Report a Problem') };
+function problemStep(kind, picked, program) {
+  const report = program ? null : { act: 'report', label: N_('Report a Problem') };
+  if (kind === 'too-big-folder') return picked ? { act: 'saves-place', label: N_('Pick a Folder') } : report;
   // A save over the upload limit is the game's to make smaller.
-  if (kind === 'too-big-copy') return { act: 'report', label: N_('Report a Problem') };
+  if (kind === 'too-big-copy') return report;
   // The site paused cloud saves; they start again by themselves.
   if (kind === 'paused') return null;
   // It doesn't sync, so there's nothing to try: the file has to get smaller.

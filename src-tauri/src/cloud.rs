@@ -1138,14 +1138,20 @@ const SYNC_PAUSED: &str = "Cloud saves for this game are paused: its save folder
 /// The same for a folder the developer or the list named: the player can't change that one.
 const SYNC_PAUSED_SET: &str = "Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC. Its developer can fix where it saves: report it to them.";
 
-fn sync_paused(spots: &[saves::Spot]) -> &'static str {
-    if spots.iter().any(|s| s.from == "player") { SYNC_PAUSED } else { SYNC_PAUSED_SET }
+/// And for a program a plugin brings: the launcher offers it as it is, with nobody to report to.
+const SYNC_PAUSED_PROGRAM: &str = "Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC.";
+
+fn sync_paused(spots: &[saves::Spot], g: &Installed) -> &'static str {
+    if spots.iter().any(|s| s.from == "player") {
+        return SYNC_PAUSED;
+    }
+    if g.plugin_program() { SYNC_PAUSED_PROGRAM } else { SYNC_PAUSED_SET }
 }
 
 /// What's said when this stops a game's sync.
-fn why_paused(spots: &[saves::Spot], too_big: &[saves::LeftOut]) -> String {
+fn why_paused(spots: &[saves::Spot], g: &Installed, too_big: &[saves::LeftOut]) -> String {
     let file = too_big.iter().find_map(|l| l.file.as_ref());
-    file.map_or_else(|| sync_paused(spots).to_string(), saves::BigFile::said_paused)
+    file.map_or_else(|| sync_paused(spots, g).to_string(), saves::BigFile::said_paused)
 }
 
 /// A game's note, for showing. A save that's too big to copy is its problem for as long as the file
@@ -1636,7 +1642,7 @@ async fn copy_now(st: &App, id: &str, g: &Installed, spots: &[saves::Spot]) -> R
     blocking(move || {
         let now = saves::current(&dir, &id, &spots, &g);
         if syncs {
-            note_folders(&dir, &id, &spots, &now.3);
+            note_folders(&dir, &id, &g, &spots, &now.3);
         }
         let copy = saves::backup_current(&dir, &id, &spots, &g, &now, &[])?;
         Ok((copy, now))
@@ -1670,7 +1676,7 @@ async fn copy_and_send(app: &AppHandle, id: &str, at_start: bool) -> Res<Option<
     if g.cloud == Some(true) && signed_in(&st.dir) {
         let folder = too_big.iter().any(|l| l.file.is_none());
         if folder && first_time_paused(id) {
-            let _ = app.emit("toast", sync_paused(&spots));
+            let _ = app.emit("toast", sync_paused(&spots, &g));
         }
         if let Some(l) = newest_unsent(&st.dir, id, &g) {
             if let Err(e) = upload(app, id, &l.name).await {
@@ -2006,9 +2012,9 @@ async fn upload_current(app: &AppHandle, id: &str, g: Installed, spots: Vec<Spot
 /// A save place too big to look through stops this game's sync: kept so its page says so on
 /// every launch, not only in the once-per-launch toast. Cleared by the first check that finds
 /// every place readable again.
-fn note_folders(dir: &Path, id: &str, spots: &[saves::Spot], too_big: &[saves::LeftOut]) {
+fn note_folders(dir: &Path, id: &str, g: &Installed, spots: &[saves::Spot], too_big: &[saves::LeftOut]) {
     let folder = too_big.iter().any(|l| l.file.is_none());
-    note_folder_too_big(dir, id, folder.then(|| sync_paused(spots).into()));
+    note_folder_too_big(dir, id, folder.then(|| sync_paused(spots, g).into()));
 }
 
 fn note_folder_too_big(dir: &Path, id: &str, why: Option<String>) {
@@ -2122,7 +2128,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     // A save place was too big to look through, so what this PC has there is unknown, not missing.
     // A cloud copy put in place now could be older than the saves there and replace them. That
     // holds even when other places had saves: the copy writes into every place it holds.
-    note_folders(&st.dir, &id, &spots, &too_big);
+    note_folders(&st.dir, &id, &g, &spots, &too_big);
     if !too_big.is_empty() {
         if manual {
             return Err(saves::too_big_error(&g, &spots, &too_big));
@@ -2131,7 +2137,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         if clean_by.is_some() {
             crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place or a save is too big"));
         } else if first_time_paused(&id) {
-            let _ = app.emit("toast", why_paused(&spots, &too_big));
+            let _ = app.emit("toast", why_paused(&spots, &g, &too_big));
         }
         return Ok(json!({"action": "play"}));
     }
@@ -2298,7 +2304,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
         reach(&spots, &g).await?;
         let (dir, id2, g2, spots2) = (st.dir.clone(), id.clone(), g.clone(), spots.clone());
         let (entries, infos, hash, too_big) = blocking(move || saves::current(&dir, &id2, &spots2, &g2)).await?;
-        note_folders(&st.dir, &id, &spots, &too_big);
+        note_folders(&st.dir, &id, &g, &spots, &too_big);
         if !too_big.is_empty() {
             return Err(saves::too_big_error(&g, &spots, &too_big));
         }
@@ -3777,9 +3783,18 @@ mod child_retry_tests {
     #[test]
     fn who_named_a_folder_too_big_decides_what_to_do_about_it() {
         let from = |who| [saves::Spot { template: "{install}/save".into(), from: who }];
-        assert_eq!(sync_paused(&from("player")), SYNC_PAUSED);
-        assert_eq!(sync_paused(&from("developer")), SYNC_PAUSED_SET);
-        assert_eq!(sync_paused(&from("catalog")), SYNC_PAUSED_SET);
+        let recomp = Installed::default();
+        assert_eq!(sync_paused(&from("player"), &recomp), SYNC_PAUSED);
+        assert_eq!(sync_paused(&from("developer"), &recomp), SYNC_PAUSED_SET);
+        assert_eq!(sync_paused(&from("catalog"), &recomp), SYNC_PAUSED_SET);
+    }
+
+    #[test]
+    fn a_plugins_program_with_a_save_folder_too_big_asks_for_no_report() {
+        let by = crate::plugin_games::AddedBy { kind: Some("emulator".into()), ..Default::default() };
+        let program = Installed { added_by: Some(by), ..Default::default() };
+        let spots = [saves::Spot { template: "{install}/save".into(), from: "developer" }];
+        assert_eq!(sync_paused(&spots, &program), SYNC_PAUSED_PROGRAM);
     }
 
     #[test]
@@ -5029,7 +5044,7 @@ mod put_back_tests {
         grow(&pc.slot());
         assert_eq!(shown(&pc), ("problem".into(), saves::BIG_FILE_PAUSED.into()));
         let left = saves::current(&pc.app, "g", &pc.spots, &pc.game).3;
-        assert_eq!(why_paused(&pc.spots, &left), "slot.sav is too big to back up (over 64 MB). It's only on this PC, and cloud saves for this game are paused until it's smaller.");
+        assert_eq!(why_paused(&pc.spots, &pc.game, &left), "slot.sav is too big to back up (over 64 MB). It's only on this PC, and cloud saves for this game are paused until it's smaller.");
         std::fs::write(pc.slot(), "small").unwrap();
         assert_eq!(shown(&pc), ("up-to-date".into(), String::new()));
     }

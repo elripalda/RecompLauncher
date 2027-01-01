@@ -3072,6 +3072,7 @@ mod tests {
     async fn the_library_knows_the_program_a_plugin_brings_by_its_kind() {
         let (d, app) = launcher("program");
         let g = bring_program(&app).await;
+        assert!(g.plugin_program() && crate::library::players_own(&g.id), "{}", g.id);
         assert_eq!(g.added_by.unwrap().kind.as_deref(), Some("emulator"));
         assert_eq!(crate::plugin_games::program_of(&app, "example-tools").unwrap().id, g.id);
         let _ = std::fs::remove_dir_all(d);
@@ -3079,7 +3080,8 @@ mod tests {
 
     #[tokio::test]
     async fn another_download_of_the_plugin_isnt_its_program() {
-        let (d, app, _) = with_toolkit("program-other").await;
+        let (d, app, other) = with_toolkit("program-other").await;
+        assert!(!other.plugin_program());
         assert!(crate::plugin_games::program_of(&app, "example-tools").is_none());
         let _ = std::fs::remove_dir_all(d);
     }

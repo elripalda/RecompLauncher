@@ -10154,7 +10154,12 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // The Windows user folder's name, where many keep saves and settings (AppData, Documents).
     if cfg!(windows) && g.path.to_string_lossy().is_ascii() {
         if let Some(home) = dirs::home_dir().filter(|h| !h.to_string_lossy().is_ascii()) {
-            out.push(check("warn", "Your Windows user folder's name has letters some games can't read", "Some recomps keep saves and settings in your user folder ({folder}) and can't open it when its name has accents or letters outside English. If it closes right away, that may be why: tell its developer.", "").with("folder", home.display().to_string()));
+            let detail = if g.plugin_program() {
+                "Some recomps keep saves and settings in your user folder ({folder}) and can't open it when its name has accents or letters outside English. If it closes right away, that may be why."
+            } else {
+                "Some recomps keep saves and settings in your user folder ({folder}) and can't open it when its name has accents or letters outside English. If it closes right away, that may be why: tell its developer."
+            };
+            out.push(check("warn", "Your Windows user folder's name has letters some games can't read", detail, "").with("folder", home.display().to_string()));
         }
     }
     // The program it starts.
@@ -10221,6 +10226,8 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
             ("Missing: {files}. It needs the Visual C++ runtime, and part of it is missing.", "vcredist")
         } else if runtime == "dxruntime" {
             ("Missing: {files}. It needs the older DirectX runtime (June 2010), which Windows doesn't come with.", "dxruntime")
+        } else if cfg!(windows) && g.plugin_program() {
+            ("Missing: {files}. They should come with the game. Reinstall it.", "reinstall")
         } else if cfg!(windows) {
             ("Missing: {files}. They should come with the game. Reinstall it; if they're still missing, its developer needs to know.", "reinstall")
         } else {
