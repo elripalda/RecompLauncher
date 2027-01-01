@@ -80,7 +80,7 @@ pub fn spots(dev: &[String], catalog: &[String], g: &Installed) -> Vec<Spot> {
 
 /// A save place without the slash at its end, which only says that the launcher makes the folder: copies
 /// know a place by its text, and it's the same place with and without.
-fn no_slash(t: &str) -> &str {
+pub(crate) fn no_slash(t: &str) -> &str {
     if t.starts_with('{') { t.trim_end_matches('/') } else { t }
 }
 
@@ -699,6 +699,12 @@ fn place_hash(files: &[FileInfo], spot: usize) -> String {
     if saves.is_empty() { String::new() } else { set_hash(&saves) }
 }
 
+/// `place_hash`, and which place of the set it is: the same saves in another place give another one.
+fn hash_in_its_place(files: &[FileInfo], spot: usize) -> String {
+    let saves: Vec<FileInfo> = files.iter().filter(|f| f.spot == spot).cloned().collect();
+    set_hash(&saves)
+}
+
 /// `place_hash` of every place that has saves.
 fn place_hashes(files: &[FileInfo]) -> Vec<String> {
     let places: std::collections::BTreeSet<usize> = files.iter().map(|f| f.spot).collect();
@@ -734,8 +740,19 @@ pub struct Manifest {
 /// The saves, each file's checksum, the set's, and what was left out for being too big (see `look`).
 pub type Current = (Vec<Entry>, Vec<FileInfo>, String, Vec<LeftOut>);
 
-/// The saves as they are now.
+/// The saves as they are now. Ones that lie here just as a copy held them, but in another folder, are
+/// that copy's saves: they get its checksum, or two PCs would send the same save back and forth.
 pub fn current(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed) -> Current {
+    let mut now = found(app_dir, id, spots, g);
+    let elsewhere = state(app_dir, id).lies_elsewhere.filter(|e| !now.2.is_empty() && e.here == now.2);
+    if let Some(e) = elsewhere {
+        now.2 = e.copy;
+    }
+    now
+}
+
+/// `current`, with the checksum the saves have where they are.
+fn found(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed) -> Current {
     let (entries, too_big) = look(spots, g, &had(app_dir, id, g));
     let infos: Vec<FileInfo> = entries
         .iter()
@@ -1160,6 +1177,13 @@ pub struct State {
     /// The last copy from another PC that was put back here (see `leftovers`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_put_back: Option<PutBack>,
+    /// Set when the copy last put back lies here in another folder than it came from (see `current`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lies_elsewhere: Option<Elsewhere>,
+    /// The saves here that came from another PC and nothing has changed since, in a place with no save
+    /// of this PC's own. They don't say where the game here saves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub from_others: Vec<Untouched>,
     /// The sign-in this note was read under (see `state`): a note read under one sign-in is never
     /// written under another, so work that ends after a switch can't stamp the old account's
     /// cloud news on the new one. None for a note made in code: it's written under the sign-in now.
@@ -1173,9 +1197,24 @@ pub struct State {
 pub struct PutBack {
     pub hash: String,
     pub saves: Vec<String>,
-    /// The ones of `saves` that were left out for being old.
+    /// The ones that were left out for being old, as `hash_in_its_place`: the same save in another
+    /// place of a later copy can be one the player went back to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub old: Vec<String>,
+}
+
+/// The same saves by two checksums: the one of the copy they came in, and the one they have here.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct Elsewhere {
+    pub copy: String,
+    pub here: String,
+}
+
+/// A place of the game and the `place_hash` of what another PC's copy left in it.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct Untouched {
+    pub place: String,
+    pub hash: String,
 }
 
 /// Why a game's saves didn't reach the cloud. `kind` is one of: offline, full, paused,
@@ -1708,15 +1747,15 @@ fn leftovers(app_dir: &Path, id: &str, man: &Manifest, roots: &[PathBuf], skip: 
     let mut old = HashSet::new();
     let (known_old, synced) = last_synced(app_dir, id, &man.hash, g);
     for (folder, places) in by_folder {
-        let mut saves: Vec<String> = places.iter().map(|&i| place_hash(&man.files, i)).collect();
-        saves.sort();
-        saves.dedup();
-        if saves.len() < 2 {
+        let different = |places: &[usize]| -> std::collections::BTreeSet<String> { places.iter().map(|&i| place_hash(&man.files, i)).collect() };
+        if different(&places).len() < 2 {
             continue;
         }
+        let not_old: Vec<usize> = places.iter().copied().filter(|&i| !known_old.contains(&hash_in_its_place(&man.files, i))).collect();
+        let mut saves: Vec<String> = different(if not_old.is_empty() { &places } else { &not_old }).into_iter().collect();
         let is_here = |i: &usize| resolve_for(&spots_now[*i].template, g) == folder;
         let now: Vec<String> = (0..spots_now.len()).filter(is_here).map(|i| place_hash(here, i)).collect();
-        for known in [&known_old, &now, &synced] {
+        for known in [&now, &synced] {
             let rest: Vec<String> = saves.iter().filter(|s| !known.contains(s)).cloned().collect();
             if !rest.is_empty() {
                 saves = rest;
@@ -1730,10 +1769,11 @@ fn leftovers(app_dir: &Path, id: &str, man: &Manifest, roots: &[PathBuf], skip: 
     Ok(old)
 }
 
-/// What this PC knows of the saves in the copy `putting_back`, as `place_hash`es: those known to be old,
-/// and all of the copy it last synced. That one came from the cloud, or it's one of this PC's own that
-/// went up. The old ones are known from the copy last put back, and count when that is the last synced
-/// one or this very copy. In any other copy such a save can be one the player went back to.
+/// What this PC knows of the saves in the copy `putting_back`: those known to be old, as
+/// `hash_in_its_place`, and all of the copy it last synced, as `place_hash`es. That one came from the
+/// cloud, or it's one of this PC's own that went up. The old ones are known from the copy last put
+/// back, and count when that is the last synced one or this very copy. In any other copy such a save
+/// can be one the player went back to.
 fn last_synced(app_dir: &Path, id: &str, putting_back: &str, g: &Installed) -> (Vec<String>, Vec<String>) {
     let st = state(app_dir, id);
     let is_synced = |hash: &str| !st.synced_hash.is_empty() && hash == st.synced_hash;
@@ -1745,6 +1785,30 @@ fn last_synced(app_dir: &Path, id: &str, putting_back: &str, g: &Installed) -> (
     let sent = list(app_dir, id, g).into_iter().find(|c| is_synced(&c.hash));
     let sent = sent.and_then(|c| read_manifest(&dir_of(app_dir, id, g).join(c.name)));
     (old, sent.map(|m| place_hashes(&m.files)).unwrap_or_default())
+}
+
+/// Which of these places have a save of this PC's own: one that isn't just what another PC's copy left
+/// there. `here`: the saves in them now.
+fn with_own_saves(st: &State, spots: &[Spot], here: &[FileInfo], g: &Installed) -> Vec<bool> {
+    let untouched = |i: usize| st.from_others.iter().any(|u| u.hash == place_hash(here, i) && resolve_for(&u.place, g) == resolve_for(&spots[i].template, g));
+    (0..spots.len()).map(|i| here.iter().any(|f| f.spot == i) && !untouched(i)).collect()
+}
+
+/// The places of another PC's copy (`same`), with each one it has saves for where the game saves on this
+/// PC (see `save_places`). The ones nothing is known about stay as they are.
+#[allow(clippy::too_many_arguments)]
+fn where_the_game_saves(app_dir: &Path, id: &str, man: &Manifest, same: &[Spot], skip: &HashSet<usize>, spots_now: &[Spot], now: &Current, own: &[bool], g: &Installed) -> Vec<Spot> {
+    // With a place too big to look through, nobody knows where this PC's save is.
+    let folders = if now.3.is_empty() { crate::save_places::Folders::of(app_dir, id, g) } else { None };
+    let Some(folders) = folders else { return same.to_vec() };
+    let has_saves = |i: usize| !skip.contains(&i) && man.files.iter().any(|f| f.spot == i);
+    let mut here = same.to_vec();
+    for (i, spot) in here.iter_mut().enumerate().filter(|(i, _)| has_saves(*i)) {
+        if let Some(template) = folders.place_here(&same[i].template, spots_now, own, g) {
+            spot.template = template;
+        }
+    }
+    here
 }
 
 /// Takes away the saves in these places that aren't in the copy being put back (`wanted`). Only what
@@ -1762,7 +1826,8 @@ fn clear_the_rest(places: &[Spot], may_clear: &[bool], wanted: &HashSet<(usize, 
 /// Puts a copy's files back where the game reads them, on this PC. Saves that are there now and
 /// aren't in the copy are taken away, so the game sees exactly what was copied; what was there is
 /// kept as a copy first, so this can be undone. A place that another PC's copy has nothing from keeps
-/// its saves: the game there may save in another of its places.
+/// its saves: the game there may save in another of its places. What that copy has goes where the
+/// game here saves (see `save_places`).
 pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g: &Installed) -> Result<usize, Error> {
     let man = read_manifest(zip_file).ok_or_else(|| Error::Msg("That isn't a save copy.".into()))?;
     // A picked folder belongs to this PC: another PC may have a different user/profile ID in
@@ -1806,10 +1871,28 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     if !not_seen.is_empty() {
         return Err(Error::Msg(format!("{CURRENT_NOT_KEPT}\n{}", too_big_error(g, spots_now, &not_seen))));
     }
-    let old = leftovers(app_dir, id, &man, &roots, &skip, spots_now, &now.1, g)?;
-    let put_back = PutBack { hash: man.hash.clone(), saves: place_hashes(&man.files), old: old.iter().map(|&i| place_hash(&man.files, i)).collect() };
-    skip.extend(old);
     let from_another_pc = man.device != device_name();
+    let st = state(app_dir, id);
+    let own = with_own_saves(&st, spots_now, &now.1, g);
+    let here = if from_another_pc { where_the_game_saves(app_dir, id, &man, &same, &skip, spots_now, &now, &own, g) } else { same.clone() };
+    let moved: Vec<usize> = (0..same.len()).filter(|&i| here[i].template != same[i].template).collect();
+    let roots_here: Vec<PathBuf> = here.iter().map(|s| resolve_for(&s.template, g)).collect();
+    // Two saves of the copy can come together in one folder now. When nothing says which is newer,
+    // each goes to its own place, as for a game that doesn't say which of its places belong together.
+    let settled = if moved.is_empty() { None } else { leftovers(app_dir, id, &man, &roots_here, &skip, spots_now, &now.1, g).ok() };
+    let came_from: Vec<Spot> = moved.iter().filter(|_| settled.is_some()).map(|&i| same[i].clone()).collect();
+    let (same, roots, old) = match settled {
+        Some(old) => (here, roots_here, old),
+        None => {
+            let old = leftovers(app_dir, id, &man, &roots, &skip, spots_now, &now.1, g)?;
+            (same, roots, old)
+        }
+    };
+    for s in &came_from {
+        crate::trail::note(format!("Saves {id}: the copy's save in {} went where the game here saves", s.template));
+    }
+    let put_back = PutBack { hash: man.hash.clone(), saves: place_hashes(&man.files), old: old.iter().map(|&i| hash_in_its_place(&man.files, i)).collect() };
+    skip.extend(old);
     // The copy goes back into its own folders when the game's have changed since (a new release, or
     // an old copy). Those aren't looked at with today's folders below, so what's in them now, and not
     // in the copy, is kept as well. First, so the newest copy stays the one of today's folders.
@@ -1858,7 +1941,13 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
         // The newest copy is the one of today's saves.
         in_use.extend(list(app_dir, id, g).first().map(|c| dir_of(app_dir, id, g).join(&c.name)));
         clear_the_rest(&same, &may_clear, &wanted, &in_use, g);
+        // What an earlier copy left in the other PC's folder is older than this one. It would go up
+        // with this PC's next save, and no PC could tell anymore which of the two is newer.
+        let only_saves = |s: &Spot| no_slash(&s.template) != "{install}" && !holds_programs(&resolve_for(&s.template, g));
+        let may_clear: Vec<bool> = came_from.iter().map(only_saves).collect();
+        clear_the_rest(&came_from, &may_clear, &HashSet::new(), &in_use, g);
     }
+    let mut written: HashSet<PathBuf> = HashSet::new();
     let mut n = 0;
     for i in 0..z.len() {
         let mut e = z.by_index(i).map_err(|e| Error::Msg(e.to_string()))?;
@@ -1886,6 +1975,7 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
         // Closed before the rename: Windows won't rename a file that's still open.
         drop(out);
         fs::rename(&tmp, &dest).map_err(|why| not_written(&dest, why))?;
+        written.insert(dest);
         n += 1;
     }
     // A game reached through its save door gets the files only now. Before the copy counts as put
@@ -1894,8 +1984,22 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     let places: Vec<String> = same.iter().map(|s| s.template.clone()).collect();
     let known: HashSet<SaveName> = had(app_dir, id, g).into_iter().collect();
     let new: Vec<SaveName> = names_in(&man.files, &places).into_iter().filter(|n| !known.contains(n)).collect();
+    let after = found(app_dir, id, spots_now, g);
+    let found_after: HashSet<&PathBuf> = after.0.iter().map(|e| &e.abs).collect();
+    let just_the_copy = found_after == written.iter().collect();
+    let lies_elsewhere = (just_the_copy && after.2 != man.hash).then(|| Elsewhere { copy: man.hash.clone(), here: after.2.clone() });
+    // In a place without a save of this PC's own, the copy's is no sign that the game saves there.
+    let still_untouched: Vec<bool> = with_own_saves(&st, spots_now, &after.1, g).into_iter().map(|own| !own).collect();
+    let just_written = |i: usize| after.0.iter().any(|e| e.spot == i && written.contains(&e.abs));
+    let from_others: Vec<Untouched> = (0..spots_now.len())
+        .filter(|&i| after.1.iter().any(|f| f.spot == i))
+        .filter(|&i| still_untouched[i] || (from_another_pc && !own[i] && just_written(i)))
+        .map(|i| Untouched { place: spots_now[i].template.clone(), hash: place_hash(&after.1, i) })
+        .collect();
     set_state_saves_replaced(app_dir, id, &state(app_dir, id), |s| {
         s.put_back(&man.hash);
+        s.lies_elsewhere = lies_elsewhere.clone();
+        s.from_others = from_others.clone();
         // This PC's own copies are in its list, so putting one back doesn't forget what the other PC sent.
         if from_another_pc {
             s.last_put_back = Some(put_back.clone());

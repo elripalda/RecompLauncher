@@ -105,6 +105,7 @@ mod emus;
 pub mod roms;
 pub mod phone_copies;
 mod kept_apk;
+mod save_places;
 pub mod saves;
 mod scans;
 mod ask_turn;

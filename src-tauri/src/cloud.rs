@@ -5191,6 +5191,222 @@ mod put_back_tests {
         assert_eq!(mac.save(), "its own");
     }
 
+    #[test]
+    fn a_mac_takes_a_save_that_was_old_once_from_the_place_it_was_not_old_in() {
+        let dir = Folder::new("mac-swapped");
+        let mac = pc_saving_in(&dir, "mac", &ON_A_MAC, 0);
+        let windows = pc_saving_in(&dir, "windows", &ON_WINDOWS, 1);
+        let third = pc_saving_in(&dir, "third", &ON_A_MAC, 0);
+        let first = from_another_pc(mac.sends("1", "mac 1h"), &ON_WINDOWS);
+        windows.takes(&first, &first);
+        let both = from_another_pc(windows.sends("2", "windows 2h"), &ON_A_MAC);
+        mac.takes(&both, &both);
+        assert_eq!(mac.save(), "windows 2h");
+        let same = from_another_pc(third.sends("3", "windows 2h"), &ON_WINDOWS);
+        windows.takes(&same, &same);
+        let went_back = from_another_pc(windows.sends("4", "mac 1h"), &ON_A_MAC);
+        mac.takes(&went_back, &went_back);
+        assert_eq!(mac.save(), "mac 1h");
+    }
+
+    /// The game's own file says which of these places are the same save on another system.
+    fn says_where_it_saves(pc: &Pc, folders: &[&str]) {
+        let (last, tested) = folders.split_last().unwrap();
+        let mut list: Vec<Value> = tested.iter().enumerate().map(|(i, f)| json!({"path": f, "if": format!("{{install}}/is-{i}")})).collect();
+        list.push(json!({"path": last}));
+        let saves: Vec<&String> = pc.spots.iter().map(|s| &s.template).collect();
+        let file = json!({"format": 1, "saves": saves, "folders": {"saves": list}});
+        std::fs::write(pc.game.path.join("recomplauncher.json"), file.to_string()).unwrap();
+    }
+
+    /// Windows saves in the second place and has a launcher from before this, Linux in the third.
+    fn old_windows_and_linux(dir: &Folder) -> (Pc, Pc) {
+        let (windows, linux) = windows_and_linux(dir);
+        says_where_it_saves(&linux, &PER_SYSTEM);
+        (Pc { used: 1, ..windows }, Pc { used: 2, ..linux })
+    }
+
+    #[test]
+    fn a_save_from_another_system_goes_where_this_pc_saves() {
+        let dir = Folder::new("here-own");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        linux.plays("linux 1h");
+        let cloud = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        linux.takes(&cloud, &cloud);
+        assert_eq!(linux.save(), "windows 50h");
+        assert!(!linux.slot_in(1).exists(), "nothing goes in the folder the game here doesn't read");
+    }
+
+    #[test]
+    fn the_next_save_goes_there_too_without_playing_in_between() {
+        let dir = Folder::new("here-next");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        linux.plays("linux 1h");
+        for (v, text) in [("1", "windows 50h"), ("2", "windows 51h")] {
+            let cloud = from_another_pc(windows.sends(v, text), &PER_SYSTEM);
+            linux.takes(&cloud, &cloud);
+            assert_eq!(linux.save(), text);
+        }
+    }
+
+    #[test]
+    fn an_older_save_never_goes_over_the_newer_one_when_both_pcs_changed() {
+        let dir = Folder::new("here-both");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        let first = from_another_pc(linux.sends("1", "linux 1h"), &PER_SYSTEM);
+        windows.takes(&first, &first);
+        linux.plays("linux 2h, offline");
+        // What Windows sends has its own save, and the Linux one from before in Linux's folder.
+        let cloud = from_another_pc(windows.sends("2", "windows 50h"), &PER_SYSTEM);
+        assert_eq!(linux.at_play(&cloud), Play::Asks);
+        linux.takes(&cloud, &cloud);
+        assert_eq!(linux.save(), "windows 50h");
+    }
+
+    #[test]
+    fn a_save_left_in_the_other_systems_folder_goes_once_this_pc_has_its_own() {
+        let dir = Folder::new("here-left");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        let first = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        linux.takes(&first, &first);
+        assert!(linux.slot_in(1).exists(), "no save of its own: where the copy had it");
+        linux.plays("linux 1h");
+        let second = from_another_pc(windows.sends("2", "windows 51h"), &PER_SYSTEM);
+        linux.takes(&second, &second);
+        assert_eq!(linux.save(), "windows 51h");
+        assert!(!linux.slot_in(1).exists());
+        let kept: Vec<String> = saves::list(&linux.app, "g", &linux.game).into_iter().map(|c| c.hash).collect();
+        assert!(kept.len() == 1, "what was there is in a copy");
+    }
+
+    #[test]
+    fn a_save_another_pc_left_here_is_not_this_pcs_own() {
+        let dir = Folder::new("here-untouched");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        let first = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        linux.takes(&first, &first);
+        let mac = pc_saving_in(&dir, "mac", &PER_SYSTEM, 2);
+        let second = from_another_pc(mac.sends("2", "mac 51h"), &PER_SYSTEM);
+        linux.takes(&second, &second);
+        assert_eq!(linux.save(), "mac 51h", "not in the folder of the Windows save");
+    }
+
+    #[test]
+    fn a_save_changed_here_is_this_pcs_own_wherever_it_came_from() {
+        let dir = Folder::new("here-changed");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        let first = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        linux.takes(&first, &first);
+        let linux = Pc { used: 1, ..linux };
+        linux.plays("played on, in the same folder");
+        let mac = pc_saving_in(&dir, "mac", &PER_SYSTEM, 2);
+        let second = from_another_pc(mac.sends("2", "mac 51h"), &PER_SYSTEM);
+        linux.takes(&second, &second);
+        assert_eq!(linux.save(), "mac 51h");
+    }
+
+    #[test]
+    fn with_saves_of_its_own_in_two_folders_a_copy_goes_where_it_was() {
+        let dir = Folder::new("here-two");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        linux.plays("linux 1h");
+        std::fs::create_dir_all(linux.slot_in(0).parent().unwrap()).unwrap();
+        std::fs::write(linux.slot_in(0), "portable 1h").unwrap();
+        let cloud = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        linux.takes(&cloud, &cloud);
+        assert_eq!(linux.save(), "linux 1h");
+        assert_eq!(std::fs::read_to_string(linux.slot_in(1)).unwrap(), "windows 50h");
+    }
+
+    #[test]
+    fn a_save_in_data_stays_in_data() {
+        let dir = Folder::new("here-data");
+        let places = ["{data}/saves", "{install}/old/saves"];
+        let (desk, deck) = (pc_saving_in(&dir, "desk", &places, 0), pc_saving_in(&dir, "deck", &places, 0));
+        says_where_it_saves(&deck, &places);
+        std::fs::create_dir_all(deck.slot_in(1).parent().unwrap()).unwrap();
+        std::fs::write(deck.slot_in(1), "from an older version").unwrap();
+        let cloud = from_another_pc(desk.sends("1", "from the desk"), &places);
+        deck.takes(&cloud, &cloud);
+        assert_eq!(deck.save(), "from the desk");
+    }
+
+    #[test]
+    fn save_states_go_where_the_games_other_saves_are() {
+        let dir = Folder::new("here-states");
+        let places = ["{install}/config/saves", "{install}/local/saves", "{install}/config/states", "{install}/local/states"];
+        let (windows, linux) = (pc_saving_in(&dir, "windows", &places, 0), pc_saving_in(&dir, "linux", &places, 1));
+        says_where_it_saves(&linux, &["{install}/config", "{install}/local"]);
+        linux.plays("linux 1h");
+        std::fs::create_dir_all(windows.slot_in(2).parent().unwrap()).unwrap();
+        std::fs::write(windows.slot_in(2), "a state").unwrap();
+        let cloud = from_another_pc(windows.sends("1", "windows 50h"), &places);
+        linux.takes(&cloud, &cloud);
+        assert_eq!(linux.save(), "windows 50h");
+        assert_eq!(std::fs::read_to_string(linux.slot_in(3)).unwrap(), "a state");
+    }
+
+    #[test]
+    fn two_saves_nobody_can_tell_apart_go_where_they_were() {
+        let dir = Folder::new("here-unsettled");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        linux.plays("linux 1h");
+        std::fs::create_dir_all(windows.slot_in(0).parent().unwrap()).unwrap();
+        std::fs::write(windows.slot_in(0), "portable 9h").unwrap();
+        let cloud = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        linux.takes(&cloud, &cloud);
+        assert_eq!(linux.save(), "linux 1h");
+        assert_eq!(std::fs::read_to_string(linux.slot_in(0)).unwrap(), "portable 9h");
+    }
+
+    #[test]
+    fn the_same_save_in_another_folder_is_not_a_change() {
+        let dir = Folder::new("here-same");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        linux.plays("linux 1h");
+        let cloud = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        linux.takes(&cloud, &cloud);
+        assert_eq!(linux.at_play(&cloud), Play::KeepsThisPcs);
+        assert!(linux.sends_what_goes_up("windows 50h").is_none(), "a session that changed nothing sends nothing");
+        let newer = from_another_pc(windows.sends("2", "windows 51h"), &PER_SYSTEM);
+        assert_eq!(linux.at_play(&newer), Play::TakesTheClouds, "nobody is asked");
+        assert!(linux.sends_what_goes_up("linux 52h").is_some());
+        assert_eq!(linux.at_play(&newer), Play::Asks);
+    }
+
+    #[test]
+    fn a_copy_made_of_a_save_in_another_folder_is_still_the_same_save_on_both_pcs() {
+        let dir = Folder::new("here-copied");
+        let (windows, linux) = old_windows_and_linux(&dir);
+        says_where_it_saves(&windows, &PER_SYSTEM);
+        linux.plays("linux 1h");
+        let cloud = from_another_pc(windows.sends("1", "windows 50h"), &PER_SYSTEM);
+        linux.takes(&cloud, &cloud);
+        let made = saves::backup(&linux.app, "g", &linux.spots, &linux.game).unwrap().unwrap();
+        assert_eq!(made.hash, cloud.copy.hash);
+        assert!(newest_unsent(&linux.app, "g", &linux.game).is_none(), "nothing goes up from Linux");
+
+        // The first PC gets that copy: the same save, with its files in Linux's folder.
+        let same = CloudCopy { v: "2".into(), hash: made.hash.clone(), made: made.when, ..Default::default() };
+        let same = from_another_pc(Sent { copy: same, archive: linux.archive(&made) }, &PER_SYSTEM);
+        assert_eq!(windows.at_play(&same), Play::KeepsThisPcs);
+        windows.plays("windows 51h");
+        windows.takes(&same, &same);
+        assert_eq!(windows.save(), "windows 50h");
+        assert!(!windows.slot_in(2).exists());
+        assert_eq!(windows.at_play(&same), Play::KeepsThisPcs);
+        assert!(windows.sends_what_goes_up("windows 50h").is_none(), "nothing goes up from Windows");
+
+        // And the PC that made it puts it back by hand, after it played on.
+        linux.plays("linux 52h");
+        saves::restore(&linux.app, "g", &linux.archive(&made), &linux.spots, &linux.game).unwrap();
+        assert_eq!(linux.save(), "windows 50h");
+        assert!(!linux.slot_in(1).exists());
+        assert_eq!(linux.at_play(&cloud), Play::KeepsThisPcs);
+        linux.synced_with(&cloud.copy);
+        assert!(linux.sends_what_goes_up("windows 50h").is_none(), "nothing goes up from Linux");
+    }
+
     /// A game that keeps saves and save states, each in a folder of its own, on every PC.
     fn pc_with_states(dir: &Folder, name: &str) -> Pc {
         let pc = pc_saving_in(dir, name, &["{install}/saves", "{install}/states"], 0);
