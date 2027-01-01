@@ -1908,8 +1908,8 @@ itself: it must be complete without the extra.
   with a release of yours.
 - Keep it, and a download cut short, under `{data}`, so updates leave it alone and it goes on where
   it stopped. The step's temp folder is emptied after every run.
-- The step runs again after every update: with the extra in place, don't download anything or go
-  online.
+- The step runs again after every update: when the version your release names is already in place,
+  don't download anything or go online.
 - With the tick off, remove what your step downloaded, and nothing the player put there.
 - Check for room yourself: the launcher only makes sure of 1 GB. Print `progress` lines all the
   time: a step that prints nothing for an hour is stopped.
