@@ -20,9 +20,9 @@ function bigPictureSettings(option) {
   const el = { dataset: { gset: option.id, key: 'gs:' + option.id }, closest: () => true };
   const c = vm.createContext({
     ...words, S: { setup: { hopper: { settings: [option] } } }, TV: { arg: 'hopper' }, root: {}, window: {}, svg: () => '', advOpen: () => false,
-    $: (sel) => (sel === '#tv-setpanel' ? panel : null), $$: () => [], setView: () => true, el,
+    $: (sel) => (sel === '#tv-setpanel' ? panel : null), $$: () => [], setView: () => true, el, changeDot: () => '',
   });
-  vm.runInContext([line(app, 'optionValue'), line(app, 'optionHelp'), fn(tv, 'tvSettingRows', '  '), fn(tv, 'setPanel', '  ')].join('\n'), c);
+  vm.runInContext([line(app, 'optionValue'), line(app, 'optionHelp'), line(tv, 'settingName', '  '), fn(tv, 'tvSettingRows', '  '), fn(tv, 'setPanel', '  ')].join('\n'), c);
   c.setPanel(el);
   return { row: c.tvSettingRows('hopper', { settings: [option] })[0], panel: panel.innerHTML };
 }

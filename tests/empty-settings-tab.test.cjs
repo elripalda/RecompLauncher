@@ -11,9 +11,13 @@ const hasSettings = app.match(/^const hasSettings = .*$/m)[0];
 function tabs(setup, easy = []) {
   const S = { tab: 'overview', library: { g: { id: 'g' } }, setup: { g: setup }, easy: new Set(easy), mods: {} };
   const run = new Function('S', 't', 'looksHere', 'BETA_MARK', 'settingsWord', 'window', `${hasSettings}; ${gameTabs}; return gameTabs;`);
-  return run(S, (x) => x, () => false, () => '', () => 'Game settings', {})({ id: 'g', repo: 'dev/g' }).map(([key]) => key);
+  return run(S, (x) => x, () => false, () => '', () => 'Game settings', {})({ id: 'g', repo: 'dev/g', added: '2026-10-26' }).map(([key]) => key);
 }
 const EMPTY = { needs: null, settings: [], actions: [] };
+
+test('a game from the catalog has the Updates tab', () => {
+  assert.ok(tabs(EMPTY).includes('updates'));
+});
 
 test('no Game settings tab when the setup file has nothing for it', () => {
   assert.ok(!tabs(EMPTY).includes('settings'));
@@ -50,7 +54,7 @@ function settingsPage(looks, failed = false) {
   const env = {
     S: { os: 'windows', setup: { g: { ...EMPTY, actions: [] } }, looks: { g: looks }, library: {} }, Looks, window: { Looks }, looksHere: () => true,
     byId: () => ({ id: 'g', name: 'G' }), loadSetup() {}, loadLooks() {}, tvSettingRows: () => [], t: String, tf: String, esc: String, svg: () => '',
-    backdrop: () => '', gameBar: () => '', region: String, pageHead: (title, sub) => sub, hints: () => '',
+    backdrop: () => '', gameBar: () => '', region: String, pageHead: (title, sub) => sub, hints: () => '', settingName: String, changeDot: () => '',
   };
   return new Function(...Object.keys(env), `${src}\nreturn pageGameSettings('g');`)(...Object.values(env));
 }
