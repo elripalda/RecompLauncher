@@ -10689,7 +10689,7 @@ function blocked(id, err) {
   modal(`<h2>${esc(tf('Windows Security blocked {name}', { name: a.name }))}</h2>
     <p>${htmlFill(t('It stopped {file}, saying it could be harmful. New recomps get flagged by mistake a lot: they aren\'t signed yet, and the way they run old console code looks unusual to it.'), { file: `<b>${esc(m[1])}</b>` })}</p>
     <p>${esc(t('Still, check before you let it through: an online scan checks the file with about 70 antivirus programs. If only one or two flag it, it\'s almost certainly a mistake. You decide in Windows Security whether to allow it.'))}</p>
-    <div class="acts grid2"><button type="button" class="btn" data-x="vt">${esc(t('Scan It Online'))}</button>${pluginProgram(id) ? '' : `<button type="button" class="btn" data-x="ms">${esc(t('Report it to Microsoft'))}</button>`}
+    <div class="acts grid2"><button type="button" class="btn" data-x="vt">${esc(t('Scan It Online'))}</button><button type="button" class="btn" data-x="ms">${esc(t('Report it to Microsoft'))}</button>
       ${devGone ? goneButton('btn', t('Tell its developer'), devGone) : a.repo && !noReports(a) ? `<button type="button" class="btn" data-x="gh">${esc(t('Tell its developer'))}</button>` : `<button type="button" class="btn" data-x="folder">${esc(t('Open its folder'))}</button>`}<button type="button" class="btn main" data-x="no">${esc(t('Close'))}</button></div>`, (x) => {
     if (x.dataset.x === 'vt') invoke('open_url', { url: 'https://www.virustotal.com/gui/home/upload' }).catch(fail);
     if (x.dataset.x === 'ms') invoke('open_url', { url: 'https://www.microsoft.com/en-us/wdsi/filesubmission' }).catch(fail);

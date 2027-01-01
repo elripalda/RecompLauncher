@@ -128,13 +128,14 @@ test('Check What\'s Wrong has no Send to the Developer for it', () => {
 });
 
 // ---------- the other places ----------
-test('the window about Windows Security offers no report of it', () => {
+// Microsoft stays: telling them about a wrong virus alarm helps the player.
+test('the window about Windows Security tells Microsoft about it, not its developer', () => {
   const reports = (id) => {
     let html = '';
     run(fn('blocked'), 'blocked', { ...around(state()), goneLine: () => '', reportUrl: () => '', htmlFill: (s) => s, modal: (h) => { html = h; } })(id, 'BLOCKED|emu.exe|');
     return [...html.matchAll(/data-x="(\w+)"/g)].map((m) => m[1]);
   };
-  assert.deepEqual(reports('emu'), ['vt', 'folder', 'no']);
+  assert.deepEqual(reports('emu'), ['vt', 'ms', 'folder', 'no']);
   assert.deepEqual(reports('hopper'), ['vt', 'ms', 'gh', 'no']);
 });
 
