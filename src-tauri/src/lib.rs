@@ -6279,7 +6279,7 @@ fn note_written(st: &App, rid: &str, p: &profile::Profile) {
 
 /// Keeps which picked files were put in the game's folder, by input, so none goes into a save copy.
 fn note_placed(st: &App, rid: &str, p: &profile::Profile, placed: &BTreeMap<String, Vec<PathBuf>>) {
-    if placed.values().all(Vec::is_empty) {
+    if placed.is_empty() {
         return;
     }
     if let Some(x) = st.lib.lock().unwrap().installed.get_mut(rid) {
@@ -9215,8 +9215,7 @@ fn pick_file(st: &App, id: &str, input: Option<&str>, path: Option<String>, pend
     }
     st.save();
     // Written now too, so the recomp's own launcher knows the copy as well.
-    if main {
-        let _ = p.prepare(&g.path, picked.as_deref());
+    if main && p.prepare(&g.path, picked.as_deref()).is_ok() {
         note_written(st, &rid, &p);
     }
     Ok(())

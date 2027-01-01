@@ -335,11 +335,13 @@ fn key_path(dir: &Path, shared: &str) -> Option<PathBuf> {
 fn id_ok(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
-/// Keeps what `into` put in the game's folder for one input (`excluded`). The game and its discs
-/// aren't kept: a folder of them can hold a save the game goes on writing to.
+/// Keeps what `into` put in the game's folder for one input, and a picked file that is in that
+/// folder already (`excluded`). The game and its discs aren't kept: a folder of them can hold a save
+/// the game goes on writing to.
 pub fn note_placed(g: &mut Installed, i: &Input, put: &[PathBuf]) {
     if ["game", "disc"].contains(&i.role.as_str()) { return; }
-    let inside = put.iter().filter_map(|p| p.strip_prefix(&g.path).ok());
+    let own = g.setup_inputs.get(&i.id).filter(|f| f.is_file());
+    let inside = put.iter().chain(own).filter_map(|p| p.strip_prefix(&g.path).ok());
     let names: Vec<String> = inside.map(|p| p.to_string_lossy().replace('\\', "/")).collect();
     g.input_placed.extend(names);
 }
@@ -348,14 +350,18 @@ pub fn note_placed(g: &mut Installed, i: &Input, put: &[PathBuf]) {
 pub fn excluded(g: &Installed, path: &Path) -> bool {
     let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     if ["prod.keys", "title.keys", "common.key"].contains(&name.as_str()) { return true; }
-    // Only a file with the same name can be the same one. Asking the disk about every placed file,
-    // for each save, takes long with a few hundred of both.
+    let managed = || g.input_staged.values().chain(&g.input_placed).filter(|s| relative(s));
+    // A picked folder's own folders are put there whole, so what is below one counts too.
+    let inside = path.strip_prefix(&g.path).ok();
+    if inside.is_some_and(|p| managed().any(|s| p.starts_with(s))) { return true; }
+    // Any other path to the same file has the same name, unless it's a link. Asking the disk about
+    // every placed file, for each save, takes long with a few hundred of both.
+    let link = path.is_symlink();
     let same_name = |s: &&String| s.rsplit('/').next().is_some_and(|n| n.to_lowercase() == name);
-    let managed = g.input_staged.values().chain(&g.input_placed).filter(same_name).filter(|s| relative(s));
-    let targets: Vec<PathBuf> = managed.map(|s| g.path.join(s)).collect();
+    let targets: Vec<PathBuf> = managed().filter(|s| link || same_name(s)).map(|s| g.path.join(s)).collect();
     if targets.is_empty() { return false; }
     let real = path.canonicalize().ok();
-    targets.iter().any(|t| t == path || (real.is_some() && t.canonicalize().ok() == real))
+    real.is_some() && targets.iter().any(|t| t.canonicalize().ok() == real)
 }
 pub fn relative(s: &str) -> bool {
     !s.is_empty() && !s.contains(['\\', ':', '{', '}']) && Path::new(s).components().all(|c| matches!(c, Component::Normal(_)))

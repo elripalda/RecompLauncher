@@ -215,3 +215,67 @@ fn a_picked_file_put_beside_the_saves_is_in_no_save_copy() {
 fn a_file_of_the_game_itself_that_can_be_a_save_is_still_copied() {
     assert_eq!(copied_saves("game-saves", "game"), ["part.bin", "slot1.sav"]);
 }
+
+/// The program with one optional input that goes into its `user` folder, with this picked for it
+/// and put there, as Play does.
+fn with_placed(d: &Path, picked: &Path) -> Installed {
+    let input = json!({ "id": "picked", "label": "Picked", "role": "other", "optional": true, "into": "user", "formats": [{ "type": "folder" }, { "type": "file" }] });
+    let file = json!({ "format": 1, "start": { "program": ["emu.exe"] }, "inputs": [input] });
+    std::fs::write(d.join("emu/recomplauncher.json"), file.to_string()).unwrap();
+    let mut g = program(d);
+    g.setup_inputs.insert("picked".into(), picked.to_path_buf());
+    let st = launcher(d, &g);
+    let p = profile_of(&st, "emu", &g).unwrap();
+    let put = p.inputs[0].as_extra().place(&g.path, picked).unwrap();
+    note_placed(&st, "emu", &p, &[("picked".to_string(), put)].into());
+    let now = st.lib.lock().unwrap().installed["emu"].clone();
+    now
+}
+
+#[test]
+fn a_file_below_a_picked_folder_is_in_no_save_copy() {
+    let d = folder("below-folder", true);
+    std::fs::create_dir_all(d.join("picked/fw")).unwrap();
+    std::fs::write(d.join("picked/fw/part.bin"), "part").unwrap();
+    let g = with_placed(&d, &d.join("picked"));
+    let spots = saves::spots(&["{install}/user/fw".to_string()], &[], &g);
+    let copied = saves::collect(&spots, &g).len();
+    let there = d.join("emu/user/fw/part.bin").is_file();
+    let _ = profile::unplace(&[d.join("emu/user/fw")]);
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(there);
+    assert_eq!(copied, 0);
+}
+
+#[test]
+fn a_picked_file_that_is_in_its_place_already_is_in_no_save_copy() {
+    let d = folder("in-place", true);
+    std::fs::create_dir_all(d.join("emu/user")).unwrap();
+    std::fs::write(d.join("emu/user/part.bin"), "part").unwrap();
+    let g = with_placed(&d, &d.join("emu/user/part.bin"));
+    let left_out = inputs::excluded(&g, &d.join("emu/user/part.bin"));
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(left_out);
+}
+
+#[test]
+fn a_picked_folder_that_is_in_its_place_already_keeps_its_saves_in_the_copy() {
+    let d = folder("folder-in-place", true);
+    std::fs::create_dir_all(d.join("emu/user")).unwrap();
+    std::fs::write(d.join("emu/user/slot1.sav"), "save").unwrap();
+    let g = with_placed(&d, &d.join("emu/user"));
+    let left_out = inputs::excluded(&g, &d.join("emu/user/slot1.sav"));
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(!left_out);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_picked_file_under_another_name_is_in_no_save_copy() {
+    let d = folder("other-name", true);
+    let g = with_placed(&d, &d.join("bios.bin"));
+    std::os::unix::fs::symlink(d.join("emu/user/bios.bin"), d.join("emu/user/alias.bin")).unwrap();
+    let left_out = inputs::excluded(&g, &d.join("emu/user/alias.bin"));
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(left_out);
+}
