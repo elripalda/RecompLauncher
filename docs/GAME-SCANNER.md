@@ -170,9 +170,9 @@ its games from the same scan. Its window lists:
 
 The discs of a game are one row, named without the disc's number, and adding it adds disc 1. They belong
 together when they're in the same folder, for the same console, and their names differ only in `(Disc 1)`,
-`(Disk 2 of 4)` or `CD2`. A folder for each disc, named like that, counts too. When the names say nothing,
-the game ID and disc number on an Xbox 360 or GameCube disc do. Without disc 1, or with two files of one
-number, each file is a row of its own.
+`(Disk 2 of 4)` or `CD2`. A folder for each disc, named like that, counts too, whatever the file in it is
+called. When the names say nothing, the game ID and disc number on an Xbox 360 or GameCube disc do. Without
+disc 1, or with two files of one number, each file is a row of its own.
 
 ## Adding a format
 

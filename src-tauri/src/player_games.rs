@@ -288,7 +288,9 @@ fn disc_by_name(place: &Path, console: &str) -> Option<Disc> {
     let above = in_folder.map_or(above, |(_, rest)| rest);
     let names = [by_file, Some(above.clone()), folder.parent().map(name_of)];
     let game = names.into_iter().flatten().find(|name| !name.is_empty())?;
-    let file = in_file.map_or(file, |(_, rest)| rest).to_lowercase();
+    // "Game (Disc 1)" says enough, whatever the file in it is called. "Disc 1" alone can hold any game.
+    let by_folder = in_file.is_none() && !above.is_empty();
+    let file = if by_folder { String::new() } else { in_file.map_or(file, |(_, rest)| rest).to_lowercase() };
     Some(Disc { number, set: (folder.with_file_name(above), file, console.into()), game, called })
 }
 
@@ -646,6 +648,18 @@ mod tests {
     fn discs_named_only_by_their_number_go_by_the_folder_above() {
         let files = ["Koi Pond/Disc 1.iso", "Koi Pond/Disc 2.iso", "Marble/Disc 1/image.iso", "Marble/Disc 2/image.iso"];
         assert_eq!(names(&scanned(with_files("numbers", &files), &takes(), &[])), ["Koi Pond", "Marble"]);
+    #[test]
+    fn the_folders_of_the_discs_count_whatever_the_files_are_called() {
+        let list = scanned(with_files("folders-other", &["Koi Pond (Disc 1)/first.iso", "Koi Pond (Disc 2)/second.iso"]), &takes(), &[]);
+        assert_eq!(names(&list), ["Koi Pond"]);
+    }
+
+    #[test]
+    fn two_games_in_folders_called_only_disc_1_and_disc_2_stay_two() {
+        let list = scanned(with_files("folders-bare", &["Disc 1/Koi Pond.iso", "Disc 2/Marble.iso"]), &takes(), &[]);
+        assert_eq!(list.len(), 2);
+    }
+
     }
 
     fn rom(path: PathBuf, system: &str) -> RomFile {

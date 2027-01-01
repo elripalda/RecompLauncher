@@ -1781,14 +1781,14 @@ pub fn by_name_only(place: &Path, size: u64) -> RomFile {
 
 /// Look through the folders for ROMs, disc images and extracted games.
 pub fn scan(dirs: &[PathBuf]) -> Vec<RomFile> {
-    scan_for(dirs, &|_| None).0
+    scan_for(dirs, &|_| false).0
 }
 
 /// What `scan` finds, and apart from it the files it has no use for that a program of the player's
-/// opens. `place`: where such a file's game is (Takes::place), None for a file no program opens.
+/// opens (`opens`).
 /// Linked folders are looked through once (a link back into a folder already seen is skipped), so
 /// the scan can't go round in circles, and a whole drive of millions of files still ends.
-pub fn scan_for(dirs: &[PathBuf], place: &dyn Fn(&Path) -> Option<PathBuf>) -> (Vec<RomFile>, Vec<RomFile>) {
+pub fn scan_for(dirs: &[PathBuf], opens: &dyn Fn(&Path) -> bool) -> (Vec<RomFile>, Vec<RomFile>) {
     const MOST: usize = 1_000_000;
     let mut out = vec![];
     let mut others = vec![];
@@ -1952,10 +1952,9 @@ const MOST_DISCS: u32 = 20;
 
 /// The disc a name says it is, if it does. The last one counts: a title can have "Disc 3" in it.
 fn disc_tag(name: &str) -> Option<DiscTag> {
-    static TAGS: std::sync::OnceLock<[regex_lite::Regex; 3]> = std::sync::OnceLock::new();
-    let tag = |word| regex_lite::Regex::new(&format!(r"(?i)(?:^|[^a-z0-9])({word}[ _-]*(\d+)(?:\s*of\s*(\d+))?)")).unwrap();
-    let tags = TAGS.get_or_init(|| ["disc", "disk", "cd"].map(tag));
-    tags.iter().find_map(|tag| tag.captures_iter(name).filter_map(read_tag).last())
+    static TAG: std::sync::OnceLock<regex_lite::Regex> = std::sync::OnceLock::new();
+    let tag = || regex_lite::Regex::new(r"(?i)(?:^|[^a-z0-9])((?:disc|disk|cd)[ _-]*(\d+)(?:\s*of\s*(\d+))?)").unwrap();
+    TAG.get_or_init(tag).captures_iter(name).filter_map(read_tag).last()
 }
 
 fn read_tag(found: regex_lite::Captures) -> Option<DiscTag> {
@@ -2289,6 +2288,11 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[test]
+    fn the_last_disc_number_counts_in_another_spelling_too() {
+        assert_eq!(part_of("Battle Disc 3 (CD1).chd").disc, Some(1));
+    }
+
     fn a_name_without_its_disc_keeps_the_rest() {
         let cases = [
             ("Koi Pond (USA) (Disc 2)", "Koi Pond (USA)"),
