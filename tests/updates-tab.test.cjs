@@ -55,7 +55,7 @@ test('a release that comes in with a newer list is not marked as having no build
 test('an answer worked out from the older list is dropped when it comes back late', async () => {
   let answer;
   const c = updatesTab(() => new Promise((resolve) => { answer = resolve; }));
-  c.relState(id, installed, newer, newer[0], 0);
+  c.askUpdInfo(id);
   await c.loadRels(repo);
   answer(fromOlderList);
   await new Promise((resolve) => setImmediate(resolve));

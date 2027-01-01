@@ -4381,10 +4381,14 @@ function updatesTab(a, inst) {
     if (r.loading) return `<div class="stack">${card(t('Loading the releases…'), 'muted')}</div>`;
     return `<div class="stack">${card(r.error ? t(r.error) : t('No releases yet.'), '')}</div>`;
   }
+  // Both the release buttons and the pinned shortcut need the builds for this installation.
+  // Ask even when the only row is the one already installed.
+  if (inst && (S.updInfo || {})[id] === undefined) askUpdInfo(id);
+  const pinned = inst && inst.pinned && S.updInfo[id] !== null;
   const latest = latestRel(a, r.list, inst);
   const on = relPickOn(id, r.list);
   const drawers = shownRels(r.list, 10, inst && inst.tag, on).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('');
-  return `<div class="stack">${r.error ? card(t(r.error), '') : ''}${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
+  return `<div class="stack">${r.error ? card(t(r.error), '') : ''}${pinned ? pinnedCard(id, inst, r.list, latest) : ''}
       <div class="card rels">${relChips(id, r.list, on)}${drawers}</div></div>`;
 }
 // The Manage tab: every setting of an installed game, in one place. The game's "…" menu leaves out
@@ -4453,11 +4457,12 @@ function askUpdInfo(id) {
   S.updInfo = S.updInfo || {};
   const asked = S.updInfo;
   asked[id] = null;
-  return invoke('update_info', { id }).then((v) => {
+  // Offline, redraw with the usual manual choices too.
+  return invoke('update_info', { id }).catch(() => false).then((v) => {
     if (asked !== S.updInfo) return;
     asked[id] = v;
     if (S.view === 'game' && S.arg === id && S.tab === 'updates') showTab('updates');
-  }).catch(() => { asked[id] = false; });
+  });
 }
 // What a release offers a game that's installed, in the desktop's Updates tab and Big Picture's Older
 // Releases, by the same rule as the Library's badge and Settings > Check (update_info): the update on
@@ -4468,7 +4473,7 @@ function askUpdInfo(id) {
 function relOffer(id, inst, list, x) {
   if (inst.tag === x.tag_name) return { why: 'have' };
   const info = (S.updInfo || {})[id];
-  if (info === undefined) askUpdInfo(id);
+  if (info == null) return { why: 'pending' };
   if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return { why: 'nobuild' };
   if (relBusy(id)) return { why: 'busy' };
   // The update the page's own Update button installs.
@@ -4488,6 +4493,7 @@ const relBusy = (id) => !!S.jobs[parentId(id)] || S.running.has(parentId(id));
 function relState(id, inst, list, x) {
   if (!inst) return '';
   const o = relOffer(id, inst, list, x);
+  if (o.why === 'pending') return '';
   if (o.why === 'have') return (inst.local ? '' : scanPill(haveFile(inst))) + `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
   if (o.why === 'nobuild') return `<span class="pre">${esc(t('No build for your system'))}</span>`;
   const pill = scanPill(nextFile(id, x.tag_name));
@@ -4543,7 +4549,7 @@ function pinnedCard(id, inst, list, store) {
 // update_info says that one has no build for it (`no_build`: a Linux build, when the store's
 // version is Windows only), nowhere: the version installed. For a game the store names no release
 // for, the newest release that has a build, pre-releases only for a game on one, as an install with
-// no version named picks. Until update_info answers, the store's version as before.
+// no version named picks.
 function newestForBuild(id, inst, list, store) {
   const info = (S.updInfo || {})[id];
   if (info && info.checked) return info.no_build ? inst.tag : store;

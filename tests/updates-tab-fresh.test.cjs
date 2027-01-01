@@ -21,7 +21,7 @@ const listing = (tag) => ({ id, repo, tag, version: tag.slice(1) });
 
 // The production Updates tab, with the core's answers given by the test: get_releases reads
 // `disk.list` (or fails with `disk.error`), update_info answers with what's offered.
-function updatesTab() {
+function updatesTab(info, showTab = () => {}) {
   const disk = { list: older, error: null };
   const S = {
     rels: {}, updInfo: {}, jobs: {}, running: new Set(), view: 'game', arg: id, tab: 'updates', settings: {},
@@ -29,9 +29,10 @@ function updatesTab() {
   };
   const c = vm.createContext({
     S, updateOf: (g) => S.updates[g], parentId: (x) => x, t: (x) => x, md: (x) => x, date: (x) => x || '',
-    refreshGame: () => {}, showTab: () => {}, window: {}, CSS: { escape: String },
+    refreshGame: () => {}, showTab, tf: (x) => x, window: {}, CSS: { escape: String },
     document: { body: { classList: { contains: () => false } }, querySelectorAll: () => [] },
     invoke: async (cmd) => {
+      if (cmd === 'update_info' && info) return info();
       if (cmd === 'update_info') return { offered: S.updates[id] || null, checked: S.cat.apps[0].tag, builds: disk.list.map((x) => x.tag_name) };
       if (disk.error) throw disk.error;
       return { data: disk.list };
@@ -51,6 +52,44 @@ function updatesTab() {
 }
 // The drawer of one release in the tab's HTML.
 const drawer = (html, tag) => html.split(/<div class="rel(?: open)?" data-key=/).find((x) => x.includes(`title="${tag}"`)) || '';
+
+test('the Updates tab waits for this build before offering another version', async () => {
+  let answer, calls = 0;
+  const info = () => { calls++; return new Promise((resolve) => { answer = resolve; }); };
+  const { S, disk, tab } = updatesTab(info);
+  disk.list = newer;
+  S.cat.apps = [listing('v0.1.12')];
+  S.library[id].pinned = true;
+  const waiting = await tab();
+  assert.match(waiting, /Faster loading\./);
+  assert.match(waiting, />Installed</);
+  assert.doesNotMatch(waiting, /data-act="version"|data-act="to-update"|card pinned/);
+  assert.equal(calls, 1);
+  answer({ offered: null, checked: 'v0.1.12', builds: ['v0.1.11'], no_build: true });
+  const ready = await tab();
+  assert.match(drawer(ready, 'v0.1.12'), /No build for your system/);
+  assert.doesNotMatch(ready, /data-act="version"|card pinned/);
+});
+
+test('only the installed release is visible but the pinned shortcut still waits', async () => {
+  let answer;
+  const { S, tab } = updatesTab(() => new Promise((resolve) => { answer = resolve; }));
+  S.cat.apps = [listing('v0.1.12')];
+  S.library[id].pinned = true;
+  assert.doesNotMatch(await tab(), /card pinned/);
+  answer({ offered: null, checked: 'v0.1.12', builds: ['v0.1.11'], no_build: true });
+  assert.doesNotMatch(await tab(), /card pinned/);
+});
+
+test('a failed build lookup redraws the ordinary version choices', async () => {
+  let redraws = 0;
+  const { disk, tab } = updatesTab(async () => { throw new Error('offline'); }, () => { redraws++; });
+  disk.list = newer;
+  await tab();
+  const ready = await tab();
+  assert.equal(redraws, 1);
+  assert.match(drawer(ready, 'v0.1.12'), /data-act="version"/);
+});
 
 test('a newer games list with a newer release shows that release and its notes', async () => {
   const { S, disk, tab } = updatesTab();
