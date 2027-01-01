@@ -25,7 +25,7 @@ function launcher(a, state = {}) {
     S: { os: 'windows', library: { g: { id: 'g', tag: 'v1', repo: 'me/game', path: '/games/g' } }, cat: {}, updates: {}, held: {}, jobs: {}, recent: [], easy: new Set(), setup: {}, mods: {}, builds: {},
       running: new Set(), uninstalling: new Set(), settings: { ui: {} }, ...state },
     TV: { view: 'home' }, GAMEVIEWS: [], t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: none, esc: String, ic: none,
-    byId: (id) => (id === 'g' ? a : { id, name: id }), libAppOf: () => a, parentId: (id) => id, updateIdOf: (id) => id, forOS: () => true, heldIds: () => new Set(), stateNote: none, versionNotice: () => null, recompName: (x) => x.name,
+    byId: (id) => (id === 'g' ? a : { id, name: id }), libAppOf: () => a, parentId: (id) => id, forOS: () => true, heldIds: () => new Set(), stateNote: none, versionNotice: () => null, recompName: (x) => x.name,
     hostName: () => 'GitHub', fmtB: String, isHeld: no, autoUpdateAll: no, autoUpdates: no, twoBuilds: no, rebuildAll: no, OS_NAME: { windows: 'Windows' },
     canSkipUpdate: no, basedGame: none, canUninstall: () => true, pins: () => [], canSetUpAgain: no, mainActs: () => [], startWithList: () => [], changeEditionOk: no, verGroup: no, hasSettings: no, looksHere: no, cloudOn: no,
     timeLine: none, desktopShortcuts: no, hasOwnPlaytime: no, holdItem: () => [{}], folderItem: () => [], buildAgainItem: () => [], ownGroup: (rows) => rows, onThis: (s) => s, isHidden: no,

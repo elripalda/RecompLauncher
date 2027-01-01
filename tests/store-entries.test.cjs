@@ -78,12 +78,3 @@ test('a game without launcher support says so in the box', () => {
 test('a pack\'s games that take no options say they\'re picked in its menu', () => {
   assert.match(page(store, PACK), /Pick the game in its menu/);
 });
-
-test('what marks a game as the player\'s own is no field of the store\'s', () => {
-  const keys = (game) => Array.from(store.run(`Object.keys(childApp({ id: 'p' }, ${JSON.stringify(game)}))`));
-  const plain = keys({ id: 'g', name: 'G' });
-  const marks = keys({ id: 'g', name: 'G', file: '/roms/g.iso' }).filter((k) => !plain.includes(k));
-  const storeFields = new Set(entries.flatMap(Object.keys));
-  assert.notDeepEqual(marks, []);
-  assert.deepEqual(marks.filter((k) => storeFields.has(k)), []);
-});

@@ -158,10 +158,6 @@ pub struct Installed {
     /// input id (Profile::input_written).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub input_written: BTreeMap<String, PathBuf>,
-    /// Picked files that `into` put in the game's folder, as paths inside it: never saves
-    /// (inputs::excluded).
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub input_placed: BTreeSet<String>,
     /// A Windows build, started through Proton on Linux.
     #[serde(default)]
     pub proton: bool,
@@ -196,9 +192,6 @@ pub struct Installed {
     /// first entry. One at a time; picked on Easy Setup's first page or with Change Edition.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub editions: BTreeMap<String, String>,
-    /// The games the player added to a program that plays their own files (player_games.rs).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub player_games: Vec<crate::player_games::PlayerGame>,
     /// The player's own launch options, added after everything else.
     #[serde(default)]
     pub args: String,
@@ -332,11 +325,6 @@ impl Installed {
         self.mode == SetupMode::Own
     }
 
-    /// It's the program a plugin brings, like an emulator, not a game.
-    pub fn is_program(&self) -> bool {
-        self.added_by.as_ref().is_some_and(|by| by.kind.is_some())
-    }
-
     /// Its plugin says `no_reports`: nothing asks the player to report a problem with it.
     pub fn no_reports(&self) -> bool {
         self.added_by.as_ref().is_some_and(|by| by.no_reports)
@@ -353,7 +341,6 @@ impl Installed {
             sessions: self.sessions.clone(),
             games: self.games.clone(),
             editions: self.editions.clone(),
-            player_games: self.player_games.clone(),
             mode: self.mode,
             picks: self.picks.clone(),
             screen_fit: self.screen_fit.clone(),
@@ -637,9 +624,6 @@ pub struct Library {
     /// What the last ROM scan found.
     #[serde(default)]
     pub roms: Vec<crate::roms::RomFile>,
-    /// What it found besides, for Add Games alone: files only a program of the player's opens.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub other_files: Vec<crate::roms::RomFile>,
     /// Catalog ids already seen, so a new recomp can be told apart.
     #[serde(default)]
     pub seen_apps: Vec<String>,
@@ -2226,6 +2210,33 @@ mod tests {
         let l = Library::load(&d);
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(l.installed["z"].tag, "v1");
+    }
+
+    /// A library from a test build of 0.95 Beta 4: an emulator a plugin brought, with a game added to it.
+    const TEST_BUILD_LIBRARY: &[u8] = br#"{
+        "installed": {
+            "own-emu": {"id":"own-emu","name":"Emu","tag":"own","path":"/x/emu","input_placed":["bios/a.bin"],
+                "player_games":[{"id":"gabc01","name":"Ember","file":"/roms/ember.iso","console":"ps2"}],
+                "added_by":{"plugin":"emu","name":"Emu","kind":"emulator","no_reports":true,"consoles":["ps2"]}},
+            "hopper": {"id":"hopper","name":"Hopper","tag":"v1","path":"/x/hopper","played_secs":60}
+        },
+        "other_files": [{"path":"/roms/ember.iso"}],
+        "settings": {"library_dir":"/lib","setup_done":true}
+    }"#;
+
+    #[test]
+    fn a_library_from_a_test_build_keeps_every_game() {
+        let d = std::env::temp_dir().join(format!("rl-lib-test-build-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("library.json"), TEST_BUILD_LIBRARY).unwrap();
+        let l = Library::load(&d);
+        let set_aside = l.set_aside_to.clone();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(l.installed.keys().collect::<Vec<_>>(), ["hopper", "own-emu"]);
+        assert_eq!(l.installed["hopper"].played_secs, 60);
+        assert_eq!(l.settings.library_dir, PathBuf::from("/lib"));
+        assert_eq!(set_aside, None, "it reads as it is");
     }
 
     #[test]

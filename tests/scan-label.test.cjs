@@ -118,12 +118,6 @@ test('an installed game of a pack asks about the file as its pack\'s', async () 
   assert.equal(c.asked[0].id, 'p');
 });
 
-test('a game from the player\'s own file never takes its program\'s label', async () => {
-  const c = page((a) => (a.id === 'p' ? { check: 'ok', link: '' } : null), { 'p--mine': { id: 'p--mine', tag: 'v1', asset: 'p.zip' } });
-  c.S.subs = { 'p--mine': { rid: 'p', game: { id: 'mine', file: 'C:/mine.z64' } } };
-  assert.doesNotMatch(await c.label(c.run("haveFile(S.library['p--mine'])")), /scan-pill/);
-});
-
 test('inside a row that is pressed as a whole the label is no button', async () => {
   assert.match(await page(() => ({ check: 'ok', link: REPORT })).label({ id: 'g', tag: 'v1', file: 'g.zip', plain: true }), /^<span class="scan-pill ok"/);
 });

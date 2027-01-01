@@ -2,7 +2,6 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const ADDED = require('./added-games.cjs');
 const vm = require('node:vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), tv = read('tv.js');
@@ -46,7 +45,7 @@ async function asking(can) {
     document: { createElement: () => el(), body: { append() {} } },
     invoke: (cmd) => { assert.equal(cmd, 'uninstall_keeps_saves'); return new Promise((ok, no) => { answer = () => (can instanceof Error ? no(can) : ok(can)); }); },
   });
-  vm.runInContext(`${app.match(/^const savesNotKept = .*$/m)[0]}\nasync ${fn(app, 'keepsSaves')}\n${ADDED}${fn(app, 'gamesGoToo')}\n${fn(app, 'confirmUninstall')}`, c);
+  vm.runInContext(`${app.match(/^const savesNotKept = .*$/m)[0]}\nasync ${fn(app, 'keepsSaves')}\n${fn(app, 'gamesGoToo')}\n${fn(app, 'confirmUninstall')}`, c);
   c.confirmUninstall('hookshot');
   const waited = parts['[data-x="yes"]'].disabled;
   answer();
@@ -88,7 +87,7 @@ async function tvAsking(can, on = true, { id = 'hookshot', games = [] } = {}) {
     draw() {}, uninstallNow: async (...args) => { asked.push(args); return {}; },
     sheet: (title, items, cls, head) => { shown = { labels: Array.from(items, (x) => x.label), head, asked, pick: (label) => items.find((x) => x.label === label).run() }; },
   });
-  vm.runInContext(`${app.match(/^const savesNotKept = .*$/m)[0]}\nasync ${fn(app, 'keepsSaves')}\n${ADDED}${fn(app, 'gamesGoToo')}\nasync ${fn(tv, 'tvUninstall')}`, c);
+  vm.runInContext(`${app.match(/^const savesNotKept = .*$/m)[0]}\nasync ${fn(app, 'keepsSaves')}\n${fn(app, 'gamesGoToo')}\nasync ${fn(tv, 'tvUninstall')}`, c);
   await c.tvUninstall(id);
   return shown;
 }
@@ -205,7 +204,7 @@ test('pressing uninstall again while it runs does nothing', async () => {
 });
 
 test('the desktop hides its Uninstall buttons while it runs', () => {
-  assert.match(fn(app, 'gameMenu'), /\.\.\.\(g && !g\.playerFile && canUninstall\(id\) \? \['-', \{ act: 'uninstall'/);
+  assert.match(fn(app, 'gameMenu'), /\.\.\.\(g && canUninstall\(id\) \? \['-', \{ act: 'uninstall'/);
   assert.match(fn(app, 'manageTab'), /S\.uninstalling\.has\(id\) \? `<button type="button" class="btn danger" disabled>/);
 });
 

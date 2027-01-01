@@ -14,13 +14,11 @@ const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^
 const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const inner = (src, name) => src.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0];
 
-// An emulator whose plugin says no_reports, with a game added to it, one whose plugin doesn't say it, a
+// An emulator whose plugin says no_reports, one whose plugin doesn't say it, a
 // recomp, and a game a plugin only downloaded.
 const library = () => ({
   emu: { id: 'emu', name: 'Emu', tag: '2.0', added_by: { plugin: 'emu-plugin', name: 'Emu Plugin', kind: 'emulator', no_reports: true } },
-  'emu--one': { id: 'emu--one', name: 'One', parent: 'emu', playerFile: 'D:/g/one.iso' },
   open: { id: 'open', name: 'Open', tag: '1.0', added_by: { plugin: 'open-plugin', name: 'Open Plugin', kind: 'emulator' } },
-  'open--one': { id: 'open--one', name: 'One', parent: 'open', playerFile: 'D:/g/one.iso' },
   hopper: { id: 'hopper', name: 'Hopper', tag: 'v1' },
   fetched: { id: 'fetched', name: 'Fetched', tag: 'own', added_by: { plugin: 'shop', name: 'Shop' } },
 });
@@ -32,9 +30,9 @@ const state = () => ({
 });
 const pluginNoReports = (S) => new Function('S', 'parentId', `${line('noReports')}\n${line('pluginNoReports')}\nreturn pluginNoReports;`)(S, parentId);
 
-test('a program is known by what its plugin says, and so is a game added to it', () => {
+test('a program is known by what its plugin says', () => {
   const is = pluginNoReports(state());
-  assert.deepEqual(['emu', 'emu--one', 'open', 'open--one', 'hopper', 'fetched', 'gone'].map(is), [true, true, false, false, false, false, false]);
+  assert.deepEqual(['emu', 'open', 'hopper', 'fetched', 'gone'].map(is), [true, false, false, false, false]);
 });
 
 test('it is known while its first download runs', () => {
@@ -69,11 +67,6 @@ test('the crash window of a plugin\'s program says what happened and shows the l
   assert.ok(html.includes('data-x="copy"') && html.includes('data-x="trouble"'));
 });
 
-test('the crash window of a game played with it has no report either', async () => {
-  const html = await crashWindow({ id: 'emu', game: 'emu--one' });
-  for (const way of SENDS) assert.ok(!html.includes(way), way);
-});
-
 test('it has none when the launcher can fix the crash', async () => {
   const html = await crashWindow({ id: 'emu' }, { log: ['--game_data_root was not provided'] });
   for (const way of SENDS) assert.ok(!html.includes(way), way);
@@ -85,7 +78,7 @@ test('the red box of a listing with no reports doesn\'t show for it', async () =
 });
 
 test('without no_reports a plugin\'s program has the report buttons it always had', async () => {
-  for (const ended of [{ id: 'open' }, { id: 'open', game: 'open--one' }]) {
+  for (const ended of [{ id: 'open' }]) {
     const html = await crashWindow(ended);
     for (const way of ['data-x="ghreport"', 'id="c-note"']) assert.ok(html.includes(way), way);
   }
@@ -119,9 +112,8 @@ function troubleshootActs(id) {
   return menu.find((x) => x.label === 'Troubleshoot').sub.map((x) => x.label);
 }
 
-test('the menu of a plugin\'s program and of its game only checks what\'s wrong', () => {
+test('the menu of a plugin\'s program only checks what\'s wrong', () => {
   assert.deepEqual(troubleshootActs('emu'), ['Check What\'s Wrong…']);
-  assert.deepEqual(troubleshootActs('emu--one'), ['Check What\'s Wrong…']);
 });
 
 test('without no_reports its menu keeps the two reports to us', () => {
@@ -134,7 +126,7 @@ test('a recomp\'s menu keeps its three reports', () => {
 
 test('Big Picture\'s Options have Report Wrong Game Info for a recomp only', () => {
   const has = (id) => run(inner(tv, 'gameSheetParts'), 'gameSheetParts', around(state()))(id).items.some((x) => x.label === 'Report Wrong Game Info');
-  assert.deepEqual(['emu', 'emu--one', 'open', 'hopper'].map(has), [false, false, true, true]);
+  assert.deepEqual(['emu', 'open', 'hopper'].map(has), [false, true, true]);
 });
 
 test('Check What\'s Wrong has no Send to the Developer for it', () => {
@@ -144,7 +136,7 @@ test('Check What\'s Wrong has no Send to the Developer for it', () => {
     run(fn('troubleshootModal'), 'troubleshootModal', c)(id);
     return html.includes('data-x="send"');
   };
-  assert.deepEqual(['emu', 'emu--one', 'open', 'hopper'].map(sends), [false, false, true, true]);
+  assert.deepEqual(['emu', 'open', 'hopper'].map(sends), [false, true, true]);
 });
 
 // ---------- the other places ----------
@@ -162,7 +154,7 @@ test('the window about Windows Security tells Microsoft about it, not its develo
 test('Report a Problem doesn\'t list it', () => {
   const S = state();
   const games = new Function('S', 'pluginNoReports', `${beta.match(/^  const games = .*$/m)[0]} return games;`)(S, pluginNoReports(S));
-  assert.deepEqual(games().map((g) => g.id), ['fetched', 'hopper', 'open--one', 'open']);
+  assert.deepEqual(games().map((g) => g.id), ['fetched', 'hopper', 'open']);
 });
 
 test('Report a Problem lets go of a picked program that left its list', () => {
@@ -173,7 +165,7 @@ test('Report a Problem lets go of a picked program that left its list', () => {
     run(inner(beta, 'form'), 'form', { ...words, fb: () => f, games, hint: () => '', KINDS: [], WRONG: [], MOODS: [], AREAS: [] })();
     return f.game;
   };
-  assert.deepEqual(['emu', 'emu--one', 'open', 'hopper'].map(draw), ['', '', 'open', 'hopper']);
+  assert.deepEqual(['emu', 'open', 'hopper'].map(draw), ['', 'open', 'hopper']);
 });
 
 test('Report a Problem doesn\'t list it on a phone', () => {
@@ -182,7 +174,7 @@ test('Report a Problem doesn\'t list it on a phone', () => {
     REP_KINDS: [['bug', 'Bug'], ['info', 'Wrong Game Info']], window: { WRONG_INFO: [] },
   })();
   const shown = html(state());
-  assert.ok(!shown.includes('data-k="emu"') && !shown.includes('data-k="emu--one"'));
+  assert.ok(!shown.includes('data-k="emu"'));
   assert.ok(shown.includes('data-k="open"') && shown.includes('data-k="hopper"') && shown.includes('Wrong Game Info'));
   const only = state();
   only.library = { emu: only.library.emu };

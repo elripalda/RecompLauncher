@@ -125,18 +125,6 @@ fn uninstalling_a_plugins_game_keeps_a_folder_the_player_picked_inside_it() {
 }
 
 #[test]
-fn uninstalling_keeps_the_folder_a_game_the_player_added_is_in() {
-    let f = Fixture::new("added-game");
-    let g = f.downloaded("games/Hopper");
-    let file = g.path.join("my.iso");
-    std::fs::write(&file, "mine").unwrap();
-    let added = crate::player_games::PlayerGame { id: "my".into(), name: "My".into(), file: file.clone(), console: String::new() };
-    f.change(&g.id, |g| g.player_games = vec![added]);
-    assert_eq!(f.uninstall(&g.id)["kept"], true);
-    assert!(file.is_file());
-}
-
-#[test]
 fn a_folder_the_plugin_only_pointed_at_stays() {
     let f = Fixture::new("pointed");
     let g = add(&f.0, &engine(), &f.folder("games/Hopper"), "Hopper", false, None).unwrap();
