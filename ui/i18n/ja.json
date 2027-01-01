@@ -981,6 +981,8 @@
  "Places": "場所",
  "Platformers": "プラットフォーム",
  "Play": "プレイ",
+ "Run": "起動",
+ "Run {name}": "{name}を起動",
  "Play Windows recomps with Proton": "Windows 版のリコンプを Proton で遊ぶ",
  "Play Without the Look": "スタイルなしでプレイ",
  "Play another version": "別のバージョンを遊ぶ",

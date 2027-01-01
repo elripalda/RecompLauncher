@@ -981,6 +981,8 @@
  "Places": "Lokasi",
  "Platformers": "Platformer",
  "Play": "Main",
+ "Run": "Jalankan",
+ "Run {name}": "Jalankan {name}",
  "Play Windows recomps with Proton": "Mainkan recomp Windows dengan Proton",
  "Play Without the Look": "Main tanpa Tampilan",
  "Play another version": "Mainkan versi lain",

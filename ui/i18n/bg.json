@@ -2049,6 +2049,8 @@
  "Plain": "Изчистен",
  "Platformers": "Платформени",
  "Play": "Играй",
+ "Run": "Стартирай",
+ "Run {name}": "Стартирай {name}",
  "Play Both": "Играй и двете",
  "Play It From Where It Is": "Играй от текущото местоположение",
  "Play Starts This One": "„Играй“ стартира тази версия",

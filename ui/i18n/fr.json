@@ -981,6 +981,8 @@
  "Places": "Emplacements",
  "Platformers": "Plateformes",
  "Play": "Jouer",
+ "Run": "Lancer",
+ "Run {name}": "Lancer {name}",
  "Play Windows recomps with Proton": "Jouer aux recomps Windows avec Proton",
  "Play Without the Look": "Jouer sans le style",
  "Play another version": "Jouer à une autre version",

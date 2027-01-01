@@ -981,6 +981,8 @@
  "Places": "Konumlar",
  "Platformers": "Platform oyunları",
  "Play": "Oyna",
+ "Run": "Çalıştır",
+ "Run {name}": "{name} uygulamasını çalıştır",
  "Play Windows recomps with Proton": "Windows recomp'larını Proton ile oyna",
  "Play Without the Look": "Görünüm olmadan oyna",
  "Play another version": "Başka bir sürümü oyna",

@@ -124,6 +124,28 @@ test('Play plays, and Locate Installed asks where the game is', async () => {
   assert.deepEqual([have.did, not.did], [['playGame g'], ['haveIt g']]);
 });
 
+// What its page's main button says, in Big Picture and on the desktop.
+const words = (g) => [g.run('mainActs(a)[0].label'), g.run('actions(a)').match(/data-act="play"[^>]*>([^<]*)/)[1]];
+const brought = { id: 'g', added_by: { plugin: 'emu', name: 'Emu', kind: 'emulator' } };
+
+test('a plugin\'s program says Run', () => {
+  assert.deepEqual(words(game({ library: { g: brought } })), ['Run', 'Run']);
+});
+
+test('a game added to it says Play', () => {
+  const added = { ...brought, id: 'g--hopper' };
+  assert.deepEqual(words(game({ library: { g: brought, 'g--hopper': added } }, { id: 'g--hopper' })), ['Play', 'Play']);
+});
+
+test('a plugin\'s program has Settings, and a game added to it Game settings', () => {
+  const g = game({ library: { g: brought, 'g--hopper': { ...brought, id: 'g--hopper' } } });
+  assert.deepEqual([g.run("settingsWord('g')"), g.run("settingsWord('g--hopper')")], ['Settings', 'Game settings']);
+});
+
+test('a game a plugin added says Play', () => {
+  assert.deepEqual(words(game({ library: { g: { id: 'g', added_by: { plugin: 'mods', name: 'Mods' } } } })), ['Play', 'Play']);
+});
+
 test('a program that plays the player\'s files has Add Games beside Play, as on the desktop', async () => {
   const g = game({ library: { g: {} }, gameSets: { g: { takes: ['iso'], games: [] } } });
   g.c.window.addPlayerGames = (id) => g.did.push(`addPlayerGames ${id}`);

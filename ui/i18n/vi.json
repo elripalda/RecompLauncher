@@ -981,6 +981,8 @@
  "Places": "Vị trí",
  "Platformers": "Đi cảnh",
  "Play": "Chơi",
+ "Run": "Chạy",
+ "Run {name}": "Chạy {name}",
  "Play Windows recomps with Proton": "Chơi recomp cho Windows bằng Proton",
  "Play Without the Look": "Chơi không dùng Phong cách",
  "Play another version": "Chơi phiên bản khác",
