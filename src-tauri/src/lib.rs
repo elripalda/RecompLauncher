@@ -6847,12 +6847,10 @@ mod win_job {
     }
 
     /// Ends every process in the job, those whose parent has already ended too (which
-    /// `taskkill /T` can't find).
-    pub fn end_all(job: &Job) {
+    /// `taskkill /T` can't find). False when Windows refused.
+    pub fn end_all(job: &Job) -> bool {
         use windows::Win32::System::JobObjects::TerminateJobObject;
-        unsafe {
-            let _ = TerminateJobObject(job.0, 1);
-        }
+        unsafe { TerminateJobObject(job.0, 1) }.is_ok()
     }
 
     fn accounting(job: &Job) -> Option<windows::Win32::System::JobObjects::JOBOBJECT_BASIC_ACCOUNTING_INFORMATION> {
@@ -7474,8 +7472,11 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             return windows_programs::end_step(mark, child);
         }
         #[cfg(windows)]
-        if let Some(j) = job.as_ref() {
-            win_job::end_all(j);
+        if job.as_ref().is_some_and(win_job::end_all) {
+            // The step itself is in its job, so it's ended too. taskkill would take seconds to find that
+            // out, and until then the game can't be set up again.
+            let _ = child.wait();
+            return;
         }
         #[cfg(unix)]
         end_group(pid);
