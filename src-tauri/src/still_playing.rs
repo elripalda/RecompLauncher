@@ -181,7 +181,7 @@ impl Playing {
                 // Asked before the look: what started the game and closed in between is then still
                 // counted, and the game is found.
                 let left = tree.any_left();
-                (find(&own, &dir, any_program, left), left)
+                (find(&own, &dir, any_program, &tree, left), left)
             };
             let (found, left) = blocking(look).await?;
             if found.is_some() || !left || since.elapsed() >= wait {
@@ -209,12 +209,13 @@ impl Playing {
     }
 }
 
-fn find(own: &Own, dir: &Path, any_program: bool, tree_left: bool) -> Option<Found> {
+fn find(own: &Own, dir: &Path, any_program: bool, tree: &Tree, tree_left: bool) -> Option<Found> {
     if !own.started_again().is_empty() {
         return Some(Found::OwnProgram);
     }
-    // Where programs can't be looked for, the game's own group says it runs on.
-    let another = any_program && (crate::still_running_in(dir) || (!SEES_PROGRAMS && tree_left));
+    // Where programs can't be looked for, the game's own group says it runs on. A Windows program on
+    // Linux runs from Wine's folder, not the game's, so the game's mark says it.
+    let another = any_program && (crate::still_running_in(dir) || tree.windows_program_left() || (!SEES_PROGRAMS && tree_left));
     another.then_some(Found::Another)
 }
 
@@ -409,6 +410,40 @@ mod tests {
     fn end(mut other: Child) {
         let _ = other.kill();
         let _ = other.wait();
+    }
+
+    /// Plays a game that Wine runs: `script` is what the launcher starts, and its Windows program runs
+    /// for `ms` outside of it.
+    #[cfg(target_os = "linux")]
+    fn start_windows_game(folder: &Folder, wine: &mut crate::windows_programs::stand_in::Wine, script: &str, ms: u64) -> (Playing, Game, usize) {
+        let run = crate::windows_programs::stand_in::new_run();
+        let program = wine.start(&run, r"Z:\games\a\game.exe", "", ms);
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", script]);
+        let game = start(cmd);
+        let tree = Tree::of(&game, true).with_windows_programs(Some(run));
+        (Playing { tree: Arc::new(tree), ..folder.playing(&folder.0.join("game.exe"), &game, QUICK) }, game, program)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_windows_game_counts_as_closed_only_once_its_program_is_gone() {
+        let (folder, mut wine) = (Folder::new("windows-close").await, crate::windows_programs::stand_in::Wine::new("playing-close"));
+        let (playing, game, program) = start_windows_game(&folder, &mut wine, "sleep 600", 600_000);
+        let (close, closed) = tokio::sync::oneshot::channel();
+        close.send(()).unwrap();
+        assert_eq!(playing.until_closed(game, closed).await, CLOSED_BY_PLAYER);
+        assert!(wine.ended(program));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_windows_game_opened_by_a_launcher_that_closed_plays_on() {
+        let (folder, mut wine) = (Folder::new("windows-hand-off").await, crate::windows_programs::stand_in::Wine::new("playing-hand-off"));
+        let (playing, game, program) = start_windows_game(&folder, &mut wine, "exit 0", 2000);
+        let (_close, closed) = tokio::sync::oneshot::channel();
+        playing.until_closed(game, closed).await;
+        assert!(wine.ended(program), "followed until the game itself closed");
     }
 
     #[tokio::test]

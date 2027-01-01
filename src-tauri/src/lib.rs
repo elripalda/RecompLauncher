@@ -109,8 +109,6 @@ mod kept_apk;
 pub mod saves;
 mod scans;
 mod ask_turn;
-#[cfg(target_os = "linux")]
-mod setup_stop;
 pub mod setup_temp;
 pub mod shortcuts;
 mod no_name;
@@ -139,6 +137,8 @@ mod proven_folder_tests;
 pub mod usage;
 pub mod webview_crash;
 mod webview_end;
+#[cfg(target_os = "linux")]
+mod windows_programs;
 mod wrong_info;
 pub mod win;
 pub mod autostart;
@@ -5151,6 +5151,9 @@ fn start_game_with_monitor_context(
     if own_group {
         game_tree::lead_own_group(&mut cmd);
     }
+    // The Windows programs Proton or Wine runs for it are in no group of its own: they carry a mark.
+    #[cfg(target_os = "linux")]
+    let windows_run = proton::needed_for(&exe).then(|| windows_programs::mark(cmd.as_std_mut()));
     let spawned = spawn_game(&mut cmd, from.host.as_ref(), output_to.as_deref(), id);
     // A program that has to run as administrator (Windows says so, error 740): Windows asks the
     // player, then it starts.
@@ -5201,7 +5204,10 @@ fn start_game_with_monitor_context(
         }
     })?;
     // Everything it starts from here on, for Close Game.
-    let tree = Arc::new(game_tree::Tree::of(&child, own_group));
+    let tree = game_tree::Tree::of(&child, own_group);
+    #[cfg(target_os = "linux")]
+    let tree = tree.with_windows_programs(windows_run);
+    let tree = Arc::new(tree);
     if cfg!(windows) && !tree.followed() {
         trail::note(format!("Play {id}: Windows didn't put it in a job, so Close Game ends only its program"));
     }
@@ -7300,9 +7306,9 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     // The last build's `done` files as they are now: only ones written again count as this run's.
     let done_before = DoneBefore::note(pr, install);
     #[cfg(target_os = "linux")]
-    let run_mark = wine.then(|| setup_stop::mark(&mut c));
+    let run_mark = wine.then(|| windows_programs::mark(&mut c));
     #[cfg(target_os = "linux")]
-    let started = if wine { setup_stop::start(c) } else { spawn_just_written(&mut c) };
+    let started = if wine { windows_programs::start(c) } else { spawn_just_written(&mut c) };
     #[cfg(not(target_os = "linux"))]
     let started = spawn_just_written(&mut c);
     // The system's own words, for the log: for a block by Windows the window gets only its code.
@@ -7388,11 +7394,11 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     let cpu_time = || job.as_ref().map(win_job::cpu_time).unwrap_or(0);
     // Whatever the step started, ended: its job on Windows (which reaches processes whose parent
     // has already ended), its group elsewhere, and the step itself when it still runs. A Windows
-    // step on Linux: its own programs only (setup_stop).
+    // step on Linux: its own programs only (windows_programs).
     let end_step = |mut child: std::process::Child| {
         #[cfg(target_os = "linux")]
         if let Some(mark) = run_mark.clone() {
-            return setup_stop::end(mark, child);
+            return windows_programs::end_step(mark, child);
         }
         #[cfg(windows)]
         if let Some(j) = job.as_ref() {
@@ -7468,7 +7474,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 // Cancelled in that wait: a Windows program out of the step's group may still build.
                 #[cfg(target_os = "linux")]
                 if let (Err(_), Some(mark)) = (&appeared, run_mark.clone()) {
-                    setup_stop::end(mark, child);
+                    windows_programs::end_step(mark, child);
                 }
                 let appeared = appeared?;
                 if appeared {
