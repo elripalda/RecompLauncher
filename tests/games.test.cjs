@@ -535,6 +535,15 @@ test('skipping Easy Setup on a pack asks its games again, and they\'re picked in
   assert.equal(c.S.gameSets.cogbox.own, true);
 });
 
+test('a setup that finished asks which games are ready now', async () => {
+  const { c, asked } = roadCtx();
+  const nothing = () => {};
+  Object.assign(c, { forgetSetup: nothing, loadSetup: async () => {}, byId: () => ({ name: 'COGBox' }), saved: () => ({ cogbox: 1 }), refreshState: async () => {}, render: nothing, window: {} });
+  vm.runInContext(fn(app, 'onSetupFinished'), c);
+  await vm.runInContext("onSetupFinished('cogbox', true)", c);
+  assert.ok(asked.includes('recomp_games'));
+});
+
 test('Set Game Executable on a pack asks its games again', async () => {
   const { c, asked } = roadCtx();
   assert.equal(await vm.runInContext("chooseProgram('cogbox')", c), true);

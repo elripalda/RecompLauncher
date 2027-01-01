@@ -27,7 +27,7 @@ function whileRunning(setupJobs) {
     projectItem: () => [], isSaved: () => true, isHidden: () => false, wantTag: none, wantCount: none,
     // The parts of setupModal that #1862 and #1864 give a function of their own.
     setupWindow() {}, stepsFromKept: () => false, inTV: () => false, rereadSetup: async () => {},
-    saved: () => ({ pack: 1 }), refreshState: async () => {}, render() {}, refreshGame() {}, loadSetup: async () => {},
+    saved: () => ({ pack: 1 }), refreshState: async () => {}, packRoadChanged: async () => {}, render() {}, refreshGame() {}, loadSetup: async () => {},
   });
   c.window = c;
   const src = [

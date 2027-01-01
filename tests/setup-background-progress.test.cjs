@@ -80,6 +80,7 @@ test('onSetupFinished auto-adds to library', async () => {
     libSend: () => {},
     saveUi: async (patch) => { savedUi = patch; },
     refreshState: async () => { refreshed = true; },
+    packRoadChanged: async () => {},
     render: () => {},
     refreshGame: () => {},
     parentId: (id) => id,
