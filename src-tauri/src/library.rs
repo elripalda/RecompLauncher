@@ -1298,12 +1298,16 @@ impl Library {
             crate::library_convert::to_current(&mut v);
             let old = Library::lenient(&v);
             let mut back = 0;
-            for (id, g) in old.installed {
+            for (id, mut g) in old.installed {
                 if !l.installed.contains_key(&id) {
-                    l.installed.insert(id, g);
+                    let recovered_play = PlayHistory::of_installed(&g);
+                    clear_installed_play(&mut g);
+                    l.installed.insert(id.clone(), g);
+                    l.recover_play_history(old.play_owner.as_deref().unwrap_or(""), &id, recovered_play);
                     back += 1;
                 }
             }
+            l.recover_account_stores(&old.play_owner, &old.active_play_id, old.removed_play_history, old.play_accounts);
             if back > 0 && !l.settings.setup_done && old.settings.setup_done {
                 l.settings = old.settings;
             }
@@ -1329,6 +1333,75 @@ impl Library {
         self.set_aside_to.as_ref().map(|f| serde_json::json!({ "kept": true, "file": f }))
     }
 
+    /// Places one recovered game's playtime under its original owner instead of the active account.
+    fn recover_play_history(&mut self, owner: &str, id: &str, history: PlayHistory) {
+        if history == PlayHistory::default() {
+            return;
+        }
+        if self.play_owner.as_deref().unwrap_or("") == owner {
+            if let Some(g) = self.installed.get_mut(id) {
+                add_play_history(g, history);
+            } else {
+                self.removed_play_history.entry(id.to_string()).or_default().absorb(history);
+            }
+            return;
+        }
+        let store = self.play_accounts.entry(owner.to_string()).or_default();
+        if self.installed.contains_key(id) {
+            store.installed.entry(id.to_string()).or_default().absorb(history);
+        } else {
+            store.removed.entry(id.to_string()).or_default().absorb(history);
+        }
+    }
+
+    /// Merges recovered removed histories, play IDs, and parked accounts under their original owners.
+    fn recover_account_stores(
+        &mut self,
+        old_owner: &Option<String>,
+        old_active_id: &str,
+        old_removed: BTreeMap<String, PlayHistory>,
+        old_accounts: BTreeMap<String, AccountPlayStore>,
+    ) {
+        let owner = old_owner.as_deref().unwrap_or("");
+        if !old_active_id.is_empty() {
+            if self.play_owner.as_deref().unwrap_or("") == owner {
+                if self.active_play_id.is_empty() {
+                    self.active_play_id = old_active_id.to_string();
+                }
+            } else {
+                let store = self.play_accounts.entry(owner.to_string()).or_default();
+                if store.play_id.is_empty() {
+                    store.play_id = old_active_id.to_string();
+                }
+            }
+        }
+        for (id, history) in old_removed {
+            self.recover_play_history(owner, &id, history);
+        }
+        for (uid, old_store) in old_accounts {
+            if self.play_owner.as_deref().unwrap_or("") == uid {
+                if self.active_play_id.is_empty() && !old_store.play_id.is_empty() {
+                    self.active_play_id = old_store.play_id;
+                }
+                for (id, history) in old_store.installed.into_iter().chain(old_store.removed) {
+                    self.recover_play_history(&uid, &id, history);
+                }
+            } else {
+                let dst = self.play_accounts.entry(uid.clone()).or_default();
+                if dst.play_id.is_empty() && !old_store.play_id.is_empty() {
+                    dst.play_id = old_store.play_id;
+                }
+                for (id, history) in old_store.installed.into_iter().chain(old_store.removed) {
+                    if self.installed.contains_key(&id) {
+                        dst.installed.entry(id).or_default().absorb(history);
+                    } else {
+                        dst.removed.entry(id).or_default().absorb(history);
+                    }
+                }
+            }
+        }
+    }
+
     /// As much of a library file as can be read: every game that reads on its own, and each
     /// setting that does.
     pub fn lenient(v: &Value) -> Library {
@@ -1339,6 +1412,18 @@ impl Library {
                     l.installed.insert(id.clone(), g);
                 }
             }
+        }
+        if let Some(owner) = v.get("play_owner").and_then(Value::as_str) {
+            l.play_owner = Some(owner.to_string());
+        }
+        if let Some(pid) = v.get("active_play_id").and_then(Value::as_str) {
+            l.active_play_id = pid.to_string();
+        }
+        if let Some(removed) = v.get("removed_play_history").and_then(|x| serde_json::from_value::<BTreeMap<String, PlayHistory>>(x.clone()).ok()) {
+            l.removed_play_history = removed;
+        }
+        if let Some(accounts) = v.get("play_accounts").and_then(|x| serde_json::from_value::<BTreeMap<String, AccountPlayStore>>(x.clone()).ok()) {
+            l.play_accounts = accounts;
         }
         if let Some(s) = v.get("settings").and_then(Value::as_object) {
             let mut have = serde_json::to_value(&l.settings).unwrap_or(Value::Null);
@@ -2268,6 +2353,34 @@ mod tests {
         assert_eq!(updated.games["first"].played_secs, 0);
         assert_eq!(updated.set_up, "v2");
         assert_eq!(updated.games["first"].set_up, "v2");
+    }
+
+    #[test]
+    fn recovering_a_library_keeps_original_account_ownership() {
+        let mut old = series_with_two_games();
+        old.sync_play_account("alice", "alice-id", || "unused".into());
+        old.play_accounts.insert("carol".into(), AccountPlayStore {
+            play_id: "carol-id".into(),
+            installed: BTreeMap::from([("series".into(), PlayHistory {
+                recomp: crate::games::Played { played_secs: 90, last_played: 300, ..Default::default() },
+                ..Default::default()
+            })]),
+            ..Default::default()
+        });
+        let mut active = Library::default();
+        active.sync_play_account("bob", "bob-id", || "bob-id".into());
+        for (id, mut g) in old.installed {
+            let play = PlayHistory::of_installed(&g);
+            clear_installed_play(&mut g);
+            active.installed.insert(id.clone(), g);
+            active.recover_play_history(old.play_owner.as_deref().unwrap_or(""), &id, play);
+        }
+        active.recover_account_stores(&old.play_owner, &old.active_play_id, old.removed_play_history, old.play_accounts);
+        assert_eq!(active.installed["series"].played_secs, 0);
+        assert_eq!(active.play_accounts["alice"].play_id, "alice-id");
+        assert_eq!(active.play_accounts["alice"].installed["series"].recomp.played_secs, 150);
+        assert_eq!(active.play_accounts["carol"].play_id, "carol-id");
+        assert_eq!(active.play_accounts["carol"].installed["series"].recomp.played_secs, 90);
     }
 
     #[test]
