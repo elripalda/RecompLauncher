@@ -4287,5 +4287,6 @@
  "Needs {need}": "Изисква {need}",
  "{need} is recommended": "Препоръчва се {need}",
  "Can't check {need}": "Не може да се провери: {need}",
- "Meets {need}": "Покрива {need}"
+ "Meets {need}": "Покрива {need}",
+ "Couldn't read the saved sign-in.": "Запазеният вход не можа да бъде прочетен."
 }

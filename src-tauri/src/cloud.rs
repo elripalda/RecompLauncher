@@ -136,6 +136,11 @@ pub fn signed_in(dir: &Path) -> bool {
 /// The id used for an account signed in without one (account_uid).
 const NO_UID: &str = "signed-in-without-id";
 
+/// The account's id for playtime and save scoping (`NO_UID` when the website gave no id).
+fn uid_of_account(a: &Account) -> String {
+    if a.user.uid.is_empty() { NO_UID.into() } else { a.user.uid.clone() }
+}
+
 /// The signed-in account's id, empty when nobody is. For the save notes (saves::state), which
 /// are read often: it reads account.json only, never the sealed token.
 pub(crate) fn account_uid(dir: &Path) -> String {
@@ -148,10 +153,7 @@ pub(crate) fn account_uid(dir: &Path) -> String {
     }
     // Signed in, but the website gave no id: still somebody, so what this account syncs sticks.
     // Its notes start fresh once an id comes, which is the safe first-sync path.
-    if a.user.uid.is_empty() {
-        return NO_UID.into();
-    }
-    a.user.uid
+    uid_of_account(&a)
 }
 
 /// Tests sign in by writing account.json as it is kept off Windows (a plain token). Only
@@ -180,7 +182,9 @@ fn still_signed_in_as(dir: &Path, a: &Account, id: &str) -> bool {
 
 /// The website said this PC's token is no good any more (signed out from the website).
 fn forget(app: &AppHandle) -> Res<()> {
-    sign_out_here(&app.state::<App>().dir, || {
+    let st = app.state::<App>();
+    sign_out_here(&st.dir, || {
+        sync_account_play(&st);
         forget_peeks();
         let _ = app.emit("account", json!({"signedIn": false}));
     })
@@ -453,19 +457,80 @@ fn play_id(dir: &std::path::Path) -> String {
     crate::usage::random_id(dir, "play.id")
 }
 
+pub(crate) fn legacy_play_id(dir: &std::path::Path) -> String {
+    play_id(dir)
+}
+
+/// Aligns local playtime and `play_id` with the signed-in account ("" when signed out), saving when changed.
+fn sync_account_play(st: &App) -> String {
+    let legacy = play_id(&st.dir);
+    let (pc, uid, changed) = {
+        let mut l = st.lib.lock().unwrap();
+        // Read under the library lock so a sign-in or sign-out can't finish between read and sync.
+        let uid = account_uid(&st.dir);
+        let changed = l.sync_play_account(&uid, &legacy, crate::usage::new_id);
+        (l.active_play_id.clone(), uid, changed)
+    };
+    if changed {
+        st.save();
+    }
+    let mut cached = ACCOUNT_PLAY.lock().unwrap();
+    if cached.uid != uid {
+        *cached = AccountPlay { uid: String::new(), totals: Value::Null };
+    }
+    pc
+}
+
+/// Reads `account.json` once under `ACCOUNT_FILE`.
+/// Returns `Err` if the file exists but can't be parsed, `Ok((uid, token))` otherwise
+/// (`uid` is `""` when signed out; `token` is `None` when signed out or sealed token can't be opened).
+fn read_account_state(dir: &Path) -> Res<(String, Option<String>)> {
+    let _guard = ACCOUNT_FILE.lock().unwrap();
+    let raw = match std::fs::read(file(dir)) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((String::new(), None)),
+        Err(e) => return Err(e.into()),
+    };
+    let mut a = serde_json::from_slice::<Account>(&raw)
+        .map_err(|_| Error::Msg("Couldn't read the saved sign-in.".into()))?;
+    if a.token.is_empty() && a.sealed.is_empty() {
+        return Ok((String::new(), None));
+    }
+    let uid = uid_of_account(&a);
+    let token = if !a.sealed.is_empty() {
+        crate::secret::open(&a.sealed)
+    } else if cfg!(windows) {
+        store_locked(dir, &a);
+        Some(std::mem::take(&mut a.token))
+    } else {
+        Some(std::mem::take(&mut a.token))
+    };
+    Ok((uid, token))
+}
+
 /// Sends this PC's time to the account: for `games` only (after a session), or all of it.
 /// True when the website took it.
 #[tauri::command]
 pub async fn playtime_push(app: AppHandle, games: Option<Vec<String>>) -> Res<bool> {
     let st = app.state::<App>();
-    let Some(a) = load(&st.dir) else { return Ok(false) };
+    let legacy = play_id(&st.dir);
     let since = crate::library::now().saturating_sub(crate::library::PLAY_RECENT_SECS);
-    let entries = st.lib.lock().unwrap().play_entries(games.as_deref(), since);
-    let pc = play_id(&st.dir);
+    // Lock `st.lib` before reading `account.json` so a concurrent sign-in can't leave
+    // `play_owner` pointing back at the previous account.
+    let (token, entries, pc, changed) = {
+        let mut l = st.lib.lock().unwrap();
+        let Ok((uid, Some(token))) = read_account_state(&st.dir) else { return Ok(false) };
+        let changed = l.sync_play_account(&uid, &legacy, crate::usage::new_id);
+        let entries = l.play_entries(games.as_deref(), since);
+        (token, entries, l.active_play_id.clone(), changed)
+    };
+    if changed {
+        st.save();
+    }
     let url = format!("{}?a=play", api());
     for chunk in entries.chunks(500) {
         let body = json!({ "pc": pc, "games": chunk });
-        let req = st.http.post(&url).json(&body).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
+        let req = st.http.post(&url).json(&body).bearer_auth(&token).header("X-RL-Token", token.as_str());
         if play_call(req, &url).await.is_none() {
             return Ok(false);
         }
@@ -498,12 +563,24 @@ pub async fn playtime_reset(app: AppHandle, id: String) -> Res<Value> {
     if crate::is_running(&st, &id) {
         return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
-    let ids = st.lib.lock().unwrap().reset_play(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let legacy = play_id(&st.dir);
+    // Lock `st.lib` before reading `account.json` so sign-in can't finish between the read and sync.
+    // Unreadable account files return an error instead of resetting signed-out history by mistake.
+    let (uid, token, ids, pc) = {
+        let mut l = st.lib.lock().unwrap();
+        let (uid, token) = read_account_state(&st.dir)?;
+        l.sync_play_account(&uid, &legacy, crate::usage::new_id);
+        let ids = l.reset_play(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+        (uid, token, ids, l.active_play_id.clone())
+    };
     st.save();
-    let Some(a) = load(&st.dir) else { return Ok(json!({ "account": null })) };
+    if uid.is_empty() {
+        return Ok(json!({ "account": null }));
+    }
+    let Some(token) = token else { return Ok(json!({ "account": false })) };
     let url = format!("{}?a=play-clear", api());
-    let body = json!({ "pc": play_id(&st.dir), "games": ids });
-    let req = st.http.post(&url).json(&body).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
+    let body = json!({ "pc": pc, "games": ids });
+    let req = st.http.post(&url).json(&body).bearer_auth(&token).header("X-RL-Token", token.as_str());
     let cleared = play_call(req, &url).await.is_some();
     if cleared {
         playtime_push(app.clone(), Some(ids)).await?;
@@ -717,6 +794,7 @@ pub async fn account_poll(app: AppHandle) -> Res<Value> {
         }
         let st = app.state::<App>();
         store(&st.dir, &Account { token, user: user.clone(), ..Default::default() });
+        sync_account_play(&st);
         forget_peeks();
         *LINK.lock().unwrap() = None;
         let _ = app.emit("account", json!({"signedIn": true, "user": user}));

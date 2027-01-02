@@ -452,5 +452,6 @@
  "Caps": "Caps",
  "Move Left": "Move Left",
  "Move Right": "Move Right",
- "Nothing to paste.": "Nothing to paste."
+ "Nothing to paste.": "Nothing to paste.",
+ "Couldn't read the saved sign-in.": "Couldn't read the saved sign-in."
 }

@@ -20,13 +20,23 @@ const inTV = () => document.body.classList.contains('tv-on');
 
 async function loadAccount(fresh) {
   const was = !!(S.account && S.account.signedIn);
+  const wasId = (was && S.account.user && S.account.user.uid) || '';
   const sponsWas = typeof sponsAccountOff === 'function' && sponsAccountOff();
   try { S.account = await invoke('account_state', { fresh: !!fresh }); } catch (e) { S.account = S.account || { signedIn: false }; }
-  // Signed in (or out) just now: what the pages knew of its saves and reviews is out of date.
-  if (was !== !!S.account.signedIn) { forgetSaves(); forgetReports(); }
+  const nowId = (S.account && S.account.signedIn && S.account.user && S.account.user.uid) || '';
+  const changed = was !== !!S.account.signedIn || wasId !== nowId;
+  // Signed in, out, or switched accounts: what the pages knew of its saves, reviews and playtime is out of date.
+  if (changed) {
+    S.cloudPlay = null;
+    forgetSaves();
+    forgetReports();
+    if (typeof refreshState === 'function') await refreshState();
+  }
   // Android's list is for testers only for now: it's asked for again with the new sign-in.
   if (was !== !!S.account.signedIn && S.os === 'android' && S.cat && (S.listGate || was) && typeof loadCatalog === 'function') loadCatalog(true).then(() => { render(true); androidRedraw(); });
   renderAccountBits();
+  // S.cloudPlay was already cleared above, so playSync() won't report a change on sign-out.
+  if (changed && typeof render === 'function' && ['home', 'library'].includes(S.view)) render(true);
   // Their gamer profile (level, ring, calling card), for the sidebar and Settings > Account.
   loadMyCard();
   if (S.account.signedIn && !S.myReports && !S.account.offline) loadMyReports();

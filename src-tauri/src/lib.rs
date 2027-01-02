@@ -1237,6 +1237,11 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
             rec.mode = library::SetupMode::Own;
         }
         rec.mods_auto = l.installed.get(id).is_some_and(|g| g.mods_auto);
+        if prev.is_some() {
+            // An account switch may have swapped playtime while the update downloaded: copy from
+            // the live record instead of the earlier `prev` snapshot, keeping setup state.
+            l.apply_live_playtime(id, &mut rec);
+        }
         l.put(id, rec);
         l.settings.asked_location = true;
     }
@@ -5291,10 +5296,11 @@ fn start_game_with_monitor_context(
         });
     }
     // The first few times, say how to open the quick menu.
-    let tips = {
+    let (tips, play_owner) = {
         let mut l = st.lib.lock().unwrap();
         l.settings.menu_tips += 1;
-        l.settings.menu_tips
+        let owner = l.play_owner.clone().unwrap_or_else(|| cloud::account_uid(&st.dir));
+        (l.settings.menu_tips, owner)
     };
     st.save();
     if tips <= 3 {
@@ -5373,9 +5379,7 @@ fn start_game_with_monitor_context(
                 }
             }
         }
-        if let Some(g) = st.lib.lock().unwrap().installed.get_mut(&id) {
-            record_session(g, game_sub.as_deref(), started, secs, now());
-        }
+        st.lib.lock().unwrap().record_session_for(&play_owner, &id, game_sub.as_deref(), started, secs, now());
         st.save();
         if st.running.lock().unwrap().is_empty() {
             ingame::set_hotkeys(&app2, false, false);
@@ -14838,6 +14842,11 @@ pub fn run() {
             let http = net::client_builder().build()?;
             #[allow(unused_mut)]
             let mut lib = Library::load(&dir);
+            let legacy_play_id = cloud::legacy_play_id(&dir);
+            let play_uid = cloud::account_uid(&dir);
+            if lib.sync_play_account(&play_uid, &legacy_play_id, usage::new_id) {
+                let _ = lib.save(&dir);
+            }
             // An update the launcher was closed in the middle of: finished, or undone, before
             // anything can start its game.
             for g in lib.installed.values() {

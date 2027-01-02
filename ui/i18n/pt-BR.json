@@ -4500,5 +4500,6 @@
  "Needs {need}": "Precisa de {need}",
  "{need} is recommended": "Recomendado: {need}",
  "Can't check {need}": "Não é possível verificar {need}",
- "Meets {need}": "Atende a {need}"
+ "Meets {need}": "Atende a {need}",
+ "Couldn't read the saved sign-in.": "Não foi possível ler o login salvo."
 }

@@ -4543,5 +4543,6 @@
  "Needs {need}": "Richiede {need}",
  "{need} is recommended": "Consigliato: {need}",
  "Can't check {need}": "Impossibile verificare {need}",
- "Meets {need}": "Soddisfa {need}"
+ "Meets {need}": "Soddisfa {need}",
+ "Couldn't read the saved sign-in.": "Impossibile leggere l'accesso salvato."
 }

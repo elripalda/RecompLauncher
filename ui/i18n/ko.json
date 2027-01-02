@@ -4543,5 +4543,6 @@
  "Needs {need}": "{need} 필요",
  "{need} is recommended": "{need} 권장",
  "Can't check {need}": "{need} 확인 불가",
- "Meets {need}": "{need} 충족"
+ "Meets {need}": "{need} 충족",
+ "Couldn't read the saved sign-in.": "저장된 로그인 정보를 읽을 수 없습니다."
 }
