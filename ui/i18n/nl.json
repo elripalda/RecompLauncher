@@ -4543,5 +4543,6 @@
  "Needs {need}": "Vereist {need}",
  "{need} is recommended": "{need} aanbevolen",
  "Can't check {need}": "Kan {need} niet controleren",
- "Meets {need}": "Voldoet aan {need}"
+ "Meets {need}": "Voldoet aan {need}",
+ "Couldn't read the saved sign-in.": "De opgeslagen aanmelding kon niet worden gelezen."
 }

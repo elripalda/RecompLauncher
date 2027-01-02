@@ -4543,5 +4543,6 @@
  "Needs {need}": "Perlu {need}",
  "{need} is recommended": "{need} disarankan",
  "Can't check {need}": "Tidak dapat memeriksa {need}",
- "Meets {need}": "Memenuhi {need}"
+ "Meets {need}": "Memenuhi {need}",
+ "Couldn't read the saved sign-in.": "Tidak dapat membaca data masuk yang tersimpan."
 }

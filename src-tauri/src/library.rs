@@ -839,6 +839,19 @@ impl Library {
             if self.active_play_id.is_empty() && !legacy_play_id.is_empty() {
                 self.active_play_id = legacy_play_id.to_string();
             }
+            // If recovery parked a store for this owner while play_owner was still None, activate it.
+            if let Some(parked) = self.play_accounts.remove(owner) {
+                if self.active_play_id.is_empty() && !parked.play_id.is_empty() {
+                    self.active_play_id = parked.play_id;
+                }
+                for (id, history) in parked.installed.into_iter().chain(parked.removed) {
+                    if let Some(g) = self.installed.get_mut(&id) {
+                        add_play_history(g, history);
+                    } else {
+                        self.removed_play_history.entry(id).or_default().absorb(history);
+                    }
+                }
+            }
             changed = true;
         }
         let cur = self.play_owner.clone().unwrap_or_default();
@@ -1243,6 +1256,7 @@ impl Library {
     pub fn load(dir: &Path) -> Library {
         let p = dir.join("library.json");
         let mut converted = false;
+        let mut just_broke: Option<PathBuf> = None;
         let mut l = match read_library_file(&p) {
             Ok(b) => match serde_json::from_slice::<Value>(&b) {
                 Ok(mut v) => {
@@ -1253,7 +1267,7 @@ impl Library {
                             // A file this launcher can't read whole: everything in it that it can
                             // read is kept (each game on its own), and the file itself is kept for
                             // a look later.
-                            set_aside(&p, &dir.join("library.broken.json"));
+                            just_broke = set_aside(&p, &dir.join("library.broken.json"));
                             Library::lenient(&v)
                         }
                     }
@@ -1294,9 +1308,22 @@ impl Library {
         // A library set aside as broken or unreadable (by this launcher or an older one, which then
         // started empty): its games come back, those that aren't here already, once it reads.
         for aside in set_aside_libraries(dir) {
+            if just_broke.as_ref() == Some(&aside) {
+                // Library::lenient already kept everything readable from this exact file; move it
+                // out of recovery so its play histories aren't absorbed a second time.
+                set_aside(&aside, &dir.join("library.recovered.json"));
+                let _ = l.save(dir);
+                continue;
+            }
             let Some(mut v) = std::fs::read(&aside).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
             crate::library_convert::to_current(&mut v);
             let old = Library::lenient(&v);
+            if l.play_owner.is_none() && l.installed.is_empty() && l.removed_play_history.is_empty() && l.play_accounts.is_empty() {
+                l.play_owner = old.play_owner.clone();
+                if l.active_play_id.is_empty() {
+                    l.active_play_id = old.active_play_id.clone();
+                }
+            }
             let mut back = 0;
             for (id, mut g) in old.installed {
                 if !l.installed.contains_key(&id) {
@@ -2381,6 +2408,52 @@ mod tests {
         assert_eq!(active.play_accounts["alice"].installed["series"].recomp.played_secs, 150);
         assert_eq!(active.play_accounts["carol"].play_id, "carol-id");
         assert_eq!(active.play_accounts["carol"].installed["series"].recomp.played_secs, 90);
+    }
+
+    #[test]
+    fn loading_a_partially_broken_library_does_not_double_play_histories() {
+        let d = std::env::temp_dir().join(format!("rl-library-no-double-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut l = series_with_two_games();
+        l.sync_play_account("alice", "alice-id", || "unused".into());
+        l.removed_play_history.insert("gone".into(), PlayHistory {
+            recomp: crate::games::Played { played_secs: 60, last_played: 100, sessions: vec![[40, 60]], ..Default::default() },
+            ..Default::default()
+        });
+        l.sync_play_account("bob", "alice-id", || "bob-id".into());
+        let mut v = serde_json::to_value(&l).unwrap();
+        v["mods"] = serde_json::json!("not a valid map");
+        std::fs::write(d.join("library.json"), serde_json::to_vec_pretty(&v).unwrap()).unwrap();
+
+        let loaded = Library::load(&d);
+        let reloaded = Library::load(&d);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(loaded.play_accounts["alice"].installed["series"].recomp.played_secs, 150);
+        assert_eq!(loaded.play_accounts["alice"].removed["gone"].recomp.played_secs, 60);
+        assert_eq!(reloaded.play_accounts["alice"].installed["series"].recomp.played_secs, 150);
+        assert_eq!(reloaded.play_accounts["alice"].removed["gone"].recomp.played_secs, 60);
+    }
+
+    #[test]
+    fn recovering_an_unreadable_library_into_empty_state_restores_owner_for_sign_in_and_out() {
+        let d = std::env::temp_dir().join(format!("rl-library-empty-recover-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut old = series_with_two_games();
+        old.sync_play_account("alice", "alice-id", || "unused".into());
+        std::fs::write(d.join("library.unreadable-2027-01-01-000000.json"), serde_json::to_vec_pretty(&old).unwrap()).unwrap();
+
+        let mut loaded = Library::load(&d);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(loaded.play_owner.as_deref(), Some("alice"));
+        loaded.sync_play_account("alice", "other-legacy", || "unused".into());
+        assert_eq!(loaded.active_play_id, "alice-id");
+        assert_eq!(loaded.installed["series"].played_secs, 150);
+
+        loaded.sync_play_account("", "other-legacy", || "unused".into());
+        assert_eq!(loaded.installed["series"].played_secs, 0);
+        assert_eq!(loaded.play_accounts["alice"].installed["series"].recomp.played_secs, 150);
     }
 
     #[test]

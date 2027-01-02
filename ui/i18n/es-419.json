@@ -4431,5 +4431,6 @@
  "Needs {need}": "Necesita {need}",
  "{need} is recommended": "Se recomienda {need}",
  "Can't check {need}": "No se puede comprobar {need}",
- "Meets {need}": "Cumple {need}"
+ "Meets {need}": "Cumple {need}",
+ "Couldn't read the saved sign-in.": "No se pudo leer la sesión guardada."
 }

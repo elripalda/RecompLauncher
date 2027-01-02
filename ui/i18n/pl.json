@@ -4543,5 +4543,6 @@
  "Needs {need}": "Wymaga: {need}",
  "{need} is recommended": "Zalecane: {need}",
  "Can't check {need}": "Nie można sprawdzić: {need}",
- "Meets {need}": "Spełnia: {need}"
+ "Meets {need}": "Spełnia: {need}",
+ "Couldn't read the saved sign-in.": "Nie udało się odczytać zapisanego logowania."
 }

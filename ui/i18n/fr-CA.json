@@ -1885,5 +1885,6 @@
  "Needs {need}": "Nécessite {need}",
  "{need} is recommended": "{need} recommandé",
  "Can't check {need}": "Impossible de vérifier {need}",
- "Meets {need}": "Conforme : {need}"
+ "Meets {need}": "Conforme : {need}",
+ "Couldn't read the saved sign-in.": "Impossible de lire la connexion enregistrée."
 }

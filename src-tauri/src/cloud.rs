@@ -184,7 +184,7 @@ fn still_signed_in_as(dir: &Path, a: &Account, id: &str) -> bool {
 fn forget(app: &AppHandle) -> Res<()> {
     let st = app.state::<App>();
     sign_out_here(&st.dir, || {
-        sync_account_play(&st, "");
+        sync_account_play(&st);
         forget_peeks();
         let _ = app.emit("account", json!({"signedIn": false}));
     })
@@ -461,13 +461,15 @@ pub(crate) fn legacy_play_id(dir: &std::path::Path) -> String {
     play_id(dir)
 }
 
-/// Aligns local playtime and `play_id` with `uid` ("" when signed out), saving when changed.
-fn sync_account_play(st: &App, uid: &str) -> String {
+/// Aligns local playtime and `play_id` with the signed-in account ("" when signed out), saving when changed.
+fn sync_account_play(st: &App) -> String {
     let legacy = play_id(&st.dir);
-    let (pc, changed) = {
+    let (pc, uid, changed) = {
         let mut l = st.lib.lock().unwrap();
-        let changed = l.sync_play_account(uid, &legacy, crate::usage::new_id);
-        (l.active_play_id.clone(), changed)
+        // Read under the library lock so a sign-in or sign-out can't finish between read and sync.
+        let uid = account_uid(&st.dir);
+        let changed = l.sync_play_account(&uid, &legacy, crate::usage::new_id);
+        (l.active_play_id.clone(), uid, changed)
     };
     if changed {
         st.save();
@@ -792,7 +794,7 @@ pub async fn account_poll(app: AppHandle) -> Res<Value> {
         }
         let st = app.state::<App>();
         store(&st.dir, &Account { token, user: user.clone(), ..Default::default() });
-        sync_account_play(&st, &account_uid(&st.dir));
+        sync_account_play(&st);
         forget_peeks();
         *LINK.lock().unwrap() = None;
         let _ = app.emit("account", json!({"signedIn": true, "user": user}));

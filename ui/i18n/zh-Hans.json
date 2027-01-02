@@ -4543,5 +4543,6 @@
  "Needs {need}": "需要 {need}",
  "{need} is recommended": "推荐 {need}",
  "Can't check {need}": "无法检查 {need}",
- "Meets {need}": "满足 {need}"
+ "Meets {need}": "满足 {need}",
+ "Couldn't read the saved sign-in.": "无法读取已保存的登录信息。"
 }

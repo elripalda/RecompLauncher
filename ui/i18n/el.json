@@ -4297,5 +4297,6 @@
  "Needs {need}": "Χρειάζεται {need}",
  "{need} is recommended": "Συνιστάται {need}",
  "Can't check {need}": "Δεν ελέγχεται: {need}",
- "Meets {need}": "Καλύπτει {need}"
+ "Meets {need}": "Καλύπτει {need}",
+ "Couldn't read the saved sign-in.": "Δεν ήταν δυνατή η ανάγνωση της αποθηκευμένης σύνδεσης."
 }

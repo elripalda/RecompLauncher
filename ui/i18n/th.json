@@ -4543,5 +4543,6 @@
  "Needs {need}": "ต้องมี {need}",
  "{need} is recommended": "แนะนำ {need}",
  "Can't check {need}": "ตรวจสอบ {need} ไม่ได้",
- "Meets {need}": "ผ่าน {need}"
+ "Meets {need}": "ผ่าน {need}",
+ "Couldn't read the saved sign-in.": "ไม่สามารถอ่านข้อมูลการลงชื่อเข้าใช้ที่บันทึกไว้ได้"
 }

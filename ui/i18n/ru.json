@@ -4543,5 +4543,6 @@
  "Needs {need}": "Нужно: {need}",
  "{need} is recommended": "Рекомендуется: {need}",
  "Can't check {need}": "Не удаётся проверить: {need}",
- "Meets {need}": "Соответствует: {need}"
+ "Meets {need}": "Соответствует: {need}",
+ "Couldn't read the saved sign-in.": "Не удалось прочитать сохранённый вход."
 }
