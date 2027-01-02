@@ -46,6 +46,19 @@ test('without a Grid picture it shows the background, with the name along its fo
   assert.doesNotMatch(helpers({ hide_names: true }).wideBox({ name: 'Dusklight', hero: 'h.jpg' }), /class="cap"/);
 });
 
+test('Covers Only turned on or off draws the tabs again, so the names on wide tiles follow it', async () => {
+  const from = phone.indexOf('  async function flip(b)');
+  const drawn = [];
+  const c = vm.createContext({
+    P: {}, bp: null, buzz() {}, drawn,
+    saveUi: async (patch) => { drawn.push(patch.hide_names); },
+    applyLook: () => drawn.push('look'), refresh: () => drawn.push('refresh'),
+  });
+  vm.runInContext(phone.slice(from, phone.indexOf('\n  }\n', from) + 4), c);
+  await c.flip({ dataset: { sw: 'bare' }, getAttribute: () => 'false', setAttribute() {} });
+  assert.deepEqual(drawn, [true, 'look', 'refresh'], 'saved first, then drawn with it');
+});
+
 test('the phone layout: Home Rows and a Wide Library view, kept with the settings', () => {
   assert.match(phone, /rows: \(\) => \(ui\(\)\.phone_rows === 'wide' \? 'wide' : 'covers'\)/);
   assert.match(phone, /libview: \(\) => \(\['list', 'wide'\]\.includes\(ui\(\)\.phone_libview\)/);
