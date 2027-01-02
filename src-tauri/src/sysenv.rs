@@ -96,22 +96,25 @@ pub fn for_games(k: &str) -> Option<OsString> {
     }
 }
 
-pub fn clean_std(c: &mut std::process::Command) {
-    for (k, v) in changes() {
+fn apply_changes(c: &mut std::process::Command, list: &[Change]) {
+    let explicit: Vec<OsString> = c.get_envs().map(|(k, _)| k.to_os_string()).collect();
+    for (k, v) in list {
+        if explicit.iter().any(|e| e.as_os_str() == std::ffi::OsStr::new(*k)) {
+            continue;
+        }
         match v {
-            Some(v) => c.env(k, v),
-            None => c.env_remove(k),
+            Some(v) => c.env(*k, v),
+            None => c.env_remove(*k),
         };
     }
 }
 
+pub fn clean_std(c: &mut std::process::Command) {
+    apply_changes(c, changes());
+}
+
 pub fn clean_tokio(c: &mut tokio::process::Command) {
-    for (k, v) in changes() {
-        match v {
-            Some(v) => c.env(k, v),
-            None => c.env_remove(k),
-        };
-    }
+    apply_changes(c.as_std_mut(), changes());
 }
 
 /// A Wayland session on wlroots' headless backend, with XWayland there and no GDK backend chosen.
@@ -921,6 +924,17 @@ mod tests {
         // Not run as an AppImage, the launcher's own theme setting is the player's too.
         let native: HashMap<&str, &str> = HashMap::from([("GTK_THEME", "Adwaita:dark")]);
         assert!(changes_from(&|k| native.get(k).map(|s| s.to_string())).is_empty());
+    }
+
+    #[test]
+    fn clean_keeps_variables_set_explicitly_on_the_command() {
+        let mut c = std::process::Command::new("proton");
+        c.env("LD_LIBRARY_PATH", "/data/proton/sdl-libs/x86_64");
+        let list = vec![("LD_LIBRARY_PATH", None), ("APPDIR", None)];
+        super::apply_changes(&mut c, &list);
+        let envs: HashMap<_, _> = c.get_envs().map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|s| s.to_string_lossy().into_owned()))).collect();
+        assert_eq!(envs.get("LD_LIBRARY_PATH"), Some(&Some("/data/proton/sdl-libs/x86_64".to_string())));
+        assert_eq!(envs.get("APPDIR"), Some(&None));
     }
 }
 
