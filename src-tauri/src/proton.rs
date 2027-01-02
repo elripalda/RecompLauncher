@@ -525,6 +525,21 @@ fn find_soname(dir: &Path, soname: &str) -> Option<PathBuf> {
     matches.pop()
 }
 
+/// Newer Steam Linux Runtime library apps first: 4 / medic > sniper (3) > soldier (2) > others.
+#[cfg(target_os = "linux")]
+fn steam_runtime_rank(path: &Path) -> u8 {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if name.contains("medic") || name.ends_with("_4") || name.contains(" 4") {
+        3
+    } else if name.contains("sniper") || name.ends_with("_3") || name.contains(" 3") {
+        2
+    } else if name.contains("soldier") || name.ends_with("_2") || name.contains(" 2") {
+        1
+    } else {
+        0
+    }
+}
+
 /// Finds Steam runtime's SDL2 library (and paired SDL3 library when SDL2 is sdl2-compat) for
 /// `arch` (`x86_64-linux-gnu` or `i386-linux-gnu`) under `steam_root`.
 /// Skips temporary `var/` mounts so symlinks stay valid when Steam isn't running.
@@ -577,8 +592,7 @@ fn steam_sdl_libs(steam_root: &Path, arch: &str) -> Option<(PathBuf, Option<Path
         })
         .map(|e| e.path())
         .collect();
-    runtimes.sort();
-    runtimes.reverse();
+    runtimes.sort_by(|a, b| steam_runtime_rank(b).cmp(&steam_runtime_rank(a)).then_with(|| b.cmp(a)));
     for rt in runtimes {
         if let Some(found) = find(&rt, arch, 4) {
             return Some(found);
@@ -593,8 +607,20 @@ fn link_soname(dir: &Path, name: &str, target: &Path) -> bool {
     if std::fs::read_link(&link).is_ok_and(|cur| cur == target) {
         return true;
     }
-    let _ = std::fs::remove_file(&link);
-    std::os::unix::fs::symlink(target, &link).is_ok()
+    // Create a unique temporary link and rename it into place atomically so concurrent game
+    // launches neither race on AlreadyExists nor see the soname link temporarily missing.
+    static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = dir.join(format!(".{name}.{}.{n}.tmp", std::process::id()));
+    let _ = std::fs::remove_file(&tmp);
+    if std::os::unix::fs::symlink(target, &tmp).is_err() {
+        return false;
+    }
+    if std::fs::rename(&tmp, &link).is_ok() {
+        return true;
+    }
+    let _ = std::fs::remove_file(&tmp);
+    std::fs::read_link(&link).is_ok_and(|cur| cur == target)
 }
 
 /// Stages isolated soname symlinks (`libSDL2-2.0.so.0` and, when paired, `libSDL3.so.0`) under
@@ -629,7 +655,7 @@ fn stage_steam_sdl(base: &Path, steam_root: &Path) -> Vec<PathBuf> {
 }
 
 #[cfg(target_os = "linux")]
-fn prepend_ld_path(ld: Option<std::ffi::OsString>, extra: Vec<PathBuf>) -> std::ffi::OsString {
+fn prepend_ld_path(ld: Option<std::ffi::OsString>, extra: Vec<PathBuf>) -> Option<std::ffi::OsString> {
     let mut paths = extra;
     if let Some(ld) = ld {
         for p in std::env::split_paths(&ld) {
@@ -638,7 +664,7 @@ fn prepend_ld_path(ld: Option<std::ffi::OsString>, extra: Vec<PathBuf>) -> std::
             }
         }
     }
-    std::env::join_paths(paths).unwrap_or_default()
+    std::env::join_paths(paths).ok()
 }
 
 /// Supplies Steam's SDL2/SDL3 libraries to a direct Proton launch so Wine's `winebus` doesn't fail
@@ -648,7 +674,9 @@ fn prepend_ld_path(ld: Option<std::ffi::OsString>, extra: Vec<PathBuf>) -> std::
 fn with_steam_sdl(c: &mut std::process::Command, base: &Path, steam_root: &Path) {
     let staged = stage_steam_sdl(base, steam_root);
     if !staged.is_empty() {
-        c.env("LD_LIBRARY_PATH", prepend_ld_path(crate::sysenv::for_games("LD_LIBRARY_PATH"), staged));
+        if let Some(joined) = prepend_ld_path(crate::sysenv::for_games("LD_LIBRARY_PATH"), staged) {
+            c.env("LD_LIBRARY_PATH", joined);
+        }
     }
 }
 
@@ -1184,30 +1212,49 @@ printf '%s\n' 'umu-launcher version 1.3.0'
         // Other Steam runtime libraries stay out of LD_LIBRARY_PATH.
         assert!(!staged64.join("libpulse.so.0").exists());
 
-        let joined = prepend_ld_path(Some(format!(":/host/lib:{}", staged64.display()).into()), vec![staged64.clone()]);
+        let joined = prepend_ld_path(Some(format!(":/host/lib:{}", staged64.display()).into()), vec![staged64.clone()]).unwrap();
         assert_eq!(std::env::split_paths(&joined).collect::<Vec<_>>(), vec![staged64, PathBuf::from("/host/lib")]);
+        // A staged path containing a colon cannot be joined on Unix: fail cleanly instead of blanking LD_LIBRARY_PATH.
+        assert!(prepend_ld_path(Some("/host/lib".into()), vec![PathBuf::from("/games/Launcher:Portable/sdl-libs")]).is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn steam_linux_runtime_app_without_sdl3_clears_stale_sdl3_link() {
+    fn steam_linux_runtime_app_prefers_newer_runtime_and_clears_stale_sdl3_link() {
         let root = std::env::temp_dir().join(format!("rl-steam-slr-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let steam = root.join("steam");
         let base = root.join("proton");
+        let soldier64 = steam.join("steamapps/common/SteamLinuxRuntime_soldier/soldier_platform_0.2024/files/lib/x86_64-linux-gnu");
         let sniper64 = steam.join("steamapps/common/SteamLinuxRuntime_sniper/sniper_platform_0.2025/files/lib/x86_64-linux-gnu");
+        std::fs::create_dir_all(&soldier64).unwrap();
         std::fs::create_dir_all(&sniper64).unwrap();
-        let sdl2 = sniper64.join("libSDL2-2.0.so.0.3000.10");
-        std::fs::write(&sdl2, b"").unwrap();
+        std::fs::write(soldier64.join("libSDL2-2.0.so.0.2800.0"), b"").unwrap();
+        let sniper_sdl2 = sniper64.join("libSDL2-2.0.so.0.3000.10");
+        std::fs::write(&sniper_sdl2, b"").unwrap();
         let staged64 = base.join("sdl-libs/x86_64");
         std::fs::create_dir_all(&staged64).unwrap();
         std::os::unix::fs::symlink("/old/libSDL3.so.0", staged64.join("libSDL3.so.0")).unwrap();
 
+        // Sniper (3.0) wins over soldier (2.0), even though "soldier" sorts after "sniper".
         let staged = stage_steam_sdl(&base, &steam);
         assert_eq!(staged, vec![staged64.clone()]);
-        assert_eq!(std::fs::read_link(staged64.join("libSDL2-2.0.so.0")).unwrap(), sdl2);
+        assert_eq!(std::fs::read_link(staged64.join("libSDL2-2.0.so.0")).unwrap(), sniper_sdl2);
         assert!(std::fs::symlink_metadata(staged64.join("libSDL3.so.0")).is_err());
+
+        // Steam Linux Runtime 4 wins over sniper (3.0).
+        let rt4_64 = steam.join("steamapps/common/SteamLinuxRuntime_4/steamrt4_platform_4.0/files/lib/x86_64-linux-gnu");
+        std::fs::create_dir_all(&rt4_64).unwrap();
+        let rt4_sdl2 = rt4_64.join("libSDL2-2.0.so.0.3200.74");
+        let rt4_sdl3 = rt4_64.join("libSDL3.so.0.4.18");
+        std::fs::write(&rt4_sdl2, b"").unwrap();
+        std::fs::write(&rt4_sdl3, b"").unwrap();
+
+        let staged = stage_steam_sdl(&base, &steam);
+        assert_eq!(staged, vec![staged64.clone()]);
+        assert_eq!(std::fs::read_link(staged64.join("libSDL2-2.0.so.0")).unwrap(), rt4_sdl2);
+        assert_eq!(std::fs::read_link(staged64.join("libSDL3.so.0")).unwrap(), rt4_sdl3);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
