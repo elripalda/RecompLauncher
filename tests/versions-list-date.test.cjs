@@ -53,7 +53,7 @@ test('the desktop list says it right behind the maker', () => {
 });
 
 test('the phone\'s list says it right behind the maker', () => {
-  assert.match(load([RECENT]).phone(), /<span class="ph-gsub">Ann · Updated this week · 12 Downloads<\/span>/);
+  assert.match(load([RECENT]).phone(), /<span class="ph-gsub"><span class="ph-verby">Ann<\/span> · Updated this week · 12 Downloads<\/span>/);
 });
 
 test('Big Picture\'s list says it right behind the maker', () => {
@@ -73,7 +73,7 @@ test('a version with no release date says nothing about it', () => {
 test('a version with no release date leaves no stray separator', () => {
   const l = load([UNDATED]);
   assert.match(l.desktop(), /<small><span class="v-dev">Bo<\/span><\/small>/);
-  assert.match(l.phone(), /<span class="ph-gsub">Bo<\/span>/);
+  assert.match(l.phone(), /<span class="ph-gsub"><span class="ph-verby">Bo<\/span><\/span>/);
   assert.equal(l.bigPicture(), 'Bo');
 });
 
