@@ -41,6 +41,17 @@ pub fn windows_user() -> Option<PathBuf> {
     windows_user_in(&DATA.get()?.join("proton"), runner().as_ref())
 }
 
+/// The Windows user folders that are there already: Proton and Wine have a prefix each, and a game's
+/// files stay in the one it was played in, whichever starts the games here now.
+pub fn windows_users_made() -> Vec<PathBuf> {
+    DATA.get().map(|d| users_made(&d.join("proton"))).unwrap_or_default()
+}
+
+fn users_made(base: &Path) -> Vec<PathBuf> {
+    let each = [Runner::Proton(PathBuf::new(), PathBuf::new()), Runner::Wine(PathBuf::new())];
+    each.iter().filter_map(|r| windows_user_in(base, Some(r))).filter(|user| user.is_dir()).collect()
+}
+
 fn windows_user_in(base: &Path, r: Option<&Runner>) -> Option<PathBuf> {
     let pfx = base.join("pfx/drive_c/users/steamuser");
     // The two keep their own Windows folders: what plays games now says which one has the saves.
@@ -949,6 +960,20 @@ printf '%s\n' 'umu-launcher version 1.3.0'
         assert_eq!(windows_user_in(&base, None), later);
         std::fs::create_dir_all(base.join("pfx/drive_c/users/steamuser")).unwrap();
         assert_eq!(windows_user_in(&base, None), Some(base.join("pfx/drive_c/users/steamuser")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn protons_and_wines_user_folders_are_both_found() {
+        let base = std::env::temp_dir().join(format!("rl-pfx-made-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (proton, wine) = (base.join("pfx/drive_c/users/steamuser"), base.join("wine/drive_c/users/player"));
+        assert!(users_made(&base).is_empty());
+        std::fs::create_dir_all(base.join("wine/drive_c/users/Public")).unwrap();
+        std::fs::create_dir_all(&wine).unwrap();
+        assert_eq!(users_made(&base), [wine.clone()]);
+        std::fs::create_dir_all(&proton).unwrap();
+        assert_eq!(users_made(&base), [proton, wine]);
         let _ = std::fs::remove_dir_all(&base);
     }
 
